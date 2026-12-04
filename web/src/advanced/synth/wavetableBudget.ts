@@ -11,7 +11,7 @@ const fixedUs = 460, usPerCycle = 2.56 * 1.036;
 export type WavetableStage = 'oscillator' | 'osc2' | 'warp' | 'unison' | 'layers' | 'resonator' | 'drive' | 'filter' | 'amp' | 'output';
 export interface WavetableCost {us: number; stages: Record<WavetableStage, number>; fits: boolean}
 const routed = (p: WavetablePatch, id: number) => p.routes.some(r => r.source < sourceCount && r.destination === id && r.depth !== 0);
-const active = (p: WavetablePatch, id: number) => p.parameters[id] > 0 || routed(p, id);
+export const wavetableAmountActive = (p: WavetablePatch, id: number) => p.parameters[id] > 0 || routed(p, id);
 /** True when the filter is bypassed: switched off, or an open low-pass with no resonance or movement. */
 export function filterOpen(p: WavetablePatch) {
   return option(P.FilterBypass, p.parameters[P.FilterBypass]) === 1 || option(P.FilterMode, p.parameters[P.FilterMode]) === 0 && p.parameters[P.Cutoff] >= 65470 && p.parameters[P.Resonance] < 655 &&
@@ -28,7 +28,7 @@ export function wavetableCost(p: WavetablePatch & {effects?: FxRack}): Wavetable
     intervals: option(P.UnisonMode,p.parameters[P.UnisonMode]) ? copies*(option(P.UnisonMode,p.parameters[P.UnisonMode])===2?8:4) : 0,
     warp: warp === 0 ? 0 : copies * (warp === 4 ? 17 : 12),
     warpControl: warp === 4 ? 20 : warp === 3 ? 40 : warp === 2 ? 5 : 0,
-    layers: (active(p, P.Noise) ? 8 : 0) + (active(p, P.Transient) ? 24+(option(P.AttackPlayback,p.parameters[P.AttackPlayback])?4:0) : 0) + (active(p, P.Sub) ? 10 : 0),
+    layers: (wavetableAmountActive(p, P.Noise) ? 8 : 0) + (wavetableAmountActive(p, P.Transient) ? 24+(option(P.AttackPlayback,p.parameters[P.AttackPlayback])?4:0) : 0) + (wavetableAmountActive(p, P.Sub) ? 10 : 0),
     resonator: resonator === 0 ? 0 : option(P.BodyMotion,p.parameters[P.BodyMotion])===2 ? 400 : 240,
     // Stereo offset: measured +16 to +23 µs peak at 8+2 voices (November 15).
     // Mixed filter responses add up to 124 µs in the matched full-rack bench.
@@ -36,7 +36,7 @@ export function wavetableCost(p: WavetablePatch & {effects?: FxRack}): Wavetable
     // Stereo antiderivative shaper: measured +204 to +292 µs at 8+2 voices (November 14).
     drive: [0, 90, 90, 110][option(P.DriveMode, p.parameters[P.DriveMode])],
     // Second oscillator: once per voice when heard or phase-modulating.
-    osc2: active(p, P.Osc2Level) || active(p, P.PhaseMod) ? [30,30,34,34,30,85][option(P.Osc2Shape,p.parameters[P.Osc2Shape])] + (active(p, P.PhaseMod) ? 36 : 0) : 0
+    osc2: wavetableAmountActive(p, P.Osc2Level) || wavetableAmountActive(p, P.PhaseMod) ? [30,30,34,34,30,85][option(P.Osc2Shape,p.parameters[P.Osc2Shape])] + (wavetableAmountActive(p, P.PhaseMod) ? 36 : 0) : 0
   };
   const stages: Record<WavetableStage, number> = {
     oscillator: Math.round(cycles.oscillator * usPerCycle + fixedUs), osc2: Math.round(cycles.osc2 * usPerCycle), warp: Math.round(cycles.warp * usPerCycle)+Math.round(cycles.warpControl*usPerCycle), unison: Math.round(cycles.unison * usPerCycle)+Math.round(cycles.intervals*usPerCycle),

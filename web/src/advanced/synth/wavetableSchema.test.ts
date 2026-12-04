@@ -8,6 +8,7 @@ import {fxRoutePatch} from './fxRouting.ts';
 import {frameSpectrum, warp} from './WavetableVisuals.tsx';
 import {AdvancedSynthEditor} from './AdvancedSynthEditor.tsx';
 import {WavetableSynthEditor} from './WavetableSynthEditor.tsx';
+import {wavetableDraftKey} from './editorDraft.ts';
 
 describe('wavetable patch', () => {
   it('round-trips the firmware word layout', () => {
@@ -160,6 +161,31 @@ describe('pitch, mono and second oscillator', () => {
         expect(html).toContain('Wavetable · independent');
         expect(html.includes('data-mod-target="29"')).toBe(knob);
         expect(html.includes('aria-description="Osc 2 position: frame')).toBe(knob);
+      }
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it.each([
+    [P.Osc2Level, 'osc2', 'Osc 2', S.Pressure, 12000],
+    [P.PhaseMod, 'osc2', 'Osc 2', S.TiltX, -12000],
+    [P.Noise, 'layers', 'Layers', S.Pressure, 12000],
+    [P.Transient, 'layers', 'Layers', S.Velocity, 12000],
+    [P.Sub, 'layers', 'Sub', S.Pressure, 12000],
+  ] as const)('keeps zero-base control %i visible when modulated', (id, stage, flow, source, depth) => {
+    const patch = initialWavetable();
+    for (const amount of [P.Osc2Level, P.PhaseMod, P.Noise, P.Transient, P.Sub]) patch.parameters[amount] = 0;
+    const routed = withRoute(patch, id, source, depth)!.patch;
+    const cleared = withRoute(routed, id, source, 0)!.patch;
+    let draft = wavetablePreset('Zero base', routed);
+    vi.stubGlobal('localStorage', {getItem: (key: string) => key === wavetableDraftKey ? JSON.stringify(draft) : null});
+    try {
+      for (const [current, active] of [[routed, true], [cleared, false]] as const) {
+        draft = wavetablePreset('Zero base', current);
+        const html = renderToStaticMarkup(createElement(WavetableSynthEditor, {}));
+        const fieldset = html.match(new RegExp(`<fieldset id="wt-stage-${stage}"[^>]*>`))?.[0];
+        const flowNode = flow === 'Sub' ? html.match(/<div class="wt-flow-sub"[^>]*>/)?.[0] :
+          html.match(new RegExp(`<li[^>]*><button[^>]*><span class="wt-flow-name">${flow}</span>`))?.[0];
+        expect(fieldset?.includes('data-active="true"')).toBe(active);
+        expect(flowNode?.includes('data-active="true"')).toBe(active);
       }
     } finally { vi.unstubAllGlobals(); }
   });

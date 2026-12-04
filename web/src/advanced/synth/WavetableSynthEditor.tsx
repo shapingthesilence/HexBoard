@@ -40,7 +40,7 @@ import {
   resonatorNames, tableCrc, routeDepth, routesUsed, sameWavetable, sourceCount, transientNames, warpAmountDescription, warpNames, wavetableEngine,
   wavetableParameters, wavetablePreset, wavetableSourceColors, wavetableSourceShort, wavetableSources, withRoute, bipolarSource, type WavetablePreset
 } from './wavetableSchema.ts';
-import {filterOpen, wavetableCapacityUs, wavetableCost, wavetableSourceCost, wavetableRouteLimit, type WavetableStage} from './wavetableBudget.ts';
+import {filterOpen, wavetableAmountActive, wavetableCapacityUs, wavetableCost, wavetableSourceCost, wavetableRouteLimit, type WavetableStage} from './wavetableBudget.ts';
 import {DriveScope, FilterCurve, ResonatorPartials, SignalFlow, TableTerrain, UnisonField, WarpScope} from './WavetableVisuals.tsx';
 import './PhysicalSynthEditor.css';
 import './SynthIdentity.css';
@@ -268,8 +268,11 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded }: { trans
 
   const copies = option(P.Unison, p[P.Unison]) + 1, warpMode = option(P.WarpMode, p[P.WarpMode]), resonator = option(P.Resonator, p[P.Resonator]);
   const filterBypassed = filterOpen(preset), filterOff = option(P.FilterBypass, p[P.FilterBypass]) === 1, driveMode = option(P.DriveMode, p[P.DriveMode]);
+  const osc2Active = wavetableAmountActive(preset, P.Osc2Level) || wavetableAmountActive(preset, P.PhaseMod);
+  const attackAndNoiseActive = wavetableAmountActive(preset, P.Noise) || wavetableAmountActive(preset, P.Transient);
+  const subActive = wavetableAmountActive(preset, P.Sub);
   const flow = stageOrder.map(s => ({...s, cost: pct(cost.stages[s.id]),
-    active: s.id === 'osc2' ? p[P.Osc2Level] > 0 || p[P.PhaseMod] > 0 : s.id === 'warp' ? warpMode > 0 : s.id === 'unison' ? copies > 1 : s.id === 'layers' ? p[P.Noise] > 0 || p[P.Transient] > 0 : s.id === 'resonator' ? resonator > 0 : s.id === 'drive' ? driveMode > 0 : s.id === 'filter' ? !filterBypassed : s.id === 'output' ? true : true}));
+    active: s.id === 'osc2' ? osc2Active : s.id === 'warp' ? warpMode > 0 : s.id === 'unison' ? copies > 1 : s.id === 'layers' ? attackAndNoiseActive : s.id === 'resonator' ? resonator > 0 : s.id === 'drive' ? driveMode > 0 : s.id === 'filter' ? !filterBypassed : s.id === 'output' ? true : true}));
   const select = (id: string) => { setFocused(id); document.getElementById(`wt-stage-${id}`)?.scrollIntoView({behavior: 'smooth', block: 'nearest'}); window.setTimeout(() => setFocused(f => f === id ? undefined : f), 1200); };
   const editorBank = sourceEditor === undefined ? 0 : sourceEditor === S.Env1 || sourceEditor === S.Lfo1 ? 0 : 1;
   const hint = tool === 'modulate' ? `${wavetableSources[source]}${locked ? ' locked' : ''} → drag knobs · ${locked ? 'click it again or Esc to finish' : 'Shift-click to lock'}` : `Drag knobs or pictures · drag a source onto a knob · ⌥/Alt-drag adds ${wavetableSourceShort[source]} · drag a route ring or chip for depth`;
@@ -324,7 +327,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded }: { trans
       </div>
     </div>
 
-    <PreviewNote>{(_key, held) => <SignalFlow stages={flow} subActive={p[P.Sub] > 0} playing={held} onSelect={select}/>}</PreviewNote>
+    <PreviewNote>{(_key, held) => <SignalFlow stages={flow} subActive={subActive} playing={held} onSelect={select}/>}</PreviewNote>
 
     <datalist id="wt-ratio-choices">{['1/4','1/3','1/2','1/1','5/4','4/3','3/2','5/3','7/4','2/1','3/1','4/1'].map(v=><option key={v} value={v}/>)}</datalist>
     {attackOpen&&<SampleEditor progress={progress} options={{maxFrames:maxAttackFrames,looping:false,title:'Wavetable attack',previewLabel:'Preview in synth',gainLabel:'Attack level',gainText:v=>`${Math.round(v/65535*100)}%`}} sample={{...defaultSample(),name:preset.attack?.name??'',frames:preset.attack?.frames??[],gain:p[P.Transient]||30000}} onApply={sample=>useAttack(sample)} onPreview={sample=>useAttack(sample,true)} onClose={()=>setAttackOpen(false)}/>}
@@ -341,7 +344,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded }: { trans
           <div className="knob-bank">{control(P.Frame,'Frame',tableCrc(preset)?v=>`${(v/65535*15+1).toFixed(1)} / 16`:undefined)}{control(P.FrameSpread)}{control(P.Brightness)}{control(P.Osc1Level)}</div><IntervalControls label="Carrier" parameters={p} spec={{mode:P.CarrierPitchMode,amount:P.Coarse,num:P.CarrierRatioNum,den:P.CarrierRatioDen,fine:P.Fine}} disabled={busy} onFields={setFields} control={control}/>
         </>, 'Scan the table with Frame · pressure moves it by default. Spread fans unison copies across neighbouring frames.')}
         <div className="wt-column">
-        {stage('osc2', 'Osc 2', p[P.Osc2Level] > 0 || p[P.PhaseMod] > 0, <>
+        {stage('osc2', 'Osc 2', osc2Active, <>
           <label className="wt-layer-row">Waveform
             <select aria-label="Osc 2 shape" disabled={busy}
               value={p[P.Osc2Shape]===osc2IndependentTable ? osc2IndependentTable : optionValue(P.Osc2Shape,option(P.Osc2Shape,p[P.Osc2Shape]))}
@@ -366,7 +369,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded }: { trans
           <PreviewValues ids={[P.Detune,P.Width,P.FrameSpread,P.EdgeBlend,P.Coarse,P.Fine,P.StackInterval,P.BeatRate]}>{([detune,width,spread,blend,coarse,fine,stack,beat]) => {const values=p.map(v=>v/65535);for(const [id,v] of [[P.Detune,detune],[P.Coarse,coarse],[P.Fine,fine],[P.StackInterval,stack],[P.BeatRate,beat]])values[id]=v;return <UnisonField blend={blend} copies={copies} detune={detune} width={width} spread={spread} pitches={unisonPitches(preset,tuning,values)}/>;}}</PreviewValues>
           {choice(P.UnisonMode,unisonNames,'Unison mode')}<div className="knob-bank">{option(P.UnisonMode,p[P.UnisonMode])===0?control(P.Detune):option(P.UnisonMode,p[P.UnisonMode])===1?control(P.BeatRate):null}{control(P.Width)}{control(P.EdgeBlend)}</div>{option(P.UnisonMode,p[P.UnisonMode])===2&&<IntervalControls label="Stack" parameters={p} spec={{mode:P.StackPitchMode,amount:P.StackInterval,num:P.StackRatioNum,den:P.StackRatioDen}} disabled={busy} onFields={setFields} control={control}/>}{choice(P.PhaseMode,['Random','Reset','Evenly spread'],'Start phase')}<p className="panel-note">Start phase applies to new notes. Reset strengthens the attack; evenly spread can thin a stack at very low detune.</p>
         </>)}
-        {stage('layers', 'Layers', p[P.Noise] > 0 || p[P.Transient] > 0 || p[P.Sub] > 0, <>
+        {stage('layers', 'Layers', attackAndNoiseActive || subActive, <>
           <div className="wt-layer"><h4>Attack &amp; noise</h4>
             <div className="wt-layer-row"><select aria-label="Attack sample" disabled={busy} value={option(P.TransientShape,p[P.TransientShape])===3?'custom':String(option(P.TransientShape,p[P.TransientShape]))} onChange={e=>chooseAttack(e.target.value)}>{transientNames.slice(0,3).map((name,i)=><option key={name} value={i}>{name}</option>)}{preset.attack&&<option value="custom">{preset.attack.name}</option>}<optgroup label="Textures">{factoryAttackSamples.slice(0,3).map((sample,i)=><option key={sample.name} value={`sample:${i}`}>{sample.name}</option>)}</optgroup><optgroup label="Recordings · CC0">{factoryAttackSamples.slice(3).map((sample,i)=><option key={sample.name} value={`sample:${i+3}`}>{sample.name}</option>)}</optgroup><option value="import">Import audio…</option></select><button type="button" disabled={busy} onClick={()=>setAttackOpen(true)}>{preset.attack?'Edit…':'Import…'}</button></div>
             <LayersPicture shape={option(P.TransientShape,p[P.TransientShape])} frames={option(P.TransientShape,p[P.TransientShape])===3?preset.attack?.frames:undefined} level={p[P.Transient]/65535} noise={p[P.Noise]/65535}/>
