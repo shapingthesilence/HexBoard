@@ -1,5 +1,6 @@
 import {useState} from 'react';
-import {Knob} from '../SynthControls.tsx';
+import {Knob,KnobValue} from '../SynthControls.tsx';
+import {centsText,quantityParser} from '../valueEntry.ts';
 import {motionSettings,type Motion} from './motion.mjs';
 export function MotionEditor({value,onChange,onEnd,onApplyAll,classic}:{value?:Partial<Motion>;onChange:(change:Partial<Motion>)=>void;onEnd:()=>void;onApplyAll:()=>void;classic:boolean}){
  const [page,setPage]=useState('Vibrato'),m=motionSettings(value);
@@ -8,6 +9,6 @@ export function MotionEditor({value,onChange,onEnd,onApplyAll,classic}:{value?:P
  <p className="panel-note">Editing the selected region.{classic?' Heard in the browser only; Classic export omits motion.':''}</p>
  <div className="sampler-motion-choices">{page==='Vibrato'&&<label>Depth follows<select aria-label="Vibrato depth source" value={m.source} onChange={e=>{onChange({source:+e.target.value});onEnd();}}><option value={0}>Automatic</option><option value={1}>Motion envelope</option><option value={2}>Key pressure</option><option value={3}>Strike velocity</option></select></label>}
  {page!=='Envelope'&&<label>Waveform<select aria-label="Motion waveform" value={m.shape} onChange={e=>{onChange({shape:+e.target.value});onEnd();}}><option value={0}>Sine</option><option value={1}>Triangle</option></select></label>}
- </div><div className="knob-bank">{knobs.map(([k,label,min,max,unit])=><label className="sampler-knob" key={k}><span>{label}</span><Knob label={'Motion '+label} min={min} max={max} value={m[k]} onChange={v=>onChange({[k]:v})} onRelease={onEnd}/><output>{m[k].toFixed(max<=20?2:0)} {unit}</output></label>)}</div>
+ </div><div className="knob-bank">{knobs.map(([k,label,min,max,unit])=><div className="sampler-knob" key={k}><span>{label}</span><Knob label={'Motion '+label} min={min} max={max} value={m[k]} onChange={v=>onChange({[k]:v})} onRelease={onEnd}/><KnobValue label={'Motion '+label} text={`${unit==='cents'?centsText(m[k]):m[k].toFixed(max<=20?2:0)}${unit?` ${unit}`:''}`} parse={quantityParser(unit,min,max)} onCommit={v=>{onEnd();onChange({[k]:v});onEnd();}}/></div>)}</div>
  <button onClick={onApplyAll}>Use this motion for all regions</button></fieldset>;
 }

@@ -4,6 +4,7 @@ import {curveBend, curveWord} from './envelopeCurve.ts';
 import {defaultFx,validateFx,type FxRack,modulationSeconds} from './schema.ts';
 import tableManifest from './wavetable/factory.json';
 import {fxRoutePatch} from './fxRouting.ts';
+import {signedCents} from './valueEntry.ts';
 // Wavetable patch: mirrors Advanced src/synth/wavetable_patch.h. Normalized U16
 // parameters, two envelope/LFO banks in the Physical Strings layout and sparse
 // source -> parameter routes, carried on the generic engine transport.
@@ -216,9 +217,15 @@ export function effectiveWavetable(p: WavetablePatch, sources: number[]): number
 }
 
 /** Pitch offsets: +-2400 cents around 32768. */
-const offsetCents = (v: number) => { const c = Math.round(Math.max(-1, Math.min(1, (v - 32768) / 32767)) * 2400); return `${c > 0 ? '+' : ''}${c}¢`; };
-const cents = (v: number) => { const c = Math.round((v - 32768) / 32767 * 100); return `${c > 0 ? '+' : ''}${c}¢`; };
+const offsetCents = (v: number) => signedCents(Math.max(-1, Math.min(1, (v - 32768) / 32767)) * 2400);
+const cents = (v: number) => signedCents((v - 32768) / 32767 * 100);
 const pct = (v: number) => `${Math.round(v / 65535 * 100)}%`;
+/** Cents a pitch knob covers across its whole range (a full modulation depth); 0 for other knobs. */
+export function pitchDepthSpan(id: number) {
+  if (id === P.Coarse || id === P.SubCoarse || id === P.Osc2Coarse || (id >= P.Partial1Interval && id <= P.Partial4Interval && (id - P.Partial1Interval) % 7 === 0)) return 65535 / 32767 * 2400;
+  if (id === P.Fine || id === P.SubFine || id === P.Osc2Fine) return 65535 / 32767 * 100;
+  return id === P.Detune ? 50 : 0;
+}
 const seconds = (v: number) => { const t = modulationSeconds(v); return t === 0 ? '0 ms' : t < 1 ? `${Math.round(t * 1000)} ms` : `${t.toFixed(2)} s`; };
 export const cutoffHz = (v: number) => 20 * 2 ** (9.813781 * v);
 const hz = (f: number) => f >= 1000 ? `${(f / 1000).toFixed(f >= 10000 ? 0 : 1)} kHz` : `${Math.round(f)} Hz`;

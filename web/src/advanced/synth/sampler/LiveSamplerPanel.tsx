@@ -234,6 +234,7 @@ function LiveControls({client, loading, settings, disabled, onSaving, onSaved}: 
             return <SamplerMixKnob key={effect.id} label={effect.label} value={toControl(value)}
               min={toControl(effect.min)} max={toControl(effect.max)} neutral={toControl(effect.initial)}
               valueText={decay ? `${(value / 1000).toFixed(2)} s` : `${toControl(value)}%`}
+              describe={control => decay ? `${(control * 10 / 1000).toFixed(2)} s` : `${control}%`}
               disabled={disabled} onChange={next => change(effect.id, decay ? next * 10 : Math.round(next * 65535 / 100))}/>;
           })}
         </div>

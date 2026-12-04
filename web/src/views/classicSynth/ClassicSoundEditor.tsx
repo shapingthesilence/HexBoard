@@ -1,5 +1,6 @@
 import { useMemo, useState, type CSSProperties, type ReactNode } from "react";
-import { Knob, type KnobRoute } from "../../advanced/synth/SynthControls.tsx";
+import { Knob, KnobValue, type KnobRoute } from "../../advanced/synth/SynthControls.tsx";
+import { readoutParser } from "../../advanced/synth/valueEntry.ts";
 import { synthWavetableBaseSamples } from "../../catalogs/index.ts";
 import {
   arpDirectionOptions, arpDivisionOptions, driveLabel, envelopePositionCount, envelopeTimeIndex, envelopeTimeLabel, envelopeTimePosition,
@@ -54,7 +55,8 @@ export function ClassicKnob({ label, value, min, max, format, onChange, routes, 
     <strong>{label}</strong>
     <div className="knob-wrap"><Knob label={label} value={value} min={min} max={max} keyStep={1} valueText={text} routes={routes}
       onChange={(next) => { const stepped = Math.max(min, Math.min(max, Math.round(next))); if (stepped !== value) onChange(stepped); }}/></div>
-    <output>{text}</output>
+    {/* A readout that never changes (Smpl) has nothing to type. */}
+    {format(min) === format(max) ? <output>{text}</output> : <KnobValue label={label} text={text} parse={readoutParser(format, min, max)} onCommit={(next) => { if (next !== value) onChange(next); }}/>}
   </div>;
 }
 
