@@ -83,7 +83,7 @@ export function ColorCalibration({ execute, available }: { execute: Execute; ava
     <div className="calActions"><button type="button" disabled={disabled || applying} onClick={() => { void save(); }}>Save color calibration</button>
       <button type="button" disabled={disabled} onClick={() => { setBypass(false); setProfile(initial); }}>Undo edits</button>
       <button type="button" disabled={disabled} onClick={() => { setBypass(false); setProfile(colorDefaults()); }}>Default correction</button></div>
-    <p className="calHint">Save briefly pauses scanning. Release keys and stop the synth and arpeggiator first. Defaults and Undo apply immediately in RAM; Save retains them.</p>
+    <p className="calHint">Save briefly pauses scanning; you can keep playing. Defaults and Undo apply immediately in RAM; Save retains them.</p>
     <p role="status" className="calStatus" data-error={failed}>{applying ? "Updating LEDs…" : status}</p>
   </section>;
 }

@@ -1,0 +1,46 @@
+.sketchbookPage { display: grid; gap: var(--workspace-gap); margin-top: 8px; }
+.sketchPanel h3 { margin: 0 0 8px; }
+.sketchPanel > p { margin: 0 0 12px; line-height: 1.5; }
+.sketchIdeas { list-style: none; margin: 0; padding: 0; }
+.sketchIdea { display: grid; grid-template-columns: 200px minmax(0, 1fr) auto; gap: 8px 14px; align-items: center; padding: 10px 0; border-top: 1px solid var(--border); }
+.sketchIdea:first-child { border-top: 0; }
+.sketchIdeaRoll { background: #000; border-radius: var(--radius-sm); padding: 4px; }
+.sketchRoll { display: block; width: 100%; height: 44px; }
+.sketchIdeaText { display: grid; gap: 2px; min-width: 0; }
+.sketchIdeaName { display: flex; align-items: center; gap: 8px; font-size: 1rem; }
+.sketchBadge { font-size: .72rem; font-weight: 600; padding: 1px 7px; border-radius: 999px; background: var(--warning-soft); color: var(--warning); }
+.sketchSound { font-weight: 600; filter: brightness(.72) saturate(1.3); }
+:root[data-theme="dark"] .sketchSound { filter: none; }
+.sketchIdeaActions { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 6px; }
+.sketchIdeaActions button { padding: 6px 10px; font-size: .85rem; }
+.sketchIdeaActions button.danger { background: var(--danger); border-color: var(--danger); color: var(--danger-soft); font-weight: 600; }
+.sketchRename { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.sketchRename input { width: 13em; padding: 5px 8px; }
+.sketchRename .sketchErrors { flex-basis: 100%; }
+.sketchWordsTitle { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.sketchWordLists { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 18px; }
+.sketchWordsHeading { display: flex; align-items: baseline; justify-content: space-between; margin-bottom: 6px; }
+.sketchWordsHeading h4 { margin: 0; font-size: .95rem; }
+.sketchWordInput { display: flex; gap: 6px; }
+.sketchWordInput input { flex: 1; min-width: 0; padding: 6px 9px; }
+.sketchErrors { min-height: 0; margin: 4px 0; color: var(--danger); font-size: .82rem; }
+.sketchErrors:empty { display: none; }
+.sketchHint { margin: 4px 0; color: var(--warning); font-size: .82rem; }
+.sketchChips { list-style: none; display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 0; padding: 0; max-height: 220px; overflow: auto; }
+.sketchChips li { display: inline-flex; align-items: center; border-radius: 999px; background: var(--surface-muted); border: 1px solid var(--border); }
+.sketchChips li.fresh { background: var(--brand-soft); border-color: var(--brand); }
+.sketchChips button { border: 0; background: transparent; min-height: 0; box-shadow: none; color: var(--text); font-size: .82rem; line-height: 1.6; }
+.sketchChipWord { padding: 0 2px 0 9px; }
+.sketchChipRemove { padding: 0 8px 0 4px; color: var(--text-soft) !important; }
+.sketchChips button:hover { background: transparent; color: var(--brand); }
+.sketchPreview { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 16px; align-items: center; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.sketchCardPreview { display: block; width: 256px; height: 96px; image-rendering: pixelated; background: #000; border-radius: var(--radius-sm); border: 6px solid #000; box-sizing: content-box; }
+.sketchSamples { list-style: none; margin: 4px 0 8px; padding: 0; line-height: 1.7; }
+.sketchSave { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid var(--border); }
+.sketchSave > span { flex: 1; font-size: .9rem; }
+.sketchDirty { color: var(--warning); font-weight: 600; }
+@media (max-width: 860px) {
+  .sketchIdea { grid-template-columns: minmax(0, 1fr); }
+  .sketchIdeaActions { justify-content: flex-start; }
+  .sketchWordLists, .sketchPreview { grid-template-columns: minmax(0, 1fr); }
+}

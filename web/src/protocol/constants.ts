@@ -58,7 +58,9 @@ export const MessageType = {
   AdvancedObjectListResponse: 0x51,
   AdvancedReadRequest: 0x52,
   AdvancedReadBegin: 0x53,
-  AdvancedDeleteRequest: 0x54
+  AdvancedDeleteRequest: 0x54,
+  SketchbookRequest: 0x58,
+  SketchbookResponse: 0x59
 } as const;
 
 export type MessageTypeValue = (typeof MessageType)[keyof typeof MessageType];

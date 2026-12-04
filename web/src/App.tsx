@@ -11,6 +11,7 @@ import { initialLocation, saveLocation, storedLocation, type AppLocation, type V
 const CalibrationWorkspace = lazy(() => import("./advanced/calibration/CalibrationWorkspace.tsx").then(module => ({ default: module.CalibrationWorkspace })));
 const SynthContext = lazy(() => import("./views/SynthContext.tsx").then(module => ({ default: module.SynthContext })));
 const TuningLayoutEditor = lazy(() => import("./views/TuningLayoutEditor.tsx").then(module => ({ default: module.TuningLayoutEditor })));
+const SketchbookView = lazy(() => import("./advanced/sketchbook/SketchbookView.tsx").then(module => ({ default: module.SketchbookView })));
 const Learn = lazy(() => import("./views/Learn.tsx").then(module => ({ default: module.Learn })));
 type ThemeMode = "light" | "dark";
 
@@ -89,6 +90,8 @@ export function App() {
         return <TuningLayoutEditor transport={transport} deviceHello={deviceHello} />;
       case "calibration":
         return advancedConnected && deviceHello ? <CalibrationWorkspace key={transport.label} transport={transport} hello={deviceHello} /> : null;
+      case "sketchbook":
+        return advancedConnected ? <SketchbookView key={transport.label} transport={transport} /> : null;
       case "synth":
         return <SynthContext transport={transport} hello={deviceHello} />;
     }
@@ -104,7 +107,7 @@ export function App() {
           </div>
         </div>
         <nav className="tabs" aria-label="Main views">
-          {[...views, ...(advancedConnected ? [{ key: "calibration" as const, label: "Calibration" }] : [])].map((view) => (
+          {[...views, ...(advancedConnected ? [{ key: "sketchbook" as const, label: "Sketchbook" }, { key: "calibration" as const, label: "Calibration" }] : [])].map((view) => (
             <button
               key={view.key}
               className={view.key === activeView ? "active" : ""}
