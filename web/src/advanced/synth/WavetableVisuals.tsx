@@ -165,8 +165,12 @@ export function DriveScope({mode, amount, frame, brightness, warpMode, warpAmoun
   }}/>;
 }
 
-/** Copies placed by stereo position and detune; faster shimmer means faster beating. */
-export function UnisonField({copies, detune, width, spread,blend=1,pitches}: {pitches?:{base:number;frequencies:number[]};blend?:number;copies: number; detune: number; width: number; spread: number}) {
+/** How fast a copy's dot pulses for a beat rate: slow beats pulse at their own
+ * rate and fast ones level off near 2 Hz, so wide detune never strobes. */
+export function unisonPulseHz(beatHz: number) { return beatHz < .05 ? 0 : Math.max(.125, beatHz / (1 + beatHz / 2)); }
+/** Copies placed by stereo position (across) and pitch offset (up), low to high;
+ * the middle copy of an odd count plays the note. Faster shimmer means faster beating. */
+export function UnisonField({copies, width, spread, blend = 1, pitches}: {pitches: {base: number; frequencies: number[]}; blend?: number; copies: number; width: number; spread: number}) {
   const root = useRef<SVGSVGElement>(null);
   const dots = useRef<SVGCircleElement[]>([]);
   useLayoutEffect(() => { dots.current = Array.from(root.current!.querySelectorAll('.wt-unison-dot')); }, [copies]);
@@ -180,17 +184,18 @@ export function UnisonField({copies, detune, width, spread,blend=1,pitches}: {pi
       if (dot.style.transform !== transform) dot.style.transform = transform;
     }
   });
-  const offsets=pitches?.frequencies.map(hz=>1200*Math.log2(hz/pitches.base));
-  const cents = offsets?Math.max(...offsets.map(Math.abs)):detune*50,range=Math.max(50,cents);
-  return <svg ref={root} className="wt-unison" viewBox="0 0 260 110" role="img" aria-label={`${copies} unison voices`}>
-    <path className="wt-scope-grid" d="M20 55H240M130 10V100"/>
-    <text className="wt-axis" x="20" y="104">L</text><text className="wt-axis" x="236" y="104">R</text><text className="wt-axis" x="134" y="18">+{cents.toFixed(0)}¢</text>
+  const offsets = pitches.frequencies.map(hz => 1200 * Math.log2(hz / pitches.base));
+  const widest = Math.max(0, ...offsets.map(Math.abs)), range = Math.max(50, widest);
+  // Low copies sit lower left and high ones upper right, leaving the top-left corner for the label.
+  return <svg ref={root} className="wt-unison" viewBox="0 0 260 110" role="img" aria-label={`${copies} unison ${copies === 1 ? 'voice' : 'voices'}, ±${widest.toFixed(0)} cents`}>
+    <path className="wt-scope-grid" d="M20 55H240M130 8V102"/>
+    <text className="wt-axis" x="8" y="59">L</text><text className="wt-axis" x="252" y="59" textAnchor="end">R</text><text className="wt-axis" x="20" y="18">±{widest.toFixed(0)}¢</text>
     {Array.from({length: copies}, (_, c) => {
-      const pos = copies === 1 ? 0 : 2 * c / (copies - 1) - 1, x = 130 + 105 * pos * width, y = 55 - 38 * (offsets?offsets[c]/range:pos*detune);
-      const beat = pitches?Math.abs(pitches.frequencies[c]-pitches.base):Math.abs(220*(2**(pos*cents/1200)-1));
+      const pos = copies === 1 ? 0 : 2 * c / (copies - 1) - 1, x = 130 + 105 * pos * width, y = 55 - 36 * offsets[c] / range;
+      const pulse = unisonPulseHz(Math.abs(pitches.frequencies[c] - pitches.base));
       return <g key={c}>
         <line className="wt-unison-stem" x1={130} y1={55} x2={x} y2={y}/>
-        <circle className="wt-unison-dot" cx={x} cy={y} r={5 + 3 * (1 - Math.abs(pos)) + 2 * spread} data-weight={copies===2?1:1-(1-blend)*Math.abs(pos)} data-period={beat > .05 ? Number(Math.min(4, 1 / beat).toFixed(2)) * 1000 : 0}/>
+        <circle className="wt-unison-dot" cx={x} cy={y} r={5 + 3 * (1 - Math.abs(pos)) + 2 * spread} data-weight={copies===2?1:1-(1-blend)*Math.abs(pos)} data-period={pulse ? Math.round(Math.min(4000, 500 / pulse)) : 0}/>
       </g>;
     })}
   </svg>;
