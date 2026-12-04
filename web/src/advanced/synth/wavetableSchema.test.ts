@@ -2,7 +2,7 @@ import {sampleChecksum} from './wavetableAttack.ts';
 import {describe, expect, it, vi} from 'vitest';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {P, S, wavetableParameters, effectiveWavetable, factoryWavetablePresets, initialWavetable, option, optionValue, routeKey, routesUsed, sourceCount, validWavetable, wavetableFromUnknown, wavetableFromWords, wavetablePreset, wavetableWords, withRoute, wordCount, editCount, wavetableFormat, wavetableDefaultFx, driveCurve, driveGain, driveMakeup} from './wavetableSchema.ts';
+import {P, S, partialBase, wavetableParameters, effectiveWavetable, factoryWavetablePresets, initialWavetable, option, optionValue, routeKey, routesUsed, sourceCount, validWavetable, wavetableFromUnknown, wavetableFromWords, wavetablePreset, wavetableWords, withRoute, wordCount, editCount, wavetableFormat, wavetableDefaultFx, driveCurve, driveGain, driveMakeup} from './wavetableSchema.ts';
 import {wavetableCapacityUs, wavetableCost, filterOpen} from './wavetableBudget.ts';
 import {defaultFx} from './schema.ts';
 import {fxRoutePatch} from './fxRouting.ts';
@@ -22,7 +22,7 @@ describe('wavetable patch', () => {
   });
   it('matches firmware option rounding and route rules', () => {
     for (const id of [P.Unison, P.WarpMode, P.Resonator]) for (let c = 0; c < 4; ++c) expect(option(id, optionValue(id, c))).toBe(c);
-    const bad = initialWavetable(); bad.routes[2] = {source: S.Velocity, destination: P.SubPitchMode, depth: 1};
+    const bad = initialWavetable(); bad.routes[2] = {source: S.Velocity, destination: P.SubReserved, depth: 1};
     expect(validWavetable(bad)).toBe(false);
     bad.routes[2] = {source: S.Pressure, destination: P.WarpMode, depth: 1};
     expect(validWavetable(bad)).toBe(false);
@@ -142,10 +142,10 @@ it('pins the estimate the board enforces (Advanced wavetable_budget_test.cpp)',(
 });
 
 describe('pitch, mono and second oscillator', () => {
-  it('snaps coarse bases to semitones while routes stay continuous', async () => {
-    const {coarseValue, coarseSemitones, modulatable, wavetablePreset} = await import('./wavetableSchema.ts');
-    expect(coarseSemitones(coarseValue(12))).toBeCloseTo(12, 3);  // 16-bit steps: within 0.05 cents.
-    expect(coarseValue(0)).toBe(32768);
+  it('describes pitch offsets in cents while routes stay continuous', async () => {
+    const {modulatable, wavetablePreset} = await import('./wavetableSchema.ts');
+    expect(wavetableParameters[P.Coarse].describe(49152)).toBe('+1200¢');
+    expect(wavetableParameters[P.Osc2Coarse].describe(32768)).toBe('0¢');
     for (const id of [P.Coarse, P.Fine, P.SubCoarse, P.SubFine, P.Osc2Level, P.Osc2Coarse, P.Osc2Fine, P.PhaseMod]) expect(modulatable(id)).toBe(true);
     expect(modulatable(P.Osc2Shape)).toBe(false);
     const sound = {...wavetablePreset('Mono', initialWavetable()), mono: {flags: 2, glideMs: 120}};
@@ -203,7 +203,8 @@ describe('pitch, mono and second oscillator', () => {
     expect(wavetableFromWords(wavetableWords(independent))).toEqual(independent);
     expect(html.indexOf('wt-stage-osc2')).toBeGreaterThan(html.indexOf('wt-stage-oscillator'));
     expect(html.indexOf('wt-stage-osc2')).toBeLessThan(html.indexOf('wt-stage-warp'));
-    for (const label of ['Osc 2 shape', 'Phase mod', 'Carrier unit', 'Fine', 'Voice mode']) expect(html).toContain(label);
+    for (const label of ['Osc 2 shape', 'Phase mod', 'Carrier ratio', 'Offset', 'Fine', 'Voice mode']) expect(html).toContain(label);
+    for (const label of ['Pitch unit', 'Interval stack', 'Tuning steps']) expect(html).not.toContain(label);
   });
 });
 
@@ -214,6 +215,33 @@ it('reserves spectral crossfades for warp sweeps and manual edits at full bright
  p.routes[2]={source:5,destination:P.WarpAmount,depth:65536};expect(wavetableCost(p).us).toBe(1439);
 });
 
+/** Formats before v11 stored a unit per pitched layer; Ratio was 21845. */
+const ratioUnits = (parameters: number[]) => { const p = [...parameters]; for (const id of [P.CarrierReserved, P.SubReserved, P.Osc2Reserved, ...[0, 1, 2, 3].map(partialBase)]) p[id] = 21845; return p; };
+it('recalls v10 interval units and stacks as ratio + cents', () => {
+  const sound = wavetablePreset('Units', initialWavetable()), old = {...JSON.parse(JSON.stringify(sound)), format: 'hexboard.wavetable.v10', parameters: ratioUnits(sound.parameters)};
+  const w = old.parameters as number[];
+  w[P.CarrierReserved] = 65535; w[P.Coarse] = 0;                                         // -2 periods
+  w[P.SubReserved] = 0; w[P.SubCoarse] = 40000;                                           // cents; 1/2 ignored
+  w[P.Osc2Reserved] = 43690; w[P.Osc2Coarse] = 32768 + 7 * 1024;                          // +7 steps
+  w[partialBase(1)] = 21845;                                                              // ratio kept
+  w[P.UnisonMode] = 65535; w[P.UnisonReserved1] = 21845; w[P.UnisonReserved2] = 40000; w[P.UnisonReserved3] = 3; w[P.UnisonReserved4] = 2;
+  old.routes[4] = {source: S.Lfo1, destination: P.UnisonReserved2, depth: 2000};
+  const recalled = wavetableFromUnknown(old), r = recalled.parameters;
+  expect(recalled.format).toBe(wavetableFormat);
+  expect([r[P.CarrierRatioNum], r[P.CarrierRatioDen], r[P.Coarse]]).toEqual([1, 4, 32768]);
+  expect([r[P.SubRatioNum], r[P.SubRatioDen], r[P.SubCoarse]]).toEqual([1, 1, 40000]);
+  expect([r[P.Osc2RatioNum], r[P.Osc2RatioDen]]).toEqual([1, 1]);
+  expect(wavetableParameters[P.Osc2Coarse].describe(r[P.Osc2Coarse])).toBe('+700¢');
+  expect([r[P.Partial2Num], r[P.Partial2Den]]).toEqual([689, 250]);
+  expect(option(P.UnisonMode, r[P.UnisonMode])).toBe(0);
+  expect(recalled.routes[4]).toEqual({source: sourceCount, destination: 0, depth: 0});
+  w[P.UnisonMode] = 32767;
+  expect(option(P.UnisonMode, wavetableFromUnknown(old).parameters[P.UnisonMode])).toBe(1);
+  // The current format keeps reserved words at zero.
+  expect(() => wavetableFromUnknown({...JSON.parse(JSON.stringify(sound)), parameters: ratioUnits(sound.parameters)})).toThrow();
+  expect(factoryWavetablePresets.find(p => p.name === 'Ratio Cloud')!.parameters[P.UnisonMode]).toBe(optionValue(P.UnisonMode, 1));
+});
+
 it('upgrades v8 presets while preserving the sound and saves explicit zero controls', () => {
   const factory = factoryWavetablePresets[1];
   const attack = {name:factory.attack!.name,frames:factory.attack!.frames.filter((_,i)=>!(i&1))};
@@ -222,7 +250,7 @@ it('upgrades v8 presets while preserving the sound and saves explicit zero contr
   parameters[P.AttackCrcLow] = crc & 65535;
   parameters[P.AttackCrcHigh] = crc >>> 16;
   const sound = {...factory,attack,parameters};
-  const legacy = {...sound, format: 'hexboard.wavetable.v8', parameters: sound.parameters.slice(0, 100)};
+  const legacy = {...sound, format: 'hexboard.wavetable.v8', parameters: ratioUnits(sound.parameters).slice(0, 100)};
   expect(wavetableFromUnknown(JSON.parse(JSON.stringify(legacy)))).toEqual(sound);
   const migrated = wavetableFromUnknown(legacy);
   migrated.parameters[P.Osc1Level] = 0;

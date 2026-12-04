@@ -27,7 +27,7 @@ export function wavetableCost(p: WavetablePatch & {effects?: FxRack}): Wavetable
   const cycles = {
     oscillator: 20 + (blend ? 82 : 52),  // Copy cost includes the per-sample pitch ramp.
     unison: (copies - 1) * (blend ? 82 : 52),
-    intervals: option(P.UnisonMode,p.parameters[P.UnisonMode]) ? copies*(option(P.UnisonMode,p.parameters[P.UnisonMode])===2?8:4) : 0,
+    intervals: option(P.UnisonMode,p.parameters[P.UnisonMode]) ? copies*4 : 0,
     warp: warp === 0 ? 0 : copies * (warp === 4 ? 17 : 12),
     warpControl: warp === 4 ? 20 : warp === 3 ? 40 : warp === 2 ? 5 : 0,
     layers: (wavetableAmountActive(p, P.Noise) ? 8 : 0) + (wavetableAmountActive(p, P.Transient) ? 24+(stereoAttack?24:0)+(option(P.AttackPlayback,p.parameters[P.AttackPlayback])?4:0) : 0) + (wavetableAmountActive(p, P.Sub) ? 10 : 0),

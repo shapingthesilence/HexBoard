@@ -1,18 +1,17 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react';
-import {P,option,optionValue,pitchNames} from './wavetableSchema.ts';
-import {bipolar,defaultTuning,gridOffset,intervalDescription,intervalPitch,intervalValue,parseRatio,ratioText,type TuningGrid} from './wavetableIntervals.ts';
-export interface IntervalSpec{mode:number;amount:number;num:number;den:number;fine?:number}
-/** Pitch as a unit, an optional ratio, and offset knobs. `before` places related knobs on the same row. */
+import {partialBase} from './wavetableSchema.ts';
+import {bipolar,intervalPitch,intervalValue,offsetDescription,parseRatio,ratioText} from './wavetableIntervals.ts';
+export interface IntervalSpec{amount:number;num:number;den:number;fine?:number}
+/** Common ratios offered beside the ratio field, named by the interval they make. */
+export const ratioChoices:[string,string][]=[['1/4','Two octaves down'],['1/3','Octave and fifth down'],['1/2','Octave down'],['1/1','Unison'],['5/4','Major third'],['4/3','Fourth'],['3/2','Fifth'],['5/3','Major sixth'],['7/4','Harmonic seventh'],['2/1','Octave'],['3/1','Octave and fifth'],['4/1','Two octaves']];
+/** Pitch as a ratio of the played note, plus Offset and Fine in cents: the same in every tuning. `before` places related knobs on the same row. */
 export function IntervalControls({label,parameters:p,spec,disabled,onFields,control,before}:{label:string;parameters:number[];spec:IntervalSpec;disabled:boolean;onFields:(values:Record<number,number>)=>void;control:(id:number,label?:string,describe?:(v:number)=>string)=>ReactNode;before?:ReactNode}){
- const mode=option(spec.mode,p[spec.mode]);
  const [text,setText]=useState(ratioText(p[spec.num],p[spec.den])),[invalid,setInvalid]=useState(false);
  useEffect(()=>{setText(ratioText(p[spec.num],p[spec.den]));setInvalid(false);},[p[spec.num],p[spec.den]]);
  const commit=()=>{const ratio=parseRatio(text);setInvalid(!ratio);if(ratio)onFields({[spec.num]:ratio[0],[spec.den]:ratio[1]});};
- const help=mode===1?'Ratio stays relative to the played note in every tuning.':mode===2?'Whole steps follow the board’s current tuning, including unequal intervals.':mode===3?'A period follows the tuning’s repeat interval.':'Cents are a fixed frequency interval.';
  return <div className="wt-interval">
-  <div className="wt-interval-fields"><label title={help}>Pitch unit<select aria-label={`${label} unit`} disabled={disabled} value={mode} onChange={e=>onFields({[spec.mode]:optionValue(spec.mode,Number(e.target.value)),[spec.amount]:32768})}>{pitchNames.map((name,i)=><option key={name} value={i}>{name}</option>)}</select></label>
-  {mode===1&&<label title="A ratio to the played note, such as 3/2">Ratio<input aria-label={`${label} ratio`} value={text} list="wt-ratio-choices" disabled={disabled} aria-invalid={invalid} onChange={e=>setText(e.target.value)} onBlur={commit} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/>{invalid&&<small role="alert">Use a positive ratio such as 3/2, between 1/32 and 32.</small>}</label>}</div>
-  <div className="knob-bank">{before}{control(spec.amount,mode===1?'Offset':'Interval',v=>intervalDescription(mode,v))}{spec.fine!==undefined&&control(spec.fine,'Fine')}</div>
+  <div className="wt-interval-fields"><label title="A multiple of the played note’s frequency: 2 is an octave up, 3/2 a fifth up, 1/2 an octave down. It sounds the same in every tuning.">Ratio<input aria-label={`${label} ratio`} value={text} list="wt-ratio-choices" disabled={disabled} aria-invalid={invalid} onChange={e=>setText(e.target.value)} onBlur={commit} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/>{invalid&&<small role="alert">Use a positive ratio such as 3/2, between 1/32 and 32.</small>}</label></div>
+  <div className="knob-bank">{before}{control(spec.amount,'Offset',offsetDescription)}{spec.fine!==undefined&&control(spec.fine,'Fine')}</div>
  </div>;
 }
 export function PartialsDialog({children,actions,onClose}:{children:ReactNode;actions?:ReactNode;onClose:()=>void}){
@@ -27,29 +26,23 @@ const levelHeight=(level:number)=>ringHeight*level**.6,heightLevel=(height:numbe
 /** How much of a partial is still sounding at depth t (0 = note start, 1 = the back of the picture). */
 export const partialRing=(level:number,decay:number,t:number)=>level*Math.exp(-3.2*t/(.08+decay));
 /** The pitch of one partial in octaves above the played note. */
-export const partialOctaves=(grid:TuningGrid,part:number[])=>intervalPitch(grid,grid.root,partMode(part),part[1],part[2],part[3])-grid.root;
-const partMode=(part:number[])=>option(P.Partial1Mode,part[0]);
-/** The stored interval amount that puts a partial closest to a pitch, in its own unit. */
-export function partialAmountFor(grid:TuningGrid,part:number[],octaves:number){
- const mode=partMode(part);
- if(mode===2){let best=0,error=Infinity;for(let steps=-32;steps<=32;++steps){const e=Math.abs(gridOffset(grid,grid.root,steps)-grid.root-octaves);if(e<error){error=e;best=steps;}}return intervalValue(best,32);}
- if(mode===3)return intervalValue(Math.max(-2,Math.min(2,Math.round(octaves/grid.period))),2);
- return intervalValue(octaves-(mode===1?Math.log2(part[2]/part[3]):0),2);
-}
+export const partialOctaves=(part:number[])=>intervalPitch(0,part[1],part[2],part[3]);
+/** The stored offset that puts a partial closest to a pitch, keeping its ratio. */
+export const partialAmountFor=(part:number[],octaves:number)=>intervalValue(octaves-Math.log2(part[2]/part[3]),2);
 const ratioLabel=(octaves:number)=>{const r=2**octaves;return `×${r>=10?r.toFixed(1):r.toFixed(2)}`;};
 /** Four resonances drawn as they ring out: across is pitch, up is level, depth is time, and the strip on the right is stereo position.
  * Drag a numbered handle sideways to retune it and up or down for level; drag a dot in the stereo strip to pan. */
-export function PartialsPicture({parts,grid=defaultTuning,active,disabled,onActive,onFields}:{parts:number[][];grid?:TuningGrid;active?:number;disabled?:boolean;onActive:(index?:number)=>void;onFields:(values:Record<number,number>)=>void}){
+export function PartialsPicture({parts,active,disabled,onActive,onFields}:{parts:number[][];active?:number;disabled?:boolean;onActive:(index?:number)=>void;onFields:(values:Record<number,number>)=>void}){
  const svg=useRef<SVGSVGElement>(null);
- const pitches=parts.map(part=>partialOctaves(grid,part)),levels=parts.map(part=>part[4]/65535),decays=parts.map(part=>part[5]/65535),pans=parts.map(part=>bipolar(part[6]));
+ const pitches=parts.map(partialOctaves),levels=parts.map(part=>part[4]/65535),decays=parts.map(part=>part[5]/65535),pans=parts.map(part=>bipolar(part[6]));
  const low=Math.min(-.5,Math.floor(Math.min(...pitches)-.3)),high=Math.max(4.5,Math.ceil(Math.max(...pitches)+.3));
  const x=(octaves:number)=>ringLeft+(octaves-low)/(high-low)*(ringRight-ringLeft),panX=(pan:number)=>(panLeft+panRight)/2+pan*(panRight-panLeft-14)/2;
  const point=(event:{clientX:number;clientY:number})=>{const box=svg.current!.getBoundingClientRect();return {x:(event.clientX-box.left)/box.width*720,y:(event.clientY-box.top)/box.height*pictureHeight};};
  const drag=(index:number,kind:'tone'|'pan')=>(event:React.PointerEvent<SVGElement>)=>{
-  if(disabled||!(event.buttons&1))return;const at=P.Partial1Mode+index*7,q=point(event);
+  if(disabled||!(event.buttons&1))return;const at=partialBase(index),q=point(event);
   if(kind==='pan'){onFields({[at+6]:Math.round((Math.max(-1,Math.min(1,(q.x-(panLeft+panRight)/2)/((panRight-panLeft)/2)))+1)*.5*65535)});return;}
   const octaves=low+(q.x-ringLeft)/(ringRight-ringLeft)*(high-low);
-  onFields({[at+1]:partialAmountFor(grid,parts[index],octaves),[at+4]:Math.round(heightLevel(ringBase-q.y)*65535)});
+  onFields({[at+1]:partialAmountFor(parts[index],octaves),[at+4]:Math.round(heightLevel(ringBase-q.y)*65535)});
  };
  const grab=(index:number)=>(event:React.PointerEvent<SVGElement>)=>{if(disabled)return;event.currentTarget.setPointerCapture(event.pointerId);onActive(index);};
  const ridge=(index:number,slice:number)=>{const t=slice/(ringSlices-1),h=levelHeight(partialRing(levels[index],decays[index],t)),cx=x(pitches[index])+slice*ringDx,y=ringBase+slice*ringDy,w=15;

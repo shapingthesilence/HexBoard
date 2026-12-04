@@ -7,28 +7,30 @@ import {fxRoutePatch} from './fxRouting.ts';
 // Wavetable patch: mirrors Advanced src/synth/wavetable_patch.h. Normalized U16
 // parameters, two envelope/LFO banks in the Physical Strings layout and sparse
 // source -> parameter routes, carried on the generic engine transport.
-export const wavetableEngine = 7, wavetableSchema = 11;
+export const wavetableEngine = 7, wavetableSchema = 12;
 export const P = {
   Frame: 0, FrameSpread: 1, Unison: 2, Detune: 3, Width: 4, WarpMode: 5, WarpAmount: 6, WarpBias: 7, Brightness: 8,
-  Noise: 9, Transient: 10, TransientShape: 11, Sub: 12, SubPitchMode: 13, SubShape: 14,
+  Noise: 9, Transient: 10, TransientShape: 11, Sub: 12, SubReserved: 13, SubShape: 14,
   Cutoff: 15, Resonance: 16, FilterMode: 17, KeyTrack: 18, FilterStereo: 19,
   AmpAttack: 20, AmpDecay: 21, AmpSustain: 22, AmpRelease: 23,
   Resonator: 24, ResonatorMix: 25, ResonatorTune: 26, ResonatorDecay: 27,
   Level: 28, Osc2Frame: 29, EdgeBlend: 30, PhaseMode: 31, TableLow: 32, TableHigh: 33,
   // Amp envelope segment curves: 32768 is a straight line (envelopeCurve.ts).
   AmpAttackCurve: 34, AmpDecayCurve: 35, AmpReleaseCurve: 36,
-  // Pitch: coarse +-24 semitones, fine +-100 cents (32768 unchanged).
+  // Pitch: offset +-2400 cents, fine +-100 cents (32768 unchanged).
   Coarse: 37, Fine: 38, SubCoarse: 39, SubFine: 40,
   // Second oscillator and its phase modulation of the wavetable (0..1 cycle).
   Osc2Shape: 41, Osc2Level: 42, Osc2Coarse: 43, Osc2Fine: 44, PhaseMod: 45,
-  CarrierPitchMode:46, CarrierRatioNum:47, CarrierRatioDen:48, SubRatioNum:49, SubRatioDen:50,
-  Osc2PitchMode:51, Osc2RatioNum:52, Osc2RatioDen:53, UnisonMode:54, BeatRate:55,
-  StackPitchMode:56, StackInterval:57, StackRatioNum:58, StackRatioDen:59,
+  // Every pitched layer is a ratio of the played note plus a cents offset.
+  // Reserved words held schema 11's interval units and unison stack; they stay 0.
+  CarrierReserved:46, CarrierRatioNum:47, CarrierRatioDen:48, SubRatioNum:49, SubRatioDen:50,
+  Osc2Reserved:51, Osc2RatioNum:52, Osc2RatioDen:53, UnisonMode:54, BeatRate:55,
+  UnisonReserved1:56, UnisonReserved2:57, UnisonReserved3:58, UnisonReserved4:59,
   BodyLevel:60, NaturalTuned:61, BodyMotion:62, BodyAir:63,
-  Partial1Mode:64, Partial1Interval:65, Partial1Num:66, Partial1Den:67, Partial1Level:68, Partial1Decay:69, Partial1Pan:70,
-  Partial2Mode:71, Partial2Interval:72, Partial2Num:73, Partial2Den:74, Partial2Level:75, Partial2Decay:76, Partial2Pan:77,
-  Partial3Mode:78, Partial3Interval:79, Partial3Num:80, Partial3Den:81, Partial3Level:82, Partial3Decay:83, Partial3Pan:84,
-  Partial4Mode:85, Partial4Interval:86, Partial4Num:87, Partial4Den:88, Partial4Level:89, Partial4Decay:90, Partial4Pan:91,
+  Partial1Reserved:64, Partial1Interval:65, Partial1Num:66, Partial1Den:67, Partial1Level:68, Partial1Decay:69, Partial1Pan:70,
+  Partial2Reserved:71, Partial2Interval:72, Partial2Num:73, Partial2Den:74, Partial2Level:75, Partial2Decay:76, Partial2Pan:77,
+  Partial3Reserved:78, Partial3Interval:79, Partial3Num:80, Partial3Den:81, Partial3Level:82, Partial3Decay:83, Partial3Pan:84,
+  Partial4Reserved:85, Partial4Interval:86, Partial4Num:87, Partial4Den:88, Partial4Level:89, Partial4Decay:90, Partial4Pan:91,
   AttackFrames:92,AttackCrcLow:93,AttackCrcHigh:94,AttackRoot:95,AttackPlayback:96,
   // Per-voice drive ahead of the filter, and the filter switch (0 = filter in use).
   DriveMode:97, Drive:98, FilterBypass:99,
@@ -59,15 +61,16 @@ export function driveCurve(mode: number, x: number) {
 export const transientNames = ['Click', 'Tonal pop', 'Air puff', 'Custom sample'] as const;
 export const shapeNames = ['Sine', 'Triangle', 'Saw', 'Square'] as const;
 const optionCounts: Record<number, number> = {[P.Unison]: 7, [P.WarpMode]: 5, [P.TransientShape]: 4,[P.AttackPlayback]:2,[P.DriveMode]:4,[P.FilterBypass]:2, [P.SubShape]: 2, [P.FilterMode]: filterNames.length, [P.Resonator]: 4, [P.PhaseMode]:3,[P.Osc2Shape]:6};
-export const pitchNames = ['Cents', 'Ratio', 'Tuning steps', 'Tuning periods'] as const;
-export const unisonNames = ['Cents', 'Beats / second', 'Interval stack'] as const;
+export const unisonNames = ['Cents', 'Beats / second'] as const;
 export const bodyMotionNames = ['Continuous sweep', 'Snapped pitches', 'Crossfaded pitches', 'Partial levels'] as const;
-export const partialField = (id:number) => id >= P.Partial1Mode && id < P.AttackFrames ? (id-P.Partial1Mode)%7 : -1;
-const pitchModeIds=new Set<number>([P.CarrierPitchMode,P.SubPitchMode,P.Osc2PitchMode,P.StackPitchMode]);
-export const isPitchMode = (id:number) => pitchModeIds.has(id) || partialField(id)===0;
-const ratioIds=new Set<number>([P.CarrierRatioNum,P.CarrierRatioDen,P.SubRatioNum,P.SubRatioDen,P.Osc2RatioNum,P.Osc2RatioDen,P.StackRatioNum,P.StackRatioDen]);
+export const partialField = (id:number) => id >= P.Partial1Reserved && id < P.AttackFrames ? (id-P.Partial1Reserved)%7 : -1;
+/** The first word of partial j (0..3); its fields follow in order. */
+export const partialBase = (j:number) => P.Partial1Reserved+7*j;
+const reservedIds=new Set<number>([P.CarrierReserved,P.SubReserved,P.Osc2Reserved,P.UnisonReserved1,P.UnisonReserved2,P.UnisonReserved3,P.UnisonReserved4]);
+export const isReserved = (id:number) => reservedIds.has(id) || partialField(id)===0;
+const ratioIds=new Set<number>([P.CarrierRatioNum,P.CarrierRatioDen,P.SubRatioNum,P.SubRatioDen,P.Osc2RatioNum,P.Osc2RatioDen]);
 export const isRatioWord = (id:number) => ratioIds.has(id) || partialField(id)===2 || partialField(id)===3;
-export const options = (id: number) => isPitchMode(id)||id===P.BodyMotion?4:id===P.UnisonMode?3:optionCounts[id] ?? 0;
+export const options = (id: number) => id===P.BodyMotion?4:id===P.UnisonMode?2:optionCounts[id] ?? 0;
 export const discrete = (id: number) => options(id) !== 0;
 // Original LP/BP/HP presets use slots 0, 3 and 6 on the expanded scale.
 const filterFromSlot = [0, 3, 4, 1, 5, 6, 2];
@@ -84,11 +87,8 @@ export function optionValue(id: number, choice: number) {
   const slot = id === P.FilterMode ? filterFromSlot.indexOf(choice) : choice;
   return n < 2 || slot < 0 || slot >= n ? 0 : Math.floor(slot * 65535 / (n - 1));
 }
-export const modulatable = (id: number, _source?: number) => id >= 0 && (id < P.TableLow || (id >= P.Coarse && id < parameterCount)) && !discrete(id) && !isRatioWord(id) && !(id>=P.AttackFrames&&id<=P.AttackRoot);
+export const modulatable = (id: number, _source?: number) => id >= 0 && (id < P.TableLow || (id >= P.Coarse && id < parameterCount)) && !discrete(id) && !isRatioWord(id) && !isReserved(id) && !(id>=P.AttackFrames&&id<=P.AttackRoot);
 export const osc2Names = ['Sine', 'Triangle', 'Saw', 'Square', 'Noise', 'Current wavetable'] as const;
-/** Coarse +-24 semitones (32768 centered); whole-semitone base values. */
-export const coarseSemitones = (v: number) => (v - 32768) / 32767 * 24;
-export const coarseValue = (semitones: number) => Math.round(32768 + Math.max(-24, Math.min(24, Math.round(semitones))) * 32767 / 24);
 export const validModSetting = (id: number, v: number) => Number.isInteger(v) && v >= 0 && v <= 65535 && ((id !== 7 && id !== 10 && id !== 14) || v === 0 || v === 65535) && (id !== 9 || v % 13107 === 0);
 /** Bipolar: signed sources move the target both ways around its base value. */
 export const bipolarSource = (source: number, p?: WavetablePatch) => source === S.TiltX || source === S.TiltY || source === S.Joystick || ((source === S.Lfo1 || source === S.Lfo2) && !p?.mod[source === S.Lfo1 ? 0 : 1][14]);
@@ -96,8 +96,10 @@ export const bipolarSource = (source: number, p?: WavetablePatch) => source === 
 export interface WavetableRoute {source: number; destination: number; depth: number}
 export interface WavetablePatch {parameters: number[]; mod: [number[], number[]]; routes: WavetableRoute[]}
 const legacyWavetableFormat = 'hexboard.wavetable.v8';
-const previousWavetableFormat = 'hexboard.wavetable.v9';
-export const wavetableFormat = 'hexboard.wavetable.v10';
+const olderWavetableFormat = 'hexboard.wavetable.v9';
+// v10 kept a unit per pitched layer and the unison interval stack.
+const previousWavetableFormat = 'hexboard.wavetable.v10';
+export const wavetableFormat = 'hexboard.wavetable.v11';
 const defaultOsc1Level = 65535, defaultAmpVelocity = 65535;
 /** mono: Physical Strings' shared voice mode, priority and glide. */
 export interface WavetablePreset extends WavetablePatch {format: typeof wavetableFormat; name: string; effects: FxRack; table?: {id:string;name:string}; mono?: MonoConfig; attack?:AttackSample}
@@ -107,7 +109,7 @@ const unused = (): WavetableRoute => ({source: sourceCount, destination: 0, dept
 
 export const attackCrc=(p:WavetablePatch)=>(p.parameters[P.AttackCrcLow]|p.parameters[P.AttackCrcHigh]<<16)>>>0;
 export function validWavetable(p: WavetablePatch): boolean {
-  if (!Array.isArray(p.parameters) || p.parameters.length !== parameterCount || p.parameters.some((v,i) => !Number.isInteger(v) || v < 0 || v > 65535 || (isRatioWord(i)&&v===0))) return false;
+  if (!Array.isArray(p.parameters) || p.parameters.length !== parameterCount || p.parameters.some((v,i) => !Number.isInteger(v) || v < 0 || v > 65535 || (isRatioWord(i)&&v===0) || (isReserved(i)&&v!==0))) return false;
   const descriptor=p.parameters[P.AttackFrames];
   if(!validAttackDescriptor(descriptor)||(!descriptor&&(attackCrc(p)||option(P.TransientShape,p.parameters[P.TransientShape])===3)))return false;
   if (!Array.isArray(p.mod) || p.mod.length !== 2 || p.mod.some(m => !Array.isArray(m) || m.length !== modSettingCount || m.some((v, i) => !validModSetting(i, v)))) return false;
@@ -121,7 +123,7 @@ export function initialWavetable(): WavetablePatch {
   routes[0] = {source: S.Pressure, destination: P.Frame, depth: 26000};
   routes[1] = {source: S.Velocity, destination: P.Cutoff, depth: 0};
   const parameters = [22000, 8000, optionValue(P.Unison, 2), 23600, 65535, 0, 0, 65535, 65535,
-      0, 0, 0, 0, optionValue(P.SubPitchMode,1), 0,
+      0, 0, 0, 0, 0, 0,
       65535, 6000, 0, 0, 32768,
       10650, 37740, 52428, 37740,
       0, 26000, 0, 40000,
@@ -129,31 +131,51 @@ export function initialWavetable(): WavetablePatch {
       32768, 32768, 32768,
       32768, 32768, 32768, 32768, 0, 0, 32768, 32768, 0];
   parameters.push(...Array(parameterCount-parameters.length).fill(0));
-  for(const id of [P.CarrierPitchMode,P.Osc2PitchMode,P.StackPitchMode])parameters[id]=optionValue(id,1);
-  for(const id of [P.CarrierRatioNum,P.CarrierRatioDen,P.SubRatioNum,P.Osc2RatioNum,P.Osc2RatioDen,P.StackRatioDen])parameters[id]=1;
-  parameters[P.SubRatioDen]=2;parameters[P.StackRatioNum]=3;parameters[P.StackRatioDen]=2;
+  for(const id of [P.CarrierRatioNum,P.CarrierRatioDen,P.SubRatioNum,P.Osc2RatioNum,P.Osc2RatioDen])parameters[id]=1;
+  parameters[P.SubRatioDen]=2;
   parameters[P.AttackRoot]=34125;
   parameters[P.Osc1Level]=defaultOsc1Level;
   parameters[P.AmpVelocity]=defaultAmpVelocity;
-  parameters[P.BeatRate]=16384;parameters[P.StackInterval]=32768;parameters[P.BodyLevel]=21845;parameters[P.NaturalTuned]=65535;parameters[P.BodyAir]=26000;
+  parameters[P.BeatRate]=16384;parameters[P.BodyLevel]=21845;parameters[P.NaturalTuned]=65535;parameters[P.BodyAir]=26000;
   const nums=[1,689,1351,8933],dens=[1,250,250,1000],weights=[19661,22937,14418,8519],decays=[65535,45875,29491,18350],pans=[27852,42925,17367,53411];
-  for(let j=0;j<4;++j){const at=P.Partial1Mode+7*j;parameters.splice(at,7,optionValue(at,1),32768,nums[j],dens[j],weights[j],decays[j],pans[j]);}
+  for(let j=0;j<4;++j)parameters.splice(partialBase(j),7,0,32768,nums[j],dens[j],weights[j],decays[j],pans[j]);
   return {parameters,mod:[[...defaultMod],[...defaultMod]],routes};
 }
 function validTableRef(value:unknown):{id:string;name:string}|undefined {if(value===undefined)return undefined;const v=value as {id?:unknown;name?:unknown};if(!v||typeof v.id!=='string'||!v.id||v.id.length>100||typeof v.name!=='string'||!v.name||v.name.length>80)throw Error('Invalid table reference.');return {id:v.id,name:v.name};}
+/** Mirrors WavetableSynth::retireIntervalUnits: v10 and earlier units and stacks
+ * become ratio + cents. Cents and ratios are exact, periods become octave
+ * ratios and steps become 100-cent steps; stacks become cents unison. */
+export function retireIntervalUnits(p: WavetablePatch) {
+  const w = p.parameters;
+  const convert = (unitId: number, amountId: number, numId: number, denId: number) => {
+    const unit = Math.floor((w[unitId] * 3 + 32767) / 65535), offset = Math.max(-1, Math.min(1, (w[amountId] - 32768) / 32767));
+    if (unit === 0 || unit === 2) w[numId] = w[denId] = 1;
+    if (unit === 2) w[amountId] = Math.round(32768 + Math.max(-2400, Math.min(2400, Math.round(32 * offset) * 100)) / 2400 * 32767);
+    if (unit === 3) { const n = Math.round(2 * offset); w[numId] = n > 0 ? 2 ** n : 1; w[denId] = n < 0 ? 2 ** -n : 1; w[amountId] = 32768; }
+    w[unitId] = 0;
+  };
+  convert(P.CarrierReserved, P.Coarse, P.CarrierRatioNum, P.CarrierRatioDen);
+  convert(P.SubReserved, P.SubCoarse, P.SubRatioNum, P.SubRatioDen);
+  convert(P.Osc2Reserved, P.Osc2Coarse, P.Osc2RatioNum, P.Osc2RatioDen);
+  for (let j = 0; j < 4; ++j) { const at = partialBase(j); convert(at, at + 1, at + 2, at + 3); }
+  w[P.UnisonMode] = Math.floor((w[P.UnisonMode] * 2 + 32767) / 65535) === 1 ? optionValue(P.UnisonMode, 1) : 0;
+  for (const id of [P.UnisonReserved1, P.UnisonReserved2, P.UnisonReserved3, P.UnisonReserved4]) w[id] = 0;
+  p.routes = p.routes.map(r => r.source !== sourceCount && isReserved(r.destination) ? unused() : r);
+}
 export const tableCrc=(p:WavetablePatch)=>(p.parameters[P.TableLow]|p.parameters[P.TableHigh]<<16)>>>0;
 export function wavetableFromUnknown(value: unknown): WavetablePreset {
   const p = value as (Partial<Omit<WavetablePreset, 'format'>> & {format?: string}) | undefined;
-  if (!p || typeof p !== 'object' || (p.format !== wavetableFormat && p.format !== previousWavetableFormat && p.format !== legacyWavetableFormat)) throw Error('Unsupported wavetable preset format.');
+  if (!p || typeof p !== 'object' || (p.format !== wavetableFormat && p.format !== previousWavetableFormat && p.format !== olderWavetableFormat && p.format !== legacyWavetableFormat)) throw Error('Unsupported wavetable preset format.');
   if (typeof p.name !== 'string' || !p.name.trim() || p.name.length > 80) throw Error('Give the preset a name.');
   const patch = {parameters: [...(p.parameters ?? [])], mod: [[...(p.mod?.[0] ?? [])], [...(p.mod?.[1] ?? [])]] as [number[], number[]], routes: (p.routes ?? []).map(r => ({...r}))};
   if (p.format === legacyWavetableFormat) {
     if (patch.parameters.length !== 100) throw Error('Invalid version 8 wavetable parameters.');
     patch.parameters.push(defaultOsc1Level, defaultAmpVelocity);
   }
+  if (p.format !== wavetableFormat && patch.parameters.length === parameterCount) retireIntervalUnits(patch);
   if (!validWavetable(patch)) throw Error('This wavetable preset has invalid settings or routes.');
   const attack=validateAttack(p.attack);
-  if(p.format!==wavetableFormat&&attack?.encoding)throw Error('Use the current format for 32 kHz attacks.');
+  if(p.format!==wavetableFormat&&p.format!==previousWavetableFormat&&attack?.encoding)throw Error('Use the current format for 32 kHz attacks.');
   if(attackDescriptor(attack)!==patch.parameters[P.AttackFrames]||(attack?sampleChecksum(attack.frames):0)!==attackCrc(patch))throw Error('The attack sample does not match this sound.');
   return {format: wavetableFormat, attack, name: p.name.trim(), table:validTableRef(p.table), effects:validateFx(p.effects ?? wavetableDefaultFx()), mono: validateMono(p.mono), ...patch};
 }
@@ -193,7 +215,8 @@ export function effectiveWavetable(p: WavetablePatch, sources: number[]): number
   return values.map(v => Math.max(0, Math.min(1, v)));
 }
 
-const semis = (v: number) => { const n = coarseSemitones(v), r = Math.round(n * 10) / 10; return `${r > 0 ? '+' : ''}${Number.isInteger(r) ? r : r.toFixed(1)} st`; };
+/** Pitch offsets: +-2400 cents around 32768. */
+const offsetCents = (v: number) => { const c = Math.round(Math.max(-1, Math.min(1, (v - 32768) / 32767)) * 2400); return `${c > 0 ? '+' : ''}${c}¢`; };
 const cents = (v: number) => { const c = Math.round((v - 32768) / 32767 * 100); return `${c > 0 ? '+' : ''}${c}¢`; };
 const pct = (v: number) => `${Math.round(v / 65535 * 100)}%`;
 const seconds = (v: number) => { const t = modulationSeconds(v); return t === 0 ? '0 ms' : t < 1 ? `${Math.round(t * 1000)} ms` : `${t.toFixed(2)} s`; };
@@ -218,7 +241,7 @@ export const wavetableParameters: ParameterInfo[] = [
   {name: 'Transient', describe: pct},
   {name: 'Transient shape', describe: v => transientNames[option(P.TransientShape, v)]},
   {name: 'Sub level', describe: pct},
-  {name: 'Sub interval unit', describe: v => pitchNames[option(P.SubPitchMode,v)]},
+  {name: 'Reserved', describe: v => String(v)},
   {name: 'Sub shape', describe: v => option(P.SubShape, v) ? 'Triangle' : 'Sine'},
   {name: 'Cutoff', describe: v => hz(cutoffHz(v / 65535))},
   {name: 'Resonance', describe: pct},
@@ -241,25 +264,23 @@ export const wavetableParameters: ParameterInfo[] = [
   {name: 'Table identity', describe: v => String(v)},
   {name: 'Table identity', describe: v => String(v)},
   ...(['Attack', 'Decay', 'Release'] as const).map(name => ({name: `${name} curve`, describe: (v: number) => { const b = curveBend(v); return b === 0 ? 'Straight' : `${b < 0 ? 'Fast' : 'Slow'} ${Math.round(Math.abs(b) * 100)}%`; }})),
-  {name: 'Coarse', describe: semis}, {name: 'Fine', describe: cents}, {name: 'Sub coarse', describe: semis}, {name: 'Sub fine', describe: cents},
-  {name: 'Osc 2 shape', describe: v => osc2Names[option(P.Osc2Shape, v)]}, {name: 'Osc 2 level', describe: pct}, {name: 'Osc 2 coarse', describe: semis}, {name: 'Osc 2 fine', describe: cents},
+  {name: 'Offset', describe: offsetCents}, {name: 'Fine', describe: cents}, {name: 'Sub offset', describe: offsetCents}, {name: 'Sub fine', describe: cents},
+  {name: 'Osc 2 shape', describe: v => osc2Names[option(P.Osc2Shape, v)]}, {name: 'Osc 2 level', describe: pct}, {name: 'Osc 2 offset', describe: offsetCents}, {name: 'Osc 2 fine', describe: cents},
   {name: 'Phase mod', describe: v => `${(v / 65535 * 360).toFixed(0)}° peak`},
-  {name:'Carrier interval unit',describe:v=>pitchNames[option(P.CarrierPitchMode,v)]},
+  {name:'Reserved',describe:v=>String(v)},
   ...['Carrier numerator','Carrier denominator','Sub numerator','Sub denominator'].map(name=>({name,describe:(v:number)=>String(v)})),
-  {name:'Osc 2 interval unit',describe:v=>pitchNames[option(P.Osc2PitchMode,v)]},
+  {name:'Reserved',describe:v=>String(v)},
   ...['Osc 2 numerator','Osc 2 denominator'].map(name=>({name,describe:(v:number)=>String(v)})),
   {name:'Unison mode',describe:v=>unisonNames[option(P.UnisonMode,v)]},
   {name:'Beat rate',describe:v=>`${((v/65535)**2*8).toFixed(2)} Hz between copies`},
-  {name:'Stack interval unit',describe:v=>pitchNames[option(P.StackPitchMode,v)]},
-  {name:'Stack interval',describe:semis},
-  ...['Stack numerator','Stack denominator'].map(name=>({name,describe:(v:number)=>String(v)})),
+  ...Array.from({length:4},()=>({name:'Reserved',describe:(v:number)=>String(v)})),
   {name:'Body level',describe:v=>`+${(v/65535*18).toFixed(1)} dB`},
   {name:'Natural → Tuned',describe:pct},
   {name:'Body movement',describe:v=>bodyMotionNames[option(P.BodyMotion,v)]},
   {name:'Excitation air',describe:pct},
   ...Array.from({length:4},(_,j)=>[
-    {name:`Partial ${j+1} unit`,describe:(v:number)=>pitchNames[option(P.Partial1Mode+j*7,v)]},
-    {name:`Partial ${j+1} interval`,describe:semis},
+    {name:'Reserved',describe:(v:number)=>String(v)},
+    {name:`Partial ${j+1} offset`,describe:offsetCents},
     {name:`Partial ${j+1} numerator`,describe:(v:number)=>String(v)},
     {name:`Partial ${j+1} denominator`,describe:(v:number)=>String(v)},
     {name:`Partial ${j+1} level`,describe:pct},{name:`Partial ${j+1} decay`,describe:pct},
@@ -304,7 +325,7 @@ export const factoryWavetablePresets: WavetablePreset[] = [
     [{source:S.Pressure,destination:P.Frame,depth:14000},{source:S.Pressure,destination:P.ResonatorDecay,depth:12000},{source:S.Velocity,destination:P.ResonatorMix,depth:5000}],undefined,defaultFx()),'rustyblade'),
   tableSound(preset('Liquid Intervals',{[P.Level]:34000,[P.Unison]:o(P.Unison,2),[P.UnisonMode]:o(P.UnisonMode,1),[P.BeatRate]:18000,[P.Frame]:7000,[P.Brightness]:53000,[P.Resonator]:o(P.Resonator,3),[P.BodyMotion]:o(P.BodyMotion,2),[P.ResonatorMix]:36000,[P.BodyLevel]:35000,[P.BodyAir]:29000,[P.NaturalTuned]:65535,[P.ResonatorTune]:6000,[P.ResonatorDecay]:51000,[P.AmpAttack]:36500,[P.AmpSustain]:53000,[P.AmpRelease]:46500,...partialRatios([[1,1],[159,100],[273,100],[463,100]])},
     [{source:S.Pressure,destination:P.Frame,depth:30000},{source:S.Pressure,destination:P.ResonatorDecay,depth:7000},{source:S.Lfo1,destination:P.ResonatorTune,depth:3500}],[{8:18000}]),'vowels'),
-  preset('Ratio Cloud',{[P.Level]:36000,[P.Frame]:25000,[P.Unison]:o(P.Unison,2),[P.UnisonMode]:o(P.UnisonMode,2),[P.StackRatioNum]:3,[P.StackRatioDen]:2,[P.Resonator]:o(P.Resonator,3),[P.BodyMotion]:o(P.BodyMotion,3),[P.ResonatorMix]:25000,[P.BodyLevel]:18000,[P.ResonatorTune]:16000,[P.NaturalTuned]:65535,...partialRatios([[1,1],[3,2],[3,1],[6,1]])},
+  preset('Ratio Cloud',{[P.Level]:36000,[P.Frame]:25000,[P.Unison]:o(P.Unison,2),[P.UnisonMode]:o(P.UnisonMode,1),[P.BeatRate]:22000,[P.Resonator]:o(P.Resonator,3),[P.BodyMotion]:o(P.BodyMotion,3),[P.ResonatorMix]:25000,[P.BodyLevel]:18000,[P.ResonatorTune]:16000,[P.NaturalTuned]:65535,...partialRatios([[1,1],[3,2],[3,1],[6,1]])},
     [{source:S.Pressure,destination:P.Frame,depth:22000},{source:S.Lfo1,destination:P.ResonatorTune,depth:9000}],[{8:15000}]),
   preset('Ratio FM Keys',{[P.Level]:37000,[P.Unison]:0,[P.Frame]:5000,[P.Osc2RatioNum]:3,[P.Osc2RatioDen]:2,[P.PhaseMod]:7000,[P.AmpAttack]:0,[P.AmpDecay]:40000,[P.AmpSustain]:10000,[P.AmpRelease]:34000},
     [{source:S.Pressure,destination:P.PhaseMod,depth:13000},{source:S.Pressure,destination:P.Frame,depth:12000}],undefined,defaultFx()),
