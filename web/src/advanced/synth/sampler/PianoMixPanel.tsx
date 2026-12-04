@@ -1,5 +1,6 @@
 import {useRef, useState, type CSSProperties, type ReactNode} from "react";
-import {Knob} from "../SynthControls.tsx";
+import {Knob, KnobValue} from "../SynthControls.tsx";
+import {readoutParser} from "../valueEntry.ts";
 import {MixFader, type FaderTick} from "./MixFader.tsx";
 import {PianoDiagram, type PianoPart} from "./PianoDiagram.tsx";
 import {pianoMixDb, pianoMixDefaults, pianoMixKeys, pianoMixMax, pianoMixMaximum, pianoResonanceMax, pianoMixText, type PianoMix, type PianoMixKey} from "./pianoMix.mjs";
@@ -45,8 +46,10 @@ type Props = {
   disabled?: boolean;
 };
 
-export function SamplerMixKnob({label, value, min = 0, max, neutral, valueText, disabled, onChange, onRelease}: {
+export function SamplerMixKnob({label, value, min = 0, max, neutral, valueText, describe, disabled, onChange, onRelease}: {
   label: string; value: number; min?: number; max: number; neutral: number; valueText: string;
+  /** The readout for any value, so the knob can take a typed one. */
+  describe?: (value: number) => string;
   disabled?: boolean; onChange: (value: number) => void; onRelease?: () => void;
 }) {
   return <div className="physical-control sampler-piano-control">
@@ -55,7 +58,7 @@ export function SamplerMixKnob({label, value, min = 0, max, neutral, valueText, 
       <Knob label={label} value={value} min={min} max={max} neutral={neutral} keyStep={1} valueText={valueText}
         disabled={disabled} onChange={value => onChange(Math.round(value))} onRelease={onRelease}/>
     </div>
-    <output aria-live="off">{valueText}</output>
+    <KnobValue label={label} text={valueText} disabled={disabled} parse={describe && readoutParser(describe, min, max)} onCommit={next => { onChange(next); onRelease?.(); }}/>
   </div>;
 }
 

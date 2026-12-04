@@ -1,5 +1,6 @@
 import {useState} from 'react';
-import {Knob,sourceColors,sourceShortNames} from './SynthControls.tsx';
+import {Knob,KnobValue,sourceColors,sourceShortNames} from './SynthControls.tsx';
+import {depthParser,depthPercent,readoutParser} from './valueEntry.ts';
 import {effectDescription,effectTypes,physicalSources,fxRow,fxSourceIds,fxTargetIds,type FxRack} from './schema.ts';
 import {fxRouteDepth,fxRoutePatch} from './fxRouting.ts';
 import {RouteChip,RouteMenu} from './modulationGestures.tsx';
@@ -30,7 +31,12 @@ export function FxModControl({rack,id,param,label,busy,onChange,targeting,canApp
    else{const values=rack.values.map(row=>[...row]);values[row][param]=Math.round(value);onChange({...rack,values});}
   }} onRelease={()=>{if(assigning){targeting?.finish();onPreview?.();}}}/>}</PreviewSelect>
   </div>
-  <output>{assigning&&modulatable?`${Math.round(depth/65536*100)}%`:effectDescription(id,param,base)}</output>
+  <KnobValue label={assigning&&modulatable?`${physicalSources[source]} to ${fullLabel}`:fullLabel} disabled={busy||blocked}
+   text={assigning&&modulatable?depthPercent(depth):effectDescription(id,param,base)} parse={assigning&&modulatable?depthParser:readoutParser(v=>effectDescription(id,param,v))}
+   onCommit={value=>{
+    if(assigning){setRouteDepth(source,value);targeting?.finish();onPreview?.();return;}
+    const values=rack.values.map(row=>[...row]);values[row][param]=value;onChange({...rack,values});
+   }}/>
   <div className="knob-routes">{routes.map(r=><RouteChip key={r.i} short={sourceShortNames[r.i]} label={`${r.label} → ${fullLabel}`}
     color={sourceColors[r.i]} depth={r.depth} disabled={busy} onDepth={depth=>setRouteDepth(r.i,depth)} onMenu={(x,y)=>setMenu({source:r.i,x,y})}/>)}</div>
   {!busy&&menu&&menuRoute&&<RouteMenu key={menuRoute.i} title={`${menuRoute.label} → ${fullLabel}`} color={sourceColors[menuRoute.i]}

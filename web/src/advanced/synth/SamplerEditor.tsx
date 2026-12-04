@@ -53,7 +53,8 @@ import { PatchPreview } from "./sampler/preview.ts";
 import { RegionEnvelope, changeRegionEnvelope } from "./sampler/RegionEnvelope.tsx";
 import { SourceAudition } from "./sampler/sourceAudition.ts";
 import { ArpeggiatorEditor } from "./ArpeggiatorEditor.tsx";
-import { Knob } from "./SynthControls.tsx";
+import { Knob, KnobValue } from "./SynthControls.tsx";
+import { centsText, quantityParser } from "./valueEntry.ts";
 import { SamplerKeyPreview } from "./SamplerKeyPreview.tsx";
 import { SliceStrip } from "./sampler/SliceStrip.tsx";
 import {
@@ -350,6 +351,8 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
   };
   const editMap = (next: KeyMap) =>
     edit({ ...patch, zones: mappedZones(next, patch.assets.length, zones) });
+  /** A typed value is its own undo step. */
+  const typedGlobal = (key: keyof Settings, value: number) => { gesture.current = false; global(key, value); gesture.current = false; };
   const global = (key: keyof Settings, value: number) => {
     if (!gesture.current) {
       setHistory((h) => [...h.slice(-39), patchRef.current]);
@@ -1113,7 +1116,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
                   </label>}
                   <div className="knob-bank">
                     {group.controls.map(([k, label, min, max, unit]) => (
-                      <label className="sampler-knob" key={k}>
+                      <div className="sampler-knob" key={k}>
                         <span>{label}</span>
                         <Knob
                           label={String(label)}
@@ -1125,10 +1128,9 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
                             gesture.current = false;
                           }}
                         />
-                        <output>
-                          {settings[k as keyof Settings].toFixed(Number(max) <= 4 ? 2 : 0)} {unit}
-                        </output>
-                      </label>
+                        <KnobValue label={String(label)} parse={quantityParser(String(unit), Number(min), Number(max))} onCommit={v => typedGlobal(k as keyof Settings, v)}
+                          text={`${unit === "cents" ? centsText(settings[k as keyof Settings]) : settings[k as keyof Settings].toFixed(Number(max) <= 4 ? 2 : 0)}${unit ? ` ${unit}` : ""}`}/>
+                      </div>
                     ))}
                   </div>
                 </fieldset>
@@ -1171,11 +1173,11 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
           <div className="sampler-sound-focus" hidden={soundPage!=='motion'}>{zone?<MotionEditor classic={classic} value={{...patch.motion,...zone?.motion}} onEnd={()=>{gesture.current=false;}} onChange={change=>{if(!zone)return;const m=motionSettings({...patch.motion,...zone.motion,...change});edit({...patch,zones:zones.map(z=>z===zone?{...z,motion:m}:z)},!gesture.current);gesture.current=true;}} onApplyAll={()=>{const m=motionSettings({...patch.motion,...zone?.motion});edit({...patch,motion:m,zones:zones.map(z=>({...z,motion:m}))});}}/>:<p className="panel-note">Select a recording with a mapped region to edit its motion.</p>}</div>
           <div className="sampler-sound-focus" hidden={soundPage!=='room'}><fieldset><legend>Room</legend><button aria-pressed={settings.space>0} onClick={()=>{if(settings.space>0)lastSpace.current=settings.space;global('space',settings.space>0?0:lastSpace.current);gesture.current=false;}}>Room · {settings.space>0?'On':'Off'}</button>
             <p className="panel-note">{classic?'Heard in the browser only; Classic export omits reverb.':'One shared reverb for the whole sound.'}</p>
-            <div className="knob-bank">{([['space','Amount',0,1,''],['roomDecay','Decay',200,8000,'ms'],['roomTone','Tone',0,1,''],['roomWidth','Width',0,1,'']] as const).map(([k,label,min,max,unit])=><label className="sampler-knob" key={k}><span>{label}</span><Knob label={'Room '+label} min={min} max={max} value={settings[k]} onChange={v=>global(k,v)} onRelease={()=>{gesture.current=false;}}/><output>{settings[k].toFixed(max>1?0:2)} {unit}</output></label>)}</div></fieldset>
+            <div className="knob-bank">{([['space','Amount',0,1,''],['roomDecay','Decay',200,8000,'ms'],['roomTone','Tone',0,1,''],['roomWidth','Width',0,1,'']] as const).map(([k,label,min,max,unit])=><div className="sampler-knob" key={k}><span>{label}</span><Knob label={'Room '+label} min={min} max={max} value={settings[k]} onChange={v=>global(k,v)} onRelease={()=>{gesture.current=false;}}/><KnobValue label={'Room '+label} text={`${settings[k].toFixed(max>1?0:2)}${unit?` ${unit}`:''}`} parse={quantityParser(unit,min,max)} onCommit={v=>typedGlobal(k,v)}/></div>)}</div></fieldset>
               {!classic&&<fieldset><legend>Output effects</legend><div className="knob-bank">
-                {([['ensemble','Ensemble'],['drive','Drive']] as const).map(([key,label])=><label className="sampler-knob" key={key}>
-                  <span>{label}</span><Knob label={label} min={0} max={1} value={settings[key]} onChange={value=>global(key,value)} onRelease={()=>{gesture.current=false;}}/><output>{settings[key].toFixed(2)}</output>
-                </label>)}
+                {([['ensemble','Ensemble'],['drive','Drive']] as const).map(([key,label])=><div className="sampler-knob" key={key}>
+                  <span>{label}</span><Knob label={label} min={0} max={1} value={settings[key]} onChange={value=>global(key,value)} onRelease={()=>{gesture.current=false;}}/><KnobValue label={label} text={settings[key].toFixed(2)} parse={quantityParser('',0,1)} onCommit={v=>typedGlobal(key,v)}/>
+                </div>)}
               </div></fieldset>}
             </div>
       </>}/></main>

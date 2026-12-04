@@ -110,7 +110,13 @@ selected tuning. Recording partials retain their internal relationships. Use
 the tuned body for independently tuned partials. Portable sounds include the
 clip; native device presets reference the uploaded immutable asset.
 
-Drag knobs vertically; hold Shift for fine adjustment. The sticky toolbar
+Drag knobs vertically; hold Shift for fine adjustment. To type a value, click
+the number under a knob, or press Enter on a focused knob. Enter or clicking
+away applies it and Escape cancels. A bare number uses the unit shown; add one
+to use another (`7.5`, `1 st`, `2k`, `300 ms`, `-6 dB`, `3/2`). The knob moves to
+the nearest value it can show, so cents offsets land within a tenth of a cent.
+While a source is armed, typing sets that route's depth: percent of the range,
+or cents swing on pitch knobs (Offset, Fine, Detune and partial offsets). The sticky toolbar
 keeps sources visible in Physical Strings and Wavetable. Click a source to arm
 it: available destinations glow faintly in its color, and unavailable or
 full-route targets do not glow. Drag a destination knob for signed modulation

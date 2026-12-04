@@ -31,14 +31,15 @@ import {ModulationBudget} from './ModulationBudget.tsx';
 import {ModSourceEditor, modSourceHelp, timeValue} from './ModSourceEditor.tsx';
 import {SynthProgress} from './SynthProgress.tsx';
 import type {SynthProgress as Progress} from './progress.ts';
-import {Knob, ModSourceButton, modulationCursor} from './SynthControls.tsx';
+import {Knob, KnobValue, ModSourceButton, modulationCursor} from './SynthControls.tsx';
+import {depthParser, depthPercent, eitherParser, readoutParser, signedCents} from './valueEntry.ts';
 import {targetingEscape, sourceClickTool} from './modulationTargeting.ts';
 import {RouteChip, RouteMenu, dropDepth, useSourceDrag} from './modulationGestures.tsx';
 import {type FxRack,modulationRate, modulationSeconds} from './schema.ts';
 import {
   P, S, driveNames, unisonNames,bodyMotionNames,partialBase,partialField,modSettingCount, osc2Names, osc2IndependentTable, osc2LinkedTable, filterNames, modulatable, option, optionValue, parameterCount,
   resonatorNames, tableCrc, routeDepth, routesUsed, sameWavetable, sourceCount, transientNames, warpAmountDescription, warpNames, wavetableEngine,
-  wavetableParameters, wavetablePreset, wavetableSourceColors, wavetableSourceShort, wavetableSources, withRoute, bipolarSource, type WavetablePreset
+  wavetableParameters, wavetablePreset, wavetableSourceColors, wavetableSourceShort, wavetableSources, withRoute, bipolarSource, pitchDepthSpan, type WavetablePreset
 } from './wavetableSchema.ts';
 import {filterOpen, wavetableAmountActive, wavetableCapacityUs, wavetableCost, wavetableSourceCost, wavetableRouteLimit, type WavetableStage} from './wavetableBudget.ts';
 import {DriveScope, FilterCurve, ResonatorPartials, SignalFlow, TableTerrain, UnisonField, WarpScope} from './WavetableVisuals.tsx';
@@ -56,6 +57,9 @@ const stageOrder: {id: WavetableStage; label: string}[] = [
   {id: 'oscillator', label: 'Osc 1'}, {id: 'osc2', label: 'Osc 2'}, {id: 'warp', label: 'Warp'}, {id: 'unison', label: 'Unison'}, {id: 'layers', label: 'Layers'},
   {id: 'resonator', label: 'Resonator'}, {id: 'drive', label: 'Drive'}, {id: 'filter', label: 'Filter'}, {id: 'amp', label: 'Amp'}, {id: 'output', label: 'Output'}
 ];
+/** Modulation depth on a pitch knob reads as the cents it swings; elsewhere as percent of the range. */
+const depthText = (id: number, depth: number) => { const span = pitchDepthSpan(id); return span ? signedCents(depth / 65536 * span) : depthPercent(depth); };
+const depthEntry = (id: number) => pitchDepthSpan(id) ? eitherParser(readoutParser(d => depthText(id, d), -65536, 65536), depthParser) : depthParser;
 function modText(id: number, v: number) {
   if (id === 2) return `${Math.round(v / 65535 * 100)}%`;
   if (id === 8) return `${modulationRate(v).toFixed(2)} Hz`;
@@ -224,6 +228,8 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded }: { trans
     return true;
   };
 
+  /** A typed value is one undo step of its own, even when the click that applied it starts another gesture. */
+  const typedStep = (apply: () => void) => { endEdit(); apply(); beginEdit(); };
   const cost = useMemo(() => wavetableCost(preset), [preset]);
   const hoverCost = hoverTarget !== undefined && tool === 'modulate' ? wavetableCost(withRoute(preset, hoverTarget, source, 1)?.patch ?? preset).us : undefined;
   const busy = loading || Boolean(progress) || (!failed && device?.state === 'loading');
@@ -253,7 +259,10 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded }: { trans
           onRouteDepth={(i, d) => { setRoute(id, i, d); }} onRouteMenu={menu} alternate={alternate}
           onChange={v => modulating ? setRoute(id, source, Math.round(v)) : setParameter(id, Math.round(v))} onRelease={() => { if (modulating && !locked) setTool('value'); }}/>
       </div>
-      <output aria-live="off" title={`Live: ${describe(Math.round(effective * 65535))}`}>{modulating ? `${Math.round(value / 65536 * 100)}%` : describe(value)}</output></>;}}</PreviewValues>
+      <KnobValue label={modulating ? `${wavetableSources[source]} to ${label}` : label} title={`Live: ${describe(Math.round(effective * 65535))}`}
+        text={modulating ? depthText(id, value) : describe(value)} parse={modulating ? depthEntry(id) : readoutParser(describe)}
+        disabled={busy || full || (tool === 'modulate' && !canRoute)}
+        onCommit={v => typedStep(() => { if (!modulating) { setParameter(id, v); return; } setRoute(id, source, v); if (!locked) setTool('value'); })}/></>;}}</PreviewValues>
       <div className="knob-routes">{routes.map(r => <RouteChip key={r.i} short={wavetableSourceShort[r.i]} label={`${r.label} → ${label}`} color={r.color} depth={r.depth} disabled={busy} onDepth={d => { setRoute(id, r.i, d); }} onMenu={(x, y) => menu(r.i, x, y)}/>)}</div>
     </div>;
   };
@@ -281,7 +290,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded }: { trans
   return <PreviewContext.Provider value={preview}><section ref={root} className="card physical-editor wavetable-editor" aria-label="Wavetable synth editor" data-modulating={tool === 'modulate' || undefined}
     data-source-dragging={drag ? true : undefined} data-source-preview={(drag === undefined && budgetSource !== undefined) || undefined}
     style={{'--modulation-cursor': modulationCursor(0, wavetableSourceColors[source], wavetableSourceShort[source]), '--modulation-color': wavetableSourceColors[source], '--highlight-color': wavetableSourceColors[highlight ?? source]} as CSSProperties}
-    onPointerDownCapture={() => beginEdit()} onClick={() => endEdit()}
+    onPointerDownCapture={() => beginEdit()} onClick={() => endEdit()} onKeyUp={() => endEdit()}
     onKeyDownCapture={e => {
       const text = (e.target as HTMLElement).closest('input:not([type="range"]),textarea,select,[contenteditable="true"]');
       if ((e.metaKey || e.ctrlKey) && !e.altKey && !text && ['z', 'y'].includes(e.key.toLowerCase())) { e.preventDefault(); restore(e.key.toLowerCase() === 'y' || e.shiftKey ? 'redo' : 'undo'); return; }
@@ -311,7 +320,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded }: { trans
         contribution={budgetSource !== undefined ? wavetableSourceCost(preset, budgetSource) : undefined} blocked={!cost.fits ? 'Over budget · may drop audio' : undefined}/>
       {sourceEditor !== undefined && <ModSourceEditor source={sourceEditor === S.Env1 || sourceEditor === S.Env2 ? 5 : 6} title={wavetableSources[sourceEditor]} settings={preset.mod[editorBank]}
         onChange={(id, v) => setModSetting(editorBank, id, v)} onClose={() => setSourceEditor(undefined)} onAssign={() => { setSource(sourceEditor); setTool('modulate'); setSourceEditor(undefined); }} disabled={busy}
-        renderControl={(id, label) => <div className="mod-source-control"><span>{label}</span><Knob label={label} value={preset.mod[editorBank][id]} disabled={busy} onChange={v => setModSetting(editorBank, id, Math.round(v))}/><output>{modText(id, preset.mod[editorBank][id])}</output></div>}/>}
+        renderControl={(id, label) => <div className="mod-source-control"><span>{label}</span><Knob label={label} value={preset.mod[editorBank][id]} disabled={busy} onChange={v => setModSetting(editorBank, id, Math.round(v))}/><KnobValue label={label} text={modText(id, preset.mod[editorBank][id])} disabled={busy} parse={readoutParser(v => modText(id, v))} onCommit={v => typedStep(() => setModSetting(editorBank, id, v))}/></div>}/>}
     </div>
 
     <header className="instrument-title"><h2>Wavetable</h2><span>Stereo · 8 voices + 2 tails · {preset.table?.name??(tableCrc(preset)?'Custom':'Basic Shapes')} table</span>{activity ? <SynthProgress progress={activity}/> : <p role="status" className={failed ? 'error' : ''}>{message}</p>}</header>

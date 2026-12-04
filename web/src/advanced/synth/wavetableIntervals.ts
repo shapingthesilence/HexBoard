@@ -1,4 +1,5 @@
 import {P,option,optionValue,partialBase,type WavetablePatch} from './wavetableSchema.ts';
+import {signedCents} from './valueEntry.ts';
 export interface TuningGrid{revision:number;count:number;root:number;period:number;pitches:number[]}
 export const defaultTuning:TuningGrid={revision:0,count:12,root:Math.log2(440),period:1,pitches:Array.from({length:12},(_,i)=>i/12)};
 export const bipolar=(v:number)=>Math.max(-1,Math.min(1,(v-32768)/32767));
@@ -11,7 +12,7 @@ export function gridPosition(grid:TuningGrid,pitch:number){
 }
 /** A layer's pitch in log2 Hz: a ratio of the root plus a +-2 octave offset. The same in every tuning. */
 export function intervalPitch(root:number,amount:number,num:number,den:number){return root+Math.log2(num/den)+2*bipolar(amount);}
-export function offsetDescription(value:number){const c=Math.round(bipolar(value)*2400);return `${c>0?'+':''}${c}¢`;}
+export function offsetDescription(value:number){return signedCents(bipolar(value)*2400);}
 export function ratioText(n:number,d:number){return d===1?String(n):`${n}/${d}`;}
 export function parseRatio(text:string):[number,number]|undefined{
  const parts=text.trim().split(/[/:]/);if(parts.length>2)return;
