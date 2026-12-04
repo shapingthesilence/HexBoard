@@ -45,6 +45,7 @@ import {DriveScope, FilterCurve, ResonatorPartials, SignalFlow, TableTerrain, Un
 import './PhysicalSynthEditor.css';
 import './SynthIdentity.css';
 import './WavetableSynthEditor.css';
+import {HistoryIcon} from './HistoryIcon';
 
 // Browser storage can be unavailable (private windows, tests); nothing here depends on it.
 const stored = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -295,7 +296,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded }: { trans
     <PerformanceRow transport={transport} disabled={busy} voiceControls={<MonoControls value={preset.mono ?? defaultMono()} disabled={busy} onChange={setMono}/>}/><ControllerControls transport={transport} disabled={busy} onState={preview.setController}/>
 
     <div className="modulation-toolbar" role="toolbar" aria-label="Modulation tools">
-      <div className="sound-history" role="group" aria-label="Sound edit history"><button type="button" disabled={!canUndo || busy} title="Undo · Ctrl/⌘ Z" onClick={() => restore('undo')}>Undo</button><button type="button" disabled={!canRedo || busy} title="Redo · Ctrl/⌘ Shift Z" onClick={() => restore('redo')}>Redo</button></div>
+      <div className="sound-history" role="group" aria-label="Sound edit history"><button type="button" disabled={!canUndo || busy} title="Undo · Ctrl/⌘ Z" onClick={() => restore('undo')}><HistoryIcon direction="undo"/>Undo</button><button type="button" disabled={!canRedo || busy} title="Redo · Ctrl/⌘ Shift Z" onClick={() => restore('redo')}><HistoryIcon direction="redo"/>Redo</button></div>
       <button aria-pressed={tool === 'value'} onClick={() => { setTool('value'); setLocked(false); setSourceEditor(undefined); }}>Edit values</button>
       {wavetableSources.map((label, i) => <ModSourceButton key={label} label={wavetableSourceShort[i]} color={wavetableSourceColors[i]} pressed={tool === 'modulate' && source === i} locked={locked && tool === 'modulate' && source === i}
         title={i < S.Env1 ? modSourceHelp(i) : label} editorOpen={sourceEditor === i} events={{...dragBind(i), onPointerEnter: () => setBudgetSource(i), onPointerLeave: () => setBudgetSource(undefined), onFocus: () => setBudgetSource(i), onBlur: () => setBudgetSource(undefined)}}

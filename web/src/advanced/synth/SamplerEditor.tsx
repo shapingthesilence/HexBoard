@@ -68,6 +68,7 @@ import {
 import "./PhysicalSynthEditor.css";
 import "./SynthIdentity.css";
 import "./SamplerEditor.css";
+import {HistoryIcon} from "./HistoryIcon";
 function LoopReviewDialog({children, onClose}: {children: ReactNode; onClose: () => void}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); }, []);
@@ -1242,7 +1243,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
         </label>
         <span className="sampler-toolbar-group" role="group" aria-label="Edit history">
           <button disabled={!history.length || !!busy} title="Undo" onClick={undo}>
-            Undo
+            <HistoryIcon direction="undo"/>Undo
           </button>
           <button
             disabled={!redo.length || !!busy}
@@ -1255,7 +1256,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
               setPrepared(undefined);
             }}
           >
-            Redo
+            <HistoryIcon direction="redo"/>Redo
           </button>
         </span>
         <InstrumentResources patch={patch} classic={classic} disabled={!!busy} onSetup={()=>setSetupOpen(true)}/>

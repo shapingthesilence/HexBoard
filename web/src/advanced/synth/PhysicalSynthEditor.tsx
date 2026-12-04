@@ -39,6 +39,7 @@ import {targetingEscape, sourceClickTool} from "./modulationTargeting.ts";
 import {RouteChip,RouteMenu,dropDepth,useSourceDrag} from "./modulationGestures.tsx";
 import {Knob,ModSourceButton,sourceColors,sourceShortNames,modulationCursor} from "./SynthControls.tsx";
 import {FxRackEditor} from "./FxRackEditor.tsx";
+import {HistoryIcon} from "./HistoryIcon";
 
 const previewParameterIds = physicalParameters.map((_, id) => id);
 const draftKey = "hexboard.physical.draft.v1";
@@ -335,7 +336,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     <PerformanceRow transport={transport} disabled={busy} voiceControls={advanced?<MonoControls polyAvailable={dspAllows(preset,{...preset,mono:{...(preset.mono??{glideMs:0}),flags:(preset.mono?.flags??0)&~3}})} value={preset.mono} disabled={busy} onChange={setMono}/>:undefined}/><ControllerControls transport={transport} disabled={busy} onState={visual.setController}/>
 
     <div className="modulation-toolbar" role="toolbar" aria-label="Modulation tools">
-      <div className="sound-history" role="group" aria-label="Sound edit history"><button type="button" disabled={!canUndo||busy||sampleEditor} title="Undo sound edit · Ctrl/⌘ Z" onClick={()=>restoreHistory("undo")}>Undo</button><button type="button" disabled={!canRedo||busy||sampleEditor} title="Redo sound edit · Ctrl/⌘ Shift Z" onClick={()=>restoreHistory("redo")}>Redo</button></div>
+      <div className="sound-history" role="group" aria-label="Sound edit history"><button type="button" disabled={!canUndo||busy||sampleEditor} title="Undo sound edit · Ctrl/⌘ Z" onClick={()=>restoreHistory("undo")}><HistoryIcon direction="undo"/>Undo</button><button type="button" disabled={!canRedo||busy||sampleEditor} title="Redo sound edit · Ctrl/⌘ Shift Z" onClick={()=>restoreHistory("redo")}><HistoryIcon direction="redo"/>Redo</button></div>
       <button aria-pressed={tool === "value"} onClick={() => { setTool("value"); setLocked(false); setSourceEditor(undefined); }}>Edit values</button>
       {physicalSources.map((label,i) => <ModSourceButton key={label} label={label} color={sourceColors[i]} pressed={tool === "modulate" && source === i} locked={locked && tool === "modulate" && source === i}
         title={i<5?modSourceHelp(i):undefined} count={i>=5&&i<7?modulationRouteCount(preset.modulation.routes,i-5):undefined} editorOpen={sourceEditor===i}
