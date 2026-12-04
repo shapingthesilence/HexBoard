@@ -7,7 +7,7 @@ import {fxRoutePatch} from './fxRouting.ts';
 // Wavetable patch: mirrors Advanced src/synth/wavetable_patch.h. Normalized U16
 // parameters, two envelope/LFO banks in the Physical Strings layout and sparse
 // source -> parameter routes, carried on the generic engine transport.
-export const wavetableEngine = 7, wavetableSchema = 9;  // Stereo filter offset replaces the Envelope 1 amount; current development format only.
+export const wavetableEngine = 7, wavetableSchema = 10;
 export const P = {
   Frame: 0, FrameSpread: 1, Unison: 2, Detune: 3, Width: 4, WarpMode: 5, WarpAmount: 6, WarpBias: 7, Brightness: 8,
   Noise: 9, Transient: 10, TransientShape: 11, Sub: 12, SubPitchMode: 13, SubShape: 14,
@@ -31,9 +31,10 @@ export const P = {
   Partial4Mode:85, Partial4Interval:86, Partial4Num:87, Partial4Den:88, Partial4Level:89, Partial4Decay:90, Partial4Pan:91,
   AttackFrames:92,AttackCrcLow:93,AttackCrcHigh:94,AttackRoot:95,AttackPlayback:96,
   // Per-voice drive ahead of the filter, and the filter switch (0 = filter in use).
-  DriveMode:97, Drive:98, FilterBypass:99
+  DriveMode:97, Drive:98, FilterBypass:99,
+  Osc1Level:100, AmpVelocity:101
 } as const;
-export const parameterCount = 100, modSettingCount = 18, routeCount = 16;
+export const parameterCount = 102, modSettingCount = 18, routeCount = 16;
 export const editCount = parameterCount + 2 * modSettingCount, wordCount = editCount + 2 * routeCount;
 export const S = {Velocity: 0, Pressure: 1, Release: 2, TiltX: 3, TiltY: 4, Env1: 5, Lfo1: 6, Env2: 7, Lfo2: 8, Joystick: 9, Pedal: 10} as const;
 export const sourceCount = 11;
@@ -94,7 +95,9 @@ export const bipolarSource = (source: number, p?: WavetablePatch) => source === 
 
 export interface WavetableRoute {source: number; destination: number; depth: number}
 export interface WavetablePatch {parameters: number[]; mod: [number[], number[]]; routes: WavetableRoute[]}
-export const wavetableFormat = 'hexboard.wavetable.v8';
+const previousWavetableFormat = 'hexboard.wavetable.v8';
+export const wavetableFormat = 'hexboard.wavetable.v9';
+const defaultOsc1Level = 65535, defaultAmpVelocity = 65535;
 /** mono: Physical Strings' shared voice mode, priority and glide. */
 export interface WavetablePreset extends WavetablePatch {format: typeof wavetableFormat; name: string; effects: FxRack; table?: {id:string;name:string}; mono?: MonoConfig; attack?:AttackSample}
 /** New wavetable sounds start with the two-voice Ensemble in the shared FX rack. */
@@ -128,6 +131,8 @@ export function initialWavetable(): WavetablePatch {
   for(const id of [P.CarrierRatioNum,P.CarrierRatioDen,P.SubRatioNum,P.Osc2RatioNum,P.Osc2RatioDen,P.StackRatioDen])parameters[id]=1;
   parameters[P.SubRatioDen]=2;parameters[P.StackRatioNum]=3;parameters[P.StackRatioDen]=2;
   parameters[P.AttackRoot]=34125;
+  parameters[P.Osc1Level]=defaultOsc1Level;
+  parameters[P.AmpVelocity]=defaultAmpVelocity;
   parameters[P.BeatRate]=16384;parameters[P.StackInterval]=32768;parameters[P.BodyLevel]=21845;parameters[P.NaturalTuned]=65535;parameters[P.BodyAir]=26000;
   const nums=[1,689,1351,8933],dens=[1,250,250,1000],weights=[19661,22937,14418,8519],decays=[65535,45875,29491,18350],pans=[27852,42925,17367,53411];
   for(let j=0;j<4;++j){const at=P.Partial1Mode+7*j;parameters.splice(at,7,optionValue(at,1),32768,nums[j],dens[j],weights[j],decays[j],pans[j]);}
@@ -136,10 +141,14 @@ export function initialWavetable(): WavetablePatch {
 function validTableRef(value:unknown):{id:string;name:string}|undefined {if(value===undefined)return undefined;const v=value as {id?:unknown;name?:unknown};if(!v||typeof v.id!=='string'||!v.id||v.id.length>100||typeof v.name!=='string'||!v.name||v.name.length>80)throw Error('Invalid table reference.');return {id:v.id,name:v.name};}
 export const tableCrc=(p:WavetablePatch)=>(p.parameters[P.TableLow]|p.parameters[P.TableHigh]<<16)>>>0;
 export function wavetableFromUnknown(value: unknown): WavetablePreset {
-  const p = value as Partial<WavetablePreset> | undefined;
-  if (!p || typeof p !== 'object' || p.format !== wavetableFormat) throw Error(`This file is not a current wavetable preset. Use ${wavetableFormat}.`);
+  const p = value as (Partial<Omit<WavetablePreset, 'format'>> & {format?: string}) | undefined;
+  if (!p || typeof p !== 'object' || (p.format !== wavetableFormat && p.format !== previousWavetableFormat)) throw Error('Unsupported wavetable preset format.');
   if (typeof p.name !== 'string' || !p.name.trim() || p.name.length > 80) throw Error('Give the preset a name.');
   const patch = {parameters: [...(p.parameters ?? [])], mod: [[...(p.mod?.[0] ?? [])], [...(p.mod?.[1] ?? [])]] as [number[], number[]], routes: (p.routes ?? []).map(r => ({...r}))};
+  if (p.format === previousWavetableFormat) {
+    if (patch.parameters.length !== 100) throw Error('Invalid version 8 wavetable parameters.');
+    patch.parameters.push(defaultOsc1Level, defaultAmpVelocity);
+  }
   if (!validWavetable(patch)) throw Error('This wavetable preset has invalid settings or routes.');
   const attack=validateAttack(p.attack);
   if((attack?.frames.length??0)!==patch.parameters[P.AttackFrames]||(attack?sampleChecksum(attack.frames):0)!==attackCrc(patch))throw Error('The attack sample does not match this sound.');
@@ -258,7 +267,9 @@ export const wavetableParameters: ParameterInfo[] = [
   {name:'Attack playback',describe:v=>option(P.AttackPlayback,v)?'Follow note':'Fixed texture'},
   {name:'Drive shape',describe:v=>driveNames[option(P.DriveMode,v)]},
   {name:'Drive',describe:v=>`+${(24.08*v/65535).toFixed(1)} dB`},
-  {name:'Filter',describe:v=>option(P.FilterBypass,v)?'Off':'On'}
+  {name:'Filter',describe:v=>option(P.FilterBypass,v)?'Off':'On'},
+  {name:'Osc 1 level',describe:pct},
+  {name:'Amp velocity',describe:pct}
 ];
 export function warpAmountDescription(mode: number, v: number) { return mode === 4 ? `×${(1 + 7 * v / 65535).toFixed(2)} sync` : pct(v); }
 

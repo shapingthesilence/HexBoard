@@ -186,3 +186,14 @@ it('reserves spectral crossfades for warp sweeps and manual edits at full bright
  expect(wavetableCost(p).us).toBe(1439);
  p.routes[2]={source:5,destination:P.WarpAmount,depth:65536};expect(wavetableCost(p).us).toBe(1439);
 });
+
+it('upgrades v8 presets while preserving the sound and saves explicit zero controls', () => {
+  const sound = factoryWavetablePresets[1];
+  const legacy = {...sound, format: 'hexboard.wavetable.v8', parameters: sound.parameters.slice(0, 100)};
+  expect(wavetableFromUnknown(JSON.parse(JSON.stringify(legacy)))).toEqual(sound);
+  const migrated = wavetableFromUnknown(legacy);
+  migrated.parameters[P.Osc1Level] = 0;
+  migrated.parameters[P.AmpVelocity] = 0;
+  expect(wavetableFromUnknown(JSON.parse(JSON.stringify(migrated)))).toEqual(migrated);
+  expect(wavetableFromWords(wavetableWords(migrated)).parameters.slice(100)).toEqual([0, 0]);
+});

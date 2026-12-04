@@ -1,11 +1,12 @@
 import {physicalPresetFromUnknown,defaultSample,type PhysicalPreset} from './schema.ts';
 import {classicFromUnknown,type ClassicPreset} from './classicSchema.ts';
 import {tableCrc,wavetableFromUnknown,wavetableFormat,type WavetablePreset} from './wavetableSchema.ts';
+import {wavetableDraftKey} from './editorDraft.ts';
 import {exportTable,importTable,presetTable,putTable,tableReference} from './wavetable/library.ts';
 export type SoundPreset=PhysicalPreset|ClassicPreset|WavetablePreset;
 export const isWavetablePreset=(p:SoundPreset):p is WavetablePreset=>p.format===wavetableFormat;
 export const isPhysicalPreset=(p:SoundPreset):p is PhysicalPreset=>p.format==='hexboard.physical.v25';
-export const presetDraftKey=(engine:number)=>engine===7?'hexboard.wavetable.draft.v7':engine<4?'hexboard.physical.draft.v1':`hexboard.advanced.${engine}.draft`;
+export const presetDraftKey=(engine:number)=>engine===7?wavetableDraftKey:engine<4?'hexboard.physical.draft.v1':`hexboard.advanced.${engine}.draft`;
 export interface LibraryPreset {id:string;folder:string;favorite:boolean;updated:number;preset:SoundPreset}
 export const presetEngine=(p:SoundPreset):2|4|5|7=>isWavetablePreset(p)?7:p.format==='hexboard.advanced.v2'?p.engine:2;
 // Only the selected exciter owns a resident asset. Editing can retain an import
