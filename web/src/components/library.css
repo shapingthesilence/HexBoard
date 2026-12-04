@@ -15,6 +15,9 @@
 
 /* Editor bar */
 .editorBar { position: sticky; top: 8px; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; padding: 7px 8px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: 0 6px 18px -14px rgb(0 0 0 / 45%); }
+/* The bar sits under sticky editor rows such as the modulation toolbar while scrolling,
+   but an open ••• or drafts menu must cover them so every item can be read. */
+.editorBar:has(details[open]) { z-index: 30; }
 .editorBar button, .editorBar .editorBarField { min-height: 32px; height: 32px; }
 .editorBar button { padding: 0 11px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font-size: .82rem; font-weight: 550; letter-spacing: 0; text-transform: none; white-space: nowrap; }
 .editorBar button:hover:not(:disabled) { border-color: var(--brand); background: var(--surface-raised); }
