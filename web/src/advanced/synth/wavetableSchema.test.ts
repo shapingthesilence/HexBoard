@@ -1,3 +1,4 @@
+import {sampleChecksum} from './wavetableAttack.ts';
 import {describe, expect, it, vi} from 'vitest';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
@@ -214,7 +215,13 @@ it('reserves spectral crossfades for warp sweeps and manual edits at full bright
 });
 
 it('upgrades v8 presets while preserving the sound and saves explicit zero controls', () => {
-  const sound = factoryWavetablePresets[1];
+  const factory = factoryWavetablePresets[1];
+  const attack = {name:factory.attack!.name,frames:factory.attack!.frames.filter((_,i)=>!(i&1))};
+  const crc = sampleChecksum(attack.frames), parameters = [...factory.parameters];
+  parameters[P.AttackFrames] = attack.frames.length;
+  parameters[P.AttackCrcLow] = crc & 65535;
+  parameters[P.AttackCrcHigh] = crc >>> 16;
+  const sound = {...factory,attack,parameters};
   const legacy = {...sound, format: 'hexboard.wavetable.v8', parameters: sound.parameters.slice(0, 100)};
   expect(wavetableFromUnknown(JSON.parse(JSON.stringify(legacy)))).toEqual(sound);
   const migrated = wavetableFromUnknown(legacy);

@@ -13,7 +13,7 @@ import {prepareEstimate,engineNames} from "./loadTiming.ts";
 import {attachVoiceBudget,validVoiceBudget,type VoiceBudgetProfile,type VoiceBudgetState} from "./voiceBudget.ts";
 import {advancedWords,advancedFromWords,validateAdvanced,initialAdvanced,advancedWordCount,type AdvancedPatch,type AdvancedEngine} from './advancedSchema.ts';
 import {classicFromUnknown,initialClassic,type ClassicPreset} from './classicSchema.ts';
-import {tableCrc,wavetablePreset,wavetableEngine,wavetableSchema,wavetableWords,wavetableFromWords,validWavetable,wordCount as wavetableWordCount,type WavetablePatch} from './wavetableSchema.ts';
+import {P as WavetableParameter,attackCrc,tableCrc,wavetablePreset,wavetableEngine,wavetableSchema,wavetableWords,wavetableFromWords,validWavetable,wordCount as wavetableWordCount,type WavetablePatch} from './wavetableSchema.ts';
 import type {SynthProgress} from './progress.ts';
 import type { MidiTransport } from "../../midi/types.ts";
 import { decodePresetSyncFrame, encodeDefaultPresetSyncFrame, encodeU14, encodeU21, decodeU14, decodeU21 } from "../../protocol/index.ts";
@@ -83,7 +83,7 @@ export function decodeModulation(payload:number[]):ModulationSources {
 }
 export {sampleChecksum} from './sampleEditing.ts';
 import {sampleChecksum} from './sampleEditing.ts';
-import {validateAttack,type AttackSample} from './wavetableAttack.ts';
+import {attackEncoding,attackWordCount,validateAttack,type AttackSample,type AttackEncoding} from './wavetableAttack.ts';
 interface SampleMeta{loop:SampleLoop;enabled:boolean;gain:number;direct:number;length:number;busy:boolean;crc:number}
 function decodeSample(p:number[]):SampleMeta {if(p.length!==27||p[0]!==17||p[1]>1||p[8]>1)throw Error("Invalid sample response.");const gain=decodeU21(p.slice(2,5)),length=decodeU21(p.slice(5,8)),crc=p.slice(9,14).reduce((a,b)=>a*128+b,0);if(gain>65535||length>64000||crc>0xffffffff)throw Error("Invalid sample response.");const direct=decodeU21(p.slice(14,17));if(direct>65535)throw Error("Invalid sample attack mix.");const loop={mode:p[17] as 0|1|2,start:decodeU21(p.slice(18,21)),end:decodeU21(p.slice(21,24)),crossfade:decodeU21(p.slice(24,27))};if(loop.mode>2||loop.end>length||loop.crossfade>3200||loop.crossfade===1||(loop.mode===0?(loop.start!==0||loop.end!==0||loop.crossfade!==0):(loop.end-loop.start<160||loop.crossfade*2>loop.end-loop.start)))throw Error("Invalid sample loop response.");return {loop,enabled:!!p[1],gain,direct,length,busy:!!p[8],crc};}
 const u32=(v:number)=>Array.from({length:5},(_,i)=>Math.floor(v/2**(7*(4-i)))%128);
@@ -329,10 +329,10 @@ export class PhysicalSynthClient {
     }catch(error){try{await this.request(91);}catch{}throw error;}finally{this.onProgress?.();}
   }
   async readWavetableAttack(patch:WavetablePatch):Promise<AttackSample|undefined>{
-    const length=patch.parameters[92];if(!length)return undefined;
+    const descriptor=patch.parameters[WavetableParameter.AttackFrames],length=attackWordCount(descriptor);if(!length)return undefined;
     const frames:number[]=[];for(let at=0;at<length;at+=64)frames.push(...await this.request<number[]>(90,[...encodeU14(at),Math.min(64,length-at)]));
-    const crc=(patch.parameters[93]|patch.parameters[94]<<16)>>>0;if(sampleChecksum(frames)!==crc)throw Error('Attack sample checksum mismatch.');
-    return {name:'Custom attack',frames};
+    if(sampleChecksum(frames)!==attackCrc(patch))throw Error('Attack sample checksum mismatch.');
+    return validateAttack({name:'Custom attack',frames,encoding:attackEncoding(descriptor) as AttackEncoding});
   }
   async previewWavetableAttack(){await this.request(92);return this.status();}
   /** Staged whole-patch load; the board keeps its previous patch if any word is refused. */

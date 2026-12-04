@@ -1,13 +1,28 @@
 export const sampleRate=16000,maxSampleFrames=64000;
 export function prepareSamplePCM(input:Float32Array,normalize=true,fadeInMs=2,fadeOutMs=2):number[]{
+ return preparePcmChannels([input],sampleRate,normalize,fadeInMs,fadeOutMs);
+}
+
+// Remove DC per channel and use one gain and one fade envelope for the clip.
+export function preparePcmChannels(channels:readonly Float32Array[],rate:number,normalize=true,fadeInMs=2,fadeOutMs=2):number[]{
  if(![fadeInMs,fadeOutMs].every(v=>Number.isFinite(v)&&v>=0))throw Error('Fade times must be zero or positive.');
- if(!input.length||input.length>maxSampleFrames||input.some(v=>!Number.isFinite(v)))throw Error('Trim to 4 seconds or less.');
- const mean=input.reduce((a,b)=>a+b,0)/input.length;
- let peak=0;for(const v of input)peak=Math.max(peak,Math.abs(v-mean));
+ const length=channels[0]?.length??0;
+ if(!length||length>maxSampleFrames||channels.some(c=>c.length!==length||c.some(v=>!Number.isFinite(v))))throw Error('Trim to 4 seconds or less.');
+ const means=channels.map(c=>c.reduce((a,b)=>a+b,0)/length);
+ let peak=0;
+ for(let ch=0;ch<channels.length;++ch)for(const v of channels[ch])peak=Math.max(peak,Math.abs(v-means[ch]));
  if(peak<.00001)throw Error('This selection is silent. Choose another region.');
  const gain=normalize?.85/peak:Math.min(1,.98/peak);
- const fadeIn=Math.min(input.length-1,Math.round(fadeInMs*sampleRate/1000)),fadeOut=Math.min(input.length-1,Math.round(fadeOutMs*sampleRate/1000));
- return Array.from(input,(v,i)=>Math.round(Math.max(-1,Math.min(.999969,(v-mean)*gain*Math.min(1,fadeIn?i/fadeIn:1,fadeOut?(input.length-1-i)/fadeOut:1)))*32768)||0);
+ const fadeIn=Math.min(length-1,Math.round(fadeInMs*rate/1000)),fadeOut=Math.min(length-1,Math.round(fadeOutMs*rate/1000));
+ const pcm=new Array<number>(length*channels.length);
+ for(let i=0;i<length;++i){
+  const fade=Math.min(1,fadeIn?i/fadeIn:1,fadeOut?(length-1-i)/fadeOut:1);
+  for(let ch=0;ch<channels.length;++ch){
+   const v=(channels[ch][i]-means[ch])*gain*fade;
+   pcm[i*channels.length+ch]=Math.round(Math.max(-1,Math.min(.999969,v))*32768)||0;
+  }
+ }
+ return pcm;
 }
 export function waveformPath(samples:ArrayLike<number>,width=560,height=100){
  const points=280,result:string[]=[];for(let x=0;x<points;++x){const begin=Math.floor(x*samples.length/points),end=Math.max(begin+1,Math.floor((x+1)*samples.length/points));let lo=0,hi=0;for(let i=begin;i<Math.min(end,samples.length);++i){lo=Math.min(lo,samples[i]);hi=Math.max(hi,samples[i]);}result.push(`M${(x*width/(points-1)).toFixed(1)},${(height/2-lo*height*.45).toFixed(1)}V${(height/2-hi*height*.45).toFixed(1)}`);}return result.join('');

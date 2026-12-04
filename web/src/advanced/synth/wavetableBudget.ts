@@ -1,3 +1,4 @@
+import {attackEncoding,AttackEncoding} from './wavetableAttack.ts';
 import {effectDspCost} from './dspBudget.ts';
 import {fxRoutingUsage} from './fxRouting.ts';
 import type {FxRack} from './schema.ts';
@@ -22,13 +23,14 @@ export function wavetableCost(p: WavetablePatch & {effects?: FxRack}): Wavetable
   // Warp sweeps cross spectral levels at full Brightness too, including live knob edits.
   const blend = p.parameters[P.Brightness] < 65470 || routed(p, P.Brightness) || warp !== 0;
   const resonator = option(P.Resonator, p.parameters[P.Resonator]);
+  const stereoAttack=option(P.TransientShape,p.parameters[P.TransientShape])===3&&attackEncoding(p.parameters[P.AttackFrames])===AttackEncoding.Stereo32;
   const cycles = {
     oscillator: 20 + (blend ? 82 : 52),  // Copy cost includes the per-sample pitch ramp.
     unison: (copies - 1) * (blend ? 82 : 52),
     intervals: option(P.UnisonMode,p.parameters[P.UnisonMode]) ? copies*(option(P.UnisonMode,p.parameters[P.UnisonMode])===2?8:4) : 0,
     warp: warp === 0 ? 0 : copies * (warp === 4 ? 17 : 12),
     warpControl: warp === 4 ? 20 : warp === 3 ? 40 : warp === 2 ? 5 : 0,
-    layers: (wavetableAmountActive(p, P.Noise) ? 8 : 0) + (wavetableAmountActive(p, P.Transient) ? 24+(option(P.AttackPlayback,p.parameters[P.AttackPlayback])?4:0) : 0) + (wavetableAmountActive(p, P.Sub) ? 10 : 0),
+    layers: (wavetableAmountActive(p, P.Noise) ? 8 : 0) + (wavetableAmountActive(p, P.Transient) ? 24+(stereoAttack?24:0)+(option(P.AttackPlayback,p.parameters[P.AttackPlayback])?4:0) : 0) + (wavetableAmountActive(p, P.Sub) ? 10 : 0),
     resonator: resonator === 0 ? 0 : option(P.BodyMotion,p.parameters[P.BodyMotion])===2 ? 400 : 240,
     // Stereo offset: measured +16 to +23 µs peak at 8+2 voices (November 15).
     // Mixed filter responses add up to 124 µs in the matched full-rack bench.

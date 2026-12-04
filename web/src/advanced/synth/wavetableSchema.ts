@@ -1,4 +1,4 @@
-import {validateAttack,sampleChecksum,factoryAttackSamples,type AttackSample} from './wavetableAttack.ts';
+import {validateAttack,validAttackDescriptor,attackDescriptor,sampleChecksum,factoryAttackSamples,type AttackSample} from './wavetableAttack.ts';
 import {validateMono, type MonoConfig} from './mono.ts';
 import {curveBend, curveWord} from './envelopeCurve.ts';
 import {defaultFx,validateFx,type FxRack,modulationSeconds} from './schema.ts';
@@ -7,7 +7,7 @@ import {fxRoutePatch} from './fxRouting.ts';
 // Wavetable patch: mirrors Advanced src/synth/wavetable_patch.h. Normalized U16
 // parameters, two envelope/LFO banks in the Physical Strings layout and sparse
 // source -> parameter routes, carried on the generic engine transport.
-export const wavetableEngine = 7, wavetableSchema = 10;
+export const wavetableEngine = 7, wavetableSchema = 11;
 export const P = {
   Frame: 0, FrameSpread: 1, Unison: 2, Detune: 3, Width: 4, WarpMode: 5, WarpAmount: 6, WarpBias: 7, Brightness: 8,
   Noise: 9, Transient: 10, TransientShape: 11, Sub: 12, SubPitchMode: 13, SubShape: 14,
@@ -95,8 +95,9 @@ export const bipolarSource = (source: number, p?: WavetablePatch) => source === 
 
 export interface WavetableRoute {source: number; destination: number; depth: number}
 export interface WavetablePatch {parameters: number[]; mod: [number[], number[]]; routes: WavetableRoute[]}
-const previousWavetableFormat = 'hexboard.wavetable.v8';
-export const wavetableFormat = 'hexboard.wavetable.v9';
+const legacyWavetableFormat = 'hexboard.wavetable.v8';
+const previousWavetableFormat = 'hexboard.wavetable.v9';
+export const wavetableFormat = 'hexboard.wavetable.v10';
 const defaultOsc1Level = 65535, defaultAmpVelocity = 65535;
 /** mono: Physical Strings' shared voice mode, priority and glide. */
 export interface WavetablePreset extends WavetablePatch {format: typeof wavetableFormat; name: string; effects: FxRack; table?: {id:string;name:string}; mono?: MonoConfig; attack?:AttackSample}
@@ -107,7 +108,8 @@ const unused = (): WavetableRoute => ({source: sourceCount, destination: 0, dept
 export const attackCrc=(p:WavetablePatch)=>(p.parameters[P.AttackCrcLow]|p.parameters[P.AttackCrcHigh]<<16)>>>0;
 export function validWavetable(p: WavetablePatch): boolean {
   if (!Array.isArray(p.parameters) || p.parameters.length !== parameterCount || p.parameters.some((v,i) => !Number.isInteger(v) || v < 0 || v > 65535 || (isRatioWord(i)&&v===0))) return false;
-  if(p.parameters[P.AttackFrames]>4096||p.parameters[P.AttackFrames]===1||(!p.parameters[P.AttackFrames]&&attackCrc(p))||(option(P.TransientShape,p.parameters[P.TransientShape])===3&&p.parameters[P.AttackFrames]<2))return false;
+  const descriptor=p.parameters[P.AttackFrames];
+  if(!validAttackDescriptor(descriptor)||(!descriptor&&(attackCrc(p)||option(P.TransientShape,p.parameters[P.TransientShape])===3)))return false;
   if (!Array.isArray(p.mod) || p.mod.length !== 2 || p.mod.some(m => !Array.isArray(m) || m.length !== modSettingCount || m.some((v, i) => !validModSetting(i, v)))) return false;
   if (!Array.isArray(p.routes) || p.routes.length !== routeCount) return false;
   return p.routes.every(r => Number.isInteger(r.source) && Number.isInteger(r.destination) && Number.isInteger(r.depth) && (r.source === sourceCount ? r.depth === 0 : r.source >= 0 && r.source < sourceCount && modulatable(r.destination, r.source) && r.depth >= -65536 && r.depth <= 65536));
@@ -142,16 +144,17 @@ function validTableRef(value:unknown):{id:string;name:string}|undefined {if(valu
 export const tableCrc=(p:WavetablePatch)=>(p.parameters[P.TableLow]|p.parameters[P.TableHigh]<<16)>>>0;
 export function wavetableFromUnknown(value: unknown): WavetablePreset {
   const p = value as (Partial<Omit<WavetablePreset, 'format'>> & {format?: string}) | undefined;
-  if (!p || typeof p !== 'object' || (p.format !== wavetableFormat && p.format !== previousWavetableFormat)) throw Error('Unsupported wavetable preset format.');
+  if (!p || typeof p !== 'object' || (p.format !== wavetableFormat && p.format !== previousWavetableFormat && p.format !== legacyWavetableFormat)) throw Error('Unsupported wavetable preset format.');
   if (typeof p.name !== 'string' || !p.name.trim() || p.name.length > 80) throw Error('Give the preset a name.');
   const patch = {parameters: [...(p.parameters ?? [])], mod: [[...(p.mod?.[0] ?? [])], [...(p.mod?.[1] ?? [])]] as [number[], number[]], routes: (p.routes ?? []).map(r => ({...r}))};
-  if (p.format === previousWavetableFormat) {
+  if (p.format === legacyWavetableFormat) {
     if (patch.parameters.length !== 100) throw Error('Invalid version 8 wavetable parameters.');
     patch.parameters.push(defaultOsc1Level, defaultAmpVelocity);
   }
   if (!validWavetable(patch)) throw Error('This wavetable preset has invalid settings or routes.');
   const attack=validateAttack(p.attack);
-  if((attack?.frames.length??0)!==patch.parameters[P.AttackFrames]||(attack?sampleChecksum(attack.frames):0)!==attackCrc(patch))throw Error('The attack sample does not match this sound.');
+  if(p.format!==wavetableFormat&&attack?.encoding)throw Error('Use the current format for 32 kHz attacks.');
+  if(attackDescriptor(attack)!==patch.parameters[P.AttackFrames]||(attack?sampleChecksum(attack.frames):0)!==attackCrc(patch))throw Error('The attack sample does not match this sound.');
   return {format: wavetableFormat, attack, name: p.name.trim(), table:validTableRef(p.table), effects:validateFx(p.effects ?? wavetableDefaultFx()), mono: validateMono(p.mono), ...patch};
 }
 export const wavetablePreset = (name: string, patch: WavetablePatch & Partial<Pick<WavetablePreset,'attack'|'table'|'effects'|'mono'>>): WavetablePreset => ({format: wavetableFormat, attack:validateAttack('attack' in patch?patch.attack:undefined), name, table:validTableRef('table' in patch ? patch.table : undefined), effects:validateFx('effects' in patch ? patch.effects : wavetableDefaultFx()), mono: validateMono('mono' in patch ? patch.mono : undefined), parameters: [...patch.parameters], mod: [[...patch.mod[0]], [...patch.mod[1]]], routes: patch.routes.map(r => ({...r}))});
@@ -288,7 +291,7 @@ const tableSound=(sound:WavetablePreset,file:string)=>{const table=tableManifest
 const centsValue=(cents:number)=>Math.round(32768+Math.max(-1,Math.min(1,cents/2400))*32767);
 const partialRatios=(ratios:[number,number][])=>Object.fromEntries(ratios.flatMap(([n,d],j)=>[[P.Partial1Num+j*7,n],[P.Partial1Den+j*7,d]]));
 function attackSound(sound:WavetablePreset,attack:AttackSample):WavetablePreset{
- const parameters=[...sound.parameters],crc=sampleChecksum(attack.frames);parameters[P.AttackFrames]=attack.frames.length;parameters[P.AttackCrcLow]=crc&65535;parameters[P.AttackCrcHigh]=crc>>>16;parameters[P.TransientShape]=optionValue(P.TransientShape,3);return {...sound,parameters,attack};
+ const parameters=[...sound.parameters],crc=sampleChecksum(attack.frames);parameters[P.AttackFrames]=attackDescriptor(attack);parameters[P.AttackCrcLow]=crc&65535;parameters[P.AttackCrcHigh]=crc>>>16;parameters[P.TransientShape]=optionValue(P.TransientShape,3);return {...sound,parameters,attack};
 }
 export const factoryWavetablePresets: WavetablePreset[] = [
   wavetablePreset('Pressure Scan', initialWavetable()),

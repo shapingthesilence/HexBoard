@@ -1,5 +1,5 @@
 import {SampleEditor} from './SampleEditor.tsx';
-import {factoryAttackSamples,validateAttack,sampleChecksum,maxAttackFrames,attackRootHz} from './wavetableAttack.ts';
+import {factoryAttackSamples,validateAttack,upgradeLegacyAttack,sampleChecksum,attackDescriptor,attackChannels,attackSampleRate,attackRate,maxAttackWords,AttackEncoding,attackRootHz} from './wavetableAttack.ts';
 import {defaultSample,type SampleExciter} from './schema.ts';
 import {AssetStorageSelector} from "./AssetStorageSelector.tsx";
 import {LayersPicture,SubWave,IntervalControls,PartialsDialog,PartialsPicture} from './WavetableIntervalControls.tsx';
@@ -191,9 +191,10 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded }: { trans
     const next={...preset,parameters:preset.parameters.map((v,i)=>i===id?input:v)};if(!canUse(next))return;
     retainedDraft.current=true;setPreset(next);queue(`p${id}`,()=>client!.editWavetable(id,input));
   };
-  const useAttack=async(sample:SampleExciter,preview=false)=>{
-    const attack=validateAttack({name:sample.name,frames:sample.frames})!,parameters=[...preset.parameters],crc=sampleChecksum(attack.frames);
-    parameters[P.AttackFrames]=attack.frames.length;parameters[P.AttackCrcLow]=crc&65535;parameters[P.AttackCrcHigh]=crc>>>16;
+  const useAttack=async(sample:SampleExciter & {channels?:1|2;rate?:number;encoding?:AttackEncoding},preview=false)=>{
+    const encoding=sample.encoding??(sample.rate===attackRate?(sample.channels===2?AttackEncoding.Stereo32:AttackEncoding.Mono32):AttackEncoding.Mono16);
+    const attack=upgradeLegacyAttack(validateAttack({name:sample.name,frames:sample.frames,encoding})!),parameters=[...preset.parameters],crc=sampleChecksum(attack.frames);
+    parameters[P.AttackFrames]=attackDescriptor(attack);parameters[P.AttackCrcLow]=crc&65535;parameters[P.AttackCrcHigh]=crc>>>16;
     parameters[P.TransientShape]=optionValue(P.TransientShape,3);parameters[P.Transient]=sample.gain;
     const next={...preset,parameters,attack};if(!canUse(next))throw Error('Reduce voices or effects before adding the attack.');
     retainedDraft.current=true;setPreset(next);
@@ -330,7 +331,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded }: { trans
     <PreviewNote>{(_key, held) => <SignalFlow stages={flow} subActive={subActive} playing={held} onSelect={select}/>}</PreviewNote>
 
     <datalist id="wt-ratio-choices">{['1/4','1/3','1/2','1/1','5/4','4/3','3/2','5/3','7/4','2/1','3/1','4/1'].map(v=><option key={v} value={v}/>)}</datalist>
-    {attackOpen&&<SampleEditor progress={progress} options={{maxFrames:maxAttackFrames,looping:false,title:'Wavetable attack',previewLabel:'Preview in synth',gainLabel:'Attack level',gainText:v=>`${Math.round(v/65535*100)}%`}} sample={{...defaultSample(),name:preset.attack?.name??'',frames:preset.attack?.frames??[],gain:p[P.Transient]||30000}} onApply={sample=>useAttack(sample)} onPreview={sample=>useAttack(sample,true)} onClose={()=>setAttackOpen(false)}/>}
+    {attackOpen&&<SampleEditor progress={progress} options={{maxWords:maxAttackWords,rate:attackRate,stereo:true,looping:false,title:'Wavetable attack',previewLabel:'Preview in synth',gainLabel:'Attack level',gainText:v=>`${Math.round(v/65535*100)}%`}} sample={{...defaultSample(),name:preset.attack?.name??'',frames:preset.attack?.frames??[],channels:attackChannels(preset.attack?.encoding??0),rate:attackSampleRate(preset.attack?.encoding??0),gain:p[P.Transient]||30000}} onApply={sample=>useAttack(sample)} onPreview={sample=>useAttack(sample,true)} onClose={()=>setAttackOpen(false)}/>}
     {partsOpen&&<PartialsDialog onClose={()=>{setPartsOpen(false);setActivePart(undefined);}} actions={<div className="wt-partial-presets"><button onClick={()=>setParameter(P.Resonator,optionValue(P.Resonator,1))}>Bell</button><button onClick={()=>setParameter(P.Resonator,optionValue(P.Resonator,2))}>Wood</button><button onClick={()=>{const values:Record<number,number>={};[1,2,3,4].forEach((n,j)=>{values[P.Partial1Mode+j*7]=optionValue(P.Partial1Mode,1);values[P.Partial1Interval+j*7]=32768;values[P.Partial1Num+j*7]=n;values[P.Partial1Den+j*7]=1;});setFields(values);}}>Harmonic</button><button onClick={()=>{const values:Record<number,number>={};[1,3,3,6].forEach((n,j)=>{values[P.Partial1Mode+j*7]=optionValue(P.Partial1Mode,1);values[P.Partial1Interval+j*7]=32768;values[P.Partial1Num+j*7]=n;values[P.Partial1Den+j*7]=j===1?2:1;});setFields(values);}}>Open fifths</button></div>}>
       <PartialsPicture parts={Array.from({length:4},(_,j)=>p.slice(P.Partial1Mode+j*7,P.Partial1Mode+j*7+7))} grid={tuning} active={activePart} disabled={busy} onActive={setActivePart} onFields={setFields}/>
       <p className="panel-note">The played note excites four resonances. Across is pitch, height is level, and the trail shows how long each keeps ringing. Drag a number to retune it or change its level; drag a dot under stereo to pan. Ratios keep their musical relationship in every tuning; steps and periods follow the board’s tuning. Editing a partial creates a Custom body.</p>
