@@ -122,7 +122,9 @@ away applies it and Escape cancels. A bare number uses the unit shown; add one
 to use another (`7.5`, `1 st`, `2k`, `300 ms`, `-6 dB`, `3/2`). The knob moves to
 the nearest value it can show, so cents offsets land within a tenth of a cent.
 While a source is armed, typing sets that route's depth: percent of the range,
-or cents swing on pitch knobs (Offset, Fine, Detune and partial offsets). The sticky toolbar
+or cents swing on pitch knobs (Offset, Fine, Detune and partial offsets). The
+chips under a Wavetable pitch knob, its right-click source list and a route's
+Depth box read in the same pitch units instead of percent. The sticky toolbar
 keeps sources visible in Physical Strings and Wavetable. Click a source to arm
 it: available destinations glow faintly in its color, and unavailable or
 full-route targets do not glow. Drag a destination knob for signed modulation
@@ -143,7 +145,12 @@ Source rings show depth and direction; a white dot shows the combined value.
 Drag a ring, or the source chip under the knob, to change that route's depth.
 Click a chip (or right-click/long-press a ring) for exact depth, **Invert** and
 **Remove**. With a chip focused, arrow keys adjust depth and Delete removes it.
-X/Y tilt is bidirectional around neutral.
+X/Y tilt is bidirectional around neutral by default. Click the arrow beside
+**X tilt** or **Y tilt** to change that for the sound: **Bipolar** swings both
+ways, **Unipolar** rises from zero, with **Rises when tilting** choosing either
+way, the positive way only or the negative way only. The Expression meters
+show which way is positive. The choice applies to everything that tilt is
+routed to in the sound, including FX.
 
 Physical Strings shares a DSP budget across Velocity, Pressure, Release, tilt,
 Env, LFO, Joystick, Expression, sample loops and sound/FX processing.
@@ -188,18 +195,25 @@ and Import transfer them independently of sound presets. Extremely fast chord
 patterns/repeats are bounded by the instrument's note budget. These controls
 are not a promise that every patch has passed a maximum-rate hardware test.
 
-**Output level** defaults to 0 dB, with a linked output limiter controlling
-peaks. It is applied after the FX rack in every Advanced engine, so turning a
-sound down never changes how hard its effects are driven. The volume rocker
+The FX rack has its own gain at each end. **Input gain**, at the top, sets the
+level into the first effect, from silence through 0 dB to +12 dB: it is how
+hard the rack is driven. **Output**, under the last effect, holds the engine's
+output level, which defaults to 0 dB and is followed only by the linked output
+limiter. Because it comes after the rack, turning a sound down there never
+changes how hard its effects are driven. The volume rocker
 changes the DAC's analog level for headphones and
-speaker. The FX rack's **＋ Add** adds Distortion, Reverb, Volume Steps, Chorus
-or Filter, with one instance each. Effects run in numbered order from In down
-to the output limiter. Distortion has Warm, Clip, Fold, Diode and Crush
+speaker. The FX rack's **＋ Add** adds Distortion, Reverb, Volume Steps, Chorus,
+Filter, Ensemble or EQ, with one instance each. Effects run in numbered order
+from In down to the output limiter. **EQ** has a low shelf at 200 Hz, a **Mid**
+bell whose **Mid freq** sweeps 200 Hz to 8 kHz, and a high shelf at 4 kHz, each
+12 dB either way; double-click a band to return it to flat. Distortion has Warm, Clip, Fold, Diode and Crush
 characters. **Drive** adds up to 48 dB of gain before the shaper, and the
 effect turns its own output down as Drive rises so the knob changes character
 more than loudness; **Output** then trims the distorted signal by up to 18 dB
-either way. Reverb **Decay** below one second also shrinks the room, so short
-settings give a small tight space rather than a large room cut short. Volume Steps keeps Tempo/Depth in the rack; **Edit sequence** opens
+either way. Reverb **Decay** runs from 50 ms to 8 s and **Room size** from 10%
+to 100%: a short decay in a small room is a tight space, and the same decay in
+the full room is that room's first reflections. Sounds saved before Room size
+existed keep the room their decay used to imply. Volume Steps keeps Tempo/Depth in the rack; **Edit sequence** opens
 six patterns, 1–16 paintable levels, timing division and edge softness. It runs
 at its own tempo, with no MIDI clock synchronization yet. To reorder, drag an
 effect by its title bar: a line shows where it will land, and Escape cancels.
@@ -760,7 +774,10 @@ the open item, its save state for this browser and the HexBoard, then
 Advanced engines an asterisk beside **Name** and **Unsaved changes** show that
 the sound differs from what was last saved or loaded, and a save that would
 replace a stored sound asks first: **Overwrite**, **Save as new** (keeps both,
-under the next free number) or **Cancel**. Sound files can also be dropped
+under the next free number) or **Cancel**. A save replaces the sound you loaded
+or last saved only while it keeps that name: type a new name and it is saved as
+a new sound without asking, unless another sound in the folder already has
+that name. Sound files can also be dropped
 anywhere on the open Advanced sound library to import them. Choose
 **New folder…** in the Folder field of the tuning and Classic sound editors to
 create a browser folder for the open item; use `/` for subfolders. Advanced
@@ -1056,9 +1073,13 @@ Click the arrow beside **Envelope** or **LFO** in the Advanced synth toolbar to
 open its source editor. Shape the envelope with draggable handles or ADSR knobs; Pluck, Swell
 and Gate provide quick starting points. LFO offers six shapes, free-running or
 note-restarted timing, phase, delay, fade-in and smoothing, and **Bipolar**
-(−1 to +1) or **Unipolar** (0 to +1). Its picture shows exactly one cycle from
-the Phase setting and says how long that cycle lasts; Random shows eight
-values. Every control is in view. Choose **Assign to controls**, then drag a
+(−1 to +1) or **Unipolar** (0 to +1). With Phase at zero every shape starts at
+the knob's own setting, so a note does not jump as it begins: bipolar shapes
+start at their centre and unipolar ones at their lowest point (a square starts
+high when bipolar, and a falling ramp at its top when unipolar). The picture
+shows exactly one cycle from the Phase setting, as the board plays it, and says
+how long that cycle lasts; Random shows eight values. **Smoothing** shows in
+the picture too, as the glide between values a note would hear. Every control is in view. Choose **Assign to controls**, then drag a
 parameter knob to set modulation depth. Releasing it returns to normal editing.
 You can also right-click any knob to list the sources that can modulate it:
 pick one to add it (or open the one already there) and set its depth.
@@ -1254,7 +1275,8 @@ the small graph above the controls follows cutoff, resonance, mix and global
 modulation. The limiter remains last.
 
 Physical Strings and Wavetable share the FX rack: Distortion, Reverb, Volume
-Steps, Chorus, Filter and Ensemble. Wavetable places it after the voice mix; the clean sub
+Steps, Chorus, Filter, Ensemble and EQ. Wavetable's signal flow shows the rack
+as its own stage with its share of the DSP budget. Wavetable places it after the voice mix; the clean sub
 joins afterward and stays dry. Rack settings save with the wavetable preset.
 Sampler Room uses the same stereo-reverb network, with Decay in milliseconds,
 Tone and Width controls. Browser audition follows the same delay network.
@@ -1353,7 +1375,7 @@ Open **Osc 2 → Waveform** and choose **Wavetable · linked** to follow Osc 1�
 
 ### Advanced wavetable voice filter
 
-Open **Filter → Mode** to choose the response for each note. **Notch** carves a moving gap. **Bell boost** emphasizes a band while preserving the surrounding sound. **Hollow low-pass** keeps bass, cuts a band above cutoff and leaves some treble. **Bright shelf** takes weight out of the lows. Low-pass, Band-pass, High-pass and Off are also available.
+Open **Filter → Mode** to choose the response for each note. **Notch** carves a moving gap. **Bell** raises or lowers a band while preserving the surrounding sound. **Hollow low-pass** keeps bass, cuts a band above cutoff and leaves some treble. **High shelf** and **Low shelf** raise or lower everything above or below the cutoff. The bell and both shelves show an **Amount** knob, 12 dB either way, which can be modulated; sounds saved with the earlier Bell boost and Bright shelf keep how they sounded (the bright shelf as a low shelf at −12 dB). Low-pass, Band-pass, High-pass and Off are also available.
 
 Try assigning pressure to cutoff and holding two notes while pressing into one. The response graph follows cutoff and shows both sides when Stereo spreads them apart. The clean sub skips this stage.
 
