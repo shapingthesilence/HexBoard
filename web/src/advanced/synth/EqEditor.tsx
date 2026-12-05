@@ -92,7 +92,7 @@ export function EqEditor({rack, busy, onChange}: {rack: FxRack; busy: boolean; o
     <button type="button" className="eq-open" disabled={busy} onClick={() => setOpen(true)}>Edit bands…</button>
     {open && <SynthPopover title="EQ" className="eq-popover" onClose={() => setOpen(false)} actions={<button type="button" className="eq-flat" disabled={busy} onClick={flat}>Flat</button>}>
       <EqPlot rack={rack} width={640} height={260} busy={busy} onCells={setCells}/>
-      <div className="eq-bands">{bands.map(band => <fieldset key={band.name} style={{borderColor: band.color}}><legend style={{color: band.color}}>{band.name}</legend><div className="knob-bank">
+      <div className="eq-bands">{bands.map(band => <fieldset key={band.name} style={{borderColor: band.color}}><legend><span className="source-dot" style={{background: band.color}}/>{band.name}</legend><div className="knob-bank">
         {knob('Freq', band.hz, w => hzText(band.map.value(w)), band === bands[0] ? eqDefaults2()[0] : band === bands[3] ? eqDefaults2()[1] : band === bands[1] ? eqDefaults()[2] : eqDefaults3()[0], `${band.name} frequency`)}
         {knob('Gain', band.gain, gainText, 32768, `${band.name} gain`)}
         {band.q && knob('Width', band.q, qText, eqDefaults2()[2], `${band.name} width`)}
