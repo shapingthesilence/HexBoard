@@ -21,7 +21,7 @@ export function OutputMeter() {
     });
   }, []);
   return <div ref={root} className="output-meter" role="img" aria-label="HexBoard output level" data-limiting="false"
-    title="Output level on the HexBoard, before its volume control. Red means the limiter is turning the sound down: lower the sound’s Output level for a cleaner result.">
+    title="Output level on the HexBoard, before its volume control. Red means the limiter is turning the sound down: lower the rack’s Output gain for a cleaner result.">
     <span className="output-meter-name">Level</span>
     <span className="output-meter-track"><span ref={bar} className="output-meter-bar"/><span ref={hold} className="output-meter-hold"/></span>
     <span ref={text} className="output-meter-value" aria-hidden="true"/>

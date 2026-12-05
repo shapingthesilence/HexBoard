@@ -11,8 +11,10 @@ describe('filter response display',()=>{
    // The bell and the shelves are flat at unity and take their amount as a gain.
    for(const mode of [4,6,7])for(const hz of [100,1000,10000])expect(filterResponse(c,.5,1,mode,hz)).toBeCloseTo(1);
    expect(filterResponse(c,.5,1,4,1000,3)).toBeCloseTo(3);expect(filterResponse(c,.5,1,4,1000,.25)).toBeCloseTo(.25);
-   expect(filterResponse(c,0,1,6,16000,4)).toBeGreaterThan(3.8);expect(filterResponse(c,0,1,6,40,4)).toBeCloseTo(1,1);
-   expect(filterResponse(c,0,1,7,40,.25)).toBeLessThan(.27);expect(filterResponse(c,0,1,7,16000,.25)).toBeCloseTo(1,1);
+   // Q 0.5, where the resonance knob started before it reached down to 0.3.
+   const half=10196/65535;
+   expect(filterResponse(c,half,1,6,16000,4)).toBeGreaterThan(3.8);expect(filterResponse(c,half,1,6,40,4)).toBeCloseTo(1,1);
+   expect(filterResponse(c,half,1,7,40,.25)).toBeLessThan(.27);expect(filterResponse(c,half,1,7,16000,.25)).toBeCloseTo(1,1);
    expect(filterHasAmount(4)&&filterHasAmount(6)&&filterHasAmount(7)&&!filterHasAmount(0)&&!filterHasAmount(5)).toBe(true);
    expect(filterGain(defaultFilterGain)).toBeCloseTo(3,2);expect(filterGain(32768)).toBeCloseTo(1,3);expect(filterGain(0)).toBeCloseTo(.25);
    const nullHz=44100/Math.PI*Math.atan(2*Math.tan(Math.PI*1000/44100));

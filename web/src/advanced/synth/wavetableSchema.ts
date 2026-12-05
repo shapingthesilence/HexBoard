@@ -1,6 +1,6 @@
 import {validateAttack,validAttackDescriptor,attackDescriptor,sampleChecksum,factoryAttackSamples,attackPitchCents,attackPitchWord,attackPitchCentre,attackPitchRange,attackRootHz,builtInAttackRootHz,type AttackSample} from './wavetableAttack.ts';
 import {validateMono, type MonoConfig} from './mono.ts';
-import {curveBend, curveWord} from './envelopeCurve.ts';
+import {curveBend, curveWord, envelopeCurve, linearCurveWord} from './envelopeCurve.ts';
 import {defaultFx,validateFx,fxSharedRow,fxShared,type FxRack,modulationSeconds} from './schema.ts';
 import tableManifest from './wavetable/factory.json';
 import {fxRoutePatch} from './fxRouting.ts';
@@ -8,7 +8,7 @@ import {signedCents} from './valueEntry.ts';
 // Wavetable patch: mirrors Advanced src/synth/wavetable_patch.h. Normalized U16
 // parameters, two envelope/LFO banks in the Physical Strings layout and sparse
 // source -> parameter routes, carried on the generic engine transport.
-export const wavetableEngine = 7, wavetableSchema = 14;
+export const wavetableEngine = 7, wavetableSchema = 15;
 export const P = {
   Frame: 0, FrameSpread: 1, Unison: 2, Detune: 3, Width: 4, WarpMode: 5, WarpAmount: 6, WarpBias: 7, Brightness: 8,
   Noise: 9, Transient: 10, TransientShape: 11, Sub: 12, SubReserved: 13, SubShape: 14,
@@ -35,9 +35,16 @@ export const P = {
   AttackFrames:92,AttackCrcLow:93,AttackCrcHigh:94,AttackPitch:95,AttackPlayback:96,
   // Per-voice drive ahead of the filter, and the filter switch (0 = filter in use).
   DriveMode:97, Drive:98, FilterBypass:99,
-  Osc1Level:100, AmpVelocity:101
+  Osc1Level:100, AmpVelocity:101,
+  // Drawn curves: a node count, then eight nodes of x, y and the bend of the
+  // segment that ends there.
+  WarpCurve: 102, DriveCurve: 127
 } as const;
-export const parameterCount = 102, modSettingCount = 18, routeCount = 16;
+export const curveNodes = 8, curveWords = 1 + 3 * curveNodes;
+export const parameterCount = 152, modSettingCount = 18, routeCount = 16;
+/** Parameters a sound had before the drawn curves (v13 and earlier). */
+const curvelessCount = 102;
+export const isCurveWord = (id: number) => id >= P.WarpCurve && id < parameterCount;
 export const editCount = parameterCount + 2 * modSettingCount, wordCount = editCount + 2 * routeCount;
 export const S = {Velocity: 0, Pressure: 1, Release: 2, TiltX: 3, TiltY: 4, Env1: 5, Lfo1: 6, Env2: 7, Lfo2: 8, Joystick: 9, Pedal: 10} as const;
 export const sourceCount = 11;
@@ -45,7 +52,12 @@ export const wavetableSources = ['Velocity', 'Pressure', 'Release', 'X tilt', 'Y
 export const wavetableSourceShort: readonly string[] = wavetableSources;
 // Shared sources keep Physical Strings colors; the second envelope/LFO get their own.
 export const wavetableSourceColors = ['#efb86b', '#5cdac6', '#b29aff', '#70b8ff', '#ef8eb8', '#f3cf6e', '#91aaff', '#ff9f73', '#62d6ec', '#f39cce', '#a7dc82'];
-export const warpNames = ['Off', 'Fold', 'Poly', 'Duty', 'Sync'] as const;
+// Bend, Mirror and Custom remap the phase through a curve by Warp amount; PWM
+// and Sync have their own kernels. v13 had Off, Fold, Poly, Duty and Sync.
+export const warpNames = ['Off', 'Bend +', 'Bend −', 'Bend ±', 'Mirror', 'PWM', 'Sync', 'Custom'] as const;
+export const Warp = {Off: 0, BendUp: 1, BendDown: 2, Squeeze: 3, Mirror: 4, Pwm: 5, Sync: 6, Custom: 7} as const;
+export const warpCurved = (mode: number) => (mode >= Warp.BendUp && mode <= Warp.Mirror) || mode === Warp.Custom;
+export const subNames = ['Sine', 'Triangle', 'Square', 'Saw'] as const;
 export const resonatorNames = ['Off', 'Bell', 'Wood', 'Custom'] as const;
 export const filterNames = ['Low-pass', 'Band-pass', 'High-pass', 'Notch', 'Bell', 'Hollow low-pass', 'High shelf', 'Low shelf'] as const;
 /** The bell and the two shelves take an amount: 12 dB of boost or cut around 32768. */
@@ -53,12 +65,15 @@ export const filterHasAmount = (mode: number) => mode === 4 || mode >= 6;
 export const filterGainCentre = 32768, defaultFilterGain = 58735;
 export const filterGainDb = (word: number) => Math.max(-1, Math.min(1, 2 * word / 65535 - 1)) * 12.0412;
 export const filterGain = (word: number) => 4 ** Math.max(-1, Math.min(1, 2 * word / 65535 - 1));
-export const driveNames = ['Off', 'Soft', 'Hard', 'Fold'] as const;
+export const driveNames = ['Off', 'Soft', 'Hard', 'Fold', 'Custom'] as const;
+export const driveCustom = 4;
 /** Drive pre-gain 2^(4 v) and the makeup that holds a loud note near its clean level. */
 export const driveGain = (v: number) => 2 ** (4 * v);
 export const driveMakeup = (v: number) => driveGain(v) ** -.25;
-/** The board's drive curves: unity-slope cubic to +-1, hard clip, triangle fold. */
-export function driveCurve(mode: number, x: number) {
+/** The board's drive curves: unity-slope cubic to +-1, hard clip, triangle fold,
+ * or the sound's drawn curve (odd, level beyond +-1). */
+export function driveCurve(mode: number, x: number, drawn?: number[]) {
+  if (mode === driveCustom) return drawn ? Math.sign(x) * curveAt(drawn, Math.min(1, Math.abs(x))) : x;
   if (mode === 3) { const u = x + 1 - 4 * Math.floor((x + 1) / 4); return u < 2 ? u - 1 : 3 - u; }
   const a = Math.abs(x);
   if (mode === 2) return a < 1 ? x : Math.sign(x);
@@ -66,7 +81,7 @@ export function driveCurve(mode: number, x: number) {
 }
 export const transientNames = ['Click', 'Tonal pop', 'Air puff', 'Custom sample'] as const;
 export const shapeNames = ['Sine', 'Triangle', 'Saw', 'Square'] as const;
-const optionCounts: Record<number, number> = {[P.Unison]: 7, [P.WarpMode]: 5, [P.TransientShape]: 4,[P.AttackPlayback]:2,[P.DriveMode]:4,[P.FilterBypass]:2, [P.SubShape]: 2, [P.FilterMode]: filterNames.length, [P.Resonator]: 4, [P.PhaseMode]:3,[P.Osc2Shape]:6};
+const optionCounts: Record<number, number> = {[P.Unison]: 7, [P.WarpMode]: 8, [P.TransientShape]: 4,[P.AttackPlayback]:2,[P.DriveMode]:5,[P.FilterBypass]:2, [P.SubShape]: 4, [P.FilterMode]: filterNames.length, [P.Resonator]: 4, [P.PhaseMode]:3,[P.Osc2Shape]:6};
 export const unisonNames = ['Cents', 'Beats / second'] as const;
 export const bodyMotionNames = ['Continuous sweep', 'Snapped pitches', 'Crossfaded pitches', 'Partial levels'] as const;
 export const partialField = (id:number) => id >= P.Partial1Reserved && id < P.AttackFrames ? (id-P.Partial1Reserved)%7 : -1;
@@ -95,12 +110,51 @@ export function optionValue(id: number, choice: number) {
   const slot = id === P.FilterMode ? filterFromSlot.indexOf(choice) : choice;
   return n < 2 || slot < 0 || slot >= n ? 0 : Math.floor(slot * 65535 / (n - 1));
 }
-export const modulatable = (id: number, _source?: number) => id >= 0 && (id < P.TableLow || (id >= P.Coarse && id < parameterCount)) && !discrete(id) && !isRatioWord(id) && !isReserved(id) && !(id>=P.AttackFrames&&id<=P.AttackPitch);
+export const modulatable = (id: number, _source?: number) => id >= 0 && (id < P.TableLow || (id >= P.Coarse && id < parameterCount)) && !discrete(id) && !isRatioWord(id) && !isReserved(id) && !isCurveWord(id) && !(id>=P.AttackFrames&&id<=P.AttackPitch);
 export const osc2Names = ['Sine', 'Triangle', 'Saw', 'Square', 'Noise', 'Current wavetable'] as const;
 export const validModSetting = (id: number, v: number) => Number.isInteger(v) && v >= 0 && v <= 65535 && ((id !== 7 && id !== 10 && id !== 14) || v === 0 || v === 65535) && (id !== 9 || v % 13107 === 0);
 /** Bipolar: signed sources move the target both ways around its base value. */
 /** A tilt source swings both ways unless the sound's rack makes it unipolar. */
 export const bipolarSource = (source: number, p?: WavetablePatch & {effects?: FxRack}) => ((source === S.TiltX || source === S.TiltY) && !p?.effects?.values[fxSharedRow]?.[source === S.TiltX ? fxShared.tiltX : fxShared.tiltY]) || source === S.Joystick || ((source === S.Lfo1 || source === S.Lfo2) && !p?.mod[source === S.Lfo1 ? 0 : 1][14]);
+
+/** Resonance: Q 0.3 to 8 on an exponential knob (linear from Q 0.5 before v14).
+ * An open low-pass at or below Q 0.5 is bypassed. */
+export const resonanceQ = (word: number) => .3 * 2 ** (4.736966 * Math.max(0, Math.min(1, word / 65535)));
+export const resonanceFromLinear = (word: number) => Math.round(65535 * Math.max(0, Math.min(1, Math.log2((.5 + 7.5 * word / 65535) / .3) / 4.736966)));
+export const openResonance = 10486, defaultResonance = 27446;
+
+// Drawn curves (mirrors wavetable_patch.h). A curve starts at (0, 0); its last
+// node ends it at x = 1; each segment bends like an envelope segment.
+export interface CurveNode {x: number; y: number; bend: number}
+export const straightCurve = (): number[] => [1, 65535, 65535, linearCurveWord, ...Array(curveWords - 4).fill(0)];
+const validCurve = (words: number[], at: number) => words[at] >= 1 && words[at] <= curveNodes;
+/** The nodes of the curve whose words start at `at`: x and y 0..1, bend -1..1. */
+export function curveNodesOf(words: number[], at = 0): CurveNode[] {
+  return Array.from({length: Math.max(1, Math.min(curveNodes, words[at]))}, (_, i) => ({x: words[at + 1 + 3 * i] / 65535, y: words[at + 2 + 3 * i] / 65535, bend: curveBend(words[at + 3 + 3 * i])}));
+}
+/** The 25 words for up to eight nodes, kept left to right with the last at x = 1. */
+export function curveWordsOf(nodes: CurveNode[]): number[] {
+  const sorted = [...nodes].sort((a, b) => a.x - b.x).slice(0, curveNodes), unit = (v: number) => Math.round(65535 * Math.max(0, Math.min(1, v)));
+  if (!sorted.length) return straightCurve();
+  const words = [sorted.length, ...sorted.flatMap((n, i) => [i + 1 === sorted.length ? 65535 : unit(n.x), unit(n.y), curveWord(n.bend)])];
+  return [...words, ...Array(curveWords - words.length).fill(0)];
+}
+/** y for x in 0..1, as the board reads the curve. */
+export function curveAt(words: number[], x: number, at = 0): number {
+  let x0 = 0, y0 = 0; const count = Math.max(1, Math.min(curveNodes, words[at]));
+  for (let i = 0; i < count; ++i) {
+    const last = i + 1 === count, x1 = last ? 1 : Math.max(x0, words[at + 1 + 3 * i] / 65535), y1 = words[at + 2 + 3 * i] / 65535;
+    if (x <= x1 || last) { const span = x1 - x0, t = span > 0 ? Math.max(0, Math.min(1, (x - x0) / span)) : 1; return y0 + (y1 - y0) * envelopeCurve(t, curveBend(words[at + 3 + 3 * i])); }
+    x0 = x1; y0 = y1;
+  }
+  return x;
+}
+/** The phase remap a curve warp applies at full Warp amount: 0..1 to 0..1. */
+export function warpShape(mode: number, x: number, drawn?: number[]): number {
+  const u = 1 - x;
+  return mode === Warp.BendUp ? 1 - u * u * u : mode === Warp.BendDown ? x * x * x : mode === Warp.Squeeze ? (x < .5 ? 4 * x * x * x : 1 - 4 * u * u * u)
+    : mode === Warp.Mirror ? 1 - Math.abs(2 * x - 1) : mode === Warp.Custom && drawn ? curveAt(drawn, x) : x;
+}
 
 export interface WavetableRoute {source: number; destination: number; depth: number}
 export interface WavetablePatch {parameters: number[]; mod: [number[], number[]]; routes: WavetableRoute[]}
@@ -112,12 +166,17 @@ const previousWavetableFormat = 'hexboard.wavetable.v10';
 const rootWavetableFormat = 'hexboard.wavetable.v11';
 // v12 had a fixed +9.5 dB bell and a "bright shelf" that cut the lows 12 dB.
 const fixedFilterFormat = 'hexboard.wavetable.v12';
-export const wavetableFormat = 'hexboard.wavetable.v13';
-const readableFormats: (string | undefined)[] = [wavetableFormat, fixedFilterFormat, rootWavetableFormat, previousWavetableFormat, olderWavetableFormat, legacyWavetableFormat];
+// v13 had Fold and Poly warps, two sub shapes, four drive modes, resonance
+// linear from Q 0.5 and no drawn curves.
+const foldPolyFormat = 'hexboard.wavetable.v13';
+export const wavetableFormat = 'hexboard.wavetable.v14';
+const readableFormats: (string | undefined)[] = [wavetableFormat, foldPolyFormat, fixedFilterFormat, rootWavetableFormat, previousWavetableFormat, olderWavetableFormat, legacyWavetableFormat];
 /** Formats whose pitched layers are already ratio + cents. */
-const ratioFormats: (string | undefined)[] = [wavetableFormat, fixedFilterFormat, rootWavetableFormat];
+const ratioFormats: (string | undefined)[] = [wavetableFormat, foldPolyFormat, fixedFilterFormat, rootWavetableFormat];
 /** Formats whose attack pitch is already an offset from middle C. */
-const offsetFormats: (string | undefined)[] = [wavetableFormat, fixedFilterFormat];
+const offsetFormats: (string | undefined)[] = [wavetableFormat, foldPolyFormat, fixedFilterFormat];
+/** Formats whose bell and shelves already take an amount. */
+const amountFormats: (string | undefined)[] = [wavetableFormat, foldPolyFormat];
 const defaultOsc1Level = 65535, defaultAmpVelocity = 65535;
 /** mono: Physical Strings' shared voice mode, priority and glide. */
 export interface WavetablePreset extends WavetablePatch {format: typeof wavetableFormat; name: string; effects: FxRack; table?: {id:string;name:string}; mono?: MonoConfig; attack?:AttackSample}
@@ -130,6 +189,7 @@ export function validWavetable(p: WavetablePatch): boolean {
   if (!Array.isArray(p.parameters) || p.parameters.length !== parameterCount || p.parameters.some((v,i) => !Number.isInteger(v) || v < 0 || v > 65535 || (isRatioWord(i)&&v===0) || (isReserved(i)&&v!==0))) return false;
   const descriptor=p.parameters[P.AttackFrames];
   if(!validAttackDescriptor(descriptor)||(!descriptor&&(attackCrc(p)||option(P.TransientShape,p.parameters[P.TransientShape])===3)))return false;
+  if (!validCurve(p.parameters, P.WarpCurve) || !validCurve(p.parameters, P.DriveCurve)) return false;
   if (!Array.isArray(p.mod) || p.mod.length !== 2 || p.mod.some(m => !Array.isArray(m) || m.length !== modSettingCount || m.some((v, i) => !validModSetting(i, v)))) return false;
   if (!Array.isArray(p.routes) || p.routes.length !== routeCount) return false;
   return p.routes.every(r => Number.isInteger(r.source) && Number.isInteger(r.destination) && Number.isInteger(r.depth) && (r.source === sourceCount ? r.depth === 0 : r.source >= 0 && r.source < sourceCount && modulatable(r.destination, r.source) && r.depth >= -65536 && r.depth <= 65536));
@@ -142,7 +202,7 @@ export function initialWavetable(): WavetablePatch {
   routes[1] = {source: S.Velocity, destination: P.Cutoff, depth: 0};
   const parameters = [22000, 8000, optionValue(P.Unison, 2), 23600, 65535, 0, 0, 65535, 65535,
       0, 0, 0, 0, 0, 0,
-      65535, 6000, 0, 0, 32768,
+      65535, defaultResonance, 0, 0, 32768,
       10650, 37740, 52428, 37740,
       0, 26000, 0, 40000,
       46000, 0, 65535, 0, 0, 0,
@@ -158,6 +218,7 @@ export function initialWavetable(): WavetablePatch {
   parameters[P.BeatRate]=16384;parameters[P.BodyLevel]=21845;parameters[P.NaturalTuned]=65535;parameters[P.BodyAir]=26000;
   const nums=[1,689,1351,8933],dens=[1,250,250,1000],weights=[19661,22937,14418,8519],decays=[65535,45875,29491,18350],pans=[27852,42925,17367,53411];
   for(let j=0;j<4;++j)parameters.splice(partialBase(j),7,0,32768,nums[j],dens[j],weights[j],decays[j],pans[j]);
+  parameters.splice(P.WarpCurve,2*curveWords,...straightCurve(),...straightCurve());
   return {parameters,mod:[[...defaultMod],[...defaultMod]],routes};
 }
 function validTableRef(value:unknown):{id:string;name:string}|undefined {if(value===undefined)return undefined;const v=value as {id?:unknown;name?:unknown};if(!v||typeof v.id!=='string'||!v.id||v.id.length>100||typeof v.name!=='string'||!v.name||v.name.length>80)throw Error('Invalid table reference.');return {id:v.id,name:v.name};}
@@ -201,6 +262,17 @@ export function retireAttackRoot(p: WavetablePatch) {
   const rootHz = 20 * 2 ** (w[P.AttackPitch] * 6.64385619 / 65535), reference = shape < 3 ? builtInAttackRootHz[shape] : attackRootHz;
   w[P.AttackPitch] = option(P.AttackPlayback, w[P.AttackPlayback]) ? attackPitchWord(1200 * Math.log2(reference / rootHz)) : attackPitchCentre;
 }
+/** Mirrors WavetableSynth::retireFoldAndPoly: v13 and earlier had Fold and Poly
+ * warps, which are gone (the sound keeps its settings with Warp off), two sub
+ * shapes, four drive modes and resonance linear from Q 0.5. */
+export function retireFoldAndPoly(p: WavetablePatch) {
+  const w = p.parameters;
+  w[P.WarpMode] = optionValue(P.WarpMode, [Warp.Off, Warp.Off, Warp.Off, Warp.Pwm, Warp.Sync][Math.floor((w[P.WarpMode] * 4 + 32767) / 65535)]);
+  w[P.SubShape] = optionValue(P.SubShape, w[P.SubShape] > 32767 ? 1 : 0);
+  w[P.DriveMode] = optionValue(P.DriveMode, Math.floor((w[P.DriveMode] * 3 + 32767) / 65535));
+  w[P.Resonance] = resonanceFromLinear(w[P.Resonance]);
+  w.splice(P.WarpCurve, 2 * curveWords, ...straightCurve(), ...straightCurve());
+}
 export const tableCrc=(p:WavetablePatch)=>(p.parameters[P.TableLow]|p.parameters[P.TableHigh]<<16)>>>0;
 export function wavetableFromUnknown(value: unknown): WavetablePreset {
   const p = value as (Partial<Omit<WavetablePreset, 'format'>> & {format?: string}) | undefined;
@@ -211,9 +283,16 @@ export function wavetableFromUnknown(value: unknown): WavetablePreset {
     if (patch.parameters.length !== 100) throw Error('Invalid version 8 wavetable parameters.');
     patch.parameters.push(defaultOsc1Level, defaultAmpVelocity);
   }
-  if (!ratioFormats.includes(p.format) && patch.parameters.length === parameterCount) retireIntervalUnits(patch);
-  if (!offsetFormats.includes(p.format) && patch.parameters.length === parameterCount) retireAttackRoot(patch);
-  if (p.format !== wavetableFormat && patch.parameters.length === parameterCount) retireFixedFilterShapes(patch);
+  // The drawn curves follow every earlier parameter, so older sounds gain them
+  // at the end and keep their other words in place.
+  if (p.format !== wavetableFormat) {
+    if (patch.parameters.length !== curvelessCount) throw Error('Invalid wavetable parameters.');
+    patch.parameters.push(...straightCurve(), ...straightCurve());
+    if (!ratioFormats.includes(p.format)) retireIntervalUnits(patch);
+    if (!offsetFormats.includes(p.format)) retireAttackRoot(patch);
+    if (!amountFormats.includes(p.format)) retireFixedFilterShapes(patch);
+    retireFoldAndPoly(patch);
+  }
   if (!validWavetable(patch)) throw Error('This wavetable preset has invalid settings or routes.');
   const attack=validateAttack(p.attack);
   if(!ratioFormats.includes(p.format)&&p.format!==previousWavetableFormat&&attack?.encoding)throw Error('Use the current format for 32 kHz attacks.');
@@ -290,9 +369,9 @@ export const wavetableParameters: ParameterInfo[] = [
   {name: 'Transient shape', describe: v => transientNames[option(P.TransientShape, v)]},
   {name: 'Sub level', describe: pct},
   {name: 'Reserved', describe: v => String(v)},
-  {name: 'Sub shape', describe: v => option(P.SubShape, v) ? 'Triangle' : 'Sine'},
+  {name: 'Sub shape', describe: v => subNames[option(P.SubShape, v)]},
   {name: 'Cutoff', describe: v => hz(cutoffHz(v / 65535))},
-  {name: 'Resonance', describe: pct},
+  {name: 'Resonance', describe: v => `Q ${resonanceQ(v).toFixed(2)}`},
   {name: 'Filter mode', describe: v => filterNames[option(P.FilterMode, v)]},
   {name: 'Key track', describe: pct},
   // Right cutoff up and left down by this much (one octave each at full scale); negative swaps the sides.
@@ -342,9 +421,10 @@ export const wavetableParameters: ParameterInfo[] = [
   {name:'Drive',describe:v=>`+${(24.08*v/65535).toFixed(1)} dB`},
   {name:'Filter',describe:v=>option(P.FilterBypass,v)?'Off':'On'},
   {name:'Osc 1 level',describe:pct},
-  {name:'Amp velocity',describe:pct}
+  {name:'Amp velocity',describe:pct},
+  ...Array.from({length:2*curveWords},(_,i)=>({name:i<curveWords?'Warp curve':'Drive curve',describe:(v:number)=>String(v)}))
 ];
-export function warpAmountDescription(mode: number, v: number) { return mode === 4 ? `×${(1 + 7 * v / 65535).toFixed(2)} sync` : pct(v); }
+export function warpAmountDescription(mode: number, v: number) { return mode === Warp.Sync ? `×${(1 + 7 * v / 65535).toFixed(2)} sync` : pct(v); }
 
 // Factory sounds: each stays valid and within the measured combined workload.
 const preset = (name: string, values: Record<number, number>, routes: WavetableRoute[] = [], mod?: [Record<number, number>?, Record<number, number>?], effects: FxRack = wavetableDefaultFx()): WavetablePreset => {
@@ -378,15 +458,15 @@ export const factoryWavetablePresets: WavetablePreset[] = [
     [{source:S.Pressure,destination:P.Frame,depth:22000},{source:S.Lfo1,destination:P.ResonatorTune,depth:9000}],[{8:15000}]),
   preset('Ratio FM Keys',{[P.Level]:37000,[P.Unison]:0,[P.Frame]:5000,[P.Osc2RatioNum]:3,[P.Osc2RatioDen]:2,[P.PhaseMod]:7000,[P.AmpAttack]:0,[P.AmpDecay]:40000,[P.AmpSustain]:10000,[P.AmpRelease]:34000},
     [{source:S.Pressure,destination:P.PhaseMod,depth:13000},{source:S.Pressure,destination:P.Frame,depth:12000}],undefined,defaultFx()),
-  preset('Glass Pad', {[P.Frame]: 9000, [P.FrameSpread]: 26000, [P.Unison]: o(P.Unison, 4), [P.Detune]: 30000, [P.Brightness]: 52000, [P.Cutoff]: 52000, [P.Resonance]: 9000, [P.AmpAttack]: 40000, [P.AmpRelease]: 48000},
+  preset('Glass Pad', {[P.Frame]: 9000, [P.FrameSpread]: 26000, [P.Unison]: o(P.Unison, 4), [P.Detune]: 30000, [P.Brightness]: 52000, [P.Cutoff]: 52000, [P.Resonance]: resonanceFromLinear(9000), [P.AmpAttack]: 40000, [P.AmpRelease]: 48000},
     [{source: S.Pressure, destination: P.Frame, depth: 30000}, {source: S.Lfo1, destination: P.FrameSpread, depth: 12000}], [{8: 15000}],
     fxRoutePatch(ensembleRack(1, 62000), 25, 3, 20000)),
-  preset('Fold Lead', {[P.Frame]: 30000, [P.Unison]: o(P.Unison, 2), [P.Detune]: 14000, [P.WarpMode]: o(P.WarpMode, 1), [P.WarpAmount]: 22000, [P.Cutoff]: 47000, [P.Resonance]: 22000, [P.AmpAttack]: 0, [P.AmpSustain]: 56000},
+  preset('Bend Lead', {[P.Frame]: 30000, [P.Unison]: o(P.Unison, 2), [P.Detune]: 14000, [P.WarpMode]: o(P.WarpMode, Warp.BendUp), [P.WarpAmount]: 22000, [P.Cutoff]: 47000, [P.Resonance]: resonanceFromLinear(22000), [P.AmpAttack]: 0, [P.AmpSustain]: 56000},
     [{source: S.Pressure, destination: P.WarpAmount, depth: 38000}, {source: S.Lfo1, destination: P.WarpAmount, depth: 6000}, {source: S.Velocity, destination: P.Cutoff, depth: 9000}, {source: S.Env1, destination: P.Cutoff, depth: 22464}], [{0: 0, 1: 30000, 2: 0, 3: 26000, 8: 33000}]),
-  preset('Sync Bass', {[P.Frame]: 44000, [P.Unison]: 0, [P.WarpMode]: o(P.WarpMode, 4), [P.WarpAmount]: 9000, [P.Sub]: 42000, [P.Cutoff]: 38000, [P.Resonance]: 16000, [P.KeyTrack]: 30000, [P.AmpAttack]: 0, [P.AmpDecay]: 34000, [P.AmpSustain]: 46000, [P.AmpRelease]: 26000},
+  preset('Sync Bass', {[P.Frame]: 44000, [P.Unison]: 0, [P.WarpMode]: o(P.WarpMode, Warp.Sync), [P.WarpAmount]: 9000, [P.Sub]: 42000, [P.Cutoff]: 38000, [P.Resonance]: resonanceFromLinear(16000), [P.KeyTrack]: 30000, [P.AmpAttack]: 0, [P.AmpDecay]: 34000, [P.AmpSustain]: 46000, [P.AmpRelease]: 26000},
     [{source: S.Pressure, destination: P.WarpAmount, depth: 36000}, {source: S.Env1, destination: P.WarpAmount, depth: 14000}, {source: S.Env1, destination: P.Cutoff, depth: 38464}], [{0: 0, 1: 31000, 2: 0, 3: 28000}], defaultFx()),
   preset('Bell Keys', {[P.AmpDecayCurve]: curveWord(-.5), [P.AmpReleaseCurve]: curveWord(-.4), [P.Frame]: 6000, [P.Unison]: o(P.Unison, 1), [P.Detune]: 9000, [P.Transient]: 30000, [P.TransientShape]: o(P.TransientShape, 1), [P.Resonator]: o(P.Resonator, 1), [P.ResonatorMix]: 34000, [P.ResonatorDecay]: 42000, [P.AmpAttack]: 0, [P.AmpDecay]: 46000, [P.AmpSustain]: 12000, [P.AmpRelease]: 44000},
     [{source: S.Velocity, destination: P.Transient, depth: 24000}, {source: S.Pressure, destination: P.ResonatorDecay, depth: 18000}, {source: S.Pressure, destination: P.Frame, depth: 16000}]),
-  preset('Breath Choir', {[P.Frame]: 3000, [P.FrameSpread]: 14000, [P.Unison]: o(P.Unison, 4), [P.Detune]: 20000, [P.Noise]: 15000, [P.Transient]: 20000, [P.TransientShape]: o(P.TransientShape, 2), [P.FilterMode]: o(P.FilterMode, 1), [P.Cutoff]: 41000, [P.Resonance]: 26000, [P.AmpAttack]: 43000, [P.AmpRelease]: 46000},
+  preset('Breath Choir', {[P.Frame]: 3000, [P.FrameSpread]: 14000, [P.Unison]: o(P.Unison, 4), [P.Detune]: 20000, [P.Noise]: 15000, [P.Transient]: 20000, [P.TransientShape]: o(P.TransientShape, 2), [P.FilterMode]: o(P.FilterMode, 1), [P.Cutoff]: 41000, [P.Resonance]: resonanceFromLinear(26000), [P.AmpAttack]: 43000, [P.AmpRelease]: 46000},
     [{source: S.Pressure, destination: P.Cutoff, depth: 14000}, {source: S.Lfo1, destination: P.Cutoff, depth: 3500}, {source: S.Pressure, destination: P.Noise, depth: 12000}], [{8: 31000}], ensembleRack(1)),
 ];

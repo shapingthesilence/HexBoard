@@ -4,7 +4,7 @@ import {monoEnabled} from './mono.ts';
 import {modulationUsage,routeDepth,type Routing} from './modulationBudget.ts';
 import {fxRouteCount,type PhysicalPreset,type FxRack} from './schema.ts';
 export const dspCapacity=2873,dspDeadline=2902;
-export const effectDspCost=(id:number)=>id===1?60:id===2?220:id===3?40:id===4?200:id===5?200:id===6?86:id===7?60:0;
+export const effectDspCost=(id:number)=>id===1?60:id===2?220:id===3?40:id===4?200:id===5?200:id===6?86:id===7?60:id===8?60:0;
 export function dspUsage(p:PhysicalPreset){
  const mono=monoEnabled(p),routing=modulationUsage(p),fx=fxRoutingUsage(p.effects),bow=p.parameters[21]>32767;
  const enabled=(id:number)=>p.parameters[id]>0||Array.from({length:9},(_,s)=>routeDepth(p,id,s)).some(Boolean);

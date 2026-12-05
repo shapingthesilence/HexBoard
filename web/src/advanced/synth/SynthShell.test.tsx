@@ -1,0 +1,52 @@
+import {describe, expect, it} from 'vitest';
+import {renderToStaticMarkup} from 'react-dom/server';
+import {SoundSyncButtons, SynthHeader} from './SynthShell.tsx';
+import {KnobRoutes} from './modulationGestures.tsx';
+
+describe('engine header', () => {
+  const header = (props: Partial<Parameters<typeof SynthHeader>[0]>) => renderToStaticMarkup(<SynthHeader name="Wavetable" state="stopped" onStart={() => {}} onStop={() => {}} {...props}/>);
+  it('is one row: the name, one status line and the transport', () => {
+    const html = header({detail: 'Stereo · Basic Shapes table', message: 'Wavetable selected. Start the synth to play.'});
+    expect(html.match(/<h2/g)).toHaveLength(1);expect(html.match(/role="status"/g)).toHaveLength(1);
+    expect(html).toContain('title="Stereo · Basic Shapes table"');expect(html).toContain('Wavetable selected. Start the synth to play.');
+    expect(html).toContain('Start synth');expect(html).toContain('Stop synth');
+    // The description is a hover hint, not a second line of text.
+    expect(html).not.toContain('>Stereo · Basic Shapes table<');
+  });
+  it('words the state itself when the editor has nothing to say, and shows progress in place of the status', () => {
+    expect(header({state: 'offline'})).toContain('Connect Advanced to play · edits stay in this browser');
+    expect(header({state: 'playing'})).toContain('Wavetable running');
+    expect(header({state: 'elsewhere', away: 'Juno'})).toContain('The board is on Juno');
+    const busy = header({activity: {label: 'Loading sound…'}});
+    expect(busy).toContain('Loading sound…');expect(busy.match(/role="status"/g)).toHaveLength(1);expect(busy).not.toContain('synth-state-dot');
+    expect(header({failed: true, message: 'No reply from the board.'})).toContain('class="error"');
+  });
+  it('names the two whole-sound buttons Load sound', () => {
+    const html = renderToStaticMarkup(<SoundSyncButtons onSend={() => {}} onLoad={() => {}}/>);
+    expect(html).toContain('>Load sound<');expect(html).not.toContain('Copy sound');expect(html).toContain('Editor → HexBoard');expect(html).toContain('HexBoard → Editor');
+  });
+});
+
+describe('modulations under a knob', () => {
+  const route = (i: number, depth: number) => ({i, short: `S${i}`, label: `Source ${i}`, color: '#fff', depth});
+  const render = (routes: ReturnType<typeof route>[], extra: Partial<Parameters<typeof KnobRoutes>[0]> = {}) => renderToStaticMarkup(<KnobRoutes routes={routes} target="Brightness" onDepth={() => {}} onMenu={() => {}} {...extra}/>);
+  it('shows a lone modulation as its chip, with nothing to pick', () => {
+    const html = render([route(1, 16384)]);
+    expect(html.match(/class="route-chip"/g)).toHaveLength(1);expect(html).not.toContain('route-pick');expect(html).toContain('S1 +25%');
+  });
+  it('shows one chip and a dot per source when there are several, so none is out of reach', () => {
+    const html = render([route(1, 16384), route(5, -32768), route(6, 6554), route(0, 65536)]);
+    expect(html.match(/class="route-chip"/g)).toHaveLength(1);expect(html.match(/class="route-pick"/g)).toHaveLength(4);
+    expect(html).toContain('aria-label="Modulations on Brightness"');expect(html).toContain('aria-label="Source 6 +10%"');
+    // The first is shown until one is picked; the editor's active source or an explicit pick takes over.
+    expect(html).toContain('S1 +25%');expect(render([route(1, 16384), route(5, -32768)], {prefer: 5})).toContain('S5 -50%');
+    expect(render([route(1, 16384), route(5, -32768), route(6, 6554)], {prefer: 5, selected: 6})).toContain('S6 +10%');
+    expect(render([route(1, 16384), route(5, -32768)], {selected: 9})).toContain('S1 +25%');
+  });
+  it('words depths in the knob\'s own unit when given one', () => {
+    expect(render([route(1, 16384), route(5, -32768)], {format: d => `${d / 65536 * 100}¢`})).toContain('aria-label="Source 5 -50¢"');
+  });
+  it('renders nothing but the empty row when there are no modulations', () => {
+    expect(render([])).toBe('<div class="knob-routes"></div>');
+  });
+});

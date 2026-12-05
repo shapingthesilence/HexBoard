@@ -11,7 +11,7 @@ it('saves sample bytes with their checked identity and refuses missing or change
  const sound=wavetablePreset('Grain',{...p,attack});expect(wavetableFromUnknown(JSON.parse(JSON.stringify(sound)))).toEqual(sound);
  expect(()=>wavetableFromUnknown({...sound,attack:undefined})).toThrow('attack');
  const altered={...attack,frames:[...attack.frames]};altered.frames[100]^=1;expect(()=>wavetableFromUnknown({...sound,attack:altered})).toThrow('attack');
- expect(parameterCount).toBe(102);expect(wordCount).toBe(170);for(const id of [P.AttackFrames,P.AttackCrcLow,P.AttackCrcHigh,P.AttackPitch,P.AttackPlayback])expect(modulatable(id)).toBe(false);
+ expect(parameterCount).toBe(152);expect(wordCount).toBe(220);for(const id of [P.AttackFrames,P.AttackCrcLow,P.AttackCrcHigh,P.AttackPitch,P.AttackPlayback])expect(modulatable(id)).toBe(false);
  expect(validWavetable(p)).toBe(true);p.parameters[P.AttackFrames]=4097;expect(validWavetable(p)).toBe(false);
 });
 it('stores the attack pitch as an offset from middle C and converts stored roots',()=>{
@@ -27,12 +27,12 @@ it('stores the attack pitch as an offset from middle C and converts stored roots
  // sample becomes +300 cents from middle C, a built-in at its own pitch stays
  // unshifted, and a Fixed attack ignores the old root.
  const stored=(shape:number,follow:boolean,root:number)=>{const p=initialWavetable();p.parameters[P.TransientShape]=optionValue(P.TransientShape,shape);p.parameters[P.AttackPlayback]=optionValue(P.AttackPlayback,+follow);p.parameters[P.AttackPitch]=root;
-  return attackPitchCents(wavetableFromUnknown({...JSON.parse(JSON.stringify(wavetablePreset('Old',p))),format:'hexboard.wavetable.v11'}).parameters[P.AttackPitch]);};
+  return attackPitchCents(wavetableFromUnknown({...JSON.parse(JSON.stringify(wavetablePreset('Old',p))),format:'hexboard.wavetable.v11',parameters:p.parameters.slice(0,102)}).parameters[P.AttackPitch]);};
  expect(stored(0,true,34125)).toBeCloseTo(0,0);expect(stored(1,true,54172)).toBeCloseTo(0,0);expect(stored(1,true,34125)).toBeCloseTo(1200*Math.log2(900/220),0);
  expect(stored(0,false,54172)).toBe(0);
  const attack=factoryAttackSamples[0],p=initialWavetable(),crc=sampleChecksum(attack.frames);
  p.parameters[P.AttackFrames]=attackDescriptor(attack);p.parameters[P.AttackCrcLow]=crc&65535;p.parameters[P.AttackCrcHigh]=crc>>>16;p.parameters[P.TransientShape]=optionValue(P.TransientShape,3);p.parameters[P.AttackPlayback]=optionValue(P.AttackPlayback,1);p.parameters[P.AttackPitch]=34125;
- const old={...JSON.parse(JSON.stringify(wavetablePreset('Old',{...p,attack}))),format:'hexboard.wavetable.v11'};
+ const old={...JSON.parse(JSON.stringify(wavetablePreset('Old',{...p,attack}))),format:'hexboard.wavetable.v11',parameters:p.parameters.slice(0,102)};
  expect(attackPitchCents(wavetableFromUnknown(old).parameters[P.AttackPitch])).toBeCloseTo(1200*Math.log2(attackRootHz/220),0);
  // A current sound is left alone.
  expect(wavetableFromUnknown(JSON.parse(JSON.stringify(wavetablePreset('New',{...p,attack})))).parameters[P.AttackPitch]).toBe(34125);

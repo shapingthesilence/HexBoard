@@ -3,7 +3,7 @@ import {Knob,KnobValue,sourceColors,sourceShortNames} from './SynthControls.tsx'
 import {depthParser,depthPercent,readoutParser} from './valueEntry.ts';
 import {effectDescription,effectName,physicalSources,fxRow,fxSourceIds,fxTargetIds,fxKnobValue,fxStoredValue,fxNeutral,sharedFx,type FxRack} from './schema.ts';
 import {fxRouteDepth,fxRoutePatch} from './fxRouting.ts';
-import {RouteChip,RouteMenu,SourceMenu,dropDepth} from './modulationGestures.tsx';
+import {KnobRoutes,RouteMenu,SourceMenu,dropDepth} from './modulationGestures.tsx';
 import {PreviewSelect} from './SynthVisualPreview.tsx';
 export interface FxTargeting {tool:'value'|'modulate';source:number;values:number[];finish:()=>void;focus?:()=>void;previewSource?:(source:number)=>number}
 /** One rack knob. `id` is the effect whose card shows it; `shared` says its value
@@ -40,8 +40,8 @@ export function FxModControl({rack,id:card,param,label,shared=card===sharedFx,bu
     if(assigning){setRouteDepth(source,value);targeting?.finish();onPreview?.();return;}
     const values=rack.values.map(row=>[...row]);values[row][param]=fxStoredValue(id,param,value);onChange({...rack,values});
    }}/>
-  <div className="knob-routes">{routes.map(r=><RouteChip key={r.i} short={sourceShortNames[r.i]} label={`${r.label} → ${fullLabel}`}
-    color={sourceColors[r.i]} depth={r.depth} disabled={busy} onDepth={depth=>setRouteDepth(r.i,depth)} onMenu={(x,y)=>setMenu({source:r.i,x,y})}/>)}</div>
+  <KnobRoutes routes={routes.map(r=>({i:r.i,short:sourceShortNames[r.i],label:String(r.label),color:sourceColors[r.i],depth:r.depth}))} target={fullLabel} prefer={source}
+    disabled={busy} onDepth={setRouteDepth} onMenu={(source,x,y)=>setMenu({source,x,y})}/>
   {!busy&&sourceMenu&&<SourceMenu title={fullLabel} x={sourceMenu.x} y={sourceMenu.y} onClose={()=>setSourceMenu(undefined)}
     choices={fxSourceIds.map(i=>{const d=fxRouteDepth(rack,destination,i);return {id:i,label:String(physicalSources[i]),color:sourceColors[i],depth:d,blocked:d?undefined:routes.length>=4?'4 sources on this control already':!canApply(fxRoutePatch(rack,destination,i,dropDepth))?'DSP budget full':undefined};})}
     onPick={i=>{const {x,y}=sourceMenu;setSourceMenu(undefined);if(!fxRouteDepth(rack,destination,i))setRouteDepth(i,dropDepth);setMenu({source:i,x,y});}}/>}

@@ -48,14 +48,6 @@ export function ModulationToolbar({ history, editingValues, onEditValues, source
   </div>;
 }
 
-/** Engine name, a one-line description, then the current status or progress. */
-export function InstrumentTitle({ name, detail, activity, message, failed, children }: {
-  name: string; detail: ReactNode; activity?: Progress; message?: ReactNode; failed?: boolean; children?: ReactNode;
-}) {
-  return <header className="instrument-title"><h2>{name}</h2><span>{detail}</span>{children}
-    {activity ? <SynthProgress progress={activity}/> : <p role="status" className={failed ? "error" : ""}>{message}</p>}</header>;
-}
-
 export type BoardState = "offline" | "elsewhere" | "unavailable" | "starting" | "playing" | "other" | "stopped";
 /** Where this editor stands with the board. `away` names the engine the board is on when the open editor is a different one. */
 export function boardState({ connected, away, ready, deviceState, playingThis = deviceState === "playing" }: {
@@ -69,13 +61,13 @@ export function boardState({ connected, away, ready, deviceState, playingThis = 
   return deviceState === "playing" ? "other" : "stopped";
 }
 
-/** The two buttons that copy a whole sound between this editor and the board.
+/** The two buttons that load a whole sound from this editor or from the board.
  * Edits already reach the board as they are made, so these are for getting the
  * two back in step: after changing the sound on the HexBoard itself, or when
  * what you hear does not match the editor. */
 export function SoundSyncButtons({ disabled, onSend, onLoad }: { disabled?: boolean; onSend: () => void; onLoad?: () => void }) {
-  return <span className="sound-sync" role="group" aria-label="Copy the sound between this editor and the HexBoard">
-    <small>Copy sound</small>
+  return <span className="sound-sync" role="group" aria-label="Load the sound from this editor or from the HexBoard">
+    <small>Load sound</small>
     <button type="button" disabled={disabled} onClick={onSend}
       title="Send the sound in this editor to the HexBoard again. Use it if what you hear does not match what you see.">Editor → HexBoard</button>
     {onLoad && <button type="button" disabled={disabled} onClick={onLoad}
@@ -83,28 +75,31 @@ export function SoundSyncButtons({ disabled, onSend, onLoad }: { disabled?: bool
   </span>;
 }
 
-/** One status line, the output meter, the storage choice and the start/stop buttons. */
-export function SynthTransport({ engine, state, away, hint, storage, busy, onStart, onStop, children }: {
-  engine: string; state: BoardState; away?: string; hint?: ReactNode; storage?: ReactNode; busy?: boolean;
-  onStart: () => void; onStop: () => void; children?: ReactNode;
+/** The engine's one header row: its name, one status line (or the progress of
+ * what is running), then the output meter, the storage choice, start/stop and
+ * whatever the editor adds (loading the sound either way, a retry). `detail`
+ * describes the engine on hover. */
+export function SynthHeader({ name, detail, activity, message, failed, state, away, hint, storage, busy, onStart, onStop, children }: {
+  name: string; detail?: string; activity?: Progress; message?: ReactNode; failed?: boolean; state: BoardState; away?: string; hint?: string;
+  storage?: ReactNode; busy?: boolean; onStart: () => void; onStop: () => void; children?: ReactNode;
 }) {
-  const title = state === "offline" ? "Connect Advanced to play" : state === "elsewhere" ? `The board is on ${away}`
-    : state === "unavailable" ? "Synth connection unavailable" : state === "starting" ? "Starting synth…"
-    : state === "playing" ? `${engine} running` : state === "other" ? "Another engine is playing" : "Synth stopped";
-  const guide = state === "offline" ? "Edits stay in this browser. Use Connect HexBoard above to hear them."
-    : state === "elsewhere" ? `Edits stay in this browser until you switch the board to ${engine}.`
-    : state === "unavailable" ? "Waiting for the synth controls. Retry if the connection was interrupted."
-    : state === "playing" ? "Play the keys. Edits apply as you make them."
-    : `Start loads this sound and switches the board to ${engine}.`;
+  const fallback = state === "offline" ? "Connect Advanced to play · edits stay in this browser"
+    : state === "elsewhere" ? `The board is on ${away} · edits stay in this browser`
+    : state === "unavailable" ? "Synth connection unavailable"
+    : state === "starting" ? "Starting synth…"
+    : state === "playing" ? `${name} running · edits apply as you make them`
+    : state === "other" ? "Another engine is playing" : `Stopped · Start loads this sound and switches the board to ${name}`;
   const live = state !== "offline" && state !== "elsewhere" && state !== "unavailable";
-  return <div className="synth-activation" aria-label="Instrument playback" data-state={state}>
-    <div><strong>{title}</strong><small>{hint ?? guide}</small></div>
-    {live && <OutputMeter/>}
-    {storage}
-    <div className="button-row">
+  return <header className="synth-header" aria-label="Instrument playback" data-state={state}>
+    <h2 title={detail}>{name}</h2>
+    {activity ? <SynthProgress progress={activity}/>
+      : <p role="status" className={failed ? "error" : ""} title={hint}><i className="synth-state-dot" aria-hidden="true"/><span>{message || fallback}</span></p>}
+    <div className="synth-header-tools">
+      {live && <OutputMeter/>}
+      {storage}
       <button className="synth-start" disabled={!live || busy || state === "playing"} onClick={onStart}>Start synth</button>
       <button disabled={!live || busy || (state !== "playing" && state !== "other")} onClick={onStop}>Stop synth</button>
       {children}
     </div>
-  </div>;
+  </header>;
 }

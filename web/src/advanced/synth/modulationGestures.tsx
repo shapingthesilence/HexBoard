@@ -67,6 +67,36 @@ export function RouteChip({ short, label, color, depth, disabled, format = pct, 
     }}>{short} {format(depth)}</button>;
 }
 
+/** One modulation on a knob, as the route row shows it. */
+export interface RouteEntry { i: number; short: string; label: string; color: string; depth: number }
+/** The modulations on one knob. One shows its chip; with several, a dot per
+ * source picks which one that is, so every route stays reachable however
+ * narrow the knob's column. A newly added route is picked. `selected` and
+ * `onSelect` let the editor follow the choice (otherwise it is kept here). */
+export function KnobRoutes({ routes, target, prefer, selected, onSelect, format, disabled, onDepth, onMenu }: {
+  routes: RouteEntry[]; target: string; /** Shown first when nothing has been picked: the editor's active source. */ prefer?: number;
+  selected?: number; onSelect?: (source: number) => void; format?: (depth: number) => string; disabled?: boolean;
+  onDepth: (source: number, depth: number) => void; onMenu: (source: number, x: number, y: number) => void;
+}) {
+  const [local, setLocal] = useState<number>(), known = useRef<number[]>(routes.map(r => r.i));
+  const pick = (source: number) => { setLocal(source); onSelect?.(source); };
+  useEffect(() => {
+    const added = routes.find(r => !known.current.includes(r.i));
+    known.current = routes.map(r => r.i);
+    if (added) pick(added.i);
+  });
+  const wanted = selected ?? local;
+  const shown = routes.find(r => r.i === wanted) ?? routes.find(r => r.i === prefer) ?? routes[0];
+  return <div className="knob-routes" data-many={routes.length > 1 || undefined}>
+    {routes.length > 1 && <span className="route-picks" role="radiogroup" aria-label={`Modulations on ${target}`}>
+      {routes.map(r => <button type="button" role="radio" key={r.i} className="route-pick" aria-checked={r === shown} disabled={disabled} style={{ color: r.color }}
+        aria-label={`${r.label} ${(format ?? pct)(r.depth)}`} title={`${r.label}: ${(format ?? pct)(r.depth)} · click to edit this modulation`} onClick={() => pick(r.i)}/>)}
+    </span>}
+    {shown && <RouteChip key={shown.i} short={shown.short} label={`${shown.label} → ${target}`} color={shown.color} depth={shown.depth} format={format} disabled={disabled}
+      onDepth={depth => onDepth(shown.i, depth)} onMenu={(x, y) => onMenu(shown.i, x, y)}/>}
+  </div>;
+}
+
 /** Small route options popover opened from a chip or ring. Depth is typed as
  * percent of the knob's range, or in the knob's own unit when `span` gives how
  * many of them the whole range covers (cents on a pitch knob). */

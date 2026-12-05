@@ -49,6 +49,7 @@
 .wavetable-editor .wt-stage .physical-knob { width: 52px; height: 52px; }
 .wavetable-editor .wt-stage .knob-face { inset: 10px; }
 .wavetable-editor .wt-stage .knob-routes { height: auto; min-height: 11px; max-height: 24px; }
+.wavetable-editor .wt-stage .knob-routes[data-many] { max-height: none; overflow: visible; }
 .wavetable-editor .wt-stage:not([data-active]) > :not(legend):not(.wt-choice):not(.wt-stage-note) { opacity: .62; }
 .wavetable-editor .wt-stage[data-focused] { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
 .wavetable-editor .wt-stage-fx[data-focused] .fx-rack { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
@@ -63,7 +64,7 @@
 .wavetable-editor .wt-stage-osc2 .wt-interval .knob-wrap { width: min(100%, 52px); }
 .wavetable-editor .wt-stage-osc2 .wt-interval .physical-knob { width: 100%; height: auto; aspect-ratio: 1; }
 .wavetable-editor .wt-stage-osc2 [data-mod-target="29"] { order: 1; }
-.wavetable-editor .wt-stage-osc2 [data-mod-target="29"] .knob-routes { height: 11px; overflow-y: auto; }
+.wavetable-editor .wt-stage-osc2 [data-mod-target="29"] .knob-routes:not([data-many]) { height: 11px; overflow-y: auto; }
 .wavetable-editor .wt-layer-row { display: flex; gap: 6px; }
 .wavetable-editor .wt-layer-row select { flex: 1; min-width: 0; }
 .wavetable-editor .wt-layer-row .wt-choice { flex: 1; }
@@ -209,3 +210,10 @@
 .wavetable-editor .wt-layer-picture > svg { flex: 1; min-width: 0; }
 .wavetable-editor .wt-audition { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border-radius: 50%; }
 .wavetable-editor .wt-audition svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+
+/* Eight warp choices take two rows; wave shapes are drawn on their buttons. */
+.wavetable-editor .wt-choice[aria-label="Warp mode"] { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.wavetable-editor .wt-wave-choice button { display: grid; place-items: center; padding: 3px 2px; }
+.wavetable-editor .wt-wave-icon { width: 24px; height: 12px; display: block; }
+.wavetable-editor .wt-wave-icon path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.wavetable-editor .wt-curve-open { justify-self: start; min-height: 24px; padding: 2px 10px; font-size: 11px; }

@@ -37,7 +37,7 @@
 
 /* A thin engine-colored edge and a gradient title name the instrument at a glance. */
 .physical-editor.card { background-image: linear-gradient(90deg, var(--synth-1), var(--synth-2)); background-size: 100% 3px; background-repeat: no-repeat; }
-.physical-editor .instrument-title h2 { background: linear-gradient(90deg, var(--synth-1), var(--synth-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+.physical-editor .instrument-title h2, .physical-editor .synth-header h2 { background: linear-gradient(90deg, var(--synth-1), var(--synth-2)); -webkit-background-clip: text; background-clip: text; color: transparent; }
 :root[data-theme="dark"] .physical-editor button[aria-pressed=true] { background: var(--synth-on); color: var(--synth-on-text); border-color: var(--synth-on); }
 
 /* Engine selector: each engine keeps its color before and after it is chosen. */

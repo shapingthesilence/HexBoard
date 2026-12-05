@@ -13,7 +13,7 @@ export const physicalParameters = [
   { id: 4, name: "Strike position", describe: (v: number) => `${Math.round(5 + 90 * v / 65535)}% along string`, behavior: "Pluck toward bridge", strike: true },
   { id: 5, name: "Left pickup", describe: (v: number) => `${Math.round(5 + 90 * v / 65535)}% along string`, behavior: "Pickup toward bridge" },
   { id: 6, name: "Stiffness", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "More metallic" },
-  { id: 7, name: "Output level", describe: (v: number) => `${(-12 + 36 * v / 65535).toFixed(1)} dB`, behavior: "" },
+  { id: 7, name: "Level", describe: (v: number) => `${(-12 + 36 * v / 65535).toFixed(1)} dB`, behavior: "" },
   { id: 8, name: "Contact mode", describe: (v: number) => ["Off", "Bounce", "Rattle", "Mute", "Marbles"][Math.round(v * 4 / 65535)], behavior: "" },
   { id: 9, name: "Clearance", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "More space above string" },
   { id: 10, name: "Contact mass", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "Heavier object" },
@@ -51,26 +51,40 @@ export const velocityEngines = [
 export type PhysicalVelocityEngine = typeof velocityEngines[number]["id"];
 export const fxSourceIds=[3,4,6,7,8];
 // Mirrors Advanced src/synth/fx_rack.h: effects 1-4 use rows 0-3, row 4 is
-// Body EQ, Filter (5) row 5, Ensemble (6) row 6 and EQ (7) row 7. Row 8 holds
-// what every sound has whatever its rack contains: input gain, room size and
-// the two tilt sources' polarity.
-export const fxTargetIds=[0,1,4,5,6,8,9,10,12,13,14,20,21,22,24,25];
-export const fxSlotCount=7,fxEffectCount=7,fxRowCount=9,fxRouteCount=fxTargetIds.length*5;
-export const fxEq=7,fxSharedRow=8;
+// Body EQ, Filter (5) row 5, Ensemble (6) row 6, EQ (7) row 7 and Bitcrusher
+// (8) row 9. Row 8 holds what every sound has whatever its rack contains:
+// input gain, room size and the two tilt sources' polarity. Rows 10 and 11
+// carry the rest of the EQ and the output gain.
+export const fxTargetIds=[0,1,4,5,6,8,9,10,12,13,14,20,21,22,24,25,32,36,37,38];
+export const fxSlotCount=8,fxEffectCount=8,fxRowCount=12,fxRouteCount=fxTargetIds.length*5;
+export const fxEq=7,fxCrusher=8,fxSharedRow=8,fxCrusherRow=9;
 export const fxShared={inputGain:0,roomSize:1,tiltX:2,tiltY:3} as const;
 /** The effect id that names the shared row's values in the helpers below. */
 export const sharedFx=0;
-export const fxRow=(id:number)=>id===sharedFx?fxSharedRow:id>=5?id:id-1;
+export const fxRow=(id:number)=>id===sharedFx?fxSharedRow:id===fxCrusher?fxCrusherRow:id>=5?id:id-1;
 // 19: decay runs 50 ms to 8 s on an exponential knob, Room size is its own
 // value, and the rack gained EQ, input gain and tilt polarity.
-export const roomFxSchema = 19;
+// 20: Bitcrusher, a four-band EQ with its own corners and widths, output gain
+// in the rack, input gain as a modulation target, and resonance from Q 0.3.
+export const roomFxSchema = 20;
 export const fxInputUnity=41285;
+/** Where each EQ setting and the output gain live: [row, column]. */
+export const eqCells={lowGain:[7,0],bell1Gain:[7,1],bell1Hz:[7,2],highGain:[7,3],lowHz:[10,0],highHz:[10,1],bell1Q:[10,2],bell2Gain:[10,3],bell2Hz:[11,0],bell2Q:[11,1]} as const;
+export const fxOutputCell=[11,2] as const;
+/** Filter resonance at Q 0.5, the lowest it went before schema 20. */
+export const fxFilterDefaultResonance=10196;
 /** Stored tilt polarity: bipolar, then the three unipolar readings. */
 export const tiltPolarities=["Bipolar","Either way","Positive tilt only","Negative tilt only"] as const;
 export interface FxRack { room?: true; order: number[]; values: number[][]; steps:number[]; routes?:number[] }
-export const eqDefaults=()=>[32768,32768,32768,32768];
+// Every band flat: bells at 500 Hz and 1.5 kHz, corners at 200 Hz and 4 kHz,
+// Q 0.9. The last row also holds the output gain (unity) and a spare.
+export const eqDefaults=()=>[32768,32768,27626,32768];
+export const eqDefaults2=()=>[35208,32768,21928,32768];
+export const eqDefaults3=()=>[39643,21928,fxInputUnity,0];
+// 8 bits at 11 kHz, fully wet.
+export const crusherDefaults=()=>[30583,45254,65535,0];
 export const sharedFxDefaults=()=>[fxInputUnity,65535,0,0];
-export const defaultFx = (): FxRack => ({room:true,order:[],routes:Array(fxRouteCount).fill(0),steps:Array.from({length:16},(_,i)=>i%2?0:65535),values:[[20000,16000,0,0],[24000,48589,35535,65535],[26214,35000,6000,47],[18000,22000,18000,0],[0,32768,32768,18000],[65535,0,65535,0],ensembleDefaults(),eqDefaults(),sharedFxDefaults()]});
+export const defaultFx = (): FxRack => ({room:true,order:[],routes:Array(fxRouteCount).fill(0),steps:Array.from({length:16},(_,i)=>i%2?0:65535),values:[[20000,16000,0,0],[24000,48589,35535,65535],[26214,35000,6000,47],[18000,22000,18000,0],[0,32768,32768,18000],[65535,fxFilterDefaultResonance,65535,0],ensembleDefaults(),eqDefaults(),sharedFxDefaults(),crusherDefaults(),eqDefaults2(),eqDefaults3()]});
 // Mix 50%, width, voices (0: Duo, 1: Quad) and rate ×1.
 export const ensembleDefaults=()=>[32768,52000,0,32768];
 // A control is a parameter of its own effect's row unless `shared` puts it in
@@ -82,7 +96,8 @@ export const effectTypes = [
   {id:4,name:"Chorus",controls:["Mix","Rate","Depth"]},
   {id:5,name:"Filter",controls:["Cutoff","Resonance","Mix"]},
   {id:6,name:"Ensemble",controls:["Mix","Width","Rate"],params:[0,1,3]},
-  {id:7,name:"EQ",controls:["Low","Mid","Mid freq","High"]}
+  {id:7,name:"EQ",controls:[]},
+  {id:8,name:"Bitcrusher",controls:["Bit depth","Sample rate","Mix"]}
 ] as {id:number;name:string;controls:string[];params?:number[];shared?:number[]}[];
 export const effectName=(id:number)=>id===sharedFx?"Rack":effectTypes[id-1].name;
 // Reverb decay and room size, as the board maps them (fx_rack.h).
@@ -91,8 +106,24 @@ export const roomDecayWord=(seconds:number)=>Math.round(65535*Math.max(0,Math.mi
 export const roomScale=(word:number)=>.1+.9*word/65535;
 /** Input gain: silence at 0, unity at fxInputUnity, +12 dB at full scale. */
 export const inputGainDb=(word:number)=>word===0?-Infinity:word===fxInputUnity?0:20*Math.log10(4*(word/65535)**3);
+export const gainText=(word:number)=>{const db=inputGainDb(word);return db===-Infinity?"−∞ dB":`${db>0?"+":db<0?"−":""}${Math.abs(db).toFixed(1)} dB`;};
+/** The stored word for a gain in dB (−∞ to +12 dB). */
+export const gainWord=(db:number)=>db===-Infinity?0:Math.abs(db)<.005?fxInputUnity:Math.round(65535*Math.max(0,Math.min(1,Math.cbrt(10**(db/20)/4))));
 export const eqGainDb=(word:number)=>(2*word/65535-1)*12.0412;
-export const eqMidHz=(word:number)=>200*2**(5.321928*word/65535);
+export const eqGainWord=(db:number)=>Math.round(65535*Math.max(0,Math.min(1,(db/12.0412+1)/2)));
+// Bells run 40 Hz to 16 kHz, the low shelf's corner 40 to 800 Hz, the high
+// shelf's 1 to 16 kHz, and bell width Q 0.3 to 8.
+const octaveMap=(lowest:number,octaves:number)=>({value:(word:number)=>lowest*2**(octaves*word/65535),word:(value:number)=>Math.round(65535*Math.max(0,Math.min(1,Math.log2(value/lowest)/octaves)))});
+export const eqBell=octaveMap(40,8.643856),eqLow=octaveMap(40,4.321928),eqHigh=octaveMap(1000,4),eqQ=octaveMap(.3,4.736966);
+/** Filter resonance as Q: 0.3 to 8 on an exponential knob. */
+export const filterQ=(word:number)=>.3*2**(4.736966*Math.max(0,Math.min(1,word/65535)));
+/** The word that keeps the Q a resonance had on the linear 0.5 to 8 knob (before schema 20). */
+export const filterResonanceFromLinear=(word:number)=>Math.round(65535*Math.max(0,Math.min(1,Math.log2((.5+7.5*word/65535)/.3)/4.736966)));
+/** The bell word at the frequency the single mid band's 200 Hz to 8 kHz knob held. */
+const eqBellFromMid=(word:number)=>Math.round(65535*(2.321928+5.321928*word/65535)/8.643856);
+export const crusherBits=(word:number)=>1+15*word/65535;
+export const crusherHz=(word:number)=>500*2**(6.462707*word/65535);
+export const hzText=(hz:number)=>hz>=10000?`${(hz/1000).toFixed(1)} kHz`:hz>=1000?`${(hz/1000).toFixed(2)} kHz`:`${Math.round(hz)} Hz`;
 export const ensembleVoices=["Duo","Quad"] as const;
 // Mirrors Advanced src/synth/fx_rack.h. Drive is 0 to +48 dB into the shaper;
 // the board also turns the shaped signal down as Drive rises, so the knob
@@ -100,21 +131,20 @@ export const ensembleVoices=["Duo","Quad"] as const;
 // way around 32768. A stored 0 (sounds saved before Output existed) is unity.
 export const distortionDriveDb=48.165,distortionOutputDb=18.062,distortionOutput=3,distortionUnity=32768;
 const isDistortionOutput=(id:number,param:number)=>id===1&&param===distortionOutput;
-const isEqGain=(id:number,param:number)=>id===fxEq&&param!==2;
 /** The knob position for a stored rack value, and the value to store for a knob position. */
 export const fxKnobValue=(id:number,param:number,stored:number)=>isDistortionOutput(id,param)&&stored===0?distortionUnity:stored;
 export const fxStoredValue=(id:number,param:number,knob:number)=>isDistortionOutput(id,param)?Math.max(1,knob):knob;
 /** Where a double-click returns an effect knob, when that is not its minimum. */
-export const fxNeutral=(id:number,param:number)=>isDistortionOutput(id,param)?distortionUnity:id===fxEq?32768:id===sharedFx?sharedFxDefaults()[param]:undefined;
+export const fxNeutral=(id:number,param:number)=>isDistortionOutput(id,param)?distortionUnity:id===sharedFx?sharedFxDefaults()[param]:id===fxCrusher?crusherDefaults()[param]:undefined;
 export function validateFx(value: unknown): FxRack {
   const f=value as FxRack;
-  if(!f || !Array.isArray(f.order) || f.order.length>fxSlotCount || new Set(f.order).size!==f.order.length || f.order.some(id=>!Number.isInteger(id)||id<1||id>fxEffectCount) || !Array.isArray(f.values) || ![5,6,7,fxRowCount].includes(f.values.length) || f.values.some(row=>!Array.isArray(row)||row.length!==4||row.some(v=>!Number.isInteger(v)||v<0||v>65535)))throw Error("Invalid effect rack.");
+  if(!f || !Array.isArray(f.order) || f.order.length>fxSlotCount || new Set(f.order).size!==f.order.length || f.order.some(id=>!Number.isInteger(id)||id<1||id>fxEffectCount) || !Array.isArray(f.values) || ![5,6,7,9,fxRowCount].includes(f.values.length) || f.values.some(row=>!Array.isArray(row)||row.length!==4||row.some(v=>!Number.isInteger(v)||v<0||v>65535)))throw Error("Invalid effect rack.");
   const steps=f.steps??defaultFx().steps;if(!Array.isArray(steps)||steps.length!==16||steps.some(v=>!Number.isInteger(v)||v<0||v>65535))throw Error("Invalid volume steps.");
   // Earlier racks gain a bypass-neutral filter and default ensemble; new
   // targets are appended, so earlier routes keep their positions.
-  const values=f.values.map(row=>[...row]),current=values.length===fxRowCount;if(values.length===5)values.push([65535,0,65535,0]);if(values.length===6)values.push(ensembleDefaults());
+  const values=f.values.map(row=>[...row]),stored=values.length;if(values.length===5)values.push([65535,0,65535,0]);if(values.length===6)values.push(ensembleDefaults());
   if(values[5][3]>2)throw Error("Invalid filter mode.");if(values[6][2]>1)throw Error("Invalid ensemble voices.");
-  const given=f.routes??[];const routes=given.length===70?[...given,...Array(fxRouteCount-70).fill(0)]:f.routes??Array(fxRouteCount).fill(0);if(!Array.isArray(routes)||routes.length!==fxRouteCount||routes.some(v=>!Number.isInteger(v)||v<-65536||v>65536)||fxTargetIds.some((_,t)=>routes.slice(t*5,t*5+5).filter(Boolean).length>4))throw Error("Invalid global FX modulation.");
+  const given=f.routes??[];const routes=given.length===70||given.length===80?[...given,...Array(fxRouteCount-given.length).fill(0)]:f.routes??Array(fxRouteCount).fill(0);if(!Array.isArray(routes)||routes.length!==fxRouteCount||routes.some(v=>!Number.isInteger(v)||v<-65536||v>65536)||fxTargetIds.some((_,t)=>routes.slice(t*5,t*5+5).filter(Boolean).length>4))throw Error("Invalid global FX modulation.");
   const convertedRoutes = [...routes];
   if (f.room !== undefined && f.room !== true) throw Error("Invalid reverb settings.");
   if (!f.room) {
@@ -125,13 +155,20 @@ export function validateFx(value: unknown): FxRack {
     const toneRoute = fxTargetIds.indexOf(6) * fxSourceIds.length;
     for (let i = toneRoute; i < toneRoute + fxSourceIds.length; ++i) convertedRoutes[i] = -convertedRoutes[i] || 0;
   }
-  if(!current){
+  if(stored<9){
     // Racks saved before schema 19 had decay on a linear 0.2 to 8 s knob and a
     // room that shrank with it below one second. Keep both as they sounded.
     const seconds=.2+7.8*values[1][1]/65535;
     values[1][1]=roomDecayWord(seconds);
     values.push(eqDefaults(),sharedFxDefaults());
     values[fxSharedRow][fxShared.roomSize]=Math.round(65535*(Math.max(.2,Math.min(1,seconds))-.1)/.9);
+  }
+  if(stored<fxRowCount){
+    // Before schema 20 resonance was linear from Q 0.5 and the EQ's one bell
+    // spanned 200 Hz to 8 kHz. Keep the Q and the frequency they held.
+    values[5][1]=filterResonanceFromLinear(values[5][1]);
+    if(stored===9)values[7][2]=eqBellFromMid(values[7][2]);
+    values.push(crusherDefaults(),eqDefaults2(),eqDefaults3());
   }
   if(values[fxSharedRow][fxShared.tiltX]>3||values[fxSharedRow][fxShared.tiltY]>3)throw Error("Invalid tilt polarity.");
   return {room:true,order:[...f.order],values,steps:[...steps],routes:convertedRoutes};
@@ -142,9 +179,10 @@ export function effectDescription(id:number,index:number,value:number) {
   if(isDistortionOutput(id,index)){const db=value===0?0:(value-distortionUnity)/32767*distortionOutputDb;return `${db>0?"+":db<0?"−":""}${Math.abs(db).toFixed(1)} dB`;}
   if(id===2&&index===1){const s=roomDecaySeconds(value);return s<1?`${Math.round(s*1000)} ms`:`${s.toFixed(s<3?2:1)} s`;}
   if(id===sharedFx&&index===fxShared.roomSize)return `${Math.round(roomScale(value)*100)}%`;
-  if(id===sharedFx&&index===fxShared.inputGain){const db=inputGainDb(value);return db===-Infinity?"−∞ dB":`${db>0?"+":db<0?"−":""}${Math.abs(db).toFixed(1)} dB`;}
-  if(isEqGain(id,index)){const db=eqGainDb(value);return `${db>.05?"+":db<-.05?"−":""}${Math.abs(db).toFixed(1)} dB`;}
-  if(id===fxEq&&index===2){const hz=eqMidHz(value);return hz>=1000?`${(hz/1000).toFixed(2)} kHz`:`${Math.round(hz)} Hz`;}
+  if(id===sharedFx&&index===fxShared.inputGain)return gainText(value);
+  if(id===fxCrusher&&index===0)return `${crusherBits(value).toFixed(1)} bits`;
+  if(id===fxCrusher&&index===1)return hzText(crusherHz(value));
+  if(id===5&&index===1)return `Q ${filterQ(value).toFixed(2)}`;
   if(id===3&&index===0)return `${Math.round(40+200*v)} BPM`;
   if(id===4 && index===1)return `${(.1+2.9*v).toFixed(2)} Hz`;
   if(id===6 && index===3)return `×${(2**(2*(v-.5))).toFixed(2)}`;

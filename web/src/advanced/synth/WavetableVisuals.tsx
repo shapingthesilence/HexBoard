@@ -4,7 +4,7 @@ import {useLayoutEffect, useMemo, useRef, type KeyboardEvent, type PointerEvent,
 import {animationEase} from '../../animation.ts';
 import {filterResponse} from './FilterResponse.tsx';
 import {levelBits} from './wavetable/prepare.mjs';
-import {cutoffHz, driveCurve, driveGain, driveMakeup} from './wavetableSchema.ts';
+import {Warp, cutoffHz, driveCurve, driveGain, driveMakeup, warpCurved, warpShape} from './wavetableSchema.ts';
 import {usePreviewAnimation} from './SynthVisualPreview.tsx';
 import {CanvasPlot, plotDot, strokeWave, wavePath} from './CanvasPlot.tsx';
 // UI-only previews of the board's wavetable model. They follow the firmware's
@@ -26,32 +26,32 @@ export function frameSpectrum(frame: number, brightness = 1) {
     return (shapeHarmonic(a, h) + t * (shapeHarmonic(a + 1, h) - shapeHarmonic(a, h))) * cut;
   });
 }
-/** Unit-phase warp with the firmware's Fold/Poly/Duty/Sync shapes. Returns [phase, window]. */
-export function warp(p: number, mode: number, amount: number): [number, number] {
-  const tri = p < .5 ? p : 1 - p;
-  if (mode === 1) return [p + tri * amount * 127 * 1280 / 65536, 1];
-  if (mode === 2) return [p + 2 * tri * (1 - 2 * tri) * amount * 127 / 128, 1];
-  if (mode === 3) {
+/** Unit-phase warp with the firmware's shapes: the curve warps (Bend, Mirror and
+ * the drawn curve) move the phase toward their curve by `amount`; PWM and Sync
+ * have their own maps. Returns [phase, window]. */
+export function warp(p: number, mode: number, amount: number, drawn?: number[]): [number, number] {
+  if (warpCurved(mode)) return [p + Math.max(-.999, Math.min(.999, warpShape(mode, p, drawn) - p)) * amount, 1];
+  if (mode === Warp.Pwm) {
     const w = 1 / 16, ramp = p < .5 - w / 2 ? (p < w / 2 ? (p + w / 2) * 16 : 1) : p < .5 + w / 2 ? (.5 + w / 2 - p) * 16 : p > 1 - w / 2 ? (p - 1 + w / 2) * 16 : 0;
     return [p + amount * 127 / 512 * (2 * ramp - 1), 1];
   }
-  if (mode === 4) { const q = 4 * p * (1 - p); return [p * (1 + 7 * amount), q * q]; }
+  if (mode === Warp.Sync) { const q = 4 * p * (1 - p); return [p * (1 + 7 * amount), q * q]; }
   return [p, 1];
 }
-export function waveform(spectrum: number[], mode = 0, amount = 0, n = 160) {
+export function waveform(spectrum: number[], mode = 0, amount = 0, n = 160, drawn?: number[]) {
   const out = Array.from({length: n}, (_, i) => {
-    const [q, window] = warp(i / n, mode, amount);
+    const [q, window] = warp(i / n, mode, amount, drawn);
     let v = 0; for (let h = 0; h < spectrum.length; ++h) if (spectrum[h]) v += spectrum[h] * Math.sin(2 * Math.PI * (h + 1) * q);
     return v * window;
   });
   return out;
 }
 /** The viewer reads the same prepared cycles the device plays. */
-function assetWave(table:Uint8Array,frame:number,brightness=1,mode=0,amount=0,n=160){
+function assetWave(table:Uint8Array,frame:number,brightness=1,mode=0,amount=0,n=160,drawn?:number[]){
  const view=new DataView(table.buffer,table.byteOffset,table.byteLength),level=16*(1-Math.max(0,Math.min(1,brightness))),lo=Math.floor(level),hi=Math.min(16,lo+1),blend=level-lo;
  const a=Math.max(0,Math.min(15,Math.floor(frame))),b=Math.min(15,a+1),m=Math.max(0,Math.min(1,frame-a));
  function tap(l:number,f:number,p:number){let offset=32;for(let i=0;i<l;i++)offset+=16*((1<<levelBits[i])+1)*2;const size=1<<levelBits[l],x=(p-Math.floor(p))*size,i=Math.floor(x),t=x-i;offset+=f*(size+1)*2;const v=view.getInt16(offset+i*2,true);return (v+t*(view.getInt16(offset+(i+1)*2,true)-v))/32768;}
- return Array.from({length:n},(_,i)=>{const [p,w]=warp(i/n,mode,amount),x=tap(lo,a,p)*(1-m)+tap(lo,b,p)*m,y=tap(hi,a,p)*(1-m)+tap(hi,b,p)*m;return (x+(y-x)*blend)*w;});
+ return Array.from({length:n},(_,i)=>{const [p,w]=warp(i/n,mode,amount,drawn),x=tap(lo,a,p)*(1-m)+tap(lo,b,p)*m,y=tap(hi,a,p)*(1-m)+tap(hi,b,p)*m;return (x+(y-x)*blend)*w;});
 }
 export function fanCenter(frame:number,spread:number,copies:number){return copies===1?frame:Math.max(spread,Math.min(15-spread,frame));}
 const peakOf = (all: number[][]) => {
@@ -71,15 +71,18 @@ const keyStep = (e: KeyboardEvent, value: number, set: (v: number) => void, up =
 };
 
 /** Sixteen frames as a receding stack; reuse one pixel surface for moving traces. */
-export function TableTerrain({frame, live, osc2Position, spread, copies, warpMode, warpAmount, brightness, table, disabled, onFrame}: {table?:Uint8Array;frame: number; live: number; osc2Position?: number; spread: number; copies: number; warpMode: number; warpAmount: number; brightness: number; disabled?: boolean; onFrame: (value: number) => void}) {
+/** `reach` is the modulation being looked at on Frame: a line in the source's
+ * color runs along the frame axis from the frame's dot as far as that source
+ * can move it (both ways for a source that swings both ways). */
+export function TableTerrain({frame, live, osc2Position, spread, copies, warpMode, warpAmount, warpCurve, brightness, table, reach, disabled, onFrame}: {table?:Uint8Array;frame: number; live: number; osc2Position?: number; spread: number; copies: number; warpMode: number; warpAmount: number; warpCurve?: number[]; brightness: number; reach?: {color: string; depth: number; bipolar: boolean}; disabled?: boolean; onFrame: (value: number) => void}) {
   const stack = useMemo(() => Array.from({length: frames}, (_, f) => table?assetWave(table,f,1,0,0,96):waveform(frameSpectrum(f), 0, 0, 96)), [table]);
   const scale = useMemo(() => peakOf(stack), [stack]);
   const paths = useRef<{stack:number[][];items:{line:Path2D;fill:Path2D}[]} | undefined>(undefined);
   const position = live * 15, spreadFrames = spread * 4;
   const previewWave = (f: number, mode: number, amount: number) => table
-    ? assetWave(table, f, brightness, mode, amount, 192)
-    : waveform(frameSpectrum(f, brightness), mode, amount, 192);
-  const current = useMemo(() => previewWave(position, warpMode, warpAmount), [table, position, brightness, warpMode, warpAmount]);
+    ? assetWave(table, f, brightness, mode, amount, 192, warpCurve)
+    : waveform(frameSpectrum(f, brightness), mode, amount, 192, warpCurve);
+  const current = useMemo(() => previewWave(position, warpMode, warpAmount), [table, position, brightness, warpMode, warpAmount, warpCurve?.join()]);
   const second = useMemo(() => osc2Position === undefined ? undefined : previewWave(osc2Position * 15, 0, 0), [table, osc2Position, brightness]);
   const currentScale = Math.max(scale, peakOf(second ? [current, second] : [current]));
   const set = (e: PointerEvent<HTMLCanvasElement>) => { const r = e.currentTarget.getBoundingClientRect(), y = (e.clientY - r.top) / r.height * 240; onFrame(Math.round(Math.max(0, Math.min(1, (196 - y) / 10.5 / 15)) * 65535)); };
@@ -101,6 +104,15 @@ export function TableTerrain({frame, live, osc2Position, spread, copies, warpMod
       }
       ctx.globalAlpha = 1; ctx.strokeStyle = c.edge; ctx.lineWidth = 2; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(18, 196); ctx.lineTo(198, 38.5); ctx.stroke();
+      if (reach && reach.depth) {
+        // How far the modulation can carry the frame from where the knob sets it.
+        const base = frame * 15, swing = reach.depth / 65536 * 15, ends = [Math.max(0, Math.min(15, base + swing)), reach.bipolar ? Math.max(0, Math.min(15, base - swing)) : base];
+        ctx.strokeStyle = reach.color; ctx.lineWidth = 5;
+        ctx.beginPath(); ctx.moveTo(18 + ends[0] * 12, 196 - ends[0] * 10.5); ctx.lineTo(18 + ends[1] * 12, 196 - ends[1] * 10.5); ctx.stroke();
+        ctx.lineWidth = 2;
+        for (const f of ends) if (f !== base) { ctx.beginPath(); ctx.moveTo(18 + f * 12 - 5.3, 196 - f * 10.5 - 6); ctx.lineTo(18 + f * 12 + 5.3, 196 - f * 10.5 + 6); ctx.stroke(); }
+        ctx.strokeStyle = c.edge;
+      }
       ctx.fillStyle = c.accent;
       for (let i = 0; i < copies; ++i) {
         const f = fanCenter(position,spreadFrames,copies) + (copies === 1 ? 0 : 2 * i / (copies - 1) - 1) * spreadFrames;
@@ -128,17 +140,17 @@ export function TableTerrain({frame, live, osc2Position, spread, copies, warpMod
 }
 
 /** Phase map (input → played phase) beside the single cycle it produces. */
-export function WarpScope({mode, amount, frame, brightness,table}: {table?:Uint8Array;mode: number; amount: number; frame: number; brightness: number}) {
-  const map = useMemo(() => Array.from({length: 97}, (_, i) => warp(i / 96, mode, amount)[0]), [mode, amount]);
+export function WarpScope({mode, amount, frame, brightness,table,curve}: {table?:Uint8Array;mode: number; amount: number; frame: number; brightness: number; curve?: number[]}) {
+  const map = useMemo(() => Array.from({length: 97}, (_, i) => warp(i / 96, mode, amount, curve)[0]), [mode, amount, curve?.join()]);
   const top = Math.max(1, ...map);
-  const wave = useMemo(() => table?assetWave(table,frame*15,brightness,mode,amount,160):waveform(frameSpectrum(frame * 15, brightness), mode, amount, 160), [table,frame, brightness, mode, amount]);
+  const wave = useMemo(() => table?assetWave(table,frame*15,brightness,mode,amount,160,curve):waveform(frameSpectrum(frame * 15, brightness), mode, amount, 160, curve), [table,frame, brightness, mode, amount, curve?.join()]);
   const scale = peakOf([wave]);
   return <CanvasPlot className="wt-warp-scope" width={300} height={110} role="img" aria-label="Phase warp preview" paint={(ctx, c) => {
     ctx.fillStyle = c.raised; ctx.strokeStyle = c.border; ctx.beginPath(); ctx.roundRect(4, 6, 96, 96, 6); ctx.fill(); ctx.stroke();
     ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(4, 102); ctx.lineTo(100, 6); ctx.moveTo(112, 54); ctx.lineTo(296, 54); ctx.stroke(); ctx.setLineDash([]);
     ctx.beginPath();
     map.forEach((q, i) => {
-      const y = Math.round((102 - (q % 1 === 0 && q > 0 ? 1 : q % 1) * 96) * 10) / 10;
+      const unit = q - Math.floor(q), y = Math.round((102 - (unit === 0 && q > 0 ? 1 : unit) * 96) * 10) / 10;
       if (i) ctx.lineTo(4 + i, y); else ctx.moveTo(4, y);
     });
     ctx.strokeStyle = c.accent; ctx.lineWidth = 1.8; ctx.stroke();
@@ -148,11 +160,11 @@ export function WarpScope({mode, amount, frame, brightness,table}: {table?:Uint8
 }
 
 /** Drive: the shaping curve (input → output) beside the cycle it produces, over the clean cycle. */
-export function DriveScope({mode, amount, frame, brightness, warpMode, warpAmount, table}: {table?:Uint8Array;mode: number; amount: number; frame: number; brightness: number; warpMode: number; warpAmount: number}) {
-  const clean = useMemo(() => { const wave = table?assetWave(table,frame*15,brightness,warpMode,warpAmount,160):waveform(frameSpectrum(frame * 15, brightness), warpMode, warpAmount, 160), peak = peakOf([wave]); return wave.map(v => v / peak); }, [table, frame, brightness, warpMode, warpAmount]);
+export function DriveScope({mode, amount, frame, brightness, warpMode, warpAmount, warpCurve, drawn, table}: {table?:Uint8Array;mode: number; amount: number; frame: number; brightness: number; warpMode: number; warpAmount: number; warpCurve?: number[]; drawn?: number[]}) {
+  const clean = useMemo(() => { const wave = table?assetWave(table,frame*15,brightness,warpMode,warpAmount,160,warpCurve):waveform(frameSpectrum(frame * 15, brightness), warpMode, warpAmount, 160, warpCurve), peak = peakOf([wave]); return wave.map(v => v / peak); }, [table, frame, brightness, warpMode, warpAmount, warpCurve?.join()]);
   const pre = driveGain(amount), post = driveMakeup(amount);
-  const driven = useMemo(() => clean.map(v => post * driveCurve(mode, pre * v)), [clean, mode, pre, post]);
-  const curve = useMemo(() => Array.from({length: 97}, (_, i) => post * driveCurve(mode, pre * (i / 48 - 1))), [mode, pre, post]);
+  const driven = useMemo(() => clean.map(v => post * driveCurve(mode, pre * v, drawn)), [clean, mode, pre, post, drawn?.join()]);
+  const curve = useMemo(() => Array.from({length: 97}, (_, i) => post * driveCurve(mode, pre * (i / 48 - 1), drawn)), [mode, pre, post, drawn?.join()]);
   return <CanvasPlot className="wt-drive-scope" width={300} height={110} role="img" aria-label={mode ? `Drive preview · +${(24.08 * amount).toFixed(0)} dB into the shaper` : 'Drive preview · off'} paint={(ctx, c) => {
     ctx.fillStyle = c.raised; ctx.strokeStyle = c.border; ctx.beginPath(); ctx.roundRect(4, 6, 96, 96, 6); ctx.fill(); ctx.stroke();
     ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(4, 102); ctx.lineTo(100, 6); ctx.moveTo(4, 54); ctx.lineTo(100, 54); ctx.moveTo(52, 6); ctx.lineTo(52, 102); ctx.moveTo(112, 54); ctx.lineTo(296, 54); ctx.stroke(); ctx.setLineDash([]);

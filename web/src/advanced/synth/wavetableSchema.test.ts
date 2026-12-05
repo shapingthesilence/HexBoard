@@ -2,7 +2,7 @@ import {sampleChecksum} from './wavetableAttack.ts';
 import {describe, expect, it, vi} from 'vitest';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {P, S, partialBase, wavetableParameters, effectiveWavetable, factoryWavetablePresets, initialWavetable, option, optionValue, routeKey, routesUsed, sourceCount, validWavetable, wavetableFromUnknown, wavetableFromWords, wavetablePreset, wavetableWords, withRoute, wordCount, editCount, wavetableFormat, wavetableDefaultFx, defaultFilterGain, driveCurve, driveGain, driveMakeup} from './wavetableSchema.ts';
+import {P, S, partialBase, wavetableParameters, effectiveWavetable, factoryWavetablePresets, initialWavetable, option, optionValue, routeKey, routesUsed, sourceCount, validWavetable, wavetableFromUnknown, wavetableFromWords, wavetablePreset, wavetableWords, withRoute, wordCount, editCount, wavetableFormat, wavetableDefaultFx, defaultFilterGain, driveCurve, driveGain, driveMakeup, Warp, warpNames, subNames, driveNames, driveCustom, curveAt, curveNodesOf, curveWordsOf, straightCurve, curveWords, warpShape, resonanceQ, resonanceFromLinear, defaultResonance, openResonance, modulatable as canModulate, parameterCount} from './wavetableSchema.ts';
 import {wavetableCapacityUs, wavetableCost, filterOpen} from './wavetableBudget.ts';
 import {defaultFx} from './schema.ts';
 import {fxRoutePatch} from './fxRouting.ts';
@@ -99,8 +99,13 @@ describe('wavetable previews', () => {
   it('follows the Basic Shapes spectrum and warp ranges', () => {
     expect(frameSpectrum(0).slice(0, 3)).toEqual([1, 0, 0]);
     expect(frameSpectrum(15)[2]).toBeCloseTo(4 / (3 * Math.PI));
-    expect(warp(.25, 4, 1)[0]).toBeCloseTo(2);
-    expect(warp(.5, 1, 0)[0]).toBe(.5);
+    expect(warp(.25, Warp.Sync, 1)[0]).toBeCloseTo(2);
+    expect(warp(.5, Warp.BendUp, 0)[0]).toBe(.5);
+    // The curve warps move the phase to their curve at full amount and halfway there at half.
+    expect(warp(.25, Warp.BendUp, 1)[0]).toBeCloseTo(1 - .75 ** 3);expect(warp(.25, Warp.BendDown, 1)[0]).toBeCloseTo(.25 ** 3);
+    expect(warp(.25, Warp.Squeeze, 1)[0]).toBeCloseTo(4 * .25 ** 3);expect(warp(.75, Warp.Mirror, 1)[0]).toBeCloseTo(.5);expect(warp(.75, Warp.Mirror, .5)[0]).toBeCloseTo(.625);
+    const drawn = curveWordsOf([{x: .5, y: 1, bend: 0}, {x: 1, y: 1, bend: 0}]);
+    expect(warp(.25, Warp.Custom, 1, drawn)[0]).toBeCloseTo(.5);expect(warp(.75, Warp.Custom, 1, drawn)[0]).toBeCloseTo(1);expect(warp(.25, Warp.Custom, 1)[0]).toBe(.25);
     expect(frameSpectrum(15, 0).slice(0, 3)).toEqual([4 / Math.PI, 0, 0]); // Darkest: full-level fundamental only.
   });
   it('renders offline in signal-flow order and in the engine selector', () => {
@@ -134,11 +139,11 @@ it('pins the estimate the board enforces (Advanced wavetable_budget_test.cpp)',(
  const full=()=>{let e=defaultFx();e.order=[1,2,3,4,5,6];e.values[6][2]=1;for(const [id,source,depth] of [[0,3,3000],[20,6,12000],[13,7,10000],[4,8,5000],[25,3,9000]])e=fxRoutePatch(e,id,source,depth);return e;};
  const with_=(values:[number,number][])=>{const p=initialWavetable();for(const [id,v] of values)p.parameters[id]=v;return p;};
  const dense=with_([[P.Unison,optionValue(P.Unison,4)],[P.Brightness,34000],[P.WarpMode,optionValue(P.WarpMode,1)],[P.WarpAmount,24000],[P.Noise,12000],[P.Transient,12000],[P.Sub,24000],[P.Cutoff,45000],[P.Resonance,20000]]);
- const worst=with_([[P.Unison,optionValue(P.Unison,6)],[P.Brightness,40000],[P.WarpMode,optionValue(P.WarpMode,4)],[P.Noise,1],[P.Transient,1],[P.Sub,1],[P.Resonator,optionValue(P.Resonator,1)],[P.Resonance,1]]);
- expect([wavetableCost({...initialWavetable(),effects:defaultFx()}).us,wavetableCost({...initialWavetable(),effects:wavetableDefaultFx()}).us,wavetableCost({...initialWavetable(),effects:full()}).us,wavetableCost({...dense,effects:full()}).us,wavetableCost({...worst,effects:full()}).us]).toEqual([1012,1098,1833,2777,3974]);
+ const worst=with_([[P.Unison,optionValue(P.Unison,6)],[P.Brightness,40000],[P.WarpMode,optionValue(P.WarpMode,Warp.Sync)],[P.Noise,1],[P.Transient,1],[P.Sub,1],[P.Resonator,optionValue(P.Resonator,1)],[P.Resonance,1]]);
+ expect([wavetableCost({...initialWavetable(),effects:defaultFx()}).us,wavetableCost({...initialWavetable(),effects:wavetableDefaultFx()}).us,wavetableCost({...initialWavetable(),effects:full()}).us,wavetableCost({...dense,effects:full()}).us,wavetableCost({...worst,effects:full()}).us]).toEqual([1012,1098,1833,2790,3974]);
  // Second oscillator: saw phase-modulating, and a heard sine.
  const pm={...dense,parameters:dense.parameters.map((v,i)=>i===P.Osc2Shape?optionValue(P.Osc2Shape,2):i===P.PhaseMod?30000:v)},heard={...dense,parameters:dense.parameters.map((v,i)=>i===P.Osc2Level?20000:v)};
- expect([wavetableCost({...pm,effects:full()}).us,wavetableCost({...heard,effects:full()}).us]).toEqual([2963,2857]);
+ expect([wavetableCost({...pm,effects:full()}).us,wavetableCost({...heard,effects:full()}).us]).toEqual([2976,2870]);
 });
 
 describe('pitch, mono and second oscillator', () => {
@@ -210,15 +215,21 @@ describe('pitch, mono and second oscillator', () => {
 
 
 it('reserves spectral crossfades for warp sweeps and manual edits at full brightness',()=>{
- const p=initialWavetable();p.parameters[P.WarpMode]=optionValue(P.WarpMode,4);
+ const p=initialWavetable();p.parameters[P.WarpMode]=optionValue(P.WarpMode,Warp.Sync);
  expect(wavetableCost(p).us).toBe(1439);
  p.routes[2]={source:5,destination:P.WarpAmount,depth:65536};expect(wavetableCost(p).us).toBe(1439);
+ // Every curve warp, the drawn one included, costs the same; a drawn drive costs what Fold does.
+ for(const mode of [Warp.BendUp,Warp.BendDown,Warp.Squeeze,Warp.Mirror,Warp.Custom]){p.parameters[P.WarpMode]=optionValue(P.WarpMode,mode);expect(wavetableCost(p).us).toBe(1359);}
+ const driven=initialWavetable();driven.parameters[P.DriveMode]=optionValue(P.DriveMode,driveCustom);expect(wavetableCost(driven).us).toBe(1012+292);
+ // The sub is charged by shape: sine and triangle alike, the saw a little more, the square most.
+ const bass=initialWavetable();bass.parameters[P.Sub]=30000;
+ expect([0,1,3,2].map(shape=>{bass.parameters[P.SubShape]=optionValue(P.SubShape,shape);return wavetableCost(bass).us-1012;})).toEqual([27,27,42,80]);
 });
 
 /** Formats before v11 stored a unit per pitched layer; Ratio was 21845. */
 const ratioUnits = (parameters: number[]) => { const p = [...parameters]; for (const id of [P.CarrierReserved, P.SubReserved, P.Osc2Reserved, ...[0, 1, 2, 3].map(partialBase)]) p[id] = 21845; return p; };
 it('recalls v10 interval units and stacks as ratio + cents', () => {
-  const sound = wavetablePreset('Units', initialWavetable()), old = {...JSON.parse(JSON.stringify(sound)), format: 'hexboard.wavetable.v10', parameters: ratioUnits(sound.parameters)};
+  const sound = wavetablePreset('Units', initialWavetable()), old = {...JSON.parse(JSON.stringify(sound)), format: 'hexboard.wavetable.v10', parameters: ratioUnits(sound.parameters).slice(0, 102)};
   const w = old.parameters as number[];
   w[P.CarrierReserved] = 65535; w[P.Coarse] = 0;                                         // -2 periods
   w[P.SubReserved] = 0; w[P.SubCoarse] = 40000;                                           // cents; 1/2 ignored
@@ -250,18 +261,19 @@ it('upgrades v8 presets while preserving the sound and saves explicit zero contr
   parameters[P.AttackCrcLow] = crc & 65535;
   parameters[P.AttackCrcHigh] = crc >>> 16;
   const sound = {...factory,attack,parameters};
-  const legacy = {...sound, format: 'hexboard.wavetable.v8', parameters: ratioUnits(sound.parameters).slice(0, 100)};
+  // The stored resonance was linear from Q 0.5: 6000 is the Q today's default holds.
+  const legacy = {...sound, format: 'hexboard.wavetable.v8', parameters: ratioUnits(sound.parameters).slice(0, 100).map((v, i) => i === P.Resonance ? 6000 : v)};
   expect(wavetableFromUnknown(JSON.parse(JSON.stringify(legacy)))).toEqual(sound);
   const migrated = wavetableFromUnknown(legacy);
   migrated.parameters[P.Osc1Level] = 0;
   migrated.parameters[P.AmpVelocity] = 0;
   expect(wavetableFromUnknown(JSON.parse(JSON.stringify(migrated)))).toEqual(migrated);
-  expect(wavetableFromWords(wavetableWords(migrated)).parameters.slice(100)).toEqual([0, 0]);
+  expect(wavetableFromWords(wavetableWords(migrated)).parameters.slice(100, 102)).toEqual([0, 0]);
 });
 it('recalls v12 sounds with their fixed bell and bright shelf as they sounded', () => {
   const sound = wavetablePreset('Shelf', initialWavetable());
   // v12 chose among seven filters: the bell was the third (two sixths of the scale), the bright shelf the sixth.
-  const old = (word: number) => { const copy = {...JSON.parse(JSON.stringify(sound)), format: 'hexboard.wavetable.v12'}; copy.parameters[P.FilterMode] = word; copy.parameters[P.FilterGain] = 0; delete copy.effects; return wavetableFromUnknown(copy).parameters; };
+  const old = (word: number) => { const copy = {...JSON.parse(JSON.stringify(sound)), format: 'hexboard.wavetable.v12'}; copy.parameters = copy.parameters.slice(0, 102); copy.parameters[P.FilterMode] = word; copy.parameters[P.FilterGain] = 0; delete copy.effects; return wavetableFromUnknown(copy).parameters; };
   const bell = old(21845), shelf = old(54612), high = old(65535), band = old(32767);
   expect([option(P.FilterMode, bell[P.FilterMode]), bell[P.FilterGain]]).toEqual([4, defaultFilterGain]);
   expect(wavetableParameters[P.FilterGain].describe(bell[P.FilterGain])).toBe('+9.5 dB');
@@ -279,4 +291,42 @@ it('counts the FX rack as its own stage of the DSP estimate', () => {
   expect(wavetableCost(dry).stages.fx).toBe(0);
   expect(wavetableCost(wet).stages.fx).toBe(280);expect(wavetableCost(wet).stages.output).toBe(0);
   expect(wavetableCost(wet).us - wavetableCost(dry).us).toBe(280);
+  // The Bitcrusher is charged what the EQ is.
+  expect(wavetableCost({...dry, effects: {...defaultFx(), order: [8]}}).stages.fx).toBe(60);
+});
+it('recalls v13 sounds: Fold and Poly warps come back off, other choices and the resonance keep their meaning', () => {
+  const sound = wavetablePreset('Warped', initialWavetable());
+  const old = (fields: Record<number, number>) => { const copy = {...JSON.parse(JSON.stringify(sound)), format: 'hexboard.wavetable.v13'}; copy.parameters = copy.parameters.slice(0, 102); copy.parameters[P.Resonance] = 6000; for (const [id, v] of Object.entries(fields)) copy.parameters[Number(id)] = v; return wavetableFromUnknown(copy).parameters; };
+  // v13 warp words: Off 0, Fold 16383, Poly 32767, Duty 49151, Sync 65535.
+  expect([0, 16383, 32767, 49151, 65535].map(word => warpNames[option(P.WarpMode, old({[P.WarpMode]: word})[P.WarpMode])])).toEqual(['Off', 'Off', 'Off', 'PWM', 'Sync']);
+  expect([0, 65535].map(word => subNames[option(P.SubShape, old({[P.SubShape]: word})[P.SubShape])])).toEqual(['Sine', 'Triangle']);
+  expect([0, 21845, 43690, 65535].map(word => driveNames[option(P.DriveMode, old({[P.DriveMode]: word})[P.DriveMode])])).toEqual(['Off', 'Soft', 'Hard', 'Fold']);
+  const recalled = old({[P.WarpMode]: 16383, [P.WarpAmount]: 30000});
+  expect(recalled).toHaveLength(parameterCount);expect(recalled[P.WarpAmount]).toBe(30000);expect(recalled[P.Resonance]).toBe(defaultResonance);
+  expect(recalled.slice(P.WarpCurve, P.WarpCurve + curveWords)).toEqual(straightCurve());expect(recalled.slice(P.DriveCurve)).toEqual(straightCurve());
+  // Resonance: Q 0.3 to 8, with the old lowest (0.5) a sixth of the way up; an open low-pass at or below it is bypassed.
+  expect(resonanceQ(0)).toBeCloseTo(.3);expect(resonanceQ(65535)).toBeCloseTo(8, 3);expect(resonanceQ(resonanceFromLinear(0))).toBeCloseTo(.5, 3);expect(resonanceQ(resonanceFromLinear(65535))).toBeCloseTo(8, 3);
+  const open = initialWavetable();open.parameters[P.Resonance] = openResonance - 1;expect(filterOpen(open)).toBe(true);open.parameters[P.Resonance] = openResonance;expect(filterOpen(open)).toBe(false);
+  expect(wavetableParameters[P.Resonance].describe(defaultResonance)).toBe('Q 1.19');
+  // A current sound keeps the words it has.
+  const now = wavetablePreset('Now', initialWavetable());now.parameters[P.WarpMode] = optionValue(P.WarpMode, Warp.Mirror);now.parameters[P.SubShape] = optionValue(P.SubShape, 3);
+  expect(wavetableFromUnknown(JSON.parse(JSON.stringify(now))).parameters).toEqual(now.parameters);
+});
+it('reads drawn curves the way the board does', () => {
+  const straight = straightCurve();
+  for (const x of [0, .3, 1]) expect(curveAt(straight, x)).toBeCloseTo(x);
+  const nodes = [{x: .25, y: .8, bend: 0}, {x: .6, y: .2, bend: -.5}, {x: 1, y: 1, bend: .5}], words = curveWordsOf(nodes);
+  expect(words).toHaveLength(curveWords);expect(words[0]).toBe(3);
+  curveNodesOf(words).forEach((n, i) => { expect(n.x).toBeCloseTo(nodes[i].x, 4);expect(n.y).toBeCloseTo(nodes[i].y, 4);expect(n.bend).toBeCloseTo(nodes[i].bend, 3); });
+  expect(curveAt(words, .125)).toBeCloseTo(.4);expect(curveAt(words, .25)).toBeCloseTo(.8);expect(curveAt(words, .6)).toBeCloseTo(.2);expect(curveAt(words, 1)).toBeCloseTo(1);
+  // A fast bend is past halfway at the middle of its stretch; a slow one is short of it.
+  expect(curveAt(words, .425)).toBeLessThan(.5);expect(curveAt(words, .8)).toBeLessThan(.6);
+  // The last point always ends the curve at the right edge, and points are kept left to right.
+  expect(curveNodesOf(curveWordsOf([{x: .9, y: .5, bend: 0}, {x: .4, y: 1, bend: 0}])).map(n => n.x)).toEqual([expect.closeTo(.4, 4), 1]);
+  expect(warpShape(Warp.Custom, .125, words)).toBeCloseTo(.4);
+  // A drawn drive is mirrored for the negative half and level beyond full scale.
+  const fold = curveWordsOf([{x: .5, y: 1, bend: 0}, {x: 1, y: 0, bend: 0}]);
+  expect(driveCurve(driveCustom, .25, fold)).toBeCloseTo(.5);expect(driveCurve(driveCustom, -.25, fold)).toBeCloseTo(-.5);expect(driveCurve(driveCustom, 3, fold)).toBeCloseTo(0);
+  for (let id = P.WarpCurve; id < parameterCount; ++id) expect(canModulate(id)).toBe(false);
+  const bad = initialWavetable();bad.parameters[P.DriveCurve] = 0;expect(validWavetable(bad)).toBe(false);bad.parameters[P.DriveCurve] = 9;expect(validWavetable(bad)).toBe(false);
 });

@@ -35,11 +35,11 @@ import { modulationSeconds, modulationRate, fxSharedRow, fxShared, type FxRack, 
 import "./PhysicalSynthEditor.css";
 import "./SynthIdentity.css";
 import {targetingEscape, sourceClickTool} from "./modulationTargeting.ts";
-import {RouteChip,RouteMenu,SourceMenu,dropDepth,useSourceDrag} from "./modulationGestures.tsx";
+import {KnobRoutes,RouteMenu,SourceMenu,dropDepth,useSourceDrag} from "./modulationGestures.tsx";
 import {Knob,KnobValue,ModSourceButton,sourceColors,sourceShortNames,modulationCursor} from "./SynthControls.tsx";
 import {depthParser,depthPercent,readoutParser} from "./valueEntry.ts";
 import {FxRackEditor} from "./FxRackEditor.tsx";
-import {InstrumentTitle, ModulationToolbar, SoundHistory, SoundSyncButtons, SynthTransport, boardState, engineNames, historyKey, routeCount, tiltDegrees} from "./SynthShell.tsx";
+import {SynthHeader, ModulationToolbar, SoundHistory, SoundSyncButtons, boardState, engineNames, historyKey, routeCount, tiltDegrees} from "./SynthShell.tsx";
 
 const previewParameterIds = physicalParameters.map((_, id) => id);
 const draftKey = "hexboard.physical.draft.v1";
@@ -310,7 +310,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
       <KnobValue label={modulating?`${physicalSources[source]} to ${p.name}`:p.name} title={`${"strike" in p ? "Next strike" : "Live"}: ${p.describe(Math.round(effective*65535))}`}
         text={modulating ? depthPercent(value) : p.describe(value)} parse={modulating ? depthParser : readoutParser(p.describe)} disabled={busy||unavailable||routeFull}
         onCommit={v => { if (!modulating) { setParameter(id, v); return; } setRoute(id, source, v); if (!locked) setTool("value"); }}/></>}</PreviewValues>
-      <div className="knob-routes">{routes.map(r => <RouteChip key={r.i} short={sourceShortNames[r.i]} label={`${r.label} → ${p.name}`} color={sourceColors[r.i]} depth={r.depth} disabled={busy} onDepth={d=>setRoute(id,r.i,d)} onMenu={(x,y)=>menu(r.i,x,y)}/>)}</div>
+      <KnobRoutes routes={routes.map(r=>({i:r.i,short:sourceShortNames[r.i],label:r.label,color:sourceColors[r.i],depth:r.depth}))} target={p.name} prefer={source} disabled={busy} onDepth={(i,d)=>setRoute(id,i,d)} onMenu={menu}/>
 
     </div>;
   };
@@ -355,14 +355,14 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
       onPick={i=>{const {target,x,y}=sourceMenu;setSourceMenu(undefined);if(!routeDepth(preset,target,i))setRoute(target,i,dropDepth);setSource(i);setRouteMenu({target,source:i,x,y});}}/>}
     {routeMenu&&routeDepth(preset,routeMenu.target,routeMenu.source)!==0&&<RouteMenu title={`${physicalSources[routeMenu.source]} → ${routeMenu.target>=33?`Spring ${springNames[routeMenu.target-33].name.toLowerCase()}`:physicalParameters[routeMenu.target].name}`} color={sourceColors[routeMenu.source]} depth={routeDepth(preset,routeMenu.target,routeMenu.source)} x={routeMenu.x} y={routeMenu.y} onDepth={d=>setRoute(routeMenu.target,routeMenu.source,d)} onClose={()=>setRouteMenu(undefined)}/>}
     {blockedTip && tool==="modulate"&&<div className="mod-limit-tooltip" role="tooltip" style={{left:Math.min(blockedTip.x,window.innerWidth-220),top:blockedTip.y}}>DSP budget full · reduce another feature</div>}
-    <InstrumentTitle name={engineNames[2]} detail="Stereo" activity={activity} message={message} failed={failed}/>
-    <SynthTransport engine={engineNames[2]} away={away} busy={busy||!client} storage={advanced?<AssetStorageSelector client={client??undefined} disabled={busy}/>:undefined}
+    <SynthHeader name={engineNames[2]} detail="Stereo" activity={activity} message={message} failed={failed}
+      away={away} busy={busy||!client} storage={advanced?<AssetStorageSelector client={client??undefined} disabled={busy}/>:undefined}
       state={boardState({connected:!!transport,away,ready,deviceState:device?.state})}
       onStart={() => { edits.current.clear(); void operation(async () => { await client!.load({ ...preset, name }); return client!.start(); },"Starting synth…"); }} onStop={() => void operation(() => client!.stop())}>
       {client && <SoundSyncButtons disabled={!ready || busy} onSend={() => void apply({ ...preset, name })}
         onLoad={() => void operation(async () => { edits.current.clear(); const state = await client.read(); retainedDraft.current = true; setPreset({ ...state.preset, name }); return state; }, "Reading the HexBoard’s sound…")}/>}
       {transport && failed && <button onClick={() => setConnectionAttempt(value => value + 1)}>Retry synth connection</button>}
-    </SynthTransport>
+    </SynthHeader>
 
     <div className="physical-workspace"><div className="instrument-workspace">
     <div className="physical-grid compact-shaping"><fieldset className={`material-panel exciter-panel${preset.sample.enabled&&!bowMode?" sample-exciter":""}`} disabled={busy}><legend>Exciter</legend>
@@ -422,7 +422,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
       <div className="pin-controls">{[29,30].map(control)}</div>
     </fieldset>
 
-    <fieldset className="response-panel" disabled={busy}><legend>String response</legend><StringResponseView disabled={driveUnavailable}/><div className="knob-bank">{control(0)}{control(3)}{control(26)}{control(28)}</div><div className="source-tabs drive-characters" role="group" aria-label="Saturation character" aria-disabled={driveUnavailable} data-unavailable={driveUnavailable||undefined} >{["Warm","Edge","Fold"].map((name,i)=><button type="button" key={name} disabled={busy||driveUnavailable} aria-pressed={Math.round(preset.parameters[27]*2/65535)===i} onClick={()=>setParameter(27,Math.round(i*65535/2))}><svg className="drive-glyph" viewBox="0 0 24 14" aria-hidden="true"><path d={driveGlyphs[i]}/></svg>{name}</button>)}</div></fieldset>
+    <fieldset className="response-panel" disabled={busy}><legend>String response</legend><StringResponseView disabled={driveUnavailable}/><div className="knob-bank">{control(0)}{control(3)}{control(26)}{control(28)}{control(7)}</div><div className="source-tabs drive-characters" role="group" aria-label="Saturation character" aria-disabled={driveUnavailable} data-unavailable={driveUnavailable||undefined} >{["Warm","Edge","Fold"].map((name,i)=><button type="button" key={name} disabled={busy||driveUnavailable} aria-pressed={Math.round(preset.parameters[27]*2/65535)===i} onClick={()=>setParameter(27,Math.round(i*65535/2))}><svg className="drive-glyph" viewBox="0 0 24 14" aria-hidden="true"><path d={driveGlyphs[i]}/></svg>{name}</button>)}</div></fieldset>
 
     <fieldset className="contact-panel" disabled={busy}><legend>Contact</legend>
       <div className="source-tabs" aria-label="Contact mode">{["Off", "Bounce", "Rattle", "Mute", "Marbles"].map((mode, index) => <button key={mode} aria-pressed={Math.round(preset.parameters[8]*4/65535) === index} onClick={() => setParameter(8,Math.round(index*65535/4))}>{mode}</button>)}</div>
@@ -458,7 +458,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
         {<label className="physical-control">Global bend: {bend.toFixed(2)} semitones<Knob label="Global pitch bend" min={-2} max={2} value={bend} disabled={!ready || busy || device?.state !== "playing"} onChange={changeBend} onRelease={() => changeBend(0)} /><button onClick={() => changeBend(0)} disabled={!ready || device?.state !== "playing"}>Center bend</button></label>}
       </fieldset>}
     </div>
-    </div><div className="engine-side"><FxRackEditor before={bodyPanel} output={control(7)} rack={preset.effects} canApply={rack=>dspAllows(preset,{...preset,effects:rack})} onPreview={rack=>{setFxPreview(rack);setBudgetSource(undefined);}} targeting={{tool,source,values:[],finish:()=>{if(!locked)setTool("value");},focus:()=>setSourceEditor(undefined)}} busy={busy} waiting={fxWaiting} onChange={(rack,reorder)=>reorder?setEffects(rack):setRackControls(rack)}/></div></div>
+    </div><div className="engine-side"><FxRackEditor before={bodyPanel} rack={preset.effects} canApply={rack=>dspAllows(preset,{...preset,effects:rack})} onPreview={rack=>{setFxPreview(rack);setBudgetSource(undefined);}} targeting={{tool,source,values:[],finish:()=>{if(!locked)setTool("value");},focus:()=>setSourceEditor(undefined)}} busy={busy} waiting={fxWaiting} onChange={(rack,reorder)=>reorder?setEffects(rack):setRackControls(rack)}/></div></div>
     {sampleEditor&&<SampleEditor progress={progress} sample={preset.sample} onApply={sample=>applySample(sample)} onPreview={sample=>applySample(sample,true)} onClose={()=>setSampleEditor(false)}/>}
       </section></PreviewContext.Provider>;
 }

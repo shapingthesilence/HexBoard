@@ -97,8 +97,13 @@ export function LayersPicture({shape,frames,level,noise}:{shape:number;frames?:A
   <path className="wt-layers-attack" d={bars(i=>gain*burst[i],span)}/>
  </svg>;
 }
+/** One cycle of a sub shape: 0 sine, 1 triangle, 2 square, 3 saw. */
+const subValue=(shape:number,t:number)=>shape===1?(t<.25?4*t:t<.75?2-4*t:4*t-4):shape===2?(t<.5?1:-1):shape===3?(t<.5?2*t:2*t-2):Math.sin(2*Math.PI*t);
 /** Two cycles of the sub's wave, as tall as its level. */
-export function SubWave({triangle,level}:{triangle:boolean;level:number}){
- const wave=(amp:number)=>`M${Array.from({length:49},(_,i)=>{const t=i/24%1,v=triangle?(t<.25?4*t:t<.75?2-4*t:4*t-4):Math.sin(2*Math.PI*t);return `${i} ${(12-amp*v).toFixed(1)}`;}).join('L')}`;
+export function SubWave({shape,level}:{shape:number;level:number}){
+ const wave=(amp:number)=>`M${Array.from({length:97},(_,i)=>`${(i/2).toFixed(1)} ${(12-amp*subValue(shape,i/48%1)).toFixed(1)}`).join('L')}`;
  return <svg className="wt-sub-wave" viewBox="0 0 48 24" preserveAspectRatio="none" role="img" aria-label="Sub wave"><path className="wt-sub-ghost" d={wave(10)}/><path d={wave(level?10*level**.6:0)}/></svg>;
 }
+const waveIcons=['M1 6C4 -1.5 8 -1.5 12 6S20 13.5 23 6','M1 6L6.5 1.5L17.5 10.5L23 6','M1 6V1.5H12V10.5H23V6','M1 10.5L12 1.5V10.5L23 1.5V10.5'];
+/** A wave shape drawn as a button's label: 0 sine, 1 triangle, 2 square, 3 saw. */
+export function WaveIcon({shape}:{shape:number}){return <svg className="wt-wave-icon" viewBox="0 0 24 12" aria-hidden="true"><path d={waveIcons[shape]}/></svg>;}

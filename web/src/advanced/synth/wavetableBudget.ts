@@ -2,7 +2,7 @@ import {attackEncoding,AttackEncoding} from './wavetableAttack.ts';
 import {effectDspCost} from './dspBudget.ts';
 import {fxRoutingUsage} from './fxRouting.ts';
 import type {FxRack} from './schema.ts';
-import {P, S, option, routeCount, sourceCount, type WavetablePatch} from './wavetableSchema.ts';
+import {P, S, Warp, openResonance, option, routeCount, sourceCount, type WavetablePatch} from './wavetableSchema.ts';
 // DSP estimate for eight held voices plus two tails. Advanced enforces the
 // same model in src/synth/wavetable_budget.h; both suites pin common fixtures.
 // Stereo bodies measured 212.5 / 359 added cycles per voice-sample (four modes /
@@ -15,7 +15,7 @@ const routed = (p: WavetablePatch, id: number) => p.routes.some(r => r.source < 
 export const wavetableAmountActive = (p: WavetablePatch, id: number) => p.parameters[id] > 0 || routed(p, id);
 /** True when the filter is bypassed: switched off, or an open low-pass with no resonance or movement. */
 export function filterOpen(p: WavetablePatch) {
-  return option(P.FilterBypass, p.parameters[P.FilterBypass]) === 1 || option(P.FilterMode, p.parameters[P.FilterMode]) === 0 && p.parameters[P.Cutoff] >= 65470 && p.parameters[P.Resonance] < 655 &&
+  return option(P.FilterBypass, p.parameters[P.FilterBypass]) === 1 || option(P.FilterMode, p.parameters[P.FilterMode]) === 0 && p.parameters[P.Cutoff] >= 65470 && p.parameters[P.Resonance] < openResonance &&
     p.parameters[P.KeyTrack] === 0 && p.parameters[P.FilterStereo] === 32768 && ![P.Cutoff, P.Resonance, P.KeyTrack, P.FilterStereo].some(id => routed(p, id));
 }
 export function wavetableCost(p: WavetablePatch & {effects?: FxRack}): WavetableCost {
@@ -28,15 +28,15 @@ export function wavetableCost(p: WavetablePatch & {effects?: FxRack}): Wavetable
     oscillator: 20 + (blend ? 82 : 52),  // Copy cost includes the per-sample pitch ramp.
     unison: (copies - 1) * (blend ? 82 : 52),
     intervals: option(P.UnisonMode,p.parameters[P.UnisonMode]) ? copies*4 : 0,
-    warp: warp === 0 ? 0 : copies * (warp === 4 ? 17 : 12),
-    warpControl: warp === 4 ? 20 : warp === 3 ? 40 : warp === 2 ? 5 : 0,
-    layers: (wavetableAmountActive(p, P.Noise) ? 8 : 0) + (wavetableAmountActive(p, P.Transient) ? 24+(stereoAttack?24:0)+(option(P.AttackPlayback,p.parameters[P.AttackPlayback])?4:0) : 0) + (wavetableAmountActive(p, P.Sub) ? 10 : 0),
+    warp: warp === 0 ? 0 : copies * (warp === Warp.Sync ? 17 : 12),
+    warpControl: warp === Warp.Sync ? 20 : warp === Warp.Pwm ? 40 : warp ? 5 : 0,
+    layers: (wavetableAmountActive(p, P.Noise) ? 8 : 0) + (wavetableAmountActive(p, P.Transient) ? 24+(stereoAttack?24:0)+(option(P.AttackPlayback,p.parameters[P.AttackPlayback])?4:0) : 0) + (wavetableAmountActive(p, P.Sub) ? [10, 10, 30, 16][option(P.SubShape, p.parameters[P.SubShape])] : 0),  // Sine, triangle, square, saw.
     resonator: resonator === 0 ? 0 : option(P.BodyMotion,p.parameters[P.BodyMotion])===2 ? 400 : 240,
     // Stereo offset: measured +16 to +23 µs peak at 8+2 voices (November 15).
     // Mixed filter responses add up to 124 µs in the matched full-rack bench.
     filter: filterOpen(p) ? 0 : 32 + (option(P.FilterMode, p.parameters[P.FilterMode]) >= 3 ? 48 : 0) + (p.parameters[P.FilterStereo] !== 32768 || routed(p, P.FilterStereo) ? 9 : 0),
     // Stereo antiderivative shaper: measured +204 to +292 µs at 8+2 voices (November 14).
-    drive: [0, 90, 90, 110][option(P.DriveMode, p.parameters[P.DriveMode])],
+    drive: [0, 90, 90, 110, 110][option(P.DriveMode, p.parameters[P.DriveMode])],
     // Second oscillator: once per voice when heard or phase-modulating.
     osc2: wavetableAmountActive(p, P.Osc2Level) || wavetableAmountActive(p, P.PhaseMod) ? [30,30,34,34,30,85][option(P.Osc2Shape,p.parameters[P.Osc2Shape])] + (wavetableAmountActive(p, P.PhaseMod) ? 36 : 0) : 0
   };
