@@ -7,6 +7,7 @@ import {
   encodeDefaultPresetSyncFrame,
   encodeU14,
   encodeU21,
+  encodeU28,
   unpack8To7
 } from "../../protocol/index.ts";
 
@@ -14,7 +15,7 @@ import {
 // Numbers are big-endian groups of seven bits; ids are three bytes.
 export const SketchOp = {
   Status: 0, List: 1, Events: 2, Rename: 3, Delete: 4, Play: 5, Stop: 6,
-  Words: 7, BeginWords: 8, AddWords: 9, CommitWords: 10
+  Words: 7, BeginWords: 8, AddWords: 9, CommitWords: 10, ListWithRoll: 11
 } as const;
 export const SKETCH_LIST_PAGE = 4;
 export const SKETCH_EVENTS_PAGE = 32;
@@ -24,11 +25,12 @@ export const SKETCH_WORDS_CHUNK = 240;
 
 export interface SketchStatus {
   count: number; max: number; ready: boolean; playing: boolean; looping: boolean; writable: boolean;
-  playingId: number; adjectives: number; nouns: number; freeKiB: number; positionMs: number;
+  playingId: number; adjectives: number; nouns: number; freeKiB: number; positionMs: number; revision?: number;
 }
+export interface SketchRollNote { x0: number; x1: number; y: number; level: number }
 export interface SketchIdea {
   id: number; serial: number; durationMs: number; events: number; instrument: number; pending: boolean;
-  name: string; sound: string; tuning: string;
+  name: string; sound: string; tuning: string; roll?: SketchRollNote[];
 }
 export type SketchEventKind = "on" | "off" | "pressure";
 export interface SketchEvent {
@@ -62,26 +64,40 @@ function ascii(value: string): number[] {
 }
 
 export function decodeStatus(p: ArrayLike<number>): SketchStatus {
-  if (p.length !== 18 || p[0] !== SketchOp.Status) throw new Error("Invalid Sketchbook status");
+  if ((p.length !== 18 && p.length !== 22) || p[0] !== SketchOp.Status) throw new Error("Invalid Sketchbook status");
   const flags = p[3];
   return {
     count: p[1], max: p[2], ready: !!(flags & 1), playing: !!(flags & 2), looping: !!(flags & 4), writable: !!(flags & 8),
-    playingId: num(p, 4, 3), adjectives: num(p, 7, 2), nouns: num(p, 9, 2), freeKiB: num(p, 11, 3), positionMs: num(p, 14, 4)
+    playingId: num(p, 4, 3), adjectives: num(p, 7, 2), nouns: num(p, 9, 2), freeKiB: num(p, 11, 3), positionMs: num(p, 14, 4),
+    ...(p.length === 22 ? { revision: num(p, 18, 4) } : {})
   };
 }
 export function decodeList(p: ArrayLike<number>): SketchListPage {
-  if (p.length < 4 || p[0] !== SketchOp.List) throw new Error("Invalid Sketchbook list");
+  const withRoll = p[0] === SketchOp.ListWithRoll;
+  if (p.length < 4 || (!withRoll && p[0] !== SketchOp.List)) throw new Error("Invalid Sketchbook list");
   const ideas: SketchIdea[] = [];
   let at = 4;
   for (let i = 0; i < p[3]; i += 1) {
-    if (at + 14 > p.length) throw new Error("Truncated Sketchbook list");
+    if (at + 15 > p.length) throw new Error("Truncated Sketchbook list");
     const id = num(p, at, 3), serial = num(p, at + 3, 4), durationMs = num(p, at + 7, 4), events = num(p, at + 11, 2);
     const instrument = p[at + 13], pending = p[at + 14] === 1;
     let name: string, sound: string, tuning: string;
     [name, at] = text(p, at + 15);
     [sound, at] = text(p, at);
     [tuning, at] = text(p, at);
-    ideas.push({ id, serial, durationMs, events, instrument, pending, name, sound, tuning });
+    const idea: SketchIdea = { id, serial, durationMs, events, instrument, pending, name, sound, tuning };
+    if (withRoll) {
+      const count = p[at++];
+      const size = count * 4;
+      const packedSize = size + Math.ceil(size / 7);
+      if (count === undefined || count > 32 || at + packedSize > p.length) throw new Error("Invalid Sketchbook thumbnail");
+      const raw = unpack8To7(Array.from(p).slice(at, at + packedSize), size);
+      idea.roll = Array.from({ length: count }, (_, i) => ({
+        x0: raw[i * 4], x1: raw[i * 4 + 1], y: raw[i * 4 + 2], level: raw[i * 4 + 3],
+      }));
+      at += packedSize;
+    }
+    ideas.push(idea);
   }
   if (at !== p.length) throw new Error("Invalid Sketchbook list length");
   return { total: p[1], first: p[2], ideas };
@@ -144,6 +160,7 @@ let nextTransaction = 9000;
 /** One request at a time; each answer carries the request's operation. */
 export class SketchbookClient {
   private queue: Promise<unknown> = Promise.resolve();
+  private legacyStatus = false;
   constructor(private readonly transport: MidiTransport) {}
 
   request(payload: number[], timeoutMs = 4000): Promise<number[]> {
@@ -152,11 +169,22 @@ export class SketchbookClient {
     this.queue = next.catch(() => undefined);
     return next;
   }
-  async status(): Promise<SketchStatus> { return decodeStatus(await this.request([SketchOp.Status])); }
-  async ideas(): Promise<SketchIdea[]> {
+  async status(): Promise<SketchStatus> {
+    if (!this.legacyStatus) {
+      try { return decodeStatus(await this.request([SketchOp.Status, 1])); }
+      catch (error) {
+        if (!(error instanceof SketchbookError) || error.code !== ErrorCode.BadLength) throw error;
+        this.legacyStatus = true;
+      }
+    }
+    return decodeStatus(await this.request([SketchOp.Status]));
+  }
+  async ideas(revision?: number): Promise<SketchIdea[]> {
     const ideas: SketchIdea[] = [];
     for (let first = 0; ;) {
-      const page = decodeList(await this.request([SketchOp.List, first]));
+      const request = revision === undefined ? [SketchOp.List, first] : [SketchOp.ListWithRoll, first, ...encodeU28(revision)];
+      const page = decodeList(await this.request(request));
+      if (page.first !== first) throw new Error("Unexpected Sketchbook list page");
       ideas.push(...page.ideas);
       first += page.ideas.length;
       if (!page.ideas.length || first >= page.total) return ideas;

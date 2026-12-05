@@ -1,9 +1,8 @@
 import type { SketchEvent } from "./protocol.ts";
 
 // Standard MIDI File, format 0. 480 ticks per quarter at 120 BPM puts 0.96 ticks
-// in a millisecond. Each sounding note gets its own channel (2-16, rotating) so
-// its fractional pitch can be a pitch bend; every channel first sets a
-// +/-2 semitone bend range. Pressure becomes polyphonic aftertouch.
+// in a millisecond. Channels 2-16 carry independently bent notes. Overflow
+// uses unbent channel 1. Pressure becomes polyphonic aftertouch.
 export const TICKS_PER_QUARTER = 480;
 const MICROSECONDS_PER_QUARTER = 500000;
 const BEND_RANGE = 2;
@@ -17,7 +16,7 @@ function vlq(value: number): number[] {
 function u32(v: number): number[] { return [v >>> 24 & 255, v >>> 16 & 255, v >>> 8 & 255, v & 255]; }
 function ticks(ms: number): number { return Math.round(ms * TICKS_PER_QUARTER * 1000 / MICROSECONDS_PER_QUARTER); }
 
-export function ideaToMidi(events: readonly SketchEvent[], name: string, durationMs?: number): Uint8Array<ArrayBuffer> {
+export function ideaToMidi(events: readonly SketchEvent[], name: string, durationMs?: number, onOverflow?: (count: number) => void): Uint8Array<ArrayBuffer> {
   const out: Timed[] = [];
   let order = 0;
   const at = (tick: number, bytes: number[]) => out.push({ tick, order: order++, bytes });
@@ -29,7 +28,13 @@ export function ideaToMidi(events: readonly SketchEvent[], name: string, duratio
   // Sounding notes by key: each key's tones share its release and pressure.
   const sounding = new Map<number, Array<{ channel: number; note: number }>>();
   const busy = new Set<number>();
-  let nextChannel = 1, last = 0;
+  const fallback = new Uint16Array(128);
+  let nextChannel = 1, last = 0, overflow = 0;
+  const release = (tick: number, channel: number, note: number, velocity: number) => {
+    if (channel === 0 && --fallback[note] > 0) return;
+    at(tick, [0x80 | channel, note, velocity]);
+    busy.delete(channel);
+  };
   for (const e of events) {
     const tick = ticks(e.timeMs);
     last = Math.max(last, tick);
@@ -38,19 +43,22 @@ export function ideaToMidi(events: readonly SketchEvent[], name: string, duratio
       const note = Math.max(0, Math.min(127, Math.round(pitch)));
       let channel = nextChannel;
       for (let i = 0; i < 15 && busy.has(channel); i += 1) channel = channel % 15 + 1;
-      nextChannel = channel % 15 + 1;
-      busy.add(channel);
-      const bend = Math.max(0, Math.min(16383, Math.round(8192 + (pitch - note) / BEND_RANGE * 8192)));
-      at(tick, [0xe0 | channel, bend & 0x7f, bend >> 7]);
-      at(tick, [0x90 | channel, note, Math.max(1, Math.min(127, e.velocity))]);
+      if (busy.has(channel)) {
+        channel = 0;
+        overflow += 1;
+      } else {
+        nextChannel = channel % 15 + 1;
+        busy.add(channel);
+        const bend = Math.max(0, Math.min(16383, Math.round(8192 + (pitch - note) / BEND_RANGE * 8192)));
+        at(tick, [0xe0 | channel, bend & 0x7f, bend >> 7]);
+      }
+      if (channel !== 0 || fallback[note]++ === 0)
+        at(tick, [0x90 | channel, note, Math.max(1, Math.min(127, e.velocity))]);
       const notes = sounding.get(e.key) ?? [];
       notes.push({ channel, note });
       sounding.set(e.key, notes);
     } else if (e.kind === "off") {
-      for (const { channel, note } of sounding.get(e.key) ?? []) {
-        at(tick, [0x80 | channel, note, Math.min(127, e.velocity)]);
-        busy.delete(channel);
-      }
+      for (const { channel, note } of sounding.get(e.key) ?? []) release(tick, channel, note, Math.min(127, e.velocity));
       sounding.delete(e.key);
     } else {
       const amount = Math.min(127, Math.round(e.value * 127 / 65535));
@@ -58,7 +66,8 @@ export function ideaToMidi(events: readonly SketchEvent[], name: string, duratio
     }
   }
   const end = Math.max(last, durationMs === undefined ? 0 : ticks(durationMs));
-  for (const notes of sounding.values()) for (const { channel, note } of notes) at(end, [0x80 | channel, note, 0]);
+  for (const notes of sounding.values()) for (const { channel, note } of notes) release(end, channel, note, 0);
+  if (overflow) onOverflow?.(overflow);
   at(end, [0xff, 0x2f, 0x00]);
   out.sort((a, b) => a.tick - b.tick || a.order - b.order);
   const track: number[] = [];

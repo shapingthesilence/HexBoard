@@ -7,7 +7,7 @@ import {
   type SketchEvent
 } from "./protocol.ts";
 import { DEFAULT_ADJECTIVES, DEFAULT_NOUNS, addWords, sampleNames, validName } from "./words.ts";
-import { formatDuration, rgb565, rollNotes } from "./SketchbookView.tsx";
+import { formatDuration, rgb565 } from "./SketchbookView.tsx";
 
 const n = (v: number, bytes: number) => Array.from({ length: bytes }, (_, i) => (v >> 7 * (bytes - 1 - i)) & 127);
 const t = (s: string) => [s.length, ...[...s].map(c => c.charCodeAt(0))];
@@ -28,6 +28,7 @@ class FakeBoard implements MidiTransport {
   staged: string[][] = [[], []];
   requests: number[][] = [];
   busy = false;
+  revision?: number;
   subscribe(listener: MidiMessageListener) { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
   async send(bytes: ArrayLike<number>) {
     const frame = decodePresetSyncFrame(bytes);
@@ -42,10 +43,17 @@ class FakeBoard implements MidiTransport {
       for (const listener of this.listeners) listener(out);
     });
     switch (p[0]) {
-      case SketchOp.Status: return reply([0, this.ideas.length, 64, 1 | 8, ...n(0, 3), ...n(this.words[0].length, 2), ...n(this.words[1].length, 2), ...n(1500, 3), ...n(0, 4)]);
+      case SketchOp.Status:
+        if (p.length === 2 && this.revision === undefined) return nack(3);
+        return reply([0, this.ideas.length, 64, 1 | 8, ...n(0, 3), ...n(this.words[0].length, 2), ...n(this.words[1].length, 2), ...n(1500, 3), ...n(0, 4),
+          ...(p.length === 2 ? n(this.revision!, 4) : [])]);
+      case SketchOp.ListWithRoll:
       case SketchOp.List: {
-        const page = this.ideas.slice(p[1], p[1] + 4);
-        return reply([1, this.ideas.length, p[1], page.length, ...page.flatMap(i => [...n(i.id, 3), ...n(i.id * 10, 4), ...n(4200, 4), ...n(events.length, 2), 4, i.pending ? 1 : 0, ...t(i.name), ...t("Juno Pad"), ...t("12-EDO")])]);
+        const withRoll = p[0] === SketchOp.ListWithRoll;
+        if (withRoll && p.slice(2).some((value, i) => value !== n(this.revision ?? 0, 4)[i])) return nack(8);
+        const page = this.ideas.slice(p[1], p[1] + (withRoll ? 1 : 4));
+        return reply([p[0], this.ideas.length, p[1], page.length, ...page.flatMap(i => [...n(i.id, 3), ...n(i.id * 10, 4), ...n(4200, 4), ...n(events.length, 2), 4, i.pending ? 1 : 0, ...t(i.name), ...t("Juno Pad"), ...t("12-EDO"),
+          ...(withRoll ? [1, ...pack8To7(Uint8Array.of(0, 255, 128, 200))] : [])])]);
       }
       case SketchOp.Events: {
         const first = (p[4] << 7) | p[5], page = events.slice(first, first + Math.min(p[6], 2));
@@ -85,6 +93,20 @@ describe("Sketchbook protocol", () => {
     const chunks = wordChunks(DEFAULT_ADJECTIVES, 60);
     expect(chunks.every(c => c.length <= 60)).toBe(true);
     expect(chunks.join(" ").split(" ")).toEqual(DEFAULT_ADJECTIVES);
+  });
+  it("lists thumbnails without events and refuses a stale revision", async () => {
+    const board = new FakeBoard();
+    board.revision = 12;
+    const client = new SketchbookClient(board);
+    const first = await client.status();
+    expect(first.revision).toBe(12);
+    const list = await client.ideas(first.revision);
+    expect(list.map(i => i.roll)).toEqual(Array(2).fill([{ x0: 0, x1: 255, y: 128, level: 200 }]));
+    expect(board.requests.some(request => request[0] === SketchOp.Events)).toBe(false);
+    board.ideas[0].name = "A new name";
+    board.revision++;
+    await expect(client.ideas(first.revision)).rejects.toBeInstanceOf(SketchbookError);
+    expect((await client.ideas((await client.status()).revision))[0].name).toBe("A new name");
   });
   it("talks to a board: pages, events, word lists and refusals", async () => {
     const board = new FakeBoard();
@@ -146,9 +168,22 @@ describe("Sketchbook MIDI export and roll", () => {
     expect(track.slice(-3)).toEqual([0xff, 0x2f, 0]);
     expect(midiFileName("Misty Heron")).toBe("Misty-Heron.mid");
   });
-  it("draws notes from events, closing held notes at the end", () => {
-    const notes = rollNotes(events, 1000);
-    expect(notes.map(n => [n.start, n.end])).toEqual([[0, 500], [0, 500], [600, 1000]]);
+  it("uses unbent channel 1 for overflow and closes duplicate fallback pitches once", () => {
+    const chord: SketchEvent[] = Array.from({ length: 17 }, (_, key) => ({
+      kind: "on", timeMs: 0, tone: 0, key, velocity: 100, value: (key < 15 ? key + 40 : 70.125) * 512,
+    }));
+    chord.push({ kind: "off", timeMs: 100, tone: 0, key: 15, velocity: 20, value: 0 });
+    chord.push({ kind: "off", timeMs: 200, tone: 0, key: 16, velocity: 21, value: 0 });
+    let overflow = 0;
+    const track = [...ideaToMidi(chord, "Chord", 220, count => { overflow = count; }).slice(22)];
+    const count = (status: number, note: number, velocity: number) =>
+      track.filter((byte, i) => byte === status && track[i + 1] === note && track[i + 2] === velocity).length;
+    expect(overflow).toBe(2);
+    expect(count(0x90, 70, 100)).toBe(1);
+    expect(count(0x80, 70, 20)).toBe(0);
+    expect(count(0x80, 70, 21)).toBe(1);
+  });
+  it("formats the roll duration and colors", () => {
     expect(formatDuration(4200)).toBe("0:04");
     expect(formatDuration(65000)).toBe("1:05");
     expect(rgb565(0xffff)).toBe("rgb(255, 255, 255)");

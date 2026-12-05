@@ -2,7 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { MidiTransport } from "../../midi/types.ts";
 import { ideaToMidi, midiFileName } from "./midiExport.ts";
 import { OLED_FONT } from "./oledFont.ts";
-import { SketchbookClient, type SketchEvent, type SketchIdea, type SketchStatus } from "./protocol.ts";
+import { ErrorCode } from "../../protocol/index.ts";
+import { SketchbookClient, SketchbookError, type SketchIdea, type SketchStatus } from "./protocol.ts";
 import {
   DEFAULT_ADJECTIVES, DEFAULT_NOUNS, MAX_LETTERS, MAX_NAME, MAX_WORDS,
   addWords, sameLists, sampleNames, sortWords, validName
@@ -22,38 +23,18 @@ export function formatDuration(ms: number): string {
   const s = Math.round(ms / 1000);
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 }
-interface RollNote { start: number; end: number; pitch: number; velocity: number }
-export function rollNotes(events: readonly SketchEvent[], durationMs: number): RollNote[] {
-  const notes: RollNote[] = [];
-  const open = new Map<number, RollNote[]>();
-  for (const e of events) {
-    if (e.kind === "on") {
-      const note = { start: e.timeMs, end: durationMs, pitch: e.value / 512, velocity: e.velocity };
-      notes.push(note);
-      open.set(e.key, [...(open.get(e.key) ?? []), note]);
-    } else if (e.kind === "off") {
-      for (const note of open.get(e.key) ?? []) note.end = e.timeMs;
-      open.delete(e.key);
-    }
-  }
-  return notes;
-}
-
-function Roll({ events, idea, playheadMs }: { events?: SketchEvent[]; idea: SketchIdea; playheadMs?: number }) {
-  const notes = useMemo(() => events ? rollNotes(events, idea.durationMs) : [], [events, idea.durationMs]);
-  const W = 240, H = 44, duration = Math.max(1, idea.durationMs);
-  let lo = Infinity, hi = -Infinity;
-  for (const n of notes) { lo = Math.min(lo, n.pitch); hi = Math.max(hi, n.pitch); }
-  if (hi - lo < 12) { const mid = (hi + lo) / 2; lo = mid - 6; hi = mid + 6; }
+function Roll({ idea, playheadMs }: { idea: SketchIdea; playheadMs?: number }) {
+  const duration = Math.max(1, idea.durationMs);
   const color = engineColor(idea.instrument);
   return (
-    <svg className="sketchRoll" viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" role="img" aria-label={events ? `${notes.length} notes over ${formatDuration(idea.durationMs)}` : "Loading notes"}>
-      {notes.map((n, i) => {
-        const x = 4 + n.start / duration * (W - 8), w = Math.max(2, (n.end - n.start) / duration * (W - 8));
-        const y = 4 + (1 - (n.pitch - lo) / (hi - lo)) * (H - 11);
-        return <rect key={i} x={x} y={y} width={w} height={3} rx={1} fill={color} opacity={0.45 + 0.55 * n.velocity / 127} />;
-      })}
-      {playheadMs !== undefined && <line x1={4 + playheadMs / duration * (W - 8)} x2={4 + playheadMs / duration * (W - 8)} y1={0} y2={H} stroke={PAPER} strokeWidth={1.5} />}
+    <svg className="sketchRoll" viewBox="0 0 240 44" preserveAspectRatio="none" role="img"
+      aria-label={idea.roll ? `Phrase preview, ${formatDuration(idea.durationMs)}` : "Preview requires newer HexBoard firmware"}>
+      {idea.roll?.map((note, i) => (
+        <rect key={i} x={4 + note.x0 * 232 / 255} y={4 + (255 - note.y) * 33 / 255}
+          width={Math.max(2, (note.x1 - note.x0) * 232 / 255)} height={3} rx={1}
+          fill={color} opacity={note.level / 255} />
+      ))}
+      {playheadMs !== undefined && <line x1={4 + playheadMs / duration * 232} x2={4 + playheadMs / duration * 232} y1={0} y2={44} stroke={PAPER} strokeWidth={1.5} />}
     </svg>
   );
 }
@@ -133,9 +114,9 @@ function WordEditor({ list, words, fresh, onChange, onFocusWord }: {
   );
 }
 
-function IdeaRow({ idea, events, status, others, client, onChanged, onError }: {
-  idea: SketchIdea; events?: SketchEvent[]; status: SketchStatus | null; others: SketchIdea[];
-  client: SketchbookClient; onChanged: () => void; onError: (message: string) => void;
+function IdeaRow({ idea, status, others, client, onChanged, onError }: {
+  idea: SketchIdea; status: SketchStatus | null; others: SketchIdea[];
+  client: SketchbookClient; onChanged: (refreshList: boolean) => void; onError: (message: string) => void;
 }) {
   const [renaming, setRenaming] = useState(false);
   const [name, setName] = useState(idea.name);
@@ -144,23 +125,26 @@ function IdeaRow({ idea, events, status, others, client, onChanged, onError }: {
   const playing = !!status?.playing && status.playingId === idea.id;
   const nameError = !validName(name) ? `Use letters, digits and single spaces, up to ${MAX_NAME} characters, starting with a letter.`
     : others.some(o => o.id !== idea.id && o.name.toLowerCase() === name.toLowerCase()) ? "Another idea has this name." : "";
-  const act = async (work: () => Promise<void>) => {
+  const act = async (work: () => Promise<void>, refreshList?: boolean) => {
     setBusy(true);
-    try { await work(); onChanged(); } catch (error) { onError((error as Error).message); } finally { setBusy(false); }
+    try { await work(); if (refreshList !== undefined) onChanged(refreshList); } catch (error) { onError((error as Error).message); } finally { setBusy(false); }
   };
   const exportMidi = () => act(async () => {
-    const list = events ?? await client.events(idea.id);
-    const url = URL.createObjectURL(new Blob([ideaToMidi(list, idea.name, idea.durationMs)], { type: "audio/midi" }));
+    const list = await client.events(idea.id);
+    let overflow = 0;
+    const file = ideaToMidi(list, idea.name, idea.durationMs, count => { overflow = count; });
+    const url = URL.createObjectURL(new Blob([file], { type: "audio/midi" }));
     const link = document.createElement("a");
     link.href = url; link.download = midiFileName(idea.name); link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+    if (overflow) onError(`${overflow} overlapping ${overflow === 1 ? "note used" : "notes used"} the unbent MIDI fallback.`);
   });
   return (
     <li className="sketchIdea">
-      <div className="sketchIdeaRoll"><Roll events={events} idea={idea} playheadMs={playing ? status?.positionMs : undefined} /></div>
+      <div className="sketchIdeaRoll"><Roll idea={idea} playheadMs={playing ? status?.positionMs : undefined} /></div>
       <div className="sketchIdeaText">
         {renaming ? (
-          <form className="sketchRename" onSubmit={event => { event.preventDefault(); if (!nameError) act(async () => { await client.rename(idea.id, name.trim()); setRenaming(false); }); }}>
+          <form className="sketchRename" onSubmit={event => { event.preventDefault(); if (!nameError) act(async () => { await client.rename(idea.id, name.trim()); setRenaming(false); }, true); }}>
             <input aria-label={`New name for ${idea.name}`} value={name} maxLength={MAX_NAME} autoFocus onChange={event => setName(event.target.value)} aria-invalid={!!nameError} aria-describedby={`rename-${idea.id}`} />
             <button type="submit" className="primary" disabled={!!nameError || busy}>Save</button>
             <button type="button" onClick={() => { setRenaming(false); setName(idea.name); }}>Cancel</button>
@@ -175,12 +159,12 @@ function IdeaRow({ idea, events, status, others, client, onChanged, onError }: {
         {confirmDelete ? (
           <>
             <span>Delete {idea.name}?</span>
-            <button type="button" className="danger" disabled={busy} onClick={() => act(() => client.remove(idea.id))}>Delete</button>
+            <button type="button" className="danger" disabled={busy} onClick={() => act(() => client.remove(idea.id), true)}>Delete</button>
             <button type="button" onClick={() => setConfirmDelete(false)}>Keep</button>
           </>
         ) : (
           <>
-            <button type="button" className={playing ? "active" : undefined} disabled={busy} onClick={() => act(() => playing ? client.stop() : client.play(idea.id))}>{playing ? "Stop" : "Play on HexBoard"}</button>
+            <button type="button" className={playing ? "active" : undefined} disabled={busy} onClick={() => act(() => playing ? client.stop() : client.play(idea.id), false)}>{playing ? "Stop" : "Play on HexBoard"}</button>
             <button type="button" disabled={busy || renaming} onClick={() => { setName(idea.name); setRenaming(true); }}>Rename</button>
             <button type="button" disabled={busy} onClick={exportMidi}>Export MIDI</button>
             <button type="button" disabled={busy} onClick={() => setConfirmDelete(true)}>Delete</button>
@@ -195,7 +179,6 @@ export function SketchbookView({ transport }: { transport: MidiTransport }) {
   const client = useMemo(() => new SketchbookClient(transport), [transport]);
   const [status, setStatus] = useState<SketchStatus | null>(null);
   const [ideas, setIdeas] = useState<SketchIdea[] | null>(null);
-  const [events, setEvents] = useState<Record<string, SketchEvent[]>>({});
   const [message, setMessage] = useState("");
   const [lists, setLists] = useState<{ adjectives: string[]; nouns: string[] } | null>(null);
   const [saved, setSaved] = useState<{ adjectives: string[]; nouns: string[] } | null>(null);
@@ -203,21 +186,45 @@ export function SketchbookView({ transport }: { transport: MidiTransport }) {
   const [focusWord, setFocusWord] = useState<{ list: ListKey; word: string } | null>(null);
   const [shuffle, setShuffle] = useState(0);
   const [saving, setSaving] = useState(false);
-  const loading = useRef(new Set<string>());
-  const ideasRef = useRef<SketchIdea[] | null>(null);
-  ideasRef.current = ideas;
-
-  const reload = useCallback(async () => {
-    const next = await client.status();
-    setStatus(next);
-    const current = ideasRef.current;
-    if (next.ready && (!current || current.length !== next.count || current.some(i => i.pending))) setIdeas(await client.ideas());
-    return next;
+  const loaded = useRef<{ client: SketchbookClient; revision?: number; count: number; pending: boolean } | null>(null);
+  const activeClient = useRef(client);
+  activeClient.current = client;
+  const reloading = useRef<{ client: SketchbookClient; request: Promise<SketchStatus> } | null>(null);
+  const reload = useCallback((force = false): Promise<SketchStatus> => {
+    const inFlight = reloading.current;
+    if (inFlight?.client === client)
+      return force ? inFlight.request.then(() => reload(true), () => reload(true)) : inFlight.request;
+    const request = (async () => {
+      const next = await client.status();
+      if (activeClient.current !== client) return next;
+      setStatus(next);
+      const current = loaded.current;
+      if (next.ready && (force || current?.client !== client || current.revision !== next.revision ||
+          current.count !== next.count || (next.revision === undefined && current.pending))) {
+        try {
+          const list = await client.ideas(next.revision);
+          if (activeClient.current !== client) return next;
+          loaded.current = { client, count: next.count, revision: next.revision, pending: list.some(idea => idea.pending) };
+          setIdeas(list);
+        } catch (error) {
+          if (!(error instanceof SketchbookError) || error.code !== ErrorCode.Busy) throw error;
+          // A save or edit advanced the revision during pagination. The next poll gets a fresh list.
+        }
+      }
+      return next;
+    })().finally(() => { if (reloading.current?.request === request) reloading.current = null; });
+    reloading.current = { client, request };
+    return request;
   }, [client]);
   useEffect(() => {
     let stopped = false, timer = 0;
+    setStatus(null);
+    setIdeas(null);
+    setLists(null);
+    setSaved(null);
+    setMessage("");
     const tick = async () => {
-      try { const next = await reload(); if (!stopped) setMessage(m => m.startsWith("The HexBoard did not") ? "" : m); timer = window.setTimeout(tick, next.playing ? 200 : next.ready ? 2000 : 500); }
+      try { const next = await reload(); if (!stopped) setMessage(m => m.startsWith("The HexBoard did not") ? "" : m); if (!stopped) timer = window.setTimeout(tick, next.playing ? 200 : next.ready ? 2000 : 500); }
       catch (error) { if (!stopped) { setMessage((error as Error).message); timer = window.setTimeout(tick, 4000); } }
     };
     tick();
@@ -230,17 +237,7 @@ export function SketchbookView({ transport }: { transport: MidiTransport }) {
     })();
     return () => { stopped = true; window.clearTimeout(timer); };
   }, [client, reload]);
-  // Notes for each idea's roll, one idea at a time.
-  useEffect(() => {
-    if (!ideas) return;
-    const missing = ideas.find(i => !events[`${i.id}:${i.serial}`] && !loading.current.has(`${i.id}:${i.serial}`));
-    if (!missing) return;
-    const key = `${missing.id}:${missing.serial}`;
-    loading.current.add(key);
-    client.events(missing.id).then(list => setEvents(e => ({ ...e, [key]: list })), () => undefined).finally(() => loading.current.delete(key));
-  }, [ideas, events, client]);
-
-  const refresh = () => { reload().catch(error => setMessage((error as Error).message)); };
+  const refresh = (refreshList = false) => { reload(refreshList).catch(error => setMessage((error as Error).message)); };
   const changeList = (list: ListKey) => (words: string[], added: string[]) => {
     setLists(current => current && { ...current, [list]: words });
     if (added.length) setFresh(current => new Set([...current, ...added.map(w => `${list}:${w}`)]));
@@ -277,7 +274,7 @@ export function SketchbookView({ transport }: { transport: MidiTransport }) {
           : (
             <ul className="sketchIdeas">
               {ideas.map(idea => (
-                <IdeaRow key={`${idea.id}:${idea.serial}`} idea={idea} events={events[`${idea.id}:${idea.serial}`]} status={status} others={ideas}
+                <IdeaRow key={`${idea.id}:${idea.serial}`} idea={idea} status={status} others={ideas}
                   client={client} onChanged={refresh} onError={setMessage} />
               ))}
             </ul>
