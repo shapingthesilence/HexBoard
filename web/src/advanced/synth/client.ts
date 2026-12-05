@@ -1,6 +1,7 @@
 import { pagedLimits, residentLimits } from "./sampler/limits.mjs";
 import {type TuningGrid} from './wavetableIntervals.ts';
 import {SerialAudioUpload} from "./serialAudioUpload.ts";
+import {publishMeter} from './outputMeter.ts';
 import {isPhysicalPreset,isWavetablePreset,presetEngine,storedPreset,type SoundPreset} from './presetLibrary.ts';
 import {presetTable,tableReference} from './wavetable/library.ts';
 import {samePhysicalSound} from './physicalHistory.ts';
@@ -62,12 +63,13 @@ export function decodePhysicalState(payload: number[]): PhysicalState {
 export interface ControllerState {play:boolean;pedal:number;invert:boolean;minimum:number;maximum:number;tip:number;ring:number;valid:boolean;sustain:boolean;armed:boolean;expression:number;modulation:number}
 export interface MotionState {detected:boolean;valid:boolean;tiltX:number;tiltY:number;tiltRoutes:number[];rock:number}
 export function decodeMotion(p:number[]):MotionState {if(p.length!==210||p[0]!==17||p[1]>1||p[2]>1)throw Error("Unsupported motion response. Update Advanced firmware.");const x=decodeU21(p.slice(3,6)),y=decodeU21(p.slice(6,9)),routes=Array.from({length:66},(_,i)=>decodeU21(p.slice(9+i*3,12+i*3))-65536),rock=decodeU21(p.slice(207,210));if(x>65534||y>65534||rock>65534||routes.some(v=>v<-65536||v>65536)||[7,8,21,27,31].some(id=>routes.slice(id*2,id*2+2).some(Boolean)))throw Error("Invalid motion state.");return {detected:!!p[1],valid:!!p[2],tiltX:(x-32767)/32767,tiltY:(y-32767)/32767,tiltRoutes:routes,rock:(rock-32767)/32767};}
-export interface PhysicalExpression { tiltX?:number;tiltY?:number;/** Largest Pitch Spring Rock since the previous read, −1…1. */rock?:number;motionValid?:boolean;motionDetected?:boolean; key: number | null; held: boolean; velocity: number; pressure: number; release: number }
+export interface PhysicalExpression { /** Output meter: loudest output and lowest limiter gain since the previous read, 0…1. */peak?:number;limiter?:number; tiltX?:number;tiltY?:number;/** Largest Pitch Spring Rock since the previous read, −1…1. */rock?:number;motionValid?:boolean;motionDetected?:boolean; key: number | null; held: boolean; velocity: number; pressure: number; release: number }
 export function decodePhysicalExpression(p: number[]): PhysicalExpression {
-  const key = decodeU14(p.slice(1, 3)), pressure = decodeU21(p.slice(5, 8));
-  if (p.length !== 9 || p[0] !== 17 || (key > 132 && key !== 16383) || p[3] > 1 || p[4] > 127 || p[8] > 127 || pressure > 65535)
+  if (p.length !== 15 || p[0] !== 17) throw Error("Invalid expression response. Update Advanced firmware for the output meter.");
+  const key = decodeU14(p.slice(1, 3)), pressure = decodeU21(p.slice(5, 8)), peak = decodeU21(p.slice(9, 12)), limiter = decodeU21(p.slice(12, 15));
+  if ((key > 132 && key !== 16383) || p[3] > 1 || p[4] > 127 || p[8] > 127 || pressure > 65535 || peak > 65535 || limiter > 65535)
     throw Error("Invalid expression response.");
-  return { key: key === 16383 ? null : key, held: Boolean(p[3]), velocity: p[4], pressure, release: p[8] };
+  return { key: key === 16383 ? null : key, held: Boolean(p[3]), velocity: p[4], pressure, release: p[8], peak: peak / 65535, limiter: limiter / 65535 };
 }
 // Order bytes, then values, volume steps and global routes as 3-byte U21.
 const fxValuesAt=1+fxSlotCount,fxStepsAt=fxValuesAt+7*4*3,fxRoutesAt=fxStepsAt+16*3,fxBytes=fxRoutesAt+fxRouteCount*3;
@@ -542,7 +544,7 @@ export class PhysicalSynthClient {
             if(operation===26){const p=frame.payload;if(p[0]!==17||p.length!==2+3*p[1]||p[1]>64)throw Error("Invalid sample chunk.");const values=Array.from({length:p[1]},(_,i)=>decodeU21(p.slice(2+3*i,5+3*i))-32768);if(values.some(v=>v<-32768||v>32767))throw Error("Invalid sample PCM.");finish(undefined,values as T);}
             else finish(undefined,decodeSample(frame.payload) as T);
           } else if(frame.message===0x42&&operation===56){const p=frame.payload;if(p.length!==5||p[0]!==17)throw Error('Invalid mono response.');this.mono=validateMono({flags:p[1],glideMs:decodeU21(p.slice(2,5))});finish(undefined,this.mono as T);
-          } else if (frame.message === (operation === 8 ? 0x36 : (operation===28||operation===45||operation===72) ? 0x35 : operation>=16 ? 0x39 : operation>=12 ? 0x38 : operation>=10 ? 0x37 : 0x35)) { if(operation>=16&&operation!==28&&operation!==45&&operation!==72){this.modulation=decodeModulation(frame.payload);finish(undefined,this.modulation as T);}else if(operation>=12&&operation!==28&&operation!==45&&operation!==72){this.motion=decodeMotion(frame.payload);finish(undefined,this.motion as T);}else if(operation>=10&&operation!==28&&operation!==45&&operation!==72){this.fx=decodeFx(frame.payload);finish(undefined,this.fx as T);}else if(operation===8)finish(undefined,decodePhysicalExpression(frame.payload) as T);else {const state=decodePhysicalState(frame.payload);finish(undefined,{...state,preset:{...state.preset,mono:this.mono,controllerRoutes:this.controllerRoutes,sample:this.sample,modulation:this.modulation,effects:this.fx,tiltRoutes:this.motion.tiltRoutes}} as T);} }
+          } else if (frame.message === (operation === 8 ? 0x36 : (operation===28||operation===45||operation===72) ? 0x35 : operation>=16 ? 0x39 : operation>=12 ? 0x38 : operation>=10 ? 0x37 : 0x35)) { if(operation>=16&&operation!==28&&operation!==45&&operation!==72){this.modulation=decodeModulation(frame.payload);finish(undefined,this.modulation as T);}else if(operation>=12&&operation!==28&&operation!==45&&operation!==72){this.motion=decodeMotion(frame.payload);finish(undefined,this.motion as T);}else if(operation>=10&&operation!==28&&operation!==45&&operation!==72){this.fx=decodeFx(frame.payload);finish(undefined,this.fx as T);}else if(operation===8){const e=decodePhysicalExpression(frame.payload);publishMeter(e.peak??0,e.limiter??1);finish(undefined,e as T);}else {const state=decodePhysicalState(frame.payload);finish(undefined,{...state,preset:{...state.preset,mono:this.mono,controllerRoutes:this.controllerRoutes,sample:this.sample,modulation:this.modulation,effects:this.fx,tiltRoutes:this.motion.tiltRoutes}} as T);} }
         } catch (error) { finish(error instanceof Error ? error : Error("Invalid synth response.")); }
       });
       void this.transport.send(encodeDefaultPresetSyncFrame(0x34, transaction, [17, operation, ...data]))

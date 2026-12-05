@@ -37,7 +37,7 @@ function ringAt(el: Element, x: number, y: number, count: number) {
     for (let slot = 1; slot < count; ++slot) if (Math.abs(d - ringRadius(slot, count)) < Math.abs(d - ringRadius(best, count))) best = slot;
     return best;
 }
-export function Knob({ label, value, min = 0, max = 65535, disabled, onChange, onRelease, baseValue, effectiveValue, routes = [], onRouteDepth, onRouteMenu, alternate, neutral, keyStep, valueText }: {
+export function Knob({ label, value, min = 0, max = 65535, disabled, onChange, onRelease, baseValue, effectiveValue, routes = [], onRouteDepth, onRouteMenu, onSourceMenu, alternate, neutral, keyStep, valueText }: {
     label: string;
     value: number;
     min?: number;
@@ -54,6 +54,8 @@ export function Knob({ label, value, min = 0, max = 65535, disabled, onChange, o
     onRouteDepth?: (source: number, depth: number) => void;
     /** Right-click or long-press on a ring. */
     onRouteMenu?: (source: number, x: number, y: number) => void;
+    /** Right-click anywhere else on the knob: choose a modulation source for it. */
+    onSourceMenu?: (x: number, y: number) => void;
     /** Option/Alt-drag edits this route depth instead of the value. */
     alternate?: { value: number; onChange: (depth: number) => void };
     /** Double-click value: centre for centred controls; default 0 for signed ranges, else the minimum (off). */
@@ -108,7 +110,11 @@ export function Knob({ label, value, min = 0, max = 65535, disabled, onChange, o
         const target = neutral ?? (min < 0 && max > 0 ? 0 : min);
         if (target !== value) { onChange(target); onRelease?.(); }
       }}
-      onContextMenu={e => { const ring = onRouteMenu ? ringRoute(e) : undefined; if (ring) { e.preventDefault(); onRouteMenu!(ring.i, e.clientX, e.clientY); } }}
+      onContextMenu={e => {
+        const ring = onRouteMenu ? ringRoute(e) : undefined;
+        if (ring) { e.preventDefault(); onRouteMenu!(ring.i, e.clientX, e.clientY); }
+        else if (onSourceMenu && !disabled) { e.preventDefault(); onSourceMenu(e.clientX, e.clientY); }
+      }}
       onKeyDown={e => {
         // Enter opens the value readout beside the knob for typing.
         if (!disabled && e.key === 'Enter') { const entry = e.currentTarget.closest('.physical-control, .sampler-knob, .mod-source-control')?.querySelector<HTMLElement>('[data-value-entry]'); if (entry) { e.preventDefault(); entry.click(); } return; }

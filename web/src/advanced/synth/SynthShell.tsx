@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { HistoryIcon } from "./HistoryIcon";
 import { SynthProgress } from "./SynthProgress.tsx";
+import { OutputMeter } from "./OutputMeter.tsx";
 import type { SynthProgress as Progress } from "./progress.ts";
 import "./SynthShell.css";
 
@@ -68,7 +69,21 @@ export function boardState({ connected, away, ready, deviceState, playingThis = 
   return deviceState === "playing" ? "other" : "stopped";
 }
 
-/** One status line, the storage choice and the start/stop buttons. */
+/** The two buttons that copy a whole sound between this editor and the board.
+ * Edits already reach the board as they are made, so these are for getting the
+ * two back in step: after changing the sound on the HexBoard itself, or when
+ * what you hear does not match the editor. */
+export function SoundSyncButtons({ disabled, onSend, onLoad }: { disabled?: boolean; onSend: () => void; onLoad?: () => void }) {
+  return <span className="sound-sync" role="group" aria-label="Copy the sound between this editor and the HexBoard">
+    <small>Copy sound</small>
+    <button type="button" disabled={disabled} onClick={onSend}
+      title="Send the sound in this editor to the HexBoard again. Use it if what you hear does not match what you see.">Editor → HexBoard</button>
+    {onLoad && <button type="button" disabled={disabled} onClick={onLoad}
+      title="Bring the sound the HexBoard is playing into this editor, for example after changing it on the HexBoard itself. Undo restores what was here.">HexBoard → Editor</button>}
+  </span>;
+}
+
+/** One status line, the output meter, the storage choice and the start/stop buttons. */
 export function SynthTransport({ engine, state, away, hint, storage, busy, onStart, onStop, children }: {
   engine: string; state: BoardState; away?: string; hint?: ReactNode; storage?: ReactNode; busy?: boolean;
   onStart: () => void; onStop: () => void; children?: ReactNode;
@@ -84,6 +99,7 @@ export function SynthTransport({ engine, state, away, hint, storage, busy, onSta
   const live = state !== "offline" && state !== "elsewhere" && state !== "unavailable";
   return <div className="synth-activation" aria-label="Instrument playback" data-state={state}>
     <div><strong>{title}</strong><small>{hint ?? guide}</small></div>
+    {live && <OutputMeter/>}
     {storage}
     <div className="button-row">
       <button className="synth-start" disabled={!live || busy || state === "playing"} onClick={onStart}>Start synth</button>

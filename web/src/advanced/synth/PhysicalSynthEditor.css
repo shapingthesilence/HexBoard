@@ -218,7 +218,10 @@
 .mod-source-control output { color:var(--text); }
 .mod-source-editor details { margin:8px 0; border-top:1px solid #344957; padding-top:6px; }
 .mod-source-editor summary { font-size:.8rem; cursor:pointer; margin-bottom:5px; }
-.mod-switch { display:flex; gap:6px; align-items:center; font-size:.8rem; margin-top:8px; }
+.mod-switch { display:flex; gap:6px; align-items:center; font-size:.8rem; }
+.mod-source-options { display:flex; flex-wrap:wrap; align-items:center; gap:6px 12px; margin:6px 0; }
+.mod-source-options .source-tabs { margin:0; }
+.mod-graph-label { fill:var(--text-soft); font-size:8px; }
 .mod-source-editor .source-tabs { margin:6px 0; }
 .mod-source-editor .mod-shapes { display:flex; flex-wrap:wrap; }
 .mod-source-help { font-size:.85rem; line-height:1.5; margin:12px 0; }
@@ -445,6 +448,15 @@
 .route-menu div { display:flex; gap:6px; }
 .route-menu button { flex:1; }
 .route-menu button.danger { color:var(--danger); }
+/* Right-click a knob: the sources that can modulate it. */
+.source-menu { width:210px; gap:3px; border-left-width:1px; }
+.source-menu > strong { margin-bottom:3px; }
+.source-menu > button { display:flex; align-items:center; gap:7px; width:100%; min-height:24px; padding:2px 7px; border:0; background:transparent; color:var(--text); font-size:11px; text-align:left; border-radius:5px; }
+.source-menu > button:not(:disabled):is(:hover,:focus-visible) { background:var(--surface-muted); }
+.source-menu > button:disabled { opacity:.45; }
+.source-menu > button > span:nth-child(2) { flex:1; }
+.source-menu .source-menu-depth { color:var(--text-soft); font-variant-numeric:tabular-nums; }
+.source-menu small { color:var(--text-soft); }
 
 /* Source drag and hover: show where a source goes and where it can land. */
 .physical-editor .mod-drag-ghost { position:fixed; z-index:200; pointer-events:none; display:flex; align-items:center; padding:3px 8px; font-size:11px; color:var(--text); background:var(--surface-raised); border:1px solid; border-radius:5px; box-shadow:0 4px 12px #0007; }
@@ -479,3 +491,5 @@
 .physical-editor .spring-knobs .physical-control { width:100%; }
 @media(max-width:760px) { .physical-editor .spring-layout { grid-template-columns:minmax(0,1fr); } }
 @media(max-width:330px) { .physical-editor .spring-knobs { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+/* A file dragged over a sample or table import dialog. */
+.physical-editor .sample-editor[data-dropping], .wt-import-dialog[data-dropping] { outline: 2px dashed var(--brand); outline-offset: -6px; }

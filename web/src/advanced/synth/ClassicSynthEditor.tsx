@@ -12,8 +12,9 @@ import { PhysicalSynthClient } from './client.ts';
 import { classicFromUnknown, initialClassic, parameterName, addExpression, classicEffects, type ClassicPreset } from './classicSchema.ts';
 import { assignAdvanced, continuousParameter, parameterMaximum } from './advancedSchema.ts';
 import { Knob, KnobValue, ModSourceButton, sourceColors, sourceShortNames, modulationCursor } from './SynthControls.tsx';
+import { SourceMenu, dropDepth } from './modulationGestures.tsx';
 import { useEditHistory } from './useEditHistory.ts';
-import { InstrumentTitle, ModulationToolbar, SoundHistory, SynthTransport, boardState, engineNames, historyKey, routeCount, tiltDegrees } from './SynthShell.tsx';
+import { InstrumentTitle, ModulationToolbar, SoundHistory, SoundSyncButtons, SynthTransport, boardState, engineNames, historyKey, routeCount, tiltDegrees } from './SynthShell.tsx';
 import { depthParser, depthPercent, readoutParser } from './valueEntry.ts';
 import { FxRackEditor } from './FxRackEditor.tsx';
 import { ModSourceEditor } from './ModSourceEditor.tsx';
@@ -52,6 +53,7 @@ export function ClassicSynthEditor({ engine, transport,onDeviceEngineLoaded,away
     const [visual] = useState(() => new ClassicPreview(preset.patch));
     const [client, setClient] = useState<PhysicalSynthClient>(), [ready, setReady] = useState(false), [state, setState] = useState(0), [loading, setLoading] = useState(false), [progress, setProgress] = useState<Progress>(), [retry, setRetry] = useState(0);
     const [message, setMessage] = useState(''), [failed, setFailed] = useState(false), [pressure, setPressure] = useState(0), [bend, setBend] = useState(0);
+    const [sourceMenu, setSourceMenu] = useState<{ target: number; x: number; y: number }>();
     const [tool, setTool] = useState<'value' | 'modulate' | 'delete'>('value'), [source, setSource] = useState(1), [sourceEditor, setSourceEditor] = useState<number>(), [operator, setOperator] = useState(5), [waiting, setWaiting] = useState(false);
     const edits = useRef(new Map<string, () => Promise<unknown>>()), flushing = useRef(false), fxTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined), alive = useRef(true), busyRef = useRef(false), retained = useRef(false);
     useEffect(() => visual.configure(preset.patch, !!client && ready, pressure), [visual, preset.patch, client, ready, pressure]);
@@ -197,9 +199,9 @@ export function ClassicSynthEditor({ engine, transport,onDeviceEngineLoaded,away
             });
     };
     const edit = (index: number, value: number) => { const field = index < 148 ? 'parameters' : 'settings', at = index < 148 ? index : index - 148; retained.current = true; setPreset(p => ({ ...p, patch: { ...p.patch, [field]: p.patch[field].map((v, i) => i === at ? value : v) } })); queue(`p${index}`, () => client!.editAdvanced(index, value)); };
-    const route = (destination: number, depth: number) => {
+    const route = (destination: number, depth: number, from = source) => {
         try {
-            const result = assignAdvanced(preset.patch, source, destination, depth);
+            const result = assignAdvanced(preset.patch, from, destination, depth);
             retained.current = true;
             setPreset(p => ({ ...p, patch: result.patch }));
             const r = result.patch.routes[result.index];
@@ -231,6 +233,7 @@ export function ClassicSynthEditor({ engine, transport,onDeviceEngineLoaded,away
         next.patch.routes.forEach((r, i) => { const b = before.patch.routes[i]; if (r.destination !== b.destination || r.depth !== b.depth) queue(`r${i}`, () => client!.routeAdvanced(i, r.destination, r.depth)); });
         if (JSON.stringify(next.effects) !== JSON.stringify(before.effects)) queue('fx', () => client!.effects(next.effects));
     };
+    const routedDepth = (id: number, from: number) => preset.patch.routes.slice(from * 4, from * 4 + 4).find(r => r.destination === id)?.depth ?? 0;
     const control = (id: number) => {
         const max = parameterMaximum(engine, id), base = preset.patch.parameters[id], label = parameterName(engine, id), continuous = continuousParameter(engine, id), r = preset.patch.routes.slice(source * 4, source * 4 + 4).find(r => r.destination === id), modulating = tool === 'modulate' && continuous;
         const readout = (v: number) => engine === 4 ? id === 6 ? `${Math.round(65 * 2 ** (8 * v / 65535))} Hz` : id === 20 ? `${(.05 * 2 ** (8.65 * v / 65535)).toFixed(2)} Hz` : id === 25 ? `${Math.round(v * 48 / 65535) - 24} st` : `${Math.round(v / max * 100)}%` : id === 134 ? `${v + 1}` : String(v);
@@ -249,7 +252,7 @@ export function ClassicSynthEditor({ engine, transport,onDeviceEngineLoaded,away
                 if (tool === 'modulate')
                     setSourceEditor(undefined);
             }}><strong>{label}</strong>
-   {continuous ? <PreviewValues ids={[id]}>{([effective]) => <Knob label={label} value={modulating ? r?.depth ?? 0 : base} min={modulating ? -65536 : 0} max={modulating ? 65536 : max} baseValue={Math.round(base / max * 65535)} effectiveValue={effective} routes={routes} disabled={busy || tool === 'delete'} onChange={v => modulating ? route(id, Math.round(v)) : edit(id, Math.round(v))} onRelease={() => {
+   {continuous ? <PreviewValues ids={[id]}>{([effective]) => <Knob label={label} value={modulating ? r?.depth ?? 0 : base} min={modulating ? -65536 : 0} max={modulating ? 65536 : max} baseValue={Math.round(base / max * 65535)} effectiveValue={effective} routes={routes} disabled={busy || tool === 'delete'} onSourceMenu={tool === 'value' ? (x, y) => setSourceMenu({ target: id, x, y }) : undefined} onChange={v => modulating ? route(id, Math.round(v)) : edit(id, Math.round(v))} onRelease={() => {
                     if (modulating)
                         setTool('value');
                 }}/>}</PreviewValues> : options ? <select aria-label={label} value={base} disabled={busy || tool !== 'value'} onChange={e => edit(id, +e.target.value)}>{options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}</select> : <input aria-label={label} type="number" min={0} max={max} step={1} value={base} disabled={busy || tool !== 'value'} onChange={e => edit(id, Math.max(0, Math.min(max, Math.round(+e.target.value))))}/>}
@@ -281,9 +284,14 @@ export function ClassicSynthEditor({ engine, transport,onDeviceEngineLoaded,away
  </div>}</ModulationToolbar>
  <InstrumentTitle name={engineNames[engine]} detail={engine === 4 ? 'Analog color, shaped by touch.' : 'Six operators, played with expression.'} activity={progress ?? (loading ? { label: "Updating synth…" } : undefined)} message={message} failed={failed}>{engine===5&&<button disabled={busy} onClick={()=>void apply(addExpression(preset))}>Add Advanced expression</button>}</InstrumentTitle>
  {preset.conversionNotes?.length ? <details className="preset-conversion"><summary>AMY conversion notes</summary>{preset.conversionNotes.map(note => <p key={note}>{note}</p>)}</details> : null}
+ {sourceMenu && <SourceMenu title={parameterName(engine, sourceMenu.target)} x={sourceMenu.x} y={sourceMenu.y} onClose={() => setSourceMenu(undefined)}
+   choices={sourceLabels.map((label, i) => ({ id: i, label: String(label), color: sourceColors[i], depth: routedDepth(sourceMenu.target, i),
+     blocked: !routedDepth(sourceMenu.target, i) && preset.patch.routes.slice(i * 4, i * 4 + 4).every(r => r.destination !== 65535) ? 'This source already moves 4 controls' : undefined }))}
+   onPick={i => { const { target } = sourceMenu; setSourceMenu(undefined); if (!routedDepth(target, i)) route(target, dropDepth, i); setSource(i); setSourceEditor(undefined); setTool('modulate'); setMessage(`${sourceLabels[i]} → ${parameterName(engine, target)}: drag the knob to set how far it moves.`); }}/>}
  <SynthTransport engine={engineNames[engine]} away={away} busy={busy} state={boardState({ connected: !!transport, away, ready, deviceState: state ? 'playing' : 'stopped' })}
    onStart={() => void operation(async () => { await client!.loadClassic(preset); await client!.start(engine); setState(1); })} onStop={() => void operation(async () => { await client!.stop(); setState(0); })}>
-   {client && <button disabled={!ready || busy} title="Loads this draft on the board and makes it the startup sound" onClick={() => void apply(preset)}>Preview draft</button>}
+   {client && <SoundSyncButtons disabled={!ready || busy} onSend={() => void apply(preset)}
+     onLoad={() => void operation(async () => { edits.current.clear(); const r = await client.readAdvanced(); if (r.patch.engine !== engine) throw Error(`Select ${engineNames[engine]} on the board first.`); retained.current = true; setPreset(p => ({ ...p, voiceBudget: undefined, patch: r.patch, effects: r.effects })); setMessage('Loaded the HexBoard’s sound.'); })}/>}
    {failed && transport && <button onClick={() => setRetry(v => v + 1)}>Retry connection</button>}
  </SynthTransport>
  <div className="physical-workspace"><div className="instrument-workspace">

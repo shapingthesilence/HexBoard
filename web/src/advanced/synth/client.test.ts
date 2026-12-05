@@ -227,8 +227,11 @@ describe("Advanced physical editor", () => {
       expect(Math.abs((decode(hz + 0.1) - decode(hz)) - 0.1)).toBeLessThan(0.001);
     }
     expect(() => encodeLogPitchHz(NaN)).toThrow(); expect(() => encodeLogPitchHz(0)).toThrow();
-    expect(decodePhysicalExpression([17, 0, 61, 1, 100, ...encodeU21(32768), 0]).pressure).toBe(32768);
-    expect(() => decodePhysicalExpression([17, 0, 61, 1, 100, ...encodeU21(65536), 0])).toThrow();
+    // The output meter rides on the expression reply: peak, then limiter gain.
+    const live = decodePhysicalExpression([17, 0, 61, 1, 100, ...encodeU21(32768), 0, ...encodeU21(65535), ...encodeU21(32768)]);
+    expect(live.pressure).toBe(32768); expect(live.peak).toBe(1); expect(live.limiter).toBeCloseTo(.5, 4);
+    expect(() => decodePhysicalExpression([17, 0, 61, 1, 100, ...encodeU21(65536), 0, ...encodeU21(0), ...encodeU21(65535)])).toThrow();
+    expect(() => decodePhysicalExpression([17, 0, 61, 1, 100, ...encodeU21(32768), 0])).toThrow('output meter');
   });
   it("loads, edits and reconnects non-default envelope/LFO controls and signed routes",async()=>{
     const transport=new Transport(),client=new PhysicalSynthClient(transport);const modulation=defaultModulation();modulation.settings[0]=55000;modulation.settings[9]=52428;modulation.routes[14]=65536;modulation.routes[11]=-24000;

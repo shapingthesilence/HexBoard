@@ -61,7 +61,7 @@ export const defaultFx = (): FxRack => ({room:true,order:[],routes:Array(fxRoute
 // Mix 50%, width, voices (0: Duo, 1: Quad) and rate ×1.
 export const ensembleDefaults=()=>[32768,52000,0,32768];
 export const effectTypes = [
-  {id:1,name:"Distortion",controls:["Drive","Mix"]},
+  {id:1,name:"Distortion",controls:["Drive","Mix","Output"],params:[0,1,3]},
   {id:2,name:"Reverb",controls:["Amount","Decay","Tone","Width"]},
   {id:3,name:"Volume Steps",controls:["Tempo","Depth","Smoothing"]},
   {id:4,name:"Chorus",controls:["Mix","Rate","Depth"]},
@@ -69,6 +69,17 @@ export const effectTypes = [
   {id:6,name:"Ensemble",controls:["Mix","Width","Rate"],params:[0,1,3]}
 ] as {id:number;name:string;controls:string[];params?:number[]}[];
 export const ensembleVoices=["Duo","Quad"] as const;
+// Mirrors Advanced src/synth/fx_rack.h. Drive is 0 to +48 dB into the shaper;
+// the board also turns the shaped signal down as Drive rises, so the knob
+// changes character more than loudness. Output then trims it by 18 dB either
+// way around 32768. A stored 0 (sounds saved before Output existed) is unity.
+export const distortionDriveDb=48.165,distortionOutputDb=18.062,distortionOutput=3,distortionUnity=32768;
+const isDistortionOutput=(id:number,param:number)=>id===1&&param===distortionOutput;
+/** The knob position for a stored rack value, and the value to store for a knob position. */
+export const fxKnobValue=(id:number,param:number,stored:number)=>isDistortionOutput(id,param)&&stored===0?distortionUnity:stored;
+export const fxStoredValue=(id:number,param:number,knob:number)=>isDistortionOutput(id,param)?Math.max(1,knob):knob;
+/** Where a double-click returns an effect knob, when that is not its minimum. */
+export const fxNeutral=(id:number,param:number)=>isDistortionOutput(id,param)?distortionUnity:undefined;
 export function validateFx(value: unknown): FxRack {
   const f=value as FxRack;
   if(!f || !Array.isArray(f.order) || f.order.length>fxSlotCount || new Set(f.order).size!==f.order.length || f.order.some(id=>!Number.isInteger(id)||id<1||id>fxSlotCount) || !Array.isArray(f.values) || ![5,6,7].includes(f.values.length) || f.values.some(row=>!Array.isArray(row)||row.length!==4||row.some(v=>!Number.isInteger(v)||v<0||v>65535)))throw Error("Invalid effect rack.");
@@ -92,7 +103,8 @@ export function validateFx(value: unknown): FxRack {
 }
 export function effectDescription(id:number,index:number,value:number) {
   const v=value/65535;
-  if(id===1 && index===0)return `${(1+15*v).toFixed(1)}×`;
+  if(id===1 && index===0)return `+${(distortionDriveDb*v).toFixed(1)} dB`;
+  if(isDistortionOutput(id,index)){const db=value===0?0:(value-distortionUnity)/32767*distortionOutputDb;return `${db>0?"+":db<0?"−":""}${Math.abs(db).toFixed(1)} dB`;}
   if(id===2&&index===1)return `${Math.round(200+7800*v)} ms`;
   if(id===3&&index===0)return `${Math.round(40+200*v)} BPM`;
   if(id===4 && index===1)return `${(.1+2.9*v).toFixed(2)} Hz`;

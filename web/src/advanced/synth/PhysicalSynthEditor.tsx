@@ -35,11 +35,11 @@ import { modulationSeconds, modulationRate, type FxRack, type SampleExciter, bow
 import "./PhysicalSynthEditor.css";
 import "./SynthIdentity.css";
 import {targetingEscape, sourceClickTool} from "./modulationTargeting.ts";
-import {RouteChip,RouteMenu,dropDepth,useSourceDrag} from "./modulationGestures.tsx";
+import {RouteChip,RouteMenu,SourceMenu,dropDepth,useSourceDrag} from "./modulationGestures.tsx";
 import {Knob,KnobValue,ModSourceButton,sourceColors,sourceShortNames,modulationCursor} from "./SynthControls.tsx";
 import {depthParser,depthPercent,readoutParser} from "./valueEntry.ts";
 import {FxRackEditor} from "./FxRackEditor.tsx";
-import {InstrumentTitle, ModulationToolbar, SoundHistory, SynthTransport, boardState, engineNames, historyKey, routeCount, tiltDegrees} from "./SynthShell.tsx";
+import {InstrumentTitle, ModulationToolbar, SoundHistory, SoundSyncButtons, SynthTransport, boardState, engineNames, historyKey, routeCount, tiltDegrees} from "./SynthShell.tsx";
 
 const previewParameterIds = physicalParameters.map((_, id) => id);
 const draftKey = "hexboard.physical.draft.v1";
@@ -75,7 +75,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   const pinDrag=useRef<{y:number;pressure:number}|undefined>(undefined);
   const [motionReplay,setMotionReplay]=useState(0),[motionEnabled,setMotionEnabled]=useState(true);
   const [tool, setTool] = useState<"value" | "modulate">("value"), [locked, setLocked] = useState(false);
-  const [routeMenu, setRouteMenu] = useState<{target:number;source:number;x:number;y:number}>();
+  const [routeMenu, setRouteMenu] = useState<{target:number;source:number;x:number;y:number}>(),[sourceMenu,setSourceMenu]=useState<{target:number;x:number;y:number}>();
   const [previewPressure, setPreviewPressure] = useState(0);
   const edits = useRef(new Map<string, () => Promise<PhysicalState>>()), flushing = useRef(false), alive = useRef(true);
   const [sampleEditor,setSampleEditor]=useState(false);
@@ -304,7 +304,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     return <div className="physical-control" key={id} data-mod-target={id} data-drop={dropState} data-drop-hover={drag?.target===id||undefined} data-source-route={highlight===undefined?undefined:routes.some(r=>r.i===highlight)?"yes":"no"} data-unavailable={unavailable||undefined} data-modulatable={modulatable} data-route-full={routeFull||undefined} title={routeFull?(targetFull?"4 sources on this target · remove one to add another":"DSP budget full · reduce another feature"):unavailable?sampleGate?"DSP budget full · reduce another feature":"Available with Strike":undefined} onPointerEnter={()=>{if(modulatable){setBudgetTarget(id);setBudgetSource(undefined);}}} onFocusCapture={()=>{if(modulatable){setBudgetFocus(id);setBudgetSource(undefined);}}} onBlurCapture={()=>setBudgetFocus(undefined)} onPointerMove={e=>{if(routeFull)setBlockedTip({x:e.clientX+16,y:e.clientY+18});}} onPointerLeave={()=>{setBlockedTip(undefined);setBudgetTarget(undefined);}}>
       <strong>{p.name}</strong>
       <PreviewValues ids={[id]}>{([effective]) => <><div className="knob-wrap">
-        {id===32?<input key={modulating?`route-${source}`:"value"} className="sample-direct-slider" type="range" aria-label={modulating?`${physicalSources[source]} to ${p.name}`:p.name} min={modulating?-65536:0} max={modulating?65536:65535} step="1" value={value} disabled={busy||unavailable||routeFull} onChange={e=>modulating?setRoute(id,source,Number(e.target.value)):setParameter(id,Number(e.target.value))} onPointerUp={()=>{if(modulating&&!locked)setTool("value");}} onKeyUp={()=>{if(modulating&&!locked)setTool("value");}}/>:<Knob key={modulating?`route-${source}`:"value"} label={modulating ? `${physicalSources[source]} to ${id===7?"Voice level":p.name}` : p.name} value={value} min={modulating ? -65536 : 0} max={modulating ? 65536 : 65535} neutral={!modulating && id === 7 ? 21845 : undefined} disabled={busy || unavailable || routeFull} baseValue={base} effectiveValue={effective} routes={routes} onRouteDepth={(i,d)=>setRoute(id,i,d)} onRouteMenu={menu} alternate={alternate}
+        {id===32?<input key={modulating?`route-${source}`:"value"} className="sample-direct-slider" type="range" aria-label={modulating?`${physicalSources[source]} to ${p.name}`:p.name} min={modulating?-65536:0} max={modulating?65536:65535} step="1" value={value} disabled={busy||unavailable||routeFull} onChange={e=>modulating?setRoute(id,source,Number(e.target.value)):setParameter(id,Number(e.target.value))} onPointerUp={()=>{if(modulating&&!locked)setTool("value");}} onKeyUp={()=>{if(modulating&&!locked)setTool("value");}}/>:<Knob key={modulating?`route-${source}`:"value"} label={modulating ? `${physicalSources[source]} to ${id===7?"Voice level":p.name}` : p.name} value={value} min={modulating ? -65536 : 0} max={modulating ? 65536 : 65535} neutral={!modulating && id === 7 ? 21845 : undefined} disabled={busy || unavailable || routeFull} baseValue={base} effectiveValue={effective} routes={routes} onRouteDepth={(i,d)=>setRoute(id,i,d)} onRouteMenu={menu} alternate={alternate} onSourceMenu={tool==="value"?(x,y)=>{setRouteMenu(undefined);setSourceMenu({target:id,x,y});}:undefined}
           onChange={v => modulating ? setRoute(id, source, Math.round(v)) : setParameter(id, Math.round(v))} onRelease={() => { if (modulating&&!locked) setTool("value"); }} />}
       </div>
       <KnobValue label={modulating?`${physicalSources[source]} to ${p.name}`:p.name} title={`${"strike" in p ? "Next strike" : "Live"}: ${p.describe(Math.round(effective*65535))}`}
@@ -349,13 +349,17 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
 
 
     {drag&&<div className="mod-drag-ghost" data-blocked={drag.target!==undefined&&(()=>{const t=targetState(drag.target,drag.source);return !t.modulatable||t.full;})()||undefined} style={{left:drag.x+14,top:drag.y+14,borderColor:sourceColors[drag.source]}}><span className="source-dot" style={{background:sourceColors[drag.source]}}/>{sourceShortNames[drag.source]}</div>}
+    {sourceMenu&&<SourceMenu title={sourceMenu.target>=33?`Spring ${springNames[sourceMenu.target-33].name.toLowerCase()}`:physicalParameters[sourceMenu.target].name} x={sourceMenu.x} y={sourceMenu.y} onClose={()=>setSourceMenu(undefined)}
+      choices={physicalSources.flatMap((label,i)=>{const t=targetState(sourceMenu.target,i),depth=routeDepth(preset,sourceMenu.target,i);return t.modulatable||depth?[{id:i,label:String(label),color:sourceColors[i],depth,blocked:!depth&&t.full?(t.targetFull?"4 sources on this control already":"DSP budget full"):undefined}]:[];})}
+      onPick={i=>{const {target,x,y}=sourceMenu;setSourceMenu(undefined);if(!routeDepth(preset,target,i))setRoute(target,i,dropDepth);setSource(i);setRouteMenu({target,source:i,x,y});}}/>}
     {routeMenu&&routeDepth(preset,routeMenu.target,routeMenu.source)!==0&&<RouteMenu title={`${physicalSources[routeMenu.source]} → ${routeMenu.target>=33?`Spring ${springNames[routeMenu.target-33].name.toLowerCase()}`:physicalParameters[routeMenu.target].name}`} color={sourceColors[routeMenu.source]} depth={routeDepth(preset,routeMenu.target,routeMenu.source)} x={routeMenu.x} y={routeMenu.y} onDepth={d=>setRoute(routeMenu.target,routeMenu.source,d)} onClose={()=>setRouteMenu(undefined)}/>}
     {blockedTip && tool==="modulate"&&<div className="mod-limit-tooltip" role="tooltip" style={{left:Math.min(blockedTip.x,window.innerWidth-220),top:blockedTip.y}}>DSP budget full · reduce another feature</div>}
     <InstrumentTitle name={engineNames[2]} detail="Stereo" activity={activity} message={message} failed={failed}/>
     <SynthTransport engine={engineNames[2]} away={away} busy={busy||!client} storage={advanced?<AssetStorageSelector client={client??undefined} disabled={busy}/>:undefined}
       state={boardState({connected:!!transport,away,ready,deviceState:device?.state})}
       onStart={() => { edits.current.clear(); void operation(async () => { await client!.load({ ...preset, name }); return client!.start(); },"Starting synth…"); }} onStop={() => void operation(() => client!.stop())}>
-      {client && <button disabled={!ready || busy} title="Loads this draft on the board" onClick={() => void apply({ ...preset, name })}>Preview draft</button>}
+      {client && <SoundSyncButtons disabled={!ready || busy} onSend={() => void apply({ ...preset, name })}
+        onLoad={() => void operation(async () => { edits.current.clear(); const state = await client.read(); retainedDraft.current = true; setPreset({ ...state.preset, name }); return state; }, "Reading the HexBoard’s sound…")}/>}
       {transport && failed && <button onClick={() => setConnectionAttempt(value => value + 1)}>Retry synth connection</button>}
     </SynthTransport>
 

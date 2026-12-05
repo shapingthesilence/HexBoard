@@ -13,3 +13,15 @@
 .engine-away span { flex: 1 1 260px; color: var(--text-soft); }
 .engine-selector button[data-board=true]::after { content: "on board"; margin-left: 4px; font-size: 9px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-soft); }
 .sampler-editor .sound-history { display: flex; gap: 3px; padding-right: 6px; border-right: 1px solid var(--border-strong); }
+/* Output meter: the level leaving the board. The bar grows from the left; the mark holds the recent peak. */
+.output-meter { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 10px; color: var(--text-soft); }
+.output-meter-name { text-transform: uppercase; letter-spacing: .05em; font-size: 9px; }
+.output-meter-track { position: relative; width: 132px; height: 8px; border-radius: 4px; overflow: hidden; background: var(--surface-muted); border: 1px solid var(--border); }
+.output-meter-bar { position: absolute; inset: 0; transform: scaleX(0); transform-origin: left center; background: linear-gradient(90deg, #5cdac6 0%, #5cdac6 68%, #f3cf6e 88%, #ef8e6b 100%); background-size: 132px 100%; }
+.output-meter-hold { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); opacity: 0; }
+.output-meter-value { min-width: 46px; font-variant-numeric: tabular-nums; }
+.output-meter[data-limiting=true] .output-meter-track { border-color: #ef6b6b; }
+.output-meter[data-limiting=true] .output-meter-value { color: #ef6b6b; font-weight: 600; }
+/* Copying the whole sound between the editor and the board. */
+.sound-sync { display: inline-flex; align-items: center; gap: 4px; }
+.sound-sync small { font-size: 9px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-soft); margin-right: 2px; }

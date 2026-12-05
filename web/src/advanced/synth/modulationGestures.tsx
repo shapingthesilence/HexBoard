@@ -90,3 +90,34 @@ export function RouteMenu({ title, color, depth, x, y, onDepth, onClose }: {
     <div><button type="button" onClick={() => onDepth(-depth)}>Invert</button><button type="button" className="danger" onClick={() => { onDepth(0); onClose(); }}>Remove</button></div>
   </div>;
 }
+
+/** One source offered for a knob: its current depth there, or why it cannot be added. */
+export interface SourceChoice { id: number; label: string; color: string; depth: number; blocked?: string }
+/** Right-click a knob: every modulation source that can move it. Picking one adds
+ * it at a gentle depth (or opens the one already there) for its depth to be set. */
+export function SourceMenu({ title, choices, x, y, onPick, onClose }: {
+  title: string; choices: SourceChoice[]; x: number; y: number; onPick: (source: number) => void; onClose: () => void;
+}) {
+  const root = useRef<HTMLDivElement>(null), close = useRef(onClose); close.current = onClose;
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); close.current(); } };
+    const outside = (e: PointerEvent) => { if (!(e.target instanceof Node && root.current?.contains(e.target))) close.current(); };
+    document.addEventListener("keydown", key, true); document.addEventListener("pointerdown", outside, true);
+    root.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
+    return () => { document.removeEventListener("keydown", key, true); document.removeEventListener("pointerdown", outside, true); };
+  }, []);
+  const height = 62 + choices.length * 27;
+  return <div ref={root} className="route-menu source-menu" role="menu" aria-label={`Modulate ${title}`}
+    style={{ left: Math.max(4, Math.min(x, window.innerWidth - 214)), top: Math.max(4, Math.min(y, window.innerHeight - height)) }}
+    onKeyDown={e => {
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      e.preventDefault();
+      const items = [...root.current!.querySelectorAll<HTMLButtonElement>("button:not(:disabled)")], at = items.indexOf(document.activeElement as HTMLButtonElement);
+      items[(at + (e.key === "ArrowDown" ? 1 : items.length - 1)) % items.length]?.focus();
+    }}>
+    <strong>Modulate {title}</strong>
+    {choices.length ? choices.map(c => <button type="button" role="menuitem" key={c.id} disabled={!!c.blocked} title={c.blocked ?? (c.depth ? "Change or remove this modulation" : "Add this source")} onClick={() => onPick(c.id)}>
+      <span className="source-dot" style={{ background: c.color }}/><span>{c.label}</span><span className="source-menu-depth">{c.depth ? pct(c.depth) : c.blocked ? "" : "Add"}</span>
+    </button>) : <small>This control cannot be modulated.</small>}
+  </div>;
+}
