@@ -36,8 +36,14 @@ export function upgradeLegacyAttack(sample:AttackSample):AttackSample{
  }
  return {...sample,frames,encoding:AttackEncoding.Mono32};
 }
-export const attackRootHz=(word:number)=>20*100**(word/65535);
-export const attackRootWord=(hz:number)=>Math.round(Math.log(Math.max(20,Math.min(2000,hz))/20)/Math.log(100)*65535);
+/** An attack sample is taken to be recorded at middle C. Attack pitch offsets
+ * its playback by up to three octaves either way: in Fixed pitch that is all
+ * that moves it, and Follow note also tracks the played note from that root.
+ * The built-in click, tonal pop and air puff follow from their own pitch.
+ * Mirrors Advanced src/synth/wavetable_patch.h. */
+export const attackRootHz=261.625565,builtInAttackRootHz=[220,900,220],attackPitchRange=3600,attackPitchCentre=32768;
+export const attackPitchCents=(word:number)=>Math.max(-1,Math.min(1,(word-attackPitchCentre)/32767))*attackPitchRange;
+export const attackPitchWord=(cents:number)=>Math.round(attackPitchCentre+Math.max(-1,Math.min(1,cents/attackPitchRange))*32767);
 function texture(name:string,kind:number):AttackSample{
  let random=0x6d2b79f5,low=0;const n=kind===2?8192:4096;
  const pcm=Float32Array.from({length:n},(_,i)=>{random^=random<<13;random^=random>>>17;random^=random<<5;const noise=(random|0)/2147483648,t=i/attackRate;low+=.09*(noise-low);

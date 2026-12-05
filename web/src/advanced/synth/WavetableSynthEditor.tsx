@@ -1,9 +1,11 @@
 import {SampleEditor} from './SampleEditor.tsx';
-import {factoryAttackSamples,validateAttack,upgradeLegacyAttack,sampleChecksum,attackDescriptor,attackChannels,attackSampleRate,attackRate,maxAttackWords,AttackEncoding,attackRootHz} from './wavetableAttack.ts';
+import {factoryAttackSamples,validateAttack,upgradeLegacyAttack,sampleChecksum,attackDescriptor,attackChannels,attackSampleRate,attackRate,maxAttackWords,AttackEncoding,attackPitchCents,attackPitchCentre} from './wavetableAttack.ts';
+import {auditionAttack,attackPlaybackRatio,builtInAttack,pcmChannels} from './attackAudition.ts';
+import {isTwelveEqual,pitchOffsetText} from './pitchUnits.ts';
 import {defaultSample,type SampleExciter} from './schema.ts';
 import {AssetStorageSelector} from "./AssetStorageSelector.tsx";
 import {LayersPicture,SubWave,IntervalControls,PartialsDialog,PartialsPicture,ratioChoices} from './WavetableIntervalControls.tsx';
-import {bodyPartials,unisonPitches,customBody,defaultTuning,type TuningGrid} from './wavetableIntervals.ts';
+import {bipolar,bodyPartials,unisonPitches,customBody,defaultTuning,type TuningGrid} from './wavetableIntervals.ts';
 import {MonoControls} from './MonoControls.tsx';
 import {PresetLibrary} from './PresetLibrary.tsx';
 import {isWavetablePreset,presetDraftKey} from './presetLibrary.ts';
@@ -33,7 +35,7 @@ import type {SynthProgress as Progress} from './progress.ts';
 import {Knob, KnobValue, ModSourceButton, modulationCursor} from './SynthControls.tsx';
 import {depthParser, depthPercent, eitherParser, readoutParser, signedCents} from './valueEntry.ts';
 import {targetingEscape, sourceClickTool} from './modulationTargeting.ts';
-import {RouteChip, RouteMenu, dropDepth, useSourceDrag} from './modulationGestures.tsx';
+import {RouteChip, RouteMenu, SourceMenu, dropDepth, useSourceDrag} from './modulationGestures.tsx';
 import {type FxRack,modulationRate, modulationSeconds} from './schema.ts';
 import {
   P, S, driveNames, unisonNames,bodyMotionNames,partialBase,partialField,modSettingCount, osc2Names, osc2IndependentTable, osc2LinkedTable, filterNames, modulatable, option, optionValue, parameterCount,
@@ -45,7 +47,7 @@ import {DriveScope, FilterCurve, ResonatorPartials, SignalFlow, TableTerrain, Un
 import './PhysicalSynthEditor.css';
 import './SynthIdentity.css';
 import './WavetableSynthEditor.css';
-import {InstrumentTitle, ModulationToolbar, SoundHistory, SynthTransport, boardState, engineNames, historyKey, routeCount, tiltDegrees} from './SynthShell.tsx';
+import {InstrumentTitle, ModulationToolbar, SoundHistory, SoundSyncButtons, SynthTransport, boardState, engineNames, historyKey, routeCount, tiltDegrees} from './SynthShell.tsx';
 
 // Browser storage can be unavailable (private windows, tests); nothing here depends on it.
 const stored = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -56,9 +58,8 @@ const stageOrder: {id: WavetableStage; label: string}[] = [
   {id: 'oscillator', label: 'Osc 1'}, {id: 'osc2', label: 'Osc 2'}, {id: 'warp', label: 'Warp'}, {id: 'unison', label: 'Unison'}, {id: 'layers', label: 'Layers'},
   {id: 'resonator', label: 'Resonator'}, {id: 'drive', label: 'Drive'}, {id: 'filter', label: 'Filter'}, {id: 'amp', label: 'Amp'}, {id: 'output', label: 'Output'}
 ];
-/** Modulation depth on a pitch knob reads as the cents it swings; elsewhere as percent of the range. */
-const depthText = (id: number, depth: number) => { const span = pitchDepthSpan(id); return span ? signedCents(depth / 65536 * span) : depthPercent(depth); };
-const depthEntry = (id: number) => pitchDepthSpan(id) ? eitherParser(readoutParser(d => depthText(id, d), -65536, 65536), depthParser) : depthParser;
+/** Pitch offsets (not Fine or Detune) read in semitones when the board's tuning is 12 equal steps. */
+const isPitchOffset = (id: number) => id === P.Coarse || id === P.SubCoarse || id === P.Osc2Coarse || id === P.AttackPitch || partialField(id) === 1;
 function modText(id: number, v: number) {
   if (id === 2) return `${Math.round(v / 65535 * 100)}%`;
   if (id === 8) return `${modulationRate(v).toFixed(2)} Hz`;
@@ -83,11 +84,19 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away }: { 
   const [message, setMessage] = useState(''), [failed, setFailed] = useState(false), [progress, setProgress] = useState<Progress>(), [operationLabel, setOperationLabel] = useState('Updating synth…');
   const [previewPressure, setPreviewPressure] = useState(0);
   const [tool, setTool] = useState<'value' | 'modulate'>('value'), [locked, setLocked] = useState(false), [source, setSource] = useState<number>(S.Pressure);
+  const [sourceMenu, setSourceMenu] = useState<{target: number; x: number; y: number}>();
   const [routeMenu, setRouteMenu] = useState<{target: number; source: number; x: number; y: number}>(), [sourceEditor, setSourceEditor] = useState<number>(), [budgetSource, setBudgetSource] = useState<number>(), [hoverTarget, setHoverTarget] = useState<number>();
   const [focused, setFocused] = useState<string>();
   const edits = useRef(new Map<string, () => Promise<unknown>>()), flushing = useRef(false), libraryBusy=useRef(false), alive = useRef(true), progressRef = useRef<Progress | undefined>(undefined), retainedDraft = useRef(stored(draftKey) !== null);
   const deviceRef = useRef<PhysicalState | undefined>(undefined); deviceRef.current = device;
   const onDevice = ready && device?.instrument === wavetableEngine;
+  // Pitch offsets in the unit that suits the board's tuning; other readouts as the schema describes them.
+  const semitones = isTwelveEqual(tuning);
+  const describeOf = (id: number) => id === P.AttackPitch ? (v: number) => pitchOffsetText(attackPitchCents(v), semitones)
+    : isPitchOffset(id) ? (v: number) => pitchOffsetText(bipolar(v) * 2400, semitones) : wavetableParameters[id].describe;
+  /** Modulation depth on a pitch knob reads as the pitch it swings; elsewhere as percent of the range. */
+  const depthText = (id: number, depth: number) => { const span = pitchDepthSpan(id); return span ? isPitchOffset(id) ? pitchOffsetText(depth / 65536 * span, semitones) : signedCents(depth / 65536 * span) : depthPercent(depth); };
+  const depthEntry = (id: number) => pitchDepthSpan(id) ? eitherParser(readoutParser(d => depthText(id, d), -65536, 65536), depthParser) : depthParser;
   const fail = (error: unknown) => { const text = synthErrorMessage(error); if (alive.current && text !== undefined) { setFailed(true); setMessage(text); } };
 
   useAutosave(() => store(draftKey, preset), [preset]);
@@ -148,7 +157,8 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away }: { 
       const crc=tableCrc(next);
       try{await client.selectWavetableTable(crc);}catch(error){
         const asset=await presetTable(crc,next.table?.id);if(!asset)throw error;
-        await client.selectWavetableTable(crc,asset.prepared);
+        const report=(value?:Progress)=>{progressRef.current=value;if(alive.current)setProgress(value);};
+        try{await client.selectWavetableTable(crc,asset.prepared,(completed,total)=>report({label:'Sending the table to the HexBoard…',completed,total}));}finally{report(undefined);}
       }
     }
     if(next.attack&&(attackChanged||state.state==='stopped')){await client.setWavetableAttack(next.attack);attackRestart=state.state==='playing';}
@@ -166,8 +176,9 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away }: { 
   const apply = async (next: WavetablePreset) => { retainedDraft.current = true; resetPreset(next); setTool('value'); setLocked(false); setRouteMenu(undefined); setTables(await listTables().catch(()=>[])); if (onDevice) await loadOnDevice(next, false); };
   const restore = (direction: 'undo' | 'redo') => { setRouteMenu(undefined); const next = direction === 'undo' ? undo() : redo(); if (next && onDevice) void loadOnDevice(next, false); };
 
-  const chooseTable=(asset?:TableAsset)=>{const crc=asset?.crc??0,parameters=[...preset.parameters];parameters[P.TableLow]=crc&65535;parameters[P.TableHigh]=crc>>>16;const next={...preset,parameters,table:asset?{id:asset.id,name:asset.name}:undefined};retainedDraft.current=true;setSelectedTable(asset);setPreset(next);setTool('value');setLocked(false);setRouteMenu(undefined);if(onDevice)void loadOnDevice(next,false);};
-  const useTable=async(asset:TableAsset)=>{setTables(await listTables());chooseTable(asset);setImporting(undefined);};
+  const chooseTable=(asset?:TableAsset)=>{const crc=asset?.crc??0,parameters=[...preset.parameters];parameters[P.TableLow]=crc&65535;parameters[P.TableHigh]=crc>>>16;const next={...preset,parameters,table:asset?{id:asset.id,name:asset.name}:undefined};retainedDraft.current=true;setSelectedTable(asset);setPreset(next);setTool('value');setLocked(false);setRouteMenu(undefined);return onDevice?loadOnDevice(next,false):Promise.resolve(true);};
+  // The importer stays open, showing progress, until the board has the table.
+  const useTable=async(asset:TableAsset)=>{setTables(await listTables());if(await chooseTable(asset)===false)throw Error('The HexBoard could not load the table. It is saved in this browser: check the connection and choose it again from the table list.');setImporting(undefined);};
   const download=(data:unknown,name:string)=>{const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);};
   const importPresetAsset=async(value:unknown)=>{
     if((value as {format?:string})?.format!=='hexboard.table.v1')return false;
@@ -208,7 +219,8 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away }: { 
     if(value==='import'){setAttackOpen(true);return;}
     if(value.startsWith('sample:')){const attack=factoryAttackSamples[Number(value.slice(7))];void useAttack({...defaultSample(),...attack,enabled:true,gain:p[P.Transient]||30000}).catch(fail);return;}
     if(value==='custom'){setParameter(P.TransientShape,optionValue(P.TransientShape,3));return;}
-    setFields({[P.TransientShape]:optionValue(P.TransientShape,Number(value)),[P.Transient]:p[P.Transient]||30000,[P.AttackRoot]:Number(value)===1?54172:34125});
+    // A built-in attack follows the note from its own pitch, so it starts unshifted.
+    setFields({[P.TransientShape]:optionValue(P.TransientShape,Number(value)),[P.Transient]:p[P.Transient]||30000,[P.AttackPitch]:attackPitchCentre});
   };
   const setModSetting = (bank: number, id: number, value: number) => {
     retainedDraft.current = true; setPreset(x => ({...x, mod: x.mod.map((m, b) => b === bank ? m.map((v, i) => i === id ? value : v) : m) as [number[], number[]]}));
@@ -240,7 +252,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away }: { 
   const canDrop = (id: number, src: number) => modulatable(id, src) && (routeDepth(preset, id, src) !== 0 || routesUsed(preset) < wavetableRouteLimit);
   const {drag, bind: dragBind, dragged} = useSourceDrag((id, src) => { if (canDrop(id, src) && !routeDepth(preset, id, src)) setRoute(id, src, dropDepth); });
   const highlight = drag?.source ?? budgetSource;
-  const control = (id: number, label = wavetableParameters[id].name, describe = wavetableParameters[id].describe): ReactNode => {
+  const control = (id: number, label = wavetableParameters[id].name, describe = describeOf(id)): ReactNode => {
     const canRoute = modulatable(id, source), modulating = tool === 'modulate' && canRoute;
     const menu = (i: number, x: number, y: number) => setRouteMenu({target: id, source: i, x, y});
     const routes = preset.routes.filter(r => r.destination === id && r.source < sourceCount && r.depth).map(r => ({label: wavetableSources[r.source], i: r.source, depth: r.depth, color: wavetableSourceColors[r.source], bipolar: bipolarSource(r.source, preset)}));
@@ -255,7 +267,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away }: { 
       <PreviewValues ids={[id]}>{([live]) => {const effective=partsOpen&&partialField(id)>=0&&option(P.Resonator,preset.parameters[P.Resonator])!==3?p[id]/65535:live;return <><div className="knob-wrap">
         <Knob key={modulating ? `route-${source}` : 'value'} label={modulating ? `${wavetableSources[source]} to ${label}` : label} value={value} min={modulating ? -65536 : 0} max={modulating ? 65536 : 65535} neutral={modulating ? undefined : id === P.Level ? 65535 : centredParameters.has(id) ? 32768 : undefined} keyStep={undefined}
           disabled={busy || full || (tool === 'modulate' && !canRoute)} baseValue={p[id]} effectiveValue={effective} routes={routes}
-          onRouteDepth={(i, d) => { setRoute(id, i, d); }} onRouteMenu={menu} alternate={alternate}
+          onRouteDepth={(i, d) => { setRoute(id, i, d); }} onRouteMenu={menu} alternate={alternate} onSourceMenu={tool === 'value' ? (x, y) => { setRouteMenu(undefined); setSourceMenu({target: id, x, y}); } : undefined}
           onChange={v => modulating ? setRoute(id, source, Math.round(v)) : setParameter(id, Math.round(v))} onRelease={() => { if (modulating && !locked) setTool('value'); }}/>
       </div>
       <KnobValue label={modulating ? `${wavetableSources[source]} to ${label}` : label} title={`Live: ${describe(Math.round(effective * 65535))}`}
@@ -275,6 +287,13 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away }: { 
       {children}
     </fieldset>;
 
+  const attackShape = option(P.TransientShape, p[P.TransientShape]), attackFollows = option(P.AttackPlayback, p[P.AttackPlayback]) === 1;
+  const auditionCurrentAttack = () => {
+    const custom = attackShape === 3 ? preset.attack : undefined, encoding = custom?.encoding ?? 0;
+    if (attackShape === 3 && !custom) { setFailed(true); setMessage('Import an attack sample to hear it.'); return; }
+    void auditionAttack(custom ? pcmChannels(custom.frames, attackChannels(encoding)) : [builtInAttack(attackShape)], custom ? attackSampleRate(encoding) : 44100, attackPlaybackRatio(p[P.AttackPitch], attackFollows, attackShape))
+      .catch(() => { setFailed(true); setMessage('This browser could not play the preview.'); });
+  };
   const copies = option(P.Unison, p[P.Unison]) + 1, warpMode = option(P.WarpMode, p[P.WarpMode]), resonator = option(P.Resonator, p[P.Resonator]);
   const filterBypassed = filterOpen(preset), filterOff = option(P.FilterBypass, p[P.FilterBypass]) === 1, driveMode = option(P.DriveMode, p[P.DriveMode]);
   const osc2Active = wavetableAmountActive(preset, P.Osc2Level) || wavetableAmountActive(preset, P.PhaseMod);
@@ -295,7 +314,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away }: { 
       if (direction) { e.preventDefault(); restore(direction); return; }
       if (!e.metaKey && !e.ctrlKey && !e.altKey) beginEdit();
     }}>
-    {importing&&<WavetableImporter initial={importing==='edit'?selectedTable:undefined} onClose={()=>setImporting(undefined)} onUse={asset=>void useTable(asset)}/>}
+    {importing&&<WavetableImporter initial={importing==='edit'?selectedTable:undefined} progress={activity} onClose={()=>setImporting(undefined)} onUse={useTable}/>}
     <PresetLibrary preset={preset} client={ready?client:undefined} disabled={busy}
       onRename={name=>replacePreset(p=>({...p,name}))} onBusy={async busy=>{libraryBusy.current=busy;setLoading(busy);if(busy)await settle();}} onImportAsset={importPresetAsset}
       onLoad={async p=>{if(!isWavetablePreset(p))throw Error('Select the matching engine.');await apply(p);}}
@@ -327,15 +346,15 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away }: { 
       state={boardState({connected: !!transport, away, ready, deviceState: device?.state, playingThis: playing})}
       hint={playing ? 'Edits apply on the next audio block.' : undefined}
       onStart={() => void loadOnDevice(preset, true)} onStop={() => void operation(() => client!.stop(), 'Stopping…')}>
-        {onDevice && <button disabled={busy} onClick={() => void loadOnDevice(preset, false)}>Resend sound</button>}
-        {onDevice && <button disabled={busy} onClick={() => void operation(async()=>{await settle();const sound=await client!.readSound('Device RAM');if(!isWavetablePreset(sound))throw Error('Select Wavetable on the board first.');retainedDraft.current=true;resetPreset(sound);return client!.status();}, 'Reading current sound…')}>Read current sound</button>}
+        {onDevice && <SoundSyncButtons disabled={busy} onSend={() => void loadOnDevice(preset, false)}
+          onLoad={() => void operation(async()=>{await settle();const sound=await client!.readSound(preset.name);if(!isWavetablePreset(sound))throw Error('Select Wavetable on the board first.');retainedDraft.current=true;setPreset(sound);return client!.status();}, 'Reading the HexBoard’s sound…')}/>}
         {transport && failed && <button onClick={() => setAttempt(v => v + 1)}>Retry synth connection</button>}
     </SynthTransport>
 
     <PreviewNote>{(_key, held) => <SignalFlow stages={flow} subActive={subActive} playing={held} onSelect={select}/>}</PreviewNote>
 
     <datalist id="wt-ratio-choices">{ratioChoices.map(([v,name])=><option key={v} value={v} label={name}/>)}</datalist>
-    {attackOpen&&<SampleEditor progress={progress} options={{maxWords:maxAttackWords,rate:attackRate,stereo:true,looping:false,title:'Wavetable attack',previewLabel:'Preview in synth',gainLabel:'Attack level',gainText:v=>`${Math.round(v/65535*100)}%`}} sample={{...defaultSample(),name:preset.attack?.name??'',frames:preset.attack?.frames??[],channels:attackChannels(preset.attack?.encoding??0),rate:attackSampleRate(preset.attack?.encoding??0),gain:p[P.Transient]||30000}} onApply={sample=>useAttack(sample)} onPreview={sample=>useAttack(sample,true)} onClose={()=>setAttackOpen(false)}/>}
+    {attackOpen&&<SampleEditor progress={progress} options={{maxWords:maxAttackWords,rate:attackRate,stereo:true,looping:false,title:'Wavetable attack',previewLabel:'Preview in synth',gain:false,fadeIn:0,hint:'Choose a pluck, breath, key click or any short hit'}} sample={{...defaultSample(),name:preset.attack?.name??'',frames:preset.attack?.frames??[],channels:attackChannels(preset.attack?.encoding??0),rate:attackSampleRate(preset.attack?.encoding??0),gain:p[P.Transient]||30000}} onApply={sample=>useAttack(sample)} onPreview={sample=>useAttack(sample,true)} onClose={()=>setAttackOpen(false)}/>}
     {partsOpen&&<PartialsDialog onClose={()=>{setPartsOpen(false);setActivePart(undefined);}} actions={<div className="wt-partial-presets"><button onClick={()=>setParameter(P.Resonator,optionValue(P.Resonator,1))}>Bell</button><button onClick={()=>setParameter(P.Resonator,optionValue(P.Resonator,2))}>Wood</button><button onClick={()=>{const values:Record<number,number>={};[1,2,3,4].forEach((n,j)=>{values[P.Partial1Interval+j*7]=32768;values[P.Partial1Num+j*7]=n;values[P.Partial1Den+j*7]=1;});setFields(values);}}>Harmonic</button><button onClick={()=>{const values:Record<number,number>={};[1,3,3,6].forEach((n,j)=>{values[P.Partial1Interval+j*7]=32768;values[P.Partial1Num+j*7]=n;values[P.Partial1Den+j*7]=j===1?2:1;});setFields(values);}}>Open fifths</button></div>}>
       <PartialsPicture parts={Array.from({length:4},(_,j)=>p.slice(partialBase(j),partialBase(j)+7))} active={activePart} disabled={busy} onActive={setActivePart} onFields={setFields}/>
       <p className="panel-note">The played note excites four resonances. Across is pitch, height is level, and the trail shows how long each keeps ringing. Drag a number to retune it or change its level; drag a dot under stereo to pan. Each partial is a ratio of the played note plus an offset in cents, so it keeps its relationship in every tuning. Editing a partial creates a Custom body.</p>
@@ -344,7 +363,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away }: { 
     <div className="wt-workspace">
       <div className="wt-stages">
         {stage('oscillator', 'Osc 1', true, <>
-          <div className="wt-table-viewer" data-table-missing={!!tableCrc(preset)&&!selectedTable||undefined}><div className="wt-table-picker"><select aria-label="Wavetable table" disabled={busy} value={preset.table?.id??'basic'} onChange={e=>{const id=e.target.value;if(id==='import'){setImporting('new');return;}if(id==='edit'){setImporting('edit');return;}if(id==='export'){if(selectedTable)download(exportTable(selectedTable),`${selectedTable.name}.hexwav.json`);return;}if(id==='basic')chooseTable();else void getTable(id).then(t=>{if(!t)throw Error('The table is no longer in this browser.');chooseTable(t);}).catch(fail);}}><option value="basic">Basic Shapes</option><optgroup label="HexBoard Classic">{factoryTables.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>{tables.length>0&&<optgroup label="My tables">{tables.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>}{preset.table&&![...factoryTables,...tables].some(t=>t.id===preset.table?.id)&&<option value={preset.table.id}>{preset.table.name}</option>}<option value="import">Import WAV…</option>{selectedTable&&<><option value="edit">Edit import settings…</option><option value="export">Export table…</option></>}</select></div>{!!tableCrc(preset)&&!selectedTable&&<div className="wt-table-unavailable">This sound uses a custom table. Import its sound file or original WAV to preview it.</div>}
+          <div className="wt-table-viewer" data-table-missing={!!tableCrc(preset)&&!selectedTable||undefined}><div className="wt-table-picker"><select aria-label="Wavetable table" disabled={busy} value={preset.table?.id??'basic'} onChange={e=>{const id=e.target.value;if(id==='import'){setImporting('new');return;}if(id==='edit'){setImporting('edit');return;}if(id==='export'){if(selectedTable)download(exportTable(selectedTable),`${selectedTable.name}.hexwav.json`);return;}if(id==='basic')void chooseTable();else void getTable(id).then(t=>{if(!t)throw Error('The table is no longer in this browser.');void chooseTable(t);}).catch(fail);}}><option value="basic">Basic Shapes</option><optgroup label="HexBoard Classic">{factoryTables.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>{tables.length>0&&<optgroup label="My tables">{tables.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>}{preset.table&&![...factoryTables,...tables].some(t=>t.id===preset.table?.id)&&<option value={preset.table.id}>{preset.table.name}</option>}<option value="import">Import WAV…</option>{selectedTable&&<><option value="edit">Edit import settings…</option><option value="export">Export table…</option></>}</select></div>{!!tableCrc(preset)&&!selectedTable&&<div className="wt-table-unavailable">This sound uses a custom table. Import its sound file or original WAV to preview it.</div>}
           <PreviewValues ids={p[P.Osc2Shape] === osc2IndependentTable ? [P.Frame, P.FrameSpread, P.WarpAmount, P.Brightness, P.Osc2Frame] : [P.Frame, P.FrameSpread, P.WarpAmount, P.Brightness]}>{([frame, spread, amount, brightness, osc2Position]) => <TableTerrain table={selectedTable?.prepared} frame={p[P.Frame] / 65535} live={frame} osc2Position={osc2Position} spread={spread} copies={copies} warpMode={warpMode} warpAmount={amount} brightness={brightness} disabled={busy || tool !== 'value'} onFrame={v => setParameter(P.Frame, v)}/>}</PreviewValues></div>
           <div className="knob-bank">{control(P.Frame,'Frame',tableCrc(preset)?v=>`${(v/65535*15+1).toFixed(1)} / 16`:undefined)}{control(P.FrameSpread)}{control(P.Brightness)}{control(P.Osc1Level)}</div><IntervalControls label="Carrier" parameters={p} spec={{amount:P.Coarse,num:P.CarrierRatioNum,den:P.CarrierRatioDen,fine:P.Fine}} disabled={busy} onFields={setFields} control={control}/>
         </>, 'Scan the table with Frame · pressure moves it by default. Spread fans unison copies across neighbouring frames.')}
@@ -377,9 +396,11 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away }: { 
         {stage('layers', 'Layers', attackAndNoiseActive || subActive, <>
           <div className="wt-layer"><h4>Attack &amp; noise</h4>
             <div className="wt-layer-row"><select aria-label="Attack sample" disabled={busy} value={option(P.TransientShape,p[P.TransientShape])===3?'custom':String(option(P.TransientShape,p[P.TransientShape]))} onChange={e=>chooseAttack(e.target.value)}>{transientNames.slice(0,3).map((name,i)=><option key={name} value={i}>{name}</option>)}{preset.attack&&<option value="custom">{preset.attack.name}</option>}<optgroup label="Textures">{factoryAttackSamples.slice(0,3).map((sample,i)=><option key={sample.name} value={`sample:${i}`}>{sample.name}</option>)}</optgroup><optgroup label="Recordings · CC0">{factoryAttackSamples.slice(3).map((sample,i)=><option key={sample.name} value={`sample:${i+3}`}>{sample.name}</option>)}</optgroup><option value="import">Import audio…</option></select><button type="button" disabled={busy} onClick={()=>setAttackOpen(true)}>{preset.attack?'Edit…':'Import…'}</button></div>
-            <LayersPicture shape={option(P.TransientShape,p[P.TransientShape])} frames={option(P.TransientShape,p[P.TransientShape])===3?preset.attack?.frames:undefined} level={p[P.Transient]/65535} noise={p[P.Noise]/65535}/>
-            {choice(P.AttackPlayback,['Fixed texture','Follow note'],'Attack playback')}
-            <div className="knob-bank">{control(P.Transient,'Attack level')}{option(P.AttackPlayback,p[P.AttackPlayback])===1&&control(P.AttackRoot,'Sample root',v=>`${attackRootHz(v).toFixed(1)} Hz`)}{control(P.Noise)}</div></div>
+            <div className="wt-layer-picture"><LayersPicture shape={option(P.TransientShape,p[P.TransientShape])} frames={option(P.TransientShape,p[P.TransientShape])===3?preset.attack?.frames:undefined} level={p[P.Transient]/65535} noise={p[P.Noise]/65535}/>
+              <button type="button" className="wt-audition" aria-label="Hear the attack on its own" title={`Hear the attack on its own through this computer, ${attackFollows?'as it plays on middle C':'at its fixed pitch'}. Use it to tune Pitch by ear.`} onClick={auditionCurrentAttack}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4.5" height="6.5" rx="1.6"/><rect x="16.5" y="14" width="4.5" height="6.5" rx="1.6"/></svg></button></div>
+            {choice(P.AttackPlayback,['Fixed pitch','Follow note'],'Attack playback')}
+            <div className="knob-bank">{control(P.Transient,'Attack level')}{control(P.AttackPitch,'Pitch')}{control(P.Noise)}</div>
+            <small>{attackFollows?(attackShape===3?'Follows the note you play, taking the sample as recorded at middle C. Pitch transposes it.':'Follows the note you play. Pitch transposes it.'):'Plays at the same pitch on every key. Pitch transposes it.'}</small></div>
           <div className="wt-layer wt-sub"><h4>Sub</h4><div className="wt-layer-row">{choice(P.SubShape, ['Sine', 'Triangle'], 'Sub shape')}<SubWave triangle={option(P.SubShape,p[P.SubShape])===1} level={p[P.Sub]/65535}/></div><IntervalControls label="Sub" parameters={p} spec={{amount:P.SubCoarse,num:P.SubRatioNum,den:P.SubRatioDen,fine:P.SubFine}} disabled={busy} onFields={setFields} control={control} before={control(P.Sub,'Level')}/><small>The clean sub skips the resonator, filter and FX rack.</small></div>
         </>)}
         {stage('resonator', 'Resonator', resonator > 0, <>
@@ -424,7 +445,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away }: { 
         </>)}
         {stage('output', 'Output', true, <>
           <div className="knob-bank">{control(P.Level)}</div>
-          <small>The FX rack, including Ensemble, follows the voice mix; the clean sub joins after it.</small>
+          <small>Level is the last stage, after the FX rack and the clean sub, so turning it down never changes how hard the effects are driven. A source routed to Level scales each note before the rack instead.</small>
         </>)}
         </div>
       </div>
@@ -442,6 +463,10 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away }: { 
       </aside>
     </div>
     {drag && <div className="mod-drag-ghost" data-blocked={(drag.target !== undefined && !canDrop(drag.target, drag.source)) || undefined} style={{left: drag.x + 14, top: drag.y + 14, borderColor: wavetableSourceColors[drag.source]}}><span className="source-dot" style={{background: wavetableSourceColors[drag.source]}}/>{wavetableSourceShort[drag.source]}</div>}
+    {sourceMenu && <SourceMenu title={wavetableParameters[sourceMenu.target].name} x={sourceMenu.x} y={sourceMenu.y} onClose={() => setSourceMenu(undefined)}
+      choices={wavetableSources.flatMap((label, i) => modulatable(sourceMenu.target, i) ? [{id: i, label, color: wavetableSourceColors[i], depth: routeDepth(preset, sourceMenu.target, i),
+        blocked: !routeDepth(preset, sourceMenu.target, i) && routesUsed(preset) >= wavetableRouteLimit ? `All ${wavetableRouteLimit} routes are in use` : undefined}] : [])}
+      onPick={i => { const {target, x, y} = sourceMenu; setSourceMenu(undefined); if (!routeDepth(preset, target, i) && !setRoute(target, i, dropDepth)) return; setSource(i); setRouteMenu({target, source: i, x, y}); }}/>}
     {routeMenu && routeDepth(preset, routeMenu.target, routeMenu.source) !== 0 && <RouteMenu title={`${wavetableSources[routeMenu.source]} → ${wavetableParameters[routeMenu.target].name}`} color={wavetableSourceColors[routeMenu.source]}
       depth={routeDepth(preset, routeMenu.target, routeMenu.source)} x={routeMenu.x} y={routeMenu.y} onDepth={d => { setRoute(routeMenu.target, routeMenu.source, d); }} onClose={() => setRouteMenu(undefined)}/>}
   </section></PreviewContext.Provider>;

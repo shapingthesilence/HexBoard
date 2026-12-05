@@ -1,6 +1,6 @@
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {partialBase} from './wavetableSchema.ts';
-import {bipolar,intervalPitch,intervalValue,offsetDescription,parseRatio,ratioText} from './wavetableIntervals.ts';
+import {bipolar,intervalPitch,intervalValue,parseRatio,ratioText} from './wavetableIntervals.ts';
 export interface IntervalSpec{amount:number;num:number;den:number;fine?:number}
 /** Common ratios offered beside the ratio field, named by the interval they make. */
 export const ratioChoices:[string,string][]=[['1/4','Two octaves down'],['1/3','Octave and fifth down'],['1/2','Octave down'],['1/1','Unison'],['5/4','Major third'],['4/3','Fourth'],['3/2','Fifth'],['5/3','Major sixth'],['7/4','Harmonic seventh'],['2/1','Octave'],['3/1','Octave and fifth'],['4/1','Two octaves']];
@@ -11,7 +11,7 @@ export function IntervalControls({label,parameters:p,spec,disabled,onFields,cont
  const commit=()=>{const ratio=parseRatio(text);setInvalid(!ratio);if(ratio)onFields({[spec.num]:ratio[0],[spec.den]:ratio[1]});};
  return <div className="wt-interval">
   <div className="wt-interval-fields"><label title="A multiple of the played note’s frequency: 2 is an octave up, 3/2 a fifth up, 1/2 an octave down. It sounds the same in every tuning.">Ratio<input aria-label={`${label} ratio`} value={text} list="wt-ratio-choices" disabled={disabled} aria-invalid={invalid} onChange={e=>setText(e.target.value)} onBlur={commit} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/>{invalid&&<small role="alert">Use a positive ratio such as 3/2, between 1/32 and 32.</small>}</label></div>
-  <div className="knob-bank">{before}{control(spec.amount,'Offset',offsetDescription)}{spec.fine!==undefined&&control(spec.fine,'Fine')}</div>
+  <div className="knob-bank">{before}{control(spec.amount,'Offset')}{spec.fine!==undefined&&control(spec.fine,'Fine')}</div>
  </div>;
 }
 export function PartialsDialog({children,actions,onClose}:{children:ReactNode;actions?:ReactNode;onClose:()=>void}){

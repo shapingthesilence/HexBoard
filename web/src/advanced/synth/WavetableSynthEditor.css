@@ -197,3 +197,14 @@
 .wt-partial-controls .wt-interval :is(input, select) { width: 100%; max-width: none; padding: 4px 6px; background: var(--surface); color: var(--text); border-color: var(--border-strong); }
 @media (max-width: 900px) { .wt-partial-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .wt-partial-controls { grid-template-columns: 1fr; } }
+/* Import dialog: the reason for the picture, the drop hint and the transfer progress. */
+.wt-import-dialog .wt-import-why { margin: 8px 0 4px; line-height: 1.45; }
+.wt-import-dialog .wt-import-why strong { color: var(--text); }
+.wt-import-dialog .wt-drop-hint { margin-left: 10px; color: var(--text-soft); font-size: .78rem; font-weight: 400; }
+.wt-import-dialog .wt-import-sending { margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface-muted); }
+.wt-import-dialog .wt-import-sending small { display: block; margin-top: 4px; color: var(--text-soft); }
+/* Attack layer: the picture with its audition button, and a note on pitch. */
+.wavetable-editor .wt-layer-picture { display: flex; align-items: center; gap: 6px; }
+.wavetable-editor .wt-layer-picture > svg { flex: 1; min-width: 0; }
+.wavetable-editor .wt-audition { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; padding: 0; border-radius: 50%; }
+.wavetable-editor .wt-audition svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }

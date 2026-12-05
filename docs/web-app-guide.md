@@ -102,11 +102,17 @@ Pinned Piano and Drifting Wire.
 The Advanced Wavetable Attack dropdown includes six CC0 impact recordings and
 three generated textures, plus Click, Tonal pop and Air puff. Import audio or
 Edit attack opens the shared sample editor for trimming, normalization and
-fades. Clips are mono, 16 kHz and at most 256 ms; Preview in synth auditions
-them through the whole sound. Attack level controls the blend and accepts
-modulation. Fixed playback preserves the texture across the keyboard; Follow
-note uses Root Hz to transpose a pitched clip with the played frequency and
-selected tuning. Recording partials retain their internal relationships. Use
+fades; drop an audio file on it or choose one. Clips are 32 kHz and at most
+256 ms in mono or 128 ms in stereo: untick **Stereo** to mix a stereo file to
+mono and keep twice the length. Fade in starts at 0 ms so the first transient
+is kept. Preview in synth auditions the clip through the whole sound, and the
+headphone button beside the attack picture plays it on its own through the
+computer, at the pitch it has on middle C. The **Attack level** knob on the
+layer controls the blend and accepts modulation. **Fixed pitch** plays the clip
+at the same pitch on every key; **Follow note** tracks the played note and
+selected tuning, taking the clip as recorded at middle C (the built-in attacks
+follow from their own pitch). **Pitch** transposes the clip by up to three
+octaves in either mode. Recording partials retain their internal relationships. Use
 the tuned body for independently tuned partials. Portable sounds include the
 clip; native device presets reference the uploaded immutable asset.
 
@@ -183,11 +189,17 @@ patterns/repeats are bounded by the instrument's note budget. These controls
 are not a promise that every patch has passed a maximum-rate hardware test.
 
 **Output level** defaults to 0 dB, with a linked output limiter controlling
-peaks. The volume rocker changes the DAC's analog level for headphones and
+peaks. It is applied after the FX rack in every Advanced engine, so turning a
+sound down never changes how hard its effects are driven. The volume rocker
+changes the DAC's analog level for headphones and
 speaker. The FX rack's **＋ Add** adds Distortion, Reverb, Volume Steps, Chorus
 or Filter, with one instance each. Effects run in numbered order from In down
 to the output limiter. Distortion has Warm, Clip, Fold, Diode and Crush
-characters. Volume Steps keeps Tempo/Depth in the rack; **Edit sequence** opens
+characters. **Drive** adds up to 48 dB of gain before the shaper, and the
+effect turns its own output down as Drive rises so the knob changes character
+more than loudness; **Output** then trims the distorted signal by up to 18 dB
+either way. Reverb **Decay** below one second also shrinks the room, so short
+settings give a small tight space rather than a large room cut short. Volume Steps keeps Tempo/Depth in the rack; **Edit sequence** opens
 six patterns, 1–16 paintable levels, timing division and edge softness. It runs
 at its own tempo, with no MIDI clock synchronization yet. To reorder, drag an
 effect by its title bar: a line shows where it will land, and Escape cancels.
@@ -218,8 +230,12 @@ are not implemented.
 
 **Save on computer** stores presets in this browser. Export/Import uses JSON
 v22; earlier development formats are unsupported. Drafts survive navigation and
-reconnection. **Preview draft** applies it to RAM; **Start synth** applies and
-starts it. Durable Advanced device preset saving and Z-impact excitation
+reconnection. Under **Copy sound**, **Editor → HexBoard** sends the editor's
+sound to the board again and **HexBoard → Editor** brings the sound the board is
+playing into the editor (Undo restores what was there); **Start synth** applies
+and starts it. A **Level** meter beside them shows the board's output before its
+volume control, with a mark at the recent peak, and reads **Limiting** when the
+output limiter is turning the sound down. Durable Advanced device preset saving and Z-impact excitation
 remain pending. Refresh after a firmware/editor update if the protocol is
 reported unsupported.
 
@@ -740,7 +756,11 @@ per-button pitch, color, direct-MIDI, or chord overrides.
 Every editor (Tunings & Layouts, the Classic synth editor, and each Advanced
 engine) starts with the same bar: **Library**, the **Name** and **Folder** of
 the open item, its save state for this browser and the HexBoard, then
-**Save to Browser**, **Save to HexBoard**, and a more-actions menu. Choose
+**Save to Browser**, **Save to HexBoard**, and a more-actions menu. In the
+Advanced engines an asterisk beside **Name** and **Unsaved changes** show that
+the sound differs from what was last saved or loaded, and a save that would
+replace a stored sound asks first: **Overwrite**, **Save as new** (keeps both,
+under the next free number) or **Cancel**. Choose
 **New folder…** in the Folder field of the tuning and Classic sound editors to
 create a browser folder for the open item; use `/` for subfolders. Advanced
 engines take a typed folder name. The bar stays at the top while you scroll.
@@ -1034,9 +1054,13 @@ unchanged for material comparisons.
 Click the arrow beside **Envelope** or **LFO** in the Advanced synth toolbar to
 open its source editor. Shape the envelope with draggable handles or ADSR knobs; Pluck, Swell
 and Gate provide quick starting points. LFO offers six shapes, free-running or
-note-restarted timing, phase and fade/smoothing controls. Extra controls stay in
-compact expandable sections. Choose **Assign to controls**, then drag a
+note-restarted timing, phase, delay, fade-in and smoothing, and **Bipolar**
+(−1 to +1) or **Unipolar** (0 to +1). Its picture shows exactly one cycle from
+the Phase setting and says how long that cycle lasts; Random shows eight
+values. Every control is in view. Choose **Assign to controls**, then drag a
 parameter knob to set modulation depth. Releasing it returns to normal editing.
+You can also right-click any knob to list the sources that can modulate it:
+pick one to add it (or open the one already there) and set its depth.
 Both sources can shape voice level before the voices are mixed. Source settings
 and assignments save with the sound. Their meters show a labeled last-key
 preview; the instrument generates modulation independently for every note.
@@ -1335,11 +1359,21 @@ Try assigning pressure to cutoff and holding two notes while pressing into one. 
 ### Advanced wavetable tables
 
 Use the menu in the top corner of the large wavetable viewer to select a default
-or **Import WAV…**. Serum/Vital WAV table exports are supported, with automatic
-cycle-size metadata detection. Scrub the visual source/prepared comparison,
-choose blending, nearest-frame reduction or spectral morphing, then **Use table**.
-More options contains frame size/range, stereo channel, normalization, DC removal,
-phase alignment and smoothing. Edit import settings creates a copy.
+or **Import WAV…**; choose a file or drop one on the import window. Serum/Vital
+WAV table exports are supported, with automatic cycle-size metadata detection.
+Check the picture before using the table: a WAV does not always say where one
+cycle ends, so the dashed source frame and the solid prepared frame should both
+show one clean cycle. If a frame looks cut off, shifted or like noise, change
+Samples per source frame under More options, and scrub **Preview frame** to
+check the whole table. Choose blending, nearest-frame reduction or spectral
+morphing, then **Use table**. With a HexBoard connected the window stays open
+with a progress bar while the table is sent, and closes when it is ready to
+play. More options contains frame size/range, stereo channel, normalization, DC
+removal, phase alignment and smoothing. Edit import settings creates a copy.
+
+Pitch **Offset** knobs (and the attack's **Pitch**) read in semitones while the
+HexBoard's tuning is 12 equal steps to the octave, and in cents in every other
+tuning. The stored value is the same either way, and you can type either unit.
 
 HexBoard Classic defaults use the retained original WAV masters, including Vowels
 and NotPiano, plus individual source cycles. Basic Shapes remains built in.

@@ -1,4 +1,4 @@
-import {validateAttack,validAttackDescriptor,attackDescriptor,sampleChecksum,factoryAttackSamples,type AttackSample} from './wavetableAttack.ts';
+import {validateAttack,validAttackDescriptor,attackDescriptor,sampleChecksum,factoryAttackSamples,attackPitchCents,attackPitchWord,attackPitchCentre,attackPitchRange,attackRootHz,builtInAttackRootHz,type AttackSample} from './wavetableAttack.ts';
 import {validateMono, type MonoConfig} from './mono.ts';
 import {curveBend, curveWord} from './envelopeCurve.ts';
 import {defaultFx,validateFx,type FxRack,modulationSeconds} from './schema.ts';
@@ -8,7 +8,7 @@ import {signedCents} from './valueEntry.ts';
 // Wavetable patch: mirrors Advanced src/synth/wavetable_patch.h. Normalized U16
 // parameters, two envelope/LFO banks in the Physical Strings layout and sparse
 // source -> parameter routes, carried on the generic engine transport.
-export const wavetableEngine = 7, wavetableSchema = 12;
+export const wavetableEngine = 7, wavetableSchema = 13;
 export const P = {
   Frame: 0, FrameSpread: 1, Unison: 2, Detune: 3, Width: 4, WarpMode: 5, WarpAmount: 6, WarpBias: 7, Brightness: 8,
   Noise: 9, Transient: 10, TransientShape: 11, Sub: 12, SubReserved: 13, SubShape: 14,
@@ -32,7 +32,7 @@ export const P = {
   Partial2Reserved:71, Partial2Interval:72, Partial2Num:73, Partial2Den:74, Partial2Level:75, Partial2Decay:76, Partial2Pan:77,
   Partial3Reserved:78, Partial3Interval:79, Partial3Num:80, Partial3Den:81, Partial3Level:82, Partial3Decay:83, Partial3Pan:84,
   Partial4Reserved:85, Partial4Interval:86, Partial4Num:87, Partial4Den:88, Partial4Level:89, Partial4Decay:90, Partial4Pan:91,
-  AttackFrames:92,AttackCrcLow:93,AttackCrcHigh:94,AttackRoot:95,AttackPlayback:96,
+  AttackFrames:92,AttackCrcLow:93,AttackCrcHigh:94,AttackPitch:95,AttackPlayback:96,
   // Per-voice drive ahead of the filter, and the filter switch (0 = filter in use).
   DriveMode:97, Drive:98, FilterBypass:99,
   Osc1Level:100, AmpVelocity:101
@@ -88,7 +88,7 @@ export function optionValue(id: number, choice: number) {
   const slot = id === P.FilterMode ? filterFromSlot.indexOf(choice) : choice;
   return n < 2 || slot < 0 || slot >= n ? 0 : Math.floor(slot * 65535 / (n - 1));
 }
-export const modulatable = (id: number, _source?: number) => id >= 0 && (id < P.TableLow || (id >= P.Coarse && id < parameterCount)) && !discrete(id) && !isRatioWord(id) && !isReserved(id) && !(id>=P.AttackFrames&&id<=P.AttackRoot);
+export const modulatable = (id: number, _source?: number) => id >= 0 && (id < P.TableLow || (id >= P.Coarse && id < parameterCount)) && !discrete(id) && !isRatioWord(id) && !isReserved(id) && !(id>=P.AttackFrames&&id<=P.AttackPitch);
 export const osc2Names = ['Sine', 'Triangle', 'Saw', 'Square', 'Noise', 'Current wavetable'] as const;
 export const validModSetting = (id: number, v: number) => Number.isInteger(v) && v >= 0 && v <= 65535 && ((id !== 7 && id !== 10 && id !== 14) || v === 0 || v === 65535) && (id !== 9 || v % 13107 === 0);
 /** Bipolar: signed sources move the target both ways around its base value. */
@@ -100,7 +100,10 @@ const legacyWavetableFormat = 'hexboard.wavetable.v8';
 const olderWavetableFormat = 'hexboard.wavetable.v9';
 // v10 kept a unit per pitched layer and the unison interval stack.
 const previousWavetableFormat = 'hexboard.wavetable.v10';
-export const wavetableFormat = 'hexboard.wavetable.v11';
+// v11 stored the attack's root in Hz instead of a pitch offset from middle C.
+const rootWavetableFormat = 'hexboard.wavetable.v11';
+export const wavetableFormat = 'hexboard.wavetable.v12';
+const readableFormats: (string | undefined)[] = [wavetableFormat, rootWavetableFormat, previousWavetableFormat, olderWavetableFormat, legacyWavetableFormat];
 const defaultOsc1Level = 65535, defaultAmpVelocity = 65535;
 /** mono: Physical Strings' shared voice mode, priority and glide. */
 export interface WavetablePreset extends WavetablePatch {format: typeof wavetableFormat; name: string; effects: FxRack; table?: {id:string;name:string}; mono?: MonoConfig; attack?:AttackSample}
@@ -134,7 +137,7 @@ export function initialWavetable(): WavetablePatch {
   parameters.push(...Array(parameterCount-parameters.length).fill(0));
   for(const id of [P.CarrierRatioNum,P.CarrierRatioDen,P.SubRatioNum,P.Osc2RatioNum,P.Osc2RatioDen])parameters[id]=1;
   parameters[P.SubRatioDen]=2;
-  parameters[P.AttackRoot]=34125;
+  parameters[P.AttackPitch]=attackPitchCentre;
   parameters[P.Osc1Level]=defaultOsc1Level;
   parameters[P.AmpVelocity]=defaultAmpVelocity;
   parameters[P.BeatRate]=16384;parameters[P.BodyLevel]=21845;parameters[P.NaturalTuned]=65535;parameters[P.BodyAir]=26000;
@@ -163,20 +166,30 @@ export function retireIntervalUnits(p: WavetablePatch) {
   for (const id of [P.UnisonReserved1, P.UnisonReserved2, P.UnisonReserved3, P.UnisonReserved4]) w[id] = 0;
   p.routes = p.routes.map(r => r.source !== sourceCount && isReserved(r.destination) ? unused() : r);
 }
+/** Mirrors WavetableSynth::retireAttackRoot: v11 and earlier stored the attack's
+ * root as 20 Hz to 2 kHz, used only by Follow note. The same root becomes an
+ * offset from middle C (or from a built-in attack's own pitch); Fixed attacks
+ * stay unshifted. */
+export function retireAttackRoot(p: WavetablePatch) {
+  const w = p.parameters, shape = option(P.TransientShape, w[P.TransientShape]);
+  const rootHz = 20 * 2 ** (w[P.AttackPitch] * 6.64385619 / 65535), reference = shape < 3 ? builtInAttackRootHz[shape] : attackRootHz;
+  w[P.AttackPitch] = option(P.AttackPlayback, w[P.AttackPlayback]) ? attackPitchWord(1200 * Math.log2(reference / rootHz)) : attackPitchCentre;
+}
 export const tableCrc=(p:WavetablePatch)=>(p.parameters[P.TableLow]|p.parameters[P.TableHigh]<<16)>>>0;
 export function wavetableFromUnknown(value: unknown): WavetablePreset {
   const p = value as (Partial<Omit<WavetablePreset, 'format'>> & {format?: string}) | undefined;
-  if (!p || typeof p !== 'object' || (p.format !== wavetableFormat && p.format !== previousWavetableFormat && p.format !== olderWavetableFormat && p.format !== legacyWavetableFormat)) throw Error('Unsupported wavetable preset format.');
+  if (!p || typeof p !== 'object' || !readableFormats.includes(p.format)) throw Error('Unsupported wavetable preset format.');
   if (typeof p.name !== 'string' || !p.name.trim() || p.name.length > 80) throw Error('Give the preset a name.');
   const patch = {parameters: [...(p.parameters ?? [])], mod: [[...(p.mod?.[0] ?? [])], [...(p.mod?.[1] ?? [])]] as [number[], number[]], routes: (p.routes ?? []).map(r => ({...r}))};
   if (p.format === legacyWavetableFormat) {
     if (patch.parameters.length !== 100) throw Error('Invalid version 8 wavetable parameters.');
     patch.parameters.push(defaultOsc1Level, defaultAmpVelocity);
   }
-  if (p.format !== wavetableFormat && patch.parameters.length === parameterCount) retireIntervalUnits(patch);
+  if (p.format !== wavetableFormat && p.format !== rootWavetableFormat && patch.parameters.length === parameterCount) retireIntervalUnits(patch);
+  if (p.format !== wavetableFormat && patch.parameters.length === parameterCount) retireAttackRoot(patch);
   if (!validWavetable(patch)) throw Error('This wavetable preset has invalid settings or routes.');
   const attack=validateAttack(p.attack);
-  if(p.format!==wavetableFormat&&p.format!==previousWavetableFormat&&attack?.encoding)throw Error('Use the current format for 32 kHz attacks.');
+  if(p.format!==wavetableFormat&&p.format!==rootWavetableFormat&&p.format!==previousWavetableFormat&&attack?.encoding)throw Error('Use the current format for 32 kHz attacks.');
   if(attackDescriptor(attack)!==patch.parameters[P.AttackFrames]||(attack?sampleChecksum(attack.frames):0)!==attackCrc(patch))throw Error('The attack sample does not match this sound.');
   return {format: wavetableFormat, attack, name: p.name.trim(), table:validTableRef(p.table), effects:validateFx(p.effects ?? wavetableDefaultFx()), mono: validateMono(p.mono), ...patch};
 }
@@ -224,6 +237,7 @@ const pct = (v: number) => `${Math.round(v / 65535 * 100)}%`;
 export function pitchDepthSpan(id: number) {
   if (id === P.Coarse || id === P.SubCoarse || id === P.Osc2Coarse || (id >= P.Partial1Interval && id <= P.Partial4Interval && (id - P.Partial1Interval) % 7 === 0)) return 65535 / 32767 * 2400;
   if (id === P.Fine || id === P.SubFine || id === P.Osc2Fine) return 65535 / 32767 * 100;
+  if (id === P.AttackPitch) return 65535 / 32767 * attackPitchRange;
   return id === P.Detune ? 50 : 0;
 }
 const seconds = (v: number) => { const t = modulationSeconds(v); return t === 0 ? '0 ms' : t < 1 ? `${Math.round(t * 1000)} ms` : `${t.toFixed(2)} s`; };
@@ -294,8 +308,8 @@ export const wavetableParameters: ParameterInfo[] = [
     {name:`Partial ${j+1} pan`,describe:(v:number)=>`${Math.round((v/65535*2-1)*100)}%`}
   ]).flat(),
   {name:'Attack frames',describe:v=>String(v)},{name:'Attack CRC low',describe:v=>String(v)},{name:'Attack CRC high',describe:v=>String(v)},
-  {name:'Sample root',describe:v=>`${(20*100**(v/65535)).toFixed(1)} Hz`},
-  {name:'Attack playback',describe:v=>option(P.AttackPlayback,v)?'Follow note':'Fixed texture'},
+  {name:'Attack pitch',describe:v=>signedCents(attackPitchCents(v))},
+  {name:'Attack playback',describe:v=>option(P.AttackPlayback,v)?'Follow note':'Fixed pitch'},
   {name:'Drive shape',describe:v=>driveNames[option(P.DriveMode,v)]},
   {name:'Drive',describe:v=>`+${(24.08*v/65535).toFixed(1)} dB`},
   {name:'Filter',describe:v=>option(P.FilterBypass,v)?'Off':'On'},
