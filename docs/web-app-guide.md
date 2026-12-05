@@ -760,7 +760,8 @@ the open item, its save state for this browser and the HexBoard, then
 Advanced engines an asterisk beside **Name** and **Unsaved changes** show that
 the sound differs from what was last saved or loaded, and a save that would
 replace a stored sound asks first: **Overwrite**, **Save as new** (keeps both,
-under the next free number) or **Cancel**. Choose
+under the next free number) or **Cancel**. Sound files can also be dropped
+anywhere on the open Advanced sound library to import them. Choose
 **New folder…** in the Folder field of the tuning and Classic sound editors to
 create a browser folder for the open item; use `/` for subfolders. Advanced
 engines take a typed folder name. The bar stays at the top while you scroll.

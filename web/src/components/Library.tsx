@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ButtonHTMLAttributes, type HTMLAttributes, type LiHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type DragEvent, type HTMLAttributes, type LiHTMLAttributes, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import "./library.css";
 
@@ -58,11 +58,15 @@ interface LibraryDialogProps {
   children: ReactNode;
   /** Nested dialogs that must stay above the library. */
   overlays?: ReactNode;
+  /** Files dropped anywhere on the library, where it can import them. */
+  onFiles?: (files: File[]) => void;
 }
 
 /** The one library window every editor opens from its Library button. */
-export function LibraryDialog({ title, eyebrow, tabs, actions, hint, status, columns = 2, busy = false, onClose, children, overlays }: LibraryDialogProps) {
+export function LibraryDialog({ title, eyebrow, tabs, actions, hint, status, columns = 2, busy = false, onClose, children, overlays, onFiles }: LibraryDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [dropping, setDropping] = useState(false);
+  const carriesFiles = (event: DragEvent<HTMLDialogElement>) => !!onFiles && [...event.dataTransfer.types].includes("Files");
   const titleId = useId();
   useEffect(() => {
     const dialog = ref.current;
@@ -82,6 +86,10 @@ export function LibraryDialog({ title, eyebrow, tabs, actions, hint, status, col
     <dialog
       ref={ref}
       className="libraryDialog"
+      data-dropping={dropping || undefined}
+      onDragOver={(event) => { if (carriesFiles(event)) { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; setDropping(true); } }}
+      onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false); }}
+      onDrop={(event) => { if (!carriesFiles(event)) return; event.preventDefault(); setDropping(false); if (!busy) onFiles?.([...event.dataTransfer.files]); }}
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();

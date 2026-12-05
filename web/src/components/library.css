@@ -151,3 +151,4 @@ p.libraryEmpty { margin: 0; }
 .overwriteDialog { max-width: 440px; }
 .overwriteDialogActions { justify-content: flex-end; gap: 8px; }
 .libraryReading.error { color: var(--danger); }
+.libraryDialog[data-dropping] { outline: 2px dashed var(--brand); outline-offset: -8px; }

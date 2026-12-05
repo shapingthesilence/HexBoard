@@ -185,7 +185,8 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
   {/* The library opens at page level so it looks the same from every editor. */}
   {open&&<LibraryDialog title="Sound library" eyebrow={label} columns={3} busy={working} onClose={close}
    actions={<button type="button" disabled={working} onClick={()=>files.current?.click()}>Import files</button>}
-   hint="Click a sound to load it. The library stays open so you can audition."
+   hint="Click a sound to load it. The library stays open so you can audition. Drop sound files here to import them."
+   onFiles={importFiles}
    status={working?'Working…':error?<span className="error" role="alert">{error}</span>:notice||undefined}
    overlays={<>
     {question&&<OverwriteDialog itemLabel="sound" stored={question.stored} where={question.where} name={question.name} onOverwrite={()=>answer('overwrite')} onSaveNew={question.allowNew?()=>answer('new'):undefined} onCancel={()=>answer()}/>}
