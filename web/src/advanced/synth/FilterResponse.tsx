@@ -4,11 +4,13 @@ import {PreviewSelect} from './SynthVisualPreview.tsx';
 import {CanvasPlot} from './CanvasPlot.tsx';
 // UI-only frequency response of the same two-pole TPT design as the audio
 // filter. Includes complex dry/wet summation; never feeds DSP or the transport.
-const weights = [[1,0,0], [0,1,0], [0,0,1], [1,0,1], [1,3,1], [1,0,.25], [.25,1,1]];
-export function filterResponse(cutoff:number,resonance:number,mix:number,mode:number,hz:number){
+// Low, normalized band and high weights per mode. The bell (4) and the high
+// and low shelves (6, 7) put their gain on one of the three.
+const weights = [[1,0,0], [0,1,0], [0,0,1], [1,0,1], [1,1,1], [1,0,.25], [1,1,1], [1,1,1]];
+export function filterResponse(cutoff:number,resonance:number,mix:number,mode:number,hz:number,gain=1){
  const f=20*2**(9.813781*cutoff),k=2/(1+15*resonance),w=Math.tan(Math.PI*Math.min(20000,hz)/44100)/Math.tan(Math.PI*f/44100);
  const a=1-w*w,b=k*w,d=a*a+b*b;
- const [low,band,high]=weights[mode] ?? weights[0];
+ const fixed=weights[mode] ?? weights[0],low=mode===7?gain:fixed[0],band=mode===4?gain:fixed[1],high=mode===6?gain:fixed[2];
  const numerator=low-high*w*w;
  const real=(numerator*a+band*b*b)/d,imag=(band*a-numerator)*b/d;
  return Math.hypot(1-mix+mix*real,mix*imag);

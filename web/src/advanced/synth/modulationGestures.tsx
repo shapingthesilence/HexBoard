@@ -41,14 +41,15 @@ export function useSourceDrag(onDrop: (target: number, source: number) => void) 
 }
 
 /** One route under a knob: drag vertically for depth, click for the route menu, arrows/Delete from the keyboard. */
-export function RouteChip({ short, label, color, depth, disabled, onDepth, onMenu }: {
-  short: string; label: string; color: string; depth: number; disabled?: boolean;
+/** `format` words the depth in the knob's own unit (cents on a pitch knob); percent of the range otherwise. */
+export function RouteChip({ short, label, color, depth, disabled, format = pct, onDepth, onMenu }: {
+  short: string; label: string; color: string; depth: number; disabled?: boolean; format?: (depth: number) => string;
   onDepth: (depth: number) => void; onMenu: (x: number, y: number) => void;
 }) {
   const drag = useRef<{ y: number; depth: number; moved: boolean } | undefined>(undefined), dragged = useRef(false);
   return <button type="button" className="route-chip" style={{ color }} disabled={disabled}
-    aria-label={`${label} ${pct(depth)}. Drag or use arrow keys to change, Delete to remove, Enter for options`}
-    title={`${label}: ${pct(depth)} · drag to change · click for options`}
+    aria-label={`${label} ${format(depth)}. Drag or use arrow keys to change, Delete to remove, Enter for options`}
+    title={`${label}: ${format(depth)} · drag to change · click for options`}
     onPointerDown={e => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); drag.current = { y: e.clientY, depth, moved: false }; dragged.current = false; }}
     onPointerMove={e => {
       const d = drag.current; if (!d) return;
@@ -63,16 +64,19 @@ export function RouteChip({ short, label, color, depth, disabled, onDepth, onMen
     onKeyDown={e => {
       if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); onDepth(clampDepth(depth + (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 65.536 : 655.36))); }
       else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); onDepth(0); }
-    }}>{short} {pct(depth)}</button>;
+    }}>{short} {format(depth)}</button>;
 }
 
-/** Small route options popover opened from a chip or ring. */
-export function RouteMenu({ title, color, depth, x, y, onDepth, onClose }: {
-  title: string; color: string; depth: number; x: number; y: number; onDepth: (depth: number) => void; onClose: () => void;
+/** Small route options popover opened from a chip or ring. Depth is typed as
+ * percent of the knob's range, or in the knob's own unit when `span` gives how
+ * many of them the whole range covers (cents on a pitch knob). */
+export function RouteMenu({ title, color, depth, x, y, span = 100, unit = "%", onDepth, onClose }: {
+  title: string; color: string; depth: number; x: number; y: number; span?: number; unit?: string; onDepth: (depth: number) => void; onClose: () => void;
 }) {
   const root = useRef<HTMLDivElement>(null), close = useRef(onClose); close.current = onClose;
-  const [text, setText] = useState(String(Math.round(depth / 65536 * 100)));
-  useEffect(() => setText(String(Math.round(depth / 65536 * 100))), [depth]);
+  const shown = (d: number) => { const v = d / 65536 * span; return String(span === 100 ? Math.round(v) : Math.round(v * 10) / 10); };
+  const [text, setText] = useState(shown(depth));
+  useEffect(() => setText(shown(depth)), [depth, span]);
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); close.current(); } };
     const outside = (e: PointerEvent) => { if (!(e.target instanceof Node && root.current?.contains(e.target))) close.current(); };
@@ -82,17 +86,17 @@ export function RouteMenu({ title, color, depth, x, y, onDepth, onClose }: {
   }, []);
   const commit = () => {
     const n = Number(text);
-    if (Number.isFinite(n) && n !== Math.round(depth / 65536 * 100)) onDepth(clampDepth(n / 100 * 65536));
+    if (Number.isFinite(n) && String(n) !== shown(depth)) onDepth(clampDepth(n / span * 65536));
   };
   return <div ref={root} className="route-menu" role="dialog" aria-label={`${title} route`} style={{ left: Math.min(x, window.innerWidth - 210), top: Math.min(y, window.innerHeight - 130), borderColor: color }}>
     <strong>{title}</strong>
-    <label>Depth<input type="number" min={-100} max={100} step={1} value={text} onChange={e => setText(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === "Enter") { commit(); onClose(); } }}/>%</label>
+    <label>Depth<input type="number" min={-span} max={span} step={span === 100 ? 1 : .1} value={text} onChange={e => setText(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === "Enter") { commit(); onClose(); } }}/>{unit}</label>
     <div><button type="button" onClick={() => onDepth(-depth)}>Invert</button><button type="button" className="danger" onClick={() => { onDepth(0); onClose(); }}>Remove</button></div>
   </div>;
 }
 
 /** One source offered for a knob: its current depth there, or why it cannot be added. */
-export interface SourceChoice { id: number; label: string; color: string; depth: number; blocked?: string }
+export interface SourceChoice { id: number; label: string; color: string; depth: number; blocked?: string; /** The depth in the knob's own unit. */ depthText?: string }
 /** Right-click a knob: every modulation source that can move it. Picking one adds
  * it at a gentle depth (or opens the one already there) for its depth to be set. */
 export function SourceMenu({ title, choices, x, y, onPick, onClose }: {
@@ -117,7 +121,7 @@ export function SourceMenu({ title, choices, x, y, onPick, onClose }: {
     }}>
     <strong>Modulate {title}</strong>
     {choices.length ? choices.map(c => <button type="button" role="menuitem" key={c.id} disabled={!!c.blocked} title={c.blocked ?? (c.depth ? "Change or remove this modulation" : "Add this source")} onClick={() => onPick(c.id)}>
-      <span className="source-dot" style={{ background: c.color }}/><span>{c.label}</span><span className="source-menu-depth">{c.depth ? pct(c.depth) : c.blocked ? "" : "Add"}</span>
+      <span className="source-dot" style={{ background: c.color }}/><span>{c.label}</span><span className="source-menu-depth">{c.depth ? c.depthText ?? pct(c.depth) : c.blocked ? "" : "Add"}</span>
     </button>) : <small>This control cannot be modulated.</small>}
   </div>;
 }

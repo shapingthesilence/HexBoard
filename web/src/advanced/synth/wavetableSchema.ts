@@ -1,14 +1,14 @@
 import {validateAttack,validAttackDescriptor,attackDescriptor,sampleChecksum,factoryAttackSamples,attackPitchCents,attackPitchWord,attackPitchCentre,attackPitchRange,attackRootHz,builtInAttackRootHz,type AttackSample} from './wavetableAttack.ts';
 import {validateMono, type MonoConfig} from './mono.ts';
 import {curveBend, curveWord} from './envelopeCurve.ts';
-import {defaultFx,validateFx,type FxRack,modulationSeconds} from './schema.ts';
+import {defaultFx,validateFx,fxSharedRow,fxShared,type FxRack,modulationSeconds} from './schema.ts';
 import tableManifest from './wavetable/factory.json';
 import {fxRoutePatch} from './fxRouting.ts';
 import {signedCents} from './valueEntry.ts';
 // Wavetable patch: mirrors Advanced src/synth/wavetable_patch.h. Normalized U16
 // parameters, two envelope/LFO banks in the Physical Strings layout and sparse
 // source -> parameter routes, carried on the generic engine transport.
-export const wavetableEngine = 7, wavetableSchema = 13;
+export const wavetableEngine = 7, wavetableSchema = 14;
 export const P = {
   Frame: 0, FrameSpread: 1, Unison: 2, Detune: 3, Width: 4, WarpMode: 5, WarpAmount: 6, WarpBias: 7, Brightness: 8,
   Noise: 9, Transient: 10, TransientShape: 11, Sub: 12, SubReserved: 13, SubShape: 14,
@@ -26,7 +26,7 @@ export const P = {
   // Reserved words held schema 11's interval units and unison stack; they stay 0.
   CarrierReserved:46, CarrierRatioNum:47, CarrierRatioDen:48, SubRatioNum:49, SubRatioDen:50,
   Osc2Reserved:51, Osc2RatioNum:52, Osc2RatioDen:53, UnisonMode:54, BeatRate:55,
-  UnisonReserved1:56, UnisonReserved2:57, UnisonReserved3:58, UnisonReserved4:59,
+  FilterGain:56, UnisonReserved2:57, UnisonReserved3:58, UnisonReserved4:59,
   BodyLevel:60, NaturalTuned:61, BodyMotion:62, BodyAir:63,
   Partial1Reserved:64, Partial1Interval:65, Partial1Num:66, Partial1Den:67, Partial1Level:68, Partial1Decay:69, Partial1Pan:70,
   Partial2Reserved:71, Partial2Interval:72, Partial2Num:73, Partial2Den:74, Partial2Level:75, Partial2Decay:76, Partial2Pan:77,
@@ -47,7 +47,12 @@ export const wavetableSourceShort: readonly string[] = wavetableSources;
 export const wavetableSourceColors = ['#efb86b', '#5cdac6', '#b29aff', '#70b8ff', '#ef8eb8', '#f3cf6e', '#91aaff', '#ff9f73', '#62d6ec', '#f39cce', '#a7dc82'];
 export const warpNames = ['Off', 'Fold', 'Poly', 'Duty', 'Sync'] as const;
 export const resonatorNames = ['Off', 'Bell', 'Wood', 'Custom'] as const;
-export const filterNames = ['Low-pass', 'Band-pass', 'High-pass', 'Notch', 'Bell boost', 'Hollow low-pass', 'Bright shelf'] as const;
+export const filterNames = ['Low-pass', 'Band-pass', 'High-pass', 'Notch', 'Bell', 'Hollow low-pass', 'High shelf', 'Low shelf'] as const;
+/** The bell and the two shelves take an amount: 12 dB of boost or cut around 32768. */
+export const filterHasAmount = (mode: number) => mode === 4 || mode >= 6;
+export const filterGainCentre = 32768, defaultFilterGain = 58735;
+export const filterGainDb = (word: number) => Math.max(-1, Math.min(1, 2 * word / 65535 - 1)) * 12.0412;
+export const filterGain = (word: number) => 4 ** Math.max(-1, Math.min(1, 2 * word / 65535 - 1));
 export const driveNames = ['Off', 'Soft', 'Hard', 'Fold'] as const;
 /** Drive pre-gain 2^(4 v) and the makeup that holds a loud note near its clean level. */
 export const driveGain = (v: number) => 2 ** (4 * v);
@@ -67,14 +72,16 @@ export const bodyMotionNames = ['Continuous sweep', 'Snapped pitches', 'Crossfad
 export const partialField = (id:number) => id >= P.Partial1Reserved && id < P.AttackFrames ? (id-P.Partial1Reserved)%7 : -1;
 /** The first word of partial j (0..3); its fields follow in order. */
 export const partialBase = (j:number) => P.Partial1Reserved+7*j;
-const reservedIds=new Set<number>([P.CarrierReserved,P.SubReserved,P.Osc2Reserved,P.UnisonReserved1,P.UnisonReserved2,P.UnisonReserved3,P.UnisonReserved4]);
+const reservedIds=new Set<number>([P.CarrierReserved,P.SubReserved,P.Osc2Reserved,P.UnisonReserved2,P.UnisonReserved3,P.UnisonReserved4]);
 export const isReserved = (id:number) => reservedIds.has(id) || partialField(id)===0;
 const ratioIds=new Set<number>([P.CarrierRatioNum,P.CarrierRatioDen,P.SubRatioNum,P.SubRatioDen,P.Osc2RatioNum,P.Osc2RatioDen]);
 export const isRatioWord = (id:number) => ratioIds.has(id) || partialField(id)===2 || partialField(id)===3;
 export const options = (id: number) => id===P.BodyMotion?4:id===P.UnisonMode?2:optionCounts[id] ?? 0;
 export const discrete = (id: number) => options(id) !== 0;
-// Original LP/BP/HP presets use slots 0, 3 and 6 on the expanded scale.
-const filterFromSlot = [0, 3, 4, 1, 5, 6, 2];
+// The selector's order: low-pass, notch, bell, band-pass, hollow, high shelf,
+// low shelf, high-pass. v12 and earlier chose among seven (no low shelf).
+const filterFromSlot = [0, 3, 4, 1, 5, 6, 7, 2];
+const fixedFilterFromSlot = [0, 3, 4, 1, 5, 6, 2];
 export const osc2IndependentTable = 65533, osc2LinkedTable = 65534;
 export function option(id: number, value: number) {
   const n = options(id);
@@ -92,7 +99,8 @@ export const modulatable = (id: number, _source?: number) => id >= 0 && (id < P.
 export const osc2Names = ['Sine', 'Triangle', 'Saw', 'Square', 'Noise', 'Current wavetable'] as const;
 export const validModSetting = (id: number, v: number) => Number.isInteger(v) && v >= 0 && v <= 65535 && ((id !== 7 && id !== 10 && id !== 14) || v === 0 || v === 65535) && (id !== 9 || v % 13107 === 0);
 /** Bipolar: signed sources move the target both ways around its base value. */
-export const bipolarSource = (source: number, p?: WavetablePatch) => source === S.TiltX || source === S.TiltY || source === S.Joystick || ((source === S.Lfo1 || source === S.Lfo2) && !p?.mod[source === S.Lfo1 ? 0 : 1][14]);
+/** A tilt source swings both ways unless the sound's rack makes it unipolar. */
+export const bipolarSource = (source: number, p?: WavetablePatch & {effects?: FxRack}) => ((source === S.TiltX || source === S.TiltY) && !p?.effects?.values[fxSharedRow]?.[source === S.TiltX ? fxShared.tiltX : fxShared.tiltY]) || source === S.Joystick || ((source === S.Lfo1 || source === S.Lfo2) && !p?.mod[source === S.Lfo1 ? 0 : 1][14]);
 
 export interface WavetableRoute {source: number; destination: number; depth: number}
 export interface WavetablePatch {parameters: number[]; mod: [number[], number[]]; routes: WavetableRoute[]}
@@ -102,8 +110,14 @@ const olderWavetableFormat = 'hexboard.wavetable.v9';
 const previousWavetableFormat = 'hexboard.wavetable.v10';
 // v11 stored the attack's root in Hz instead of a pitch offset from middle C.
 const rootWavetableFormat = 'hexboard.wavetable.v11';
-export const wavetableFormat = 'hexboard.wavetable.v12';
-const readableFormats: (string | undefined)[] = [wavetableFormat, rootWavetableFormat, previousWavetableFormat, olderWavetableFormat, legacyWavetableFormat];
+// v12 had a fixed +9.5 dB bell and a "bright shelf" that cut the lows 12 dB.
+const fixedFilterFormat = 'hexboard.wavetable.v12';
+export const wavetableFormat = 'hexboard.wavetable.v13';
+const readableFormats: (string | undefined)[] = [wavetableFormat, fixedFilterFormat, rootWavetableFormat, previousWavetableFormat, olderWavetableFormat, legacyWavetableFormat];
+/** Formats whose pitched layers are already ratio + cents. */
+const ratioFormats: (string | undefined)[] = [wavetableFormat, fixedFilterFormat, rootWavetableFormat];
+/** Formats whose attack pitch is already an offset from middle C. */
+const offsetFormats: (string | undefined)[] = [wavetableFormat, fixedFilterFormat];
 const defaultOsc1Level = 65535, defaultAmpVelocity = 65535;
 /** mono: Physical Strings' shared voice mode, priority and glide. */
 export interface WavetablePreset extends WavetablePatch {format: typeof wavetableFormat; name: string; effects: FxRack; table?: {id:string;name:string}; mono?: MonoConfig; attack?:AttackSample}
@@ -140,6 +154,7 @@ export function initialWavetable(): WavetablePatch {
   parameters[P.AttackPitch]=attackPitchCentre;
   parameters[P.Osc1Level]=defaultOsc1Level;
   parameters[P.AmpVelocity]=defaultAmpVelocity;
+  parameters[P.FilterGain]=defaultFilterGain;
   parameters[P.BeatRate]=16384;parameters[P.BodyLevel]=21845;parameters[P.NaturalTuned]=65535;parameters[P.BodyAir]=26000;
   const nums=[1,689,1351,8933],dens=[1,250,250,1000],weights=[19661,22937,14418,8519],decays=[65535,45875,29491,18350],pans=[27852,42925,17367,53411];
   for(let j=0;j<4;++j)parameters.splice(partialBase(j),7,0,32768,nums[j],dens[j],weights[j],decays[j],pans[j]);
@@ -163,8 +178,19 @@ export function retireIntervalUnits(p: WavetablePatch) {
   convert(P.Osc2Reserved, P.Osc2Coarse, P.Osc2RatioNum, P.Osc2RatioDen);
   for (let j = 0; j < 4; ++j) { const at = partialBase(j); convert(at, at + 1, at + 2, at + 3); }
   w[P.UnisonMode] = Math.floor((w[P.UnisonMode] * 2 + 32767) / 65535) === 1 ? optionValue(P.UnisonMode, 1) : 0;
-  for (const id of [P.UnisonReserved1, P.UnisonReserved2, P.UnisonReserved3, P.UnisonReserved4]) w[id] = 0;
-  p.routes = p.routes.map(r => r.source !== sourceCount && isReserved(r.destination) ? unused() : r);
+  // FilterGain's word held the stack's first setting.
+  for (const id of [P.FilterGain, P.UnisonReserved2, P.UnisonReserved3, P.UnisonReserved4]) w[id] = 0;
+  p.routes = p.routes.map(r => r.source !== sourceCount && (isReserved(r.destination) || r.destination === P.FilterGain) ? unused() : r);
+}
+/** Mirrors WavetableSynth::retireFixedFilterShapes: v12 and earlier chose among
+ * seven filters. The bell keeps its +9.5 dB, and the bright shelf, which turned
+ * the lows down 12 dB, becomes a low shelf at -12 dB. */
+export function retireFixedFilterShapes(p: WavetablePatch) {
+  const w = p.parameters;
+  let mode = fixedFilterFromSlot[Math.floor((w[P.FilterMode] * 6 + 32767) / 65535)];
+  w[P.FilterGain] = defaultFilterGain;
+  if (mode === 6) { mode = 7; w[P.FilterGain] = 1; }
+  w[P.FilterMode] = optionValue(P.FilterMode, mode);
 }
 /** Mirrors WavetableSynth::retireAttackRoot: v11 and earlier stored the attack's
  * root as 20 Hz to 2 kHz, used only by Follow note. The same root becomes an
@@ -185,11 +211,12 @@ export function wavetableFromUnknown(value: unknown): WavetablePreset {
     if (patch.parameters.length !== 100) throw Error('Invalid version 8 wavetable parameters.');
     patch.parameters.push(defaultOsc1Level, defaultAmpVelocity);
   }
-  if (p.format !== wavetableFormat && p.format !== rootWavetableFormat && patch.parameters.length === parameterCount) retireIntervalUnits(patch);
-  if (p.format !== wavetableFormat && patch.parameters.length === parameterCount) retireAttackRoot(patch);
+  if (!ratioFormats.includes(p.format) && patch.parameters.length === parameterCount) retireIntervalUnits(patch);
+  if (!offsetFormats.includes(p.format) && patch.parameters.length === parameterCount) retireAttackRoot(patch);
+  if (p.format !== wavetableFormat && patch.parameters.length === parameterCount) retireFixedFilterShapes(patch);
   if (!validWavetable(patch)) throw Error('This wavetable preset has invalid settings or routes.');
   const attack=validateAttack(p.attack);
-  if(p.format!==wavetableFormat&&p.format!==rootWavetableFormat&&p.format!==previousWavetableFormat&&attack?.encoding)throw Error('Use the current format for 32 kHz attacks.');
+  if(!ratioFormats.includes(p.format)&&p.format!==previousWavetableFormat&&attack?.encoding)throw Error('Use the current format for 32 kHz attacks.');
   if(attackDescriptor(attack)!==patch.parameters[P.AttackFrames]||(attack?sampleChecksum(attack.frames):0)!==attackCrc(patch))throw Error('The attack sample does not match this sound.');
   return {format: wavetableFormat, attack, name: p.name.trim(), table:validTableRef(p.table), effects:validateFx(p.effects ?? wavetableDefaultFx()), mono: validateMono(p.mono), ...patch};
 }
@@ -269,7 +296,7 @@ export const wavetableParameters: ParameterInfo[] = [
   {name: 'Filter mode', describe: v => filterNames[option(P.FilterMode, v)]},
   {name: 'Key track', describe: pct},
   // Right cutoff up and left down by this much (one octave each at full scale); negative swaps the sides.
-  {name: 'Stereo offset', describe: v => { const d = (v / 65535 - .5) * 2; return Math.abs(d) < .005 ? 'Centred' : `${d > 0 ? 'R' : 'L'} +${Math.abs(d).toFixed(2)} oct`; }},
+  {name: 'Stereo offset', describe: v => { const d = (v / 65535 - .5) * 2; return Math.abs(d) < .005 ? 'Centered' : `${d > 0 ? 'R' : 'L'} +${Math.abs(d).toFixed(2)} oct`; }},
   {name: 'Attack', describe: seconds},
   {name: 'Decay', describe: seconds},
   {name: 'Sustain', describe: pct},
@@ -294,7 +321,8 @@ export const wavetableParameters: ParameterInfo[] = [
   ...['Osc 2 numerator','Osc 2 denominator'].map(name=>({name,describe:(v:number)=>String(v)})),
   {name:'Unison mode',describe:v=>unisonNames[option(P.UnisonMode,v)]},
   {name:'Beat rate',describe:v=>`${((v/65535)**2*8).toFixed(2)} Hz between copies`},
-  ...Array.from({length:4},()=>({name:'Reserved',describe:(v:number)=>String(v)})),
+  {name:'Filter amount',describe:v=>{const db=filterGainDb(v);return `${db>.05?'+':db<-.05?'−':''}${Math.abs(db).toFixed(1)} dB`;}},
+  ...Array.from({length:3},()=>({name:'Reserved',describe:(v:number)=>String(v)})),
   {name:'Body level',describe:v=>`+${(v/65535*18).toFixed(1)} dB`},
   {name:'Natural → Tuned',describe:pct},
   {name:'Body movement',describe:v=>bodyMotionNames[option(P.BodyMotion,v)]},

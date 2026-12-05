@@ -11,7 +11,7 @@
 
 /* Signal flow rail */
 .wavetable-editor .wt-flow { position: relative; margin: 4px 0 10px; padding: 8px 8px 22px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-raised); }
-.wavetable-editor .wt-flow ol { display: grid; grid-template-columns: repeat(10, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+.wavetable-editor .wt-flow ol { display: grid; grid-template-columns: repeat(11, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
 .wavetable-editor .wt-flow li { position: relative; }
 .wavetable-editor .wt-flow li + li::before { content: ""; position: absolute; left: -12px; top: 50%; width: 12px; height: 2px; background: var(--border-strong); }
 .wavetable-editor .wt-flow li + li::after { content: ""; position: absolute; left: -5px; top: calc(50% - 3px); border: 4px solid transparent; border-left-color: var(--border-strong); }
@@ -20,7 +20,7 @@
 .wavetable-editor .wt-flow li[data-active] button { opacity: 1; border-color: var(--brand); background: var(--surface-accent); }
 .wavetable-editor .wt-flow-name { font-size: 11px; font-weight: 600; }
 .wavetable-editor .wt-flow-cost { font-size: 9px; color: var(--text-soft); font-variant-numeric: tabular-nums; }
-.wavetable-editor .wt-flow-sub { position: absolute; left: calc(40% + 4px); right: 8px; bottom: 5px; height: 12px; border: 1px dashed var(--border-strong); border-top: 0; border-radius: 0 0 8px 8px; opacity: .45; }
+.wavetable-editor .wt-flow-sub { position: absolute; left: calc(400% / 11 + 4px); right: 8px; bottom: 5px; height: 12px; border: 1px dashed var(--border-strong); border-top: 0; border-radius: 0 0 8px 8px; opacity: .45; }
 .wavetable-editor .wt-flow-sub[data-active] { opacity: 1; border-color: var(--wt-trace-2); }
 .wavetable-editor .wt-flow-sub span { position: absolute; left: 50%; bottom: -6px; transform: translateX(-50%); padding: 0 6px; background: var(--surface-raised); font-size: 9px; color: var(--text-soft); white-space: nowrap; }
 
@@ -51,6 +51,7 @@
 .wavetable-editor .wt-stage .knob-routes { height: auto; min-height: 11px; max-height: 24px; }
 .wavetable-editor .wt-stage:not([data-active]) > :not(legend):not(.wt-choice):not(.wt-stage-note) { opacity: .62; }
 .wavetable-editor .wt-stage[data-focused] { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+.wavetable-editor .wt-stage-fx[data-focused] .fx-rack { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
 .wavetable-editor .wt-stage legend { display: flex; align-items: center; gap: 6px; }
 .wavetable-editor .wt-cost { padding: 0 5px; border-radius: 8px; background: var(--surface-accent); color: var(--text-soft); font-weight: 600; letter-spacing: 0; text-transform: none; }
 .wavetable-editor .wt-stage-note { margin: 0; }
@@ -106,8 +107,8 @@
   .wavetable-editor .wt-stages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 720px) {
-  .wavetable-editor .wt-flow ol { grid-template-columns: repeat(5, minmax(0, 1fr)); row-gap: 8px; }
-  .wavetable-editor .wt-flow li:nth-child(6)::before, .wavetable-editor .wt-flow li:nth-child(6)::after { display: none; }
+  .wavetable-editor .wt-flow ol { grid-template-columns: repeat(6, minmax(0, 1fr)); row-gap: 8px; }
+  .wavetable-editor .wt-flow li:nth-child(7)::before, .wavetable-editor .wt-flow li:nth-child(7)::after { display: none; }
   .wavetable-editor .wt-flow-sub { display: none; }
   .wavetable-editor .wt-stages { grid-template-columns: minmax(0, 1fr); }
   .wavetable-editor .wt-stage, .wavetable-editor .wt-stage-oscillator { grid-column: auto; }

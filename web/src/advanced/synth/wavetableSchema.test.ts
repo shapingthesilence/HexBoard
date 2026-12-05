@@ -2,7 +2,7 @@ import {sampleChecksum} from './wavetableAttack.ts';
 import {describe, expect, it, vi} from 'vitest';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {P, S, partialBase, wavetableParameters, effectiveWavetable, factoryWavetablePresets, initialWavetable, option, optionValue, routeKey, routesUsed, sourceCount, validWavetable, wavetableFromUnknown, wavetableFromWords, wavetablePreset, wavetableWords, withRoute, wordCount, editCount, wavetableFormat, wavetableDefaultFx, driveCurve, driveGain, driveMakeup} from './wavetableSchema.ts';
+import {P, S, partialBase, wavetableParameters, effectiveWavetable, factoryWavetablePresets, initialWavetable, option, optionValue, routeKey, routesUsed, sourceCount, validWavetable, wavetableFromUnknown, wavetableFromWords, wavetablePreset, wavetableWords, withRoute, wordCount, editCount, wavetableFormat, wavetableDefaultFx, defaultFilterGain, driveCurve, driveGain, driveMakeup} from './wavetableSchema.ts';
 import {wavetableCapacityUs, wavetableCost, filterOpen} from './wavetableBudget.ts';
 import {defaultFx} from './schema.ts';
 import {fxRoutePatch} from './fxRouting.ts';
@@ -66,7 +66,7 @@ describe('wavetable DSP estimate', () => {
     expect(validWavetable(routed)).toBe(true); expect(wavetableCost(routed).us).toBe(base + 24);
     const open = initialWavetable(); open.parameters[P.Resonance] = 0; expect(filterOpen(open)).toBe(true);
     open.parameters[P.FilterStereo] = 20000; expect(filterOpen(open)).toBe(false);
-    expect(wavetableParameters[P.FilterStereo].describe(32768)).toBe('Centred');
+    expect(wavetableParameters[P.FilterStereo].describe(32768)).toBe('Centered');
     expect(wavetableParameters[P.FilterStereo].describe(65535)).toBe('R +1.00 oct');
     expect(wavetableParameters[P.FilterStereo].describe(0)).toBe('L +1.00 oct');
   });
@@ -224,7 +224,7 @@ it('recalls v10 interval units and stacks as ratio + cents', () => {
   w[P.SubReserved] = 0; w[P.SubCoarse] = 40000;                                           // cents; 1/2 ignored
   w[P.Osc2Reserved] = 43690; w[P.Osc2Coarse] = 32768 + 7 * 1024;                          // +7 steps
   w[partialBase(1)] = 21845;                                                              // ratio kept
-  w[P.UnisonMode] = 65535; w[P.UnisonReserved1] = 21845; w[P.UnisonReserved2] = 40000; w[P.UnisonReserved3] = 3; w[P.UnisonReserved4] = 2;
+  w[P.UnisonMode] = 65535; w[P.FilterGain] = 21845; w[P.UnisonReserved2] = 40000; w[P.UnisonReserved3] = 3; w[P.UnisonReserved4] = 2;
   old.routes[4] = {source: S.Lfo1, destination: P.UnisonReserved2, depth: 2000};
   const recalled = wavetableFromUnknown(old), r = recalled.parameters;
   expect(recalled.format).toBe(wavetableFormat);
@@ -257,4 +257,26 @@ it('upgrades v8 presets while preserving the sound and saves explicit zero contr
   migrated.parameters[P.AmpVelocity] = 0;
   expect(wavetableFromUnknown(JSON.parse(JSON.stringify(migrated)))).toEqual(migrated);
   expect(wavetableFromWords(wavetableWords(migrated)).parameters.slice(100)).toEqual([0, 0]);
+});
+it('recalls v12 sounds with their fixed bell and bright shelf as they sounded', () => {
+  const sound = wavetablePreset('Shelf', initialWavetable());
+  // v12 chose among seven filters: the bell was the third (two sixths of the scale), the bright shelf the sixth.
+  const old = (word: number) => { const copy = {...JSON.parse(JSON.stringify(sound)), format: 'hexboard.wavetable.v12'}; copy.parameters[P.FilterMode] = word; copy.parameters[P.FilterGain] = 0; delete copy.effects; return wavetableFromUnknown(copy).parameters; };
+  const bell = old(21845), shelf = old(54612), high = old(65535), band = old(32767);
+  expect([option(P.FilterMode, bell[P.FilterMode]), bell[P.FilterGain]]).toEqual([4, defaultFilterGain]);
+  expect(wavetableParameters[P.FilterGain].describe(bell[P.FilterGain])).toBe('+9.5 dB');
+  // The bright shelf turned the lows down 12 dB: a low shelf at -12 dB.
+  expect([option(P.FilterMode, shelf[P.FilterMode]), wavetableParameters[P.FilterGain].describe(shelf[P.FilterGain])]).toEqual([7, '−12.0 dB']);
+  expect([option(P.FilterMode, high[P.FilterMode]), option(P.FilterMode, band[P.FilterMode])]).toEqual([2, 1]);
+  // A current sound keeps the words it has, and new sounds start with the bell's former amount.
+  const now = wavetablePreset('Now', initialWavetable()); now.parameters[P.FilterMode] = optionValue(P.FilterMode, 6); now.parameters[P.FilterGain] = 12345;
+  expect(wavetableFromUnknown(JSON.parse(JSON.stringify(now))).parameters[P.FilterGain]).toBe(12345);
+  expect(initialWavetable().parameters[P.FilterGain]).toBe(defaultFilterGain);
+  expect(wavetableParameters[P.FilterGain].describe(32768)).toBe('0.0 dB');
+});
+it('counts the FX rack as its own stage of the DSP estimate', () => {
+  const dry = wavetablePreset('Dry', {...initialWavetable(), effects: defaultFx()}), wet = {...dry, effects: {...defaultFx(), order: [2, 7]}};
+  expect(wavetableCost(dry).stages.fx).toBe(0);
+  expect(wavetableCost(wet).stages.fx).toBe(280);expect(wavetableCost(wet).stages.output).toBe(0);
+  expect(wavetableCost(wet).us - wavetableCost(dry).us).toBe(280);
 });
