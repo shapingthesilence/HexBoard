@@ -51,23 +51,48 @@ export const velocityEngines = [
 export type PhysicalVelocityEngine = typeof velocityEngines[number]["id"];
 export const fxSourceIds=[3,4,6,7,8];
 // Mirrors Advanced src/synth/fx_rack.h: effects 1-4 use rows 0-3, row 4 is
-// Body EQ, Filter (5) row 5 and Ensemble (6) row 6.
+// Body EQ, Filter (5) row 5, Ensemble (6) row 6 and EQ (7) row 7. Row 8 holds
+// what every sound has whatever its rack contains: input gain, room size and
+// the two tilt sources' polarity.
 export const fxTargetIds=[0,1,4,5,6,8,9,10,12,13,14,20,21,22,24,25];
-export const fxSlotCount=6,fxRouteCount=fxTargetIds.length*5;
-export const fxRow=(id:number)=>id>=5?id:id-1;
-export const roomFxSchema = 18;
+export const fxSlotCount=7,fxEffectCount=7,fxRowCount=9,fxRouteCount=fxTargetIds.length*5;
+export const fxEq=7,fxSharedRow=8;
+export const fxShared={inputGain:0,roomSize:1,tiltX:2,tiltY:3} as const;
+/** The effect id that names the shared row's values in the helpers below. */
+export const sharedFx=0;
+export const fxRow=(id:number)=>id===sharedFx?fxSharedRow:id>=5?id:id-1;
+// 19: decay runs 50 ms to 8 s on an exponential knob, Room size is its own
+// value, and the rack gained EQ, input gain and tilt polarity.
+export const roomFxSchema = 19;
+export const fxInputUnity=41285;
+/** Stored tilt polarity: bipolar, then the three unipolar readings. */
+export const tiltPolarities=["Bipolar","Either way","Positive tilt only","Negative tilt only"] as const;
 export interface FxRack { room?: true; order: number[]; values: number[][]; steps:number[]; routes?:number[] }
-export const defaultFx = (): FxRack => ({room:true,order:[],routes:Array(fxRouteCount).fill(0),steps:Array.from({length:16},(_,i)=>i%2?0:65535),values:[[20000,16000,0,0],[24000,16413,35535,65535],[26214,35000,6000,47],[18000,22000,18000,0],[0,32768,32768,18000],[65535,0,65535,0],ensembleDefaults()]});
+export const eqDefaults=()=>[32768,32768,32768,32768];
+export const sharedFxDefaults=()=>[fxInputUnity,65535,0,0];
+export const defaultFx = (): FxRack => ({room:true,order:[],routes:Array(fxRouteCount).fill(0),steps:Array.from({length:16},(_,i)=>i%2?0:65535),values:[[20000,16000,0,0],[24000,48589,35535,65535],[26214,35000,6000,47],[18000,22000,18000,0],[0,32768,32768,18000],[65535,0,65535,0],ensembleDefaults(),eqDefaults(),sharedFxDefaults()]});
 // Mix 50%, width, voices (0: Duo, 1: Quad) and rate ×1.
 export const ensembleDefaults=()=>[32768,52000,0,32768];
+// A control is a parameter of its own effect's row unless `shared` puts it in
+// the shared row (Room size sits with the reverb but belongs to every rack).
 export const effectTypes = [
   {id:1,name:"Distortion",controls:["Drive","Mix","Output"],params:[0,1,3]},
-  {id:2,name:"Reverb",controls:["Amount","Decay","Tone","Width"]},
+  {id:2,name:"Reverb",controls:["Amount","Decay","Room size","Tone","Width"],params:[0,1,fxShared.roomSize,2,3],shared:[2]},
   {id:3,name:"Volume Steps",controls:["Tempo","Depth","Smoothing"]},
   {id:4,name:"Chorus",controls:["Mix","Rate","Depth"]},
   {id:5,name:"Filter",controls:["Cutoff","Resonance","Mix"]},
-  {id:6,name:"Ensemble",controls:["Mix","Width","Rate"],params:[0,1,3]}
-] as {id:number;name:string;controls:string[];params?:number[]}[];
+  {id:6,name:"Ensemble",controls:["Mix","Width","Rate"],params:[0,1,3]},
+  {id:7,name:"EQ",controls:["Low","Mid","Mid freq","High"]}
+] as {id:number;name:string;controls:string[];params?:number[];shared?:number[]}[];
+export const effectName=(id:number)=>id===sharedFx?"Rack":effectTypes[id-1].name;
+// Reverb decay and room size, as the board maps them (fx_rack.h).
+export const roomDecaySeconds=(word:number)=>.05*2**(7.321928*word/65535);
+export const roomDecayWord=(seconds:number)=>Math.round(65535*Math.max(0,Math.min(1,Math.log2(seconds/.05)/7.321928)));
+export const roomScale=(word:number)=>.1+.9*word/65535;
+/** Input gain: silence at 0, unity at fxInputUnity, +12 dB at full scale. */
+export const inputGainDb=(word:number)=>word===0?-Infinity:word===fxInputUnity?0:20*Math.log10(4*(word/65535)**3);
+export const eqGainDb=(word:number)=>(2*word/65535-1)*12.0412;
+export const eqMidHz=(word:number)=>200*2**(5.321928*word/65535);
 export const ensembleVoices=["Duo","Quad"] as const;
 // Mirrors Advanced src/synth/fx_rack.h. Drive is 0 to +48 dB into the shaper;
 // the board also turns the shaped signal down as Drive rises, so the knob
@@ -75,18 +100,19 @@ export const ensembleVoices=["Duo","Quad"] as const;
 // way around 32768. A stored 0 (sounds saved before Output existed) is unity.
 export const distortionDriveDb=48.165,distortionOutputDb=18.062,distortionOutput=3,distortionUnity=32768;
 const isDistortionOutput=(id:number,param:number)=>id===1&&param===distortionOutput;
+const isEqGain=(id:number,param:number)=>id===fxEq&&param!==2;
 /** The knob position for a stored rack value, and the value to store for a knob position. */
 export const fxKnobValue=(id:number,param:number,stored:number)=>isDistortionOutput(id,param)&&stored===0?distortionUnity:stored;
 export const fxStoredValue=(id:number,param:number,knob:number)=>isDistortionOutput(id,param)?Math.max(1,knob):knob;
 /** Where a double-click returns an effect knob, when that is not its minimum. */
-export const fxNeutral=(id:number,param:number)=>isDistortionOutput(id,param)?distortionUnity:undefined;
+export const fxNeutral=(id:number,param:number)=>isDistortionOutput(id,param)?distortionUnity:id===fxEq?32768:id===sharedFx?sharedFxDefaults()[param]:undefined;
 export function validateFx(value: unknown): FxRack {
   const f=value as FxRack;
-  if(!f || !Array.isArray(f.order) || f.order.length>fxSlotCount || new Set(f.order).size!==f.order.length || f.order.some(id=>!Number.isInteger(id)||id<1||id>fxSlotCount) || !Array.isArray(f.values) || ![5,6,7].includes(f.values.length) || f.values.some(row=>!Array.isArray(row)||row.length!==4||row.some(v=>!Number.isInteger(v)||v<0||v>65535)))throw Error("Invalid effect rack.");
+  if(!f || !Array.isArray(f.order) || f.order.length>fxSlotCount || new Set(f.order).size!==f.order.length || f.order.some(id=>!Number.isInteger(id)||id<1||id>fxEffectCount) || !Array.isArray(f.values) || ![5,6,7,fxRowCount].includes(f.values.length) || f.values.some(row=>!Array.isArray(row)||row.length!==4||row.some(v=>!Number.isInteger(v)||v<0||v>65535)))throw Error("Invalid effect rack.");
   const steps=f.steps??defaultFx().steps;if(!Array.isArray(steps)||steps.length!==16||steps.some(v=>!Number.isInteger(v)||v<0||v>65535))throw Error("Invalid volume steps.");
   // Earlier racks gain a bypass-neutral filter and default ensemble; new
   // targets are appended, so earlier routes keep their positions.
-  const values=f.values.map(row=>[...row]);if(values.length===5)values.push([65535,0,65535,0]);if(values.length===6)values.push(ensembleDefaults());
+  const values=f.values.map(row=>[...row]),current=values.length===fxRowCount;if(values.length===5)values.push([65535,0,65535,0]);if(values.length===6)values.push(ensembleDefaults());
   if(values[5][3]>2)throw Error("Invalid filter mode.");if(values[6][2]>1)throw Error("Invalid ensemble voices.");
   const given=f.routes??[];const routes=given.length===70?[...given,...Array(fxRouteCount-70).fill(0)]:f.routes??Array(fxRouteCount).fill(0);if(!Array.isArray(routes)||routes.length!==fxRouteCount||routes.some(v=>!Number.isInteger(v)||v<-65536||v>65536)||fxTargetIds.some((_,t)=>routes.slice(t*5,t*5+5).filter(Boolean).length>4))throw Error("Invalid global FX modulation.");
   const convertedRoutes = [...routes];
@@ -99,13 +125,26 @@ export function validateFx(value: unknown): FxRack {
     const toneRoute = fxTargetIds.indexOf(6) * fxSourceIds.length;
     for (let i = toneRoute; i < toneRoute + fxSourceIds.length; ++i) convertedRoutes[i] = -convertedRoutes[i] || 0;
   }
+  if(!current){
+    // Racks saved before schema 19 had decay on a linear 0.2 to 8 s knob and a
+    // room that shrank with it below one second. Keep both as they sounded.
+    const seconds=.2+7.8*values[1][1]/65535;
+    values[1][1]=roomDecayWord(seconds);
+    values.push(eqDefaults(),sharedFxDefaults());
+    values[fxSharedRow][fxShared.roomSize]=Math.round(65535*(Math.max(.2,Math.min(1,seconds))-.1)/.9);
+  }
+  if(values[fxSharedRow][fxShared.tiltX]>3||values[fxSharedRow][fxShared.tiltY]>3)throw Error("Invalid tilt polarity.");
   return {room:true,order:[...f.order],values,steps:[...steps],routes:convertedRoutes};
 }
 export function effectDescription(id:number,index:number,value:number) {
   const v=value/65535;
   if(id===1 && index===0)return `+${(distortionDriveDb*v).toFixed(1)} dB`;
   if(isDistortionOutput(id,index)){const db=value===0?0:(value-distortionUnity)/32767*distortionOutputDb;return `${db>0?"+":db<0?"−":""}${Math.abs(db).toFixed(1)} dB`;}
-  if(id===2&&index===1)return `${Math.round(200+7800*v)} ms`;
+  if(id===2&&index===1){const s=roomDecaySeconds(value);return s<1?`${Math.round(s*1000)} ms`:`${s.toFixed(s<3?2:1)} s`;}
+  if(id===sharedFx&&index===fxShared.roomSize)return `${Math.round(roomScale(value)*100)}%`;
+  if(id===sharedFx&&index===fxShared.inputGain){const db=inputGainDb(value);return db===-Infinity?"−∞ dB":`${db>0?"+":db<0?"−":""}${Math.abs(db).toFixed(1)} dB`;}
+  if(isEqGain(id,index)){const db=eqGainDb(value);return `${db>.05?"+":db<-.05?"−":""}${Math.abs(db).toFixed(1)} dB`;}
+  if(id===fxEq&&index===2){const hz=eqMidHz(value);return hz>=1000?`${(hz/1000).toFixed(2)} kHz`:`${Math.round(hz)} Hz`;}
   if(id===3&&index===0)return `${Math.round(40+200*v)} BPM`;
   if(id===4 && index===1)return `${(.1+2.9*v).toFixed(2)} Hz`;
   if(id===6 && index===3)return `×${(2**(2*(v-.5))).toFixed(2)}`;

@@ -18,7 +18,7 @@ import {P as WavetableParameter,attackCrc,tableCrc,wavetablePreset,wavetableEngi
 import type {SynthProgress} from './progress.ts';
 import type { MidiTransport } from "../../midi/types.ts";
 import { decodePresetSyncFrame, encodeDefaultPresetSyncFrame, encodeU14, encodeU21, decodeU14, decodeU21 } from "../../protocol/index.ts";
-import { physicalPresetFromUnknown, modulationSettingCount, defaultSample, defaultSampleLoop, validateSample, type SampleLoop, type SampleExciter, defaultModulation, validateModulation, type ModulationSources, defaultFx, validateFx, roomFxSchema, fxSlotCount, fxRouteCount, type FxRack, type PhysicalPreset, type PhysicalVelocityEngine, encodeLogPitchHz } from "./schema.ts";
+import { physicalPresetFromUnknown, modulationSettingCount, defaultSample, defaultSampleLoop, validateSample, type SampleLoop, type SampleExciter, defaultModulation, validateModulation, type ModulationSources, defaultFx, validateFx, roomFxSchema, fxSlotCount, fxRowCount, fxRouteCount, type FxRack, type PhysicalPreset, type PhysicalVelocityEngine, encodeLogPitchHz } from "./schema.ts";
 
 export interface PresetCatalogState {phase:number;action:number;error?:number;awaiting?:boolean;slot:number;medium:0|1|2;progress:number;mask:number;elapsedMs:number;maxSliceUs:number;engine:number;folder:number;capacity:number;folderCapacity:number;heapMin:number}
 export interface DevicePresetFolder {index:number;name:string;mask:number}
@@ -79,12 +79,12 @@ export function decodePhysicalExpression(p: number[]): PhysicalExpression {
   return { key: key === 16383 ? null : key, held: Boolean(p[3]), velocity: p[4], pressure, release: p[8], peak: Math.min(4, meterValue(peak)), limiter: Math.min(1, meterValue(limiter)) };
 }
 // Order bytes, then values, volume steps and global routes as 3-byte U21.
-const fxValuesAt=1+fxSlotCount,fxStepsAt=fxValuesAt+7*4*3,fxRoutesAt=fxStepsAt+16*3,fxBytes=fxRoutesAt+fxRouteCount*3;
+const fxValuesAt=1+fxSlotCount,fxStepsAt=fxValuesAt+fxRowCount*4*3,fxRoutesAt=fxStepsAt+16*3,fxBytes=fxRoutesAt+fxRouteCount*3;
 export function decodeFx(payload:number[]): FxRack {
   if(payload.length!==fxBytes||payload[0]!==roomFxSchema)throw Error("Unsupported FX response. Update Advanced firmware.");
   const padded=payload.slice(1,fxValuesAt), end=padded.indexOf(0);
   if(end>=0 && padded.slice(end).some(id=>id!==0))throw Error("Invalid effect order.");
-  return validateFx({room:true,steps:Array.from({length:16},(_,i)=>decodeU21(payload.slice(fxStepsAt+i*3,fxStepsAt+3+i*3))),order:padded.filter(Boolean),routes:Array.from({length:fxRouteCount},(_,i)=>decodeU21(payload.slice(fxRoutesAt+i*3,fxRoutesAt+3+i*3))-65536),values:Array.from({length:7},(_,i)=>Array.from({length:4},(_,j)=>decodeU21(payload.slice(fxValuesAt+(i*4+j)*3,fxValuesAt+3+(i*4+j)*3))))});
+  return validateFx({room:true,steps:Array.from({length:16},(_,i)=>decodeU21(payload.slice(fxStepsAt+i*3,fxStepsAt+3+i*3))),order:padded.filter(Boolean),routes:Array.from({length:fxRouteCount},(_,i)=>decodeU21(payload.slice(fxRoutesAt+i*3,fxRoutesAt+3+i*3))-65536),values:Array.from({length:fxRowCount},(_,i)=>Array.from({length:4},(_,j)=>decodeU21(payload.slice(fxValuesAt+(i*4+j)*3,fxValuesAt+3+(i*4+j)*3))))});
 }
 export function decodeModulation(payload:number[]):ModulationSources {
   const n=modulationSettingCount;if(payload.length!==1+3*(n+66)||payload[0]!==17)throw Error("Update Advanced firmware for Pitch Spring.");
@@ -402,9 +402,10 @@ export class PhysicalSynthClient {
     }catch(error){try{await this.cancelVoiceTest();}catch{/* Disconnect leaves a bounded, muted device test. */}throw error;}
     finally{this.onProgress?.();}
   }
-  async start(instrument = 2, samplerSource?:number) {
+  /** `label` replaces the progress text when the start has a more specific reason than preparing the engine. */
+  async start(instrument = 2, samplerSource?:number, label?:string) {
     if(samplerSource!==undefined&&(instrument!==6||!Number.isInteger(samplerSource)||samplerSource<0||samplerSource>=16384||samplerSource%8192>1025||samplerSource===8193))throw Error('Invalid sampler instrument.');
-    this.previewNeedsStartup=true;const startedAt=Date.now();this.onProgress?.({label:`Preparing ${engineNames[instrument]??'synth'}…`,startedAt,expectedMs:prepareEstimate(instrument,this.voiceLimit)});
+    this.previewNeedsStartup=true;const startedAt=Date.now();this.onProgress?.({label:label??`Preparing ${engineNames[instrument]??'synth'}…`,startedAt,expectedMs:prepareEstimate(instrument,this.voiceLimit)});
     try{let state=await this.request(1,samplerSource===undefined?[instrument]:[instrument,...encodeU14(samplerSource)]);while(state.state==='loading'){
       if(Date.now()-startedAt>(instrument===6?90000:45000))throw Error('The synth did not become playable. Retry the connection.');await new Promise(r=>setTimeout(r,50));
       try{state=await this.request(0);}catch(error){if(Date.now()-startedAt>(instrument===6?90000:45000))throw error;}

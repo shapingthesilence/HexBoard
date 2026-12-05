@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {ModSourceEditor,envelopePoints,lfoWave,lfoPicturePath,lfoPictureCaption} from './ModSourceEditor.tsx';
+import {ModSourceEditor,envelopePoints,lfoWave,lfoPicturePath,lfoPictureCaption,lfoStart} from './ModSourceEditor.tsx';
 import {modulationRouteCount,canAssignModulation,defaultModulation,validateModulation,physicalPresetFromUnknown,initialPreset,effectiveParameters} from './schema.ts';
 import {decodeModulation} from './client.ts';
 import {encodeU21} from '../../protocol/index.ts';
@@ -25,8 +25,21 @@ describe('Editable envelope and LFO sources',()=>{
     // A sine crosses its centre line twice in one cycle (start, middle) and ends where it began.
     const sine=ys(lfoPicturePath(0,0,false));expect(sine[0]).toBeCloseTo(50);expect(sine[40]).toBeCloseTo(14);expect(sine[80]).toBeCloseTo(50);expect(sine[120]).toBeCloseTo(86);expect(sine[160]).toBeCloseTo(50);
     expect(ys(lfoPicturePath(0,.25,false))[0]).toBeCloseTo(14);
-    // Unipolar keeps the same swing above the baseline.
-    const up=ys(lfoPicturePath(0,0,true));expect(Math.max(...up)).toBeCloseTo(86);expect(Math.min(...up)).toBeCloseTo(14);
+    // Unipolar keeps the same swing above the baseline, and starts on it.
+    const up=ys(lfoPicturePath(0,0,true));expect(Math.max(...up)).toBeCloseTo(86);expect(Math.min(...up)).toBeCloseTo(14);expect(up[0]).toBeCloseTo(86);expect(up[80]).toBeCloseTo(14);
+    // Every shape starts at the knob's own setting: the centre line when
+    // bipolar (rising where the shape can), the baseline when unipolar. A
+    // square starts high when bipolar, and a falling ramp at its top.
+    for(const shape of [0,1,2,3])expect(ys(lfoPicturePath(shape,0,false))[0]).toBeCloseTo(50);
+    for(const shape of [0,1,2])expect(ys(lfoPicturePath(shape,0,false))[10]).toBeLessThan(50);
+    expect(ys(lfoPicturePath(3,0,false))[10]).toBeGreaterThan(50);expect(ys(lfoPicturePath(4,0,false))[0]).toBeCloseTo(14);
+    for(const shape of [0,1,2,4])expect(ys(lfoPicturePath(shape,0,true))[0]).toBeCloseTo(86);
+    expect(ys(lfoPicturePath(3,0,true))[0]).toBeCloseTo(14);expect(ys(lfoPicturePath(4,0,true))[100]).toBeCloseTo(14);
+    expect([lfoStart(0,true),lfoStart(1,false),lfoStart(2,false),lfoStart(4,true),lfoStart(5,true)]).toEqual([.75,.25,.5,.5,0]);
+    // Smoothing shows in the picture: random steps become glides from rest, and a square loses its corners.
+    const steps=ys(lfoPicturePath(5,0,false,0,4)),glides=ys(lfoPicturePath(5,0,false,.1,4));
+    expect(new Set(steps.slice(0,160)).size).toBe(8);expect(new Set(glides).size).toBeGreaterThan(80);expect(glides[0]).toBeCloseTo(50);
+    const square=ys(lfoPicturePath(4,0,true,.05,1));expect(square[0]).toBeCloseTo(86);expect(square[81]).toBeGreaterThan(square[90]);expect(square[160]).toBeLessThan(40);
     expect(new Set(ys(lfoPicturePath(5,0,false)).slice(0,160)).size).toBe(8);
     expect(lfoPictureCaption(0,.5)).toBe('One cycle · 2.00 s');expect(lfoPictureCaption(1,4)).toBe('One cycle · 250 ms');expect(lfoPictureCaption(5,2)).toBe('8 random values · a new one every 500 ms');
   });
@@ -34,6 +47,11 @@ describe('Editable envelope and LFO sources',()=>{
     const props={settings:defaultModulation().settings,onChange:()=>{},onClose:()=>{},onAssign:()=>{},disabled:false,renderControl:(_id:number,label:string)=>createElement('span',{},label)};
     const env=renderToStaticMarkup(createElement(ModSourceEditor,{...props,source:5}));expect(env).toContain('Envelope editor');for(const label of ['Attack','Decay','Sustain','Release','Delay','Hold','Loop attack / decay while held','Envelope attack curve','Envelope decay curve','Envelope release curve','Swell','Assign to controls'])expect(env).toContain(label);expect(env).not.toContain('<details');
     const lfo=renderToStaticMarkup(createElement(ModSourceEditor,{...props,source:6}));for(const label of ['LFO editor','Sine','Random','Restart each note','Free running','Delay','Fade in','Smoothing','Bipolar','Unipolar','One cycle'])expect(lfo).toContain(label);expect(lfo).not.toContain('<details');expect(lfo).not.toContain('Positive only');
+    // A tilt source offers its polarity; the unipolar direction appears once unipolar is chosen.
+    const tilt=(mode:number)=>renderToStaticMarkup(createElement(ModSourceEditor,{...props,source:3,tilt:{mode,onChange:()=>{}}}));
+    for(const label of ['Tilt polarity','Bipolar','Unipolar'])expect(tilt(0)).toContain(label);expect(tilt(0)).not.toContain('Unipolar tilt direction');
+    for(const label of ['Unipolar tilt direction','Either way','Positive tilt only','Negative tilt only','0 to +1'])expect(tilt(2)).toContain(label);
+    expect(renderToStaticMarkup(createElement(ModSourceEditor,{...props,source:3}))).not.toContain('Tilt polarity');
     const points=envelopePoints(props.settings);expect(points[0]).toEqual([10,86]);expect(points[6][0]).toBeCloseTo(290);expect(lfoWave(0,.25)).toBe(1);expect(lfoWave(4,.75)).toBe(-1);
   });
 });

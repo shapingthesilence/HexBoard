@@ -1,15 +1,18 @@
 import {useState} from 'react';
 import {Knob,KnobValue,sourceColors,sourceShortNames} from './SynthControls.tsx';
 import {depthParser,depthPercent,readoutParser} from './valueEntry.ts';
-import {effectDescription,effectTypes,physicalSources,fxRow,fxSourceIds,fxTargetIds,fxKnobValue,fxStoredValue,fxNeutral,type FxRack} from './schema.ts';
+import {effectDescription,effectName,physicalSources,fxRow,fxSourceIds,fxTargetIds,fxKnobValue,fxStoredValue,fxNeutral,sharedFx,type FxRack} from './schema.ts';
 import {fxRouteDepth,fxRoutePatch} from './fxRouting.ts';
 import {RouteChip,RouteMenu,SourceMenu,dropDepth} from './modulationGestures.tsx';
 import {PreviewSelect} from './SynthVisualPreview.tsx';
 export interface FxTargeting {tool:'value'|'modulate';source:number;values:number[];finish:()=>void;focus?:()=>void;previewSource?:(source:number)=>number}
-export function FxModControl({rack,id,param,label,busy,onChange,targeting,canApply,onPreview}:{rack:FxRack;id:number;param:number;label:string;busy:boolean;onChange:(rack:FxRack)=>void;targeting?:FxTargeting;canApply:(rack:FxRack)=>boolean;onPreview?:(rack?:FxRack)=>void}){
+/** One rack knob. `id` is the effect whose card shows it; `shared` says its value
+ * lives in the rack's shared row instead of that effect's own (Room size on
+ * the reverb, and the input gain, which has no card: `id` sharedFx). */
+export function FxModControl({rack,id:card,param,label,shared=card===sharedFx,busy,onChange,targeting,canApply,onPreview}:{rack:FxRack;id:number;param:number;label:string;shared?:boolean;busy:boolean;onChange:(rack:FxRack)=>void;targeting?:FxTargeting;canApply:(rack:FxRack)=>boolean;onPreview?:(rack?:FxRack)=>void}){
  const [menu,setMenu]=useState<{source:number;x:number;y:number}>(),[sourceMenu,setSourceMenu]=useState<{x:number;y:number}>();
- const row=fxRow(id),destination=row*4+param;
- const fullLabel=`${effectTypes[id-1].name} ${label}`;
+ const id=shared?sharedFx:card,row=fxRow(id),destination=row*4+param;
+ const fullLabel=card===sharedFx?label:`${effectName(card)} ${label}`;
  const source=targeting?.source??-1,assigning=targeting?.tool==='modulate',modulatable=fxSourceIds.includes(source)&&fxTargetIds.includes(destination);
  const depth=fxRouteDepth(rack,destination,source),base=fxKnobValue(id,param,rack.values[row][param]);
  const routes=fxSourceIds.map(i=>({i,label:physicalSources[i],depth:fxRouteDepth(rack,destination,i),bipolar:[3,4,6,7].includes(i)})).filter(r=>r.depth);

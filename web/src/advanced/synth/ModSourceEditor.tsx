@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from "react";
-import { modulationSeconds, modulationRate, physicalSources } from "./schema.ts";
+import { modulationSeconds, modulationRate, physicalSources, tiltPolarities } from "./schema.ts";
 import { CurvedEnvelope } from "./CurvedEnvelope.tsx";
 import { curveBend, curveWord, linearCurveWord } from "./envelopeCurve.ts";
 /** Curve words in the 18-word Modulators layout (Advanced src/synth/modulators.h). */
@@ -7,6 +7,8 @@ export const curveSettings={attack:6,decay:16,release:17} as const;
 
 /** Plain-language behavior of the touch and tilt sources, shown as a source-button tooltip. */
 export const modSourceHelp=(source:number)=>source===0?"Note-on velocity follows your selected velocity engine. Positive modulation adds more as you strike harder.":source===1?"Continuous key pressure follows the velocity engine’s pressure mode. Route it to a continuous sound control.":source===2?"Note-off velocity acts on release. Useful for damping and release time.":"Signed tilt around your captured neutral position. Tilting either way moves the destination in that direction; negative depth reverses it.";
+/** What a tilt source sends in each polarity (the board applies it to every destination of that tilt). */
+export const tiltPolarityHelp=(mode:number)=>mode===1?"Rises from zero as the board tilts either way from your neutral position.":mode===2?"Rises from zero as the board tilts the positive way; the other way does nothing.":mode===3?"Rises from zero as the board tilts the negative way; the other way does nothing.":"Swings both ways around your captured neutral position. Tilting either way moves the destination in that direction; negative depth reverses it.";
 const shapes=["Sine","Triangle","Rise","Fall","Square","Random"];
 export const timeValue=(seconds:number)=>seconds<=.001?0:Math.round(Math.max(0,Math.min(1,Math.log(seconds/.001)/9.903488))*65535);
 export function envelopePoints(s:number[]) {
@@ -16,17 +18,34 @@ export function envelopePoints(s:number[]) {
 }
 /** The LFO picture shows exactly one cycle, starting at the Phase setting; Random draws eight values, one per cycle. */
 export const lfoPictureCycles=(shape:number)=>shape===5?8:1;
-export function lfoPicturePath(shape:number,phase:number,unipolar:boolean){
-  const cycles=lfoPictureCycles(shape);
-  return Array.from({length:161},(_,i)=>{const w=lfoWave(shape,i/160*cycles+phase);return `${i?"L":"M"}${10+i*1.75},${unipolar?86-(w+1)*36:50-w*36}`;}).join(" ");
+/** Mirrors Modulators::kLfoStart: where each shape starts with Phase at zero,
+ * so a note begins at the knob's own setting. Bipolar shapes start at their
+ * centre, rising where they can; unipolar ones at their lowest point. Square
+ * has no centre and starts high when bipolar; a falling ramp starts at its top. */
+const lfoStarts=[[0,.75],[.25,0],[.5,0],[.5,0],[0,.5],[0,0]];
+export const lfoStart=(shape:number,unipolar:boolean)=>lfoStarts[shape]?.[unipolar?1:0]??0;
+/** The picture's values, left to right: the wave from its start phase, in the
+ * range the board sends (0 to 1 when unipolar), run through the Smoothing
+ * setting's one-pole glide from rest as a note would hear it. `smoothing` is
+ * the glide's time constant and `seconds` the time the picture spans. */
+export function lfoPictureValues(shape:number,phase:number,unipolar:boolean,smoothing=0,seconds=1){
+  const cycles=lfoPictureCycles(shape),start=phase+lfoStart(shape,unipolar),dt=seconds/160,alpha=smoothing>0?dt/(dt+smoothing):1;
+  let held=0;
+  return Array.from({length:161},(_,i)=>{const w=lfoWave(shape,i/160*cycles+start),target=unipolar?.5+.5*w:w;held=i?held+(target-held)*alpha:smoothing>0?0:target;return held;});
 }
+export function lfoPicturePath(shape:number,phase:number,unipolar:boolean,smoothing=0,seconds=1){
+  return lfoPictureValues(shape,phase,unipolar,smoothing,seconds).map((v,i)=>`${i?"L":"M"}${10+i*1.75},${(unipolar?86-v*72:50-v*36).toFixed(2)}`).join(" ");
+}
+/** Smoothing's time constant in seconds (Modulators::Config::resolve). */
+export const lfoSmoothingSeconds=(word:number)=>.5*word/65535;
 /** How long the picture's width lasts, in words. */
 export function lfoPictureCaption(shape:number,rateHz:number){
   const seconds=1/rateHz,time=seconds<1?`${Math.round(seconds*1000)} ms`:`${seconds.toFixed(seconds<10?2:1)} s`;
   return shape===5?`8 random values · a new one every ${time}`:`One cycle · ${time}`;
 }
 export function lfoWave(shape:number,phase:number){const p=phase-Math.floor(phase);return shape===0?Math.sin(p*2*Math.PI):shape===1?1-4*Math.abs(p-.5):shape===2?2*p-1:shape===3?1-2*p:shape===4?p<.5?1:-1:Math.sin(Math.floor(phase)*13.7);}
-export function ModSourceEditor({source,title=source===5?"Envelope":physicalSources[source],settings:s,onChange,onClose,onAssign,disabled,renderControl}:{source:number;title?:string;settings:number[];onChange:(id:number,value:number)=>void;onClose:()=>void;onAssign:()=>void;disabled:boolean;renderControl:(id:number,label:string)=>ReactNode}){
+/** `tilt` gives a tilt source its polarity choice (stored with the sound's rack). */
+export function ModSourceEditor({source,title=source===5?"Envelope":physicalSources[source],settings:s,onChange,onClose,onAssign,disabled,renderControl,tilt}:{source:number;title?:string;settings:number[];onChange:(id:number,value:number)=>void;onClose:()=>void;onAssign:()=>void;disabled:boolean;renderControl:(id:number,label:string)=>ReactNode;tilt?:{mode:number;onChange:(mode:number)=>void}}){
   const root=useRef<HTMLDivElement>(null);const close=useRef(onClose);close.current=onClose;
   useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.key==="Escape")close.current();};const outside=(e:PointerEvent)=>{if(e.target instanceof Element&&!root.current?.contains(e.target)&&!e.target.closest(".modulation-toolbar"))close.current();};document.addEventListener("keydown",key);document.addEventListener("pointerdown",outside);root.current?.focus();return()=>{document.removeEventListener("keydown",key);document.removeEventListener("pointerdown",outside);};},[source]);
   const points=envelopePoints(s),shape=Math.round(s[9]/13107);
@@ -37,7 +56,8 @@ export function ModSourceEditor({source,title=source===5?"Envelope":physicalSour
   const envPath=`M${points[0].join(',')} `+points.slice(1).map(([x,y],i)=>{
     const [px,py]=points[i];return Array.from({length:12},(_,j)=>{const t=(j+1)/12;const f=curve>=0?t+curve*(t*t-t):t-curve*((1-(1-t)*(1-t))-t);return `L${(px+(x-px)*t).toFixed(1)},${(py+(y-py)*f).toFixed(1)}`;}).join(' ');
   }).join(' ');
-  const lfoPath=lfoPicturePath(shape,s[11]/65535,!!s[14]);
+  const lfoSeconds=lfoPictureCycles(shape)/modulationRate(s[8]);
+  const lfoPath=lfoPicturePath(shape,s[11]/65535,!!s[14],lfoSmoothingSeconds(s[15]??0),lfoSeconds);
   const move=(e:React.PointerEvent<SVGCircleElement>,id:number)=>{
     if(disabled||!e.currentTarget.hasPointerCapture(e.pointerId))return;
     const r=e.currentTarget.ownerSVGElement!.getBoundingClientRect();const x=(e.clientX-r.left)/r.width*300,y=(e.clientY-r.top)/r.height*100;
@@ -71,6 +91,13 @@ export function ModSourceEditor({source,title=source===5?"Envelope":physicalSour
         </div>
         <small>{modulationRate(s[8]).toFixed(2)} Hz · {s[14]?"0 to +1":"−1 to +1"} · generated on the board at block rate.</small>
       </>}
+    </>:tilt&&(source===3||source===4)?<>
+      <div className="mod-source-options">
+        <div className="source-tabs" role="group" aria-label="Tilt polarity"><button disabled={disabled} aria-pressed={tilt.mode===0} title="Swings both ways around your neutral position, −1 to +1." onClick={()=>tilt.onChange(0)}>Bipolar</button><button disabled={disabled} aria-pressed={tilt.mode!==0} title="Only rises above the knob’s setting, 0 to +1." onClick={()=>{if(!tilt.mode)tilt.onChange(1);}}>Unipolar</button></div>
+        {tilt.mode!==0&&<label className="mod-switch">Rises when tilting<select aria-label="Unipolar tilt direction" value={tilt.mode} disabled={disabled} onChange={e=>tilt.onChange(Number(e.target.value))}>{tiltPolarities.slice(1).map((name,i)=><option key={name} value={i+1}>{name}</option>)}</select></label>}
+      </div>
+      <p className="mod-source-help">{tiltPolarityHelp(tilt.mode)}</p>
+      <small>{tilt.mode?"0 to +1":"−1 to +1"} · applies to everything this tilt is routed to in this sound. The Expression meters show which way is positive.</small>
     </>:<p className="mod-source-help">{modSourceHelp(source)}{source<3&&<a href="#/calibration">Edit keyboard response →</a>}</p>}
     <footer><button type="button" className="primary" onClick={onAssign}>Assign to controls</button><small>Drag a destination knob to set depth</small></footer>
   </div>;
