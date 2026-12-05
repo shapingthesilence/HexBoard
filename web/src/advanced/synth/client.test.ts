@@ -7,7 +7,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { encodeDefaultPresetSyncFrame, decodePresetSyncFrame, encodeU14, encodeU21 } from "../../protocol/index.ts";
 import type { MidiMessageListener, MidiTransport } from "../../midi/types.ts";
-import { PhysicalSynthClient, decodePhysicalState, decodePhysicalExpression, decodeMotion, decodeModulation } from "./client.ts";
+import { PhysicalSynthClient, decodePhysicalState, decodePhysicalExpression, decodeMotion, decodeModulation, meterValue } from "./client.ts";
 import { initialPreset, factoryPhysicalPresets, physicalPresetFromUnknown, encodeLogPitchHz, effectiveParameters, releaseSeconds, defaultModulation, validateModulation, defaultFx, validateFx, bowKind, exciterValues, physicalParameters } from "./schema.ts";
 import { PhysicalSynthEditor } from "./PhysicalSynthEditor.tsx";
 
@@ -228,8 +228,12 @@ describe("Advanced physical editor", () => {
     }
     expect(() => encodeLogPitchHz(NaN)).toThrow(); expect(() => encodeLogPitchHz(0)).toThrow();
     // The output meter rides on the expression reply: peak, then limiter gain.
-    const live = decodePhysicalExpression([17, 0, 61, 1, 100, ...encodeU21(32768), 0, ...encodeU21(65535), ...encodeU21(32768)]);
-    expect(live.pressure).toBe(32768); expect(live.peak).toBe(1); expect(live.limiter).toBeCloseTo(.5, 4);
+    // Each value is the top half of a float: 0x3f80 is 1.0, 0x3f00 is 0.5.
+    const live = decodePhysicalExpression([17, 0, 61, 1, 100, ...encodeU21(32768), 0, ...encodeU21(0x3f80), ...encodeU21(0x3f00)]);
+    expect(live.pressure).toBe(32768); expect(live.peak).toBe(1); expect(live.limiter).toBe(.5);
+    expect(meterValue(0)).toBe(0); expect(meterValue(0x3e80)).toBe(.25); expect(meterValue(0x3f40)).toBe(.75); expect(meterValue(0x7fc0)).toBe(0);
+    const idle = decodePhysicalExpression([17, 0, 61, 1, 100, ...encodeU21(32768), 0, ...encodeU21(0), ...encodeU21(0x3f80)]);
+    expect(idle.peak).toBe(0); expect(idle.limiter).toBe(1);
     expect(() => decodePhysicalExpression([17, 0, 61, 1, 100, ...encodeU21(65536), 0, ...encodeU21(0), ...encodeU21(65535)])).toThrow();
     expect(() => decodePhysicalExpression([17, 0, 61, 1, 100, ...encodeU21(32768), 0])).toThrow('output meter');
   });
