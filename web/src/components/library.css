@@ -147,3 +147,7 @@ p.libraryEmpty { margin: 0; }
 .libraryBulk .muted { font-size: inherit; }
 /* Inside an instrument card the bar is the first row; it keeps the card's engine color. */
 .physical-editor > .editorBar { margin-bottom: 10px; }
+.unsavedMark { color: var(--accent); font-size: .9rem; font-weight: 800; letter-spacing: 0; }
+.overwriteDialog { max-width: 440px; }
+.overwriteDialogActions { justify-content: flex-end; gap: 8px; }
+.libraryReading.error { color: var(--danger); }

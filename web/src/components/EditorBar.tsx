@@ -43,13 +43,43 @@ export function EditorBar({ itemLabel, library, identity, status, tools, saveBro
   );
 }
 
-/** A labelled field sized for the editor bar. The label sits inside the field's frame. */
-export function EditorBarField({ label, grow = false, children }: { label: string; grow?: boolean; children: ReactNode }) {
+/** A labelled field sized for the editor bar. The label sits inside the field's frame; `mark` follows it (an unsaved-changes asterisk). */
+export function EditorBarField({ label, grow = false, mark, children }: { label: string; grow?: boolean; mark?: ReactNode; children: ReactNode }) {
   return (
     <label className={`editorBarField${grow ? " grow" : ""}`}>
-      <span>{label}</span>
+      <span>{label}{mark}</span>
       {children}
     </label>
+  );
+}
+
+/** Shown beside a name while the item differs from what was last saved or loaded. */
+export function UnsavedMark() {
+  return <b className="unsavedMark" title="Changed since it was last saved or loaded" aria-label="Unsaved changes"> *</b>;
+}
+
+/** Asks before a save replaces something already stored. "Save as new" keeps both. */
+export function OverwriteDialog({ itemLabel, stored, where, name, onOverwrite, onSaveNew, onCancel }: {
+  itemLabel: string; stored: string; where: string; name: string; onOverwrite: () => void; onSaveNew?: () => void; onCancel: () => void;
+}) {
+  return (
+    <div className="modalOverlay" role="presentation" onMouseDown={onCancel}>
+      <div aria-labelledby="overwriteDialogTitle" aria-modal="true" className="modalPanel stack overwriteDialog" role="alertdialog" onMouseDown={(event) => event.stopPropagation()}
+        onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onCancel(); } }}>
+        <div>
+          <span className="eyebrow">{where}</span>
+          <h3 id="overwriteDialogTitle">Overwrite “{stored}”?</h3>
+          <p className="muted">
+            Saving replaces the {itemLabel} stored as “{stored}”{name !== stored ? ` with “${name}”` : ""}. The stored version cannot be brought back afterwards.
+          </p>
+        </div>
+        <div className="row overwriteDialogActions">
+          <button type="button" onClick={onCancel}>Cancel</button>
+          {onSaveNew ? <button type="button" onClick={onSaveNew}>Save as new</button> : null}
+          <button autoFocus className="primary" type="button" onClick={onOverwrite}>Overwrite</button>
+        </div>
+      </div>
+    </div>
   );
 }
 

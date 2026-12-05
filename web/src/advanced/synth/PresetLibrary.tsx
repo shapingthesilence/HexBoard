@@ -1,7 +1,7 @@
 import {useEffect,useRef,useState} from 'react';
 import {useAutosave} from '../../editor/useAutosave.ts';
 import {writeStoredText} from '../../editor/autosave.ts';
-import {EditorBar,EditorBarField} from '../../components/EditorBar.tsx';
+import {EditorBar,EditorBarField,OverwriteDialog,UnsavedMark} from '../../components/EditorBar.tsx';
 import {LibraryChip,LibraryChips,LibraryColumn,LibraryDialog,LibraryEmpty,LibraryList,LibraryRow,LibrarySearch} from '../../components/Library.tsx';
 import {DevicePresetLibrary,useDeviceLibrary,deviceEngineBase,type DeviceMedium,type DeviceRow} from './DevicePresetLibrary.tsx';
 import {deviceFavoriteLimit,type PhysicalSynthClient,type DeviceFavorite} from './client.ts';
@@ -11,12 +11,14 @@ import {factoryWavetablePresets} from './wavetableSchema.ts';
 import {importDx7} from './dx7Import.ts';
 import {LibraryBulkActions} from '../../components/LibraryBulkActions.tsx';
 import {OrganizeLibraryItemDialog} from '../../components/OrganizeLibraryItemDialog.tsx';
-import {storedPreset,presetEngine,libraryFolder,readLibrary,putLibraryPreset,removeLibraryPreset,downloadPreset,downloadPresets,importPortablePreset,isPhysicalPreset,folderName,presetName,favoritesFilter,filterEntries,folderCounts,sameName,browserSaveTarget,type SoundPreset,type LibraryPreset} from './presetLibrary.ts';
+import {storedPreset,presetEngine,libraryFolder,readLibrary,putLibraryPreset,removeLibraryPreset,downloadPreset,downloadPresets,importPortablePreset,isPhysicalPreset,folderName,presetName,favoritesFilter,filterEntries,folderCounts,sameName,browserSaveTarget,soundSignature,uniqueSoundName,type SoundPreset,type LibraryPreset} from './presetLibrary.ts';
 
 interface Link {browser?:string;device?:{slot:number;folder:string;medium:1|2}}
-interface Identity {link:Link;folder:string}
+/** `saved` is the fingerprint of the sound as it was last saved or loaded. */
+interface Identity {link:Link;folder:string;saved?:string}
+interface OverwriteQuestion {stored:string;where:string;name:string;allowNew:boolean;answer:(choice?:'overwrite'|'new')=>void}
 const identityKey=(engine:number)=>`hexboard.advanced.library.${engine}`;
-function readIdentity(engine:number):Identity{try{const v=JSON.parse(localStorage.getItem(identityKey(engine))??'null');if(v&&typeof v.folder==='string'&&typeof v.link==='object')return v;}catch{/* Private windows may refuse storage. */}return {link:{},folder:''};}
+function readIdentity(engine:number):Identity{try{const v=JSON.parse(localStorage.getItem(identityKey(engine))??'null');if(v&&typeof v.folder==='string'&&typeof v.link==='object')return {link:v.link,folder:v.folder,saved:typeof v.saved==='string'?v.saved:undefined};}catch{/* Private windows may refuse storage. */}return {link:{},folder:''};}
 function writeIdentity(engine:number,value:Identity){try{writeStoredText(localStorage,identityKey(engine),JSON.stringify(value));}catch{/* The current page still holds the identity. */}}
 const engineName=(engine:number)=>engine===2?'Physical Strings':engine===4?'Juno':engine===7?'Wavetable':'DX7';
 const folderOf=(slot:number)=>Math.floor(slot/32)%32;
@@ -37,10 +39,23 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
  const [browserFolder,setBrowserFolder]=useState<string|null>(null),[browserQuery,setBrowserQuery]=useState(''),[factoryFolder,setFactoryFolder]=useState<string|null>(null),[factoryQuery,setFactoryQuery]=useState(''),[selected,setSelected]=useState<string[]>([]),[organizing,setOrganizing]=useState<LibraryPreset>(),[organizingDevice,setOrganizingDevice]=useState<DeviceRow>();
  const library=useDeviceLibrary(open?client:undefined,engine,medium);
  const pendingDevice=useRef<{engine:number;name:string}|undefined>(undefined);
+ // The sound in the editor against the one last saved or loaded. A load reaches
+ // the editor a render later, so it asks for the next fingerprint to be kept.
+ const [signature,setSignature]=useState<string>(),[adoptions,setAdoptions]=useState(0),adopt=useRef(false);
+ const [question,setQuestion]=useState<OverwriteQuestion>();
+ const adoptLoaded=()=>{adopt.current=true;setAdoptions(v=>v+1);};
+ const askOverwrite=(stored:string,where:string,name:string,allowNew=true)=>new Promise<'overwrite'|'new'|undefined>(answer=>setQuestion({stored,where,name,allowNew,answer}));
+ const answer=(choice?:'overwrite'|'new')=>{question?.answer(choice);setQuestion(undefined);};
  const launcher=useRef<HTMLButtonElement>(null),files=useRef<HTMLInputElement>(null);
  const {link,folder}=identity;
  const updateIdentity=(next:Partial<Identity>)=>setIdentity(v=>({...v,...next}));
  useAutosave(()=>writeIdentity(engine,identity),[engine,identity]);
+ useEffect(()=>{
+  // Fingerprinting reads the whole sound (and any sample): wait for a pause in editing.
+  const timer=setTimeout(()=>{const next=soundSignature({...preset,name:presetName(preset.name)});setSignature(next);if(adopt.current&&next){adopt.current=false;setIdentity(v=>({...v,saved:next}));}},adopt.current?0:180);
+  return()=>clearTimeout(timer);
+ },[preset,adoptions]);
+ const unsaved=identity.saved!==undefined&&signature!==undefined&&signature!==identity.saved;
  useEffect(()=>{void readLibrary().then(setEntries).catch(e=>setError(String(e)));},[]);
  useEffect(()=>{if(open)void readLibrary().then(setEntries).catch(e=>setError(String(e)));},[open]);
  const operation=async(fn:()=>Promise<void>)=>{setWorking(true);setError('');setNotice('');try{await onBusy?.(true);await fn();}catch(e){setError(e instanceof Error?e.message:String(e));}finally{onBusy?.(false);setWorking(false);}};
@@ -52,21 +67,44 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
  const sound=async()=>pendingDevice.current&&client?storedPreset(await client.readSound(pendingDevice.current.name)):current();
  const refreshEntries=async()=>setEntries(await readLibrary());
 
+ // A save that would replace a stored sound asks first: overwrite it, keep both, or cancel.
  const saveBrowser=async(p:SoundPreset,path:string,linkedId?:string)=>{
-  const t=browserSaveTarget(await readLibrary(),engine,linkedId,p.name,path);
-  if(t.conflict&&!window.confirm(`Overwrite “${p.name}” in ${folderName(path)} in this browser?`))return undefined;
-  const entry:LibraryPreset={id:t.id??crypto.randomUUID(),preset:p,folder:path,favorite:t.favorite,updated:Date.now()};
+  const rows=await readLibrary();let t:{id?:string;favorite:boolean;remove?:string;conflict?:LibraryPreset}=browserSaveTarget(rows,engine,linkedId,p.name,path),sound=p;
+  const replaced=t.conflict??(t.id?rows.find(r=>r.id===t.id):undefined);
+  if(replaced){
+   const choice=await askOverwrite(replaced.preset.name,`Browser Library · ${folderName(replaced.folder)}`,p.name);
+   if(!choice)return undefined;
+   if(choice==='new'){
+    const taken=rows.filter(r=>presetEngine(r.preset)===engine&&r.folder===path).map(r=>r.preset.name);
+    sound={...p,name:uniqueSoundName(taken,p.name)} as SoundPreset;t={favorite:false};
+   }
+  }
+  const entry:LibraryPreset={id:t.id??crypto.randomUUID(),preset:sound,folder:path,favorite:t.favorite,updated:Date.now()};
   await putLibraryPreset(entry);if(t.remove)await removeLibraryPreset(t.remove);await refreshEntries();return entry;
  };
- const saveCurrentToBrowser=(asNew:boolean)=>run(async()=>{const p=current(),path=libraryFolder(folder),entry=await saveBrowser(p,path,asNew?undefined:link.browser);if(!entry)return;updateIdentity({folder:path,link:{...link,browser:entry.id}});setNotice(`Saved “${p.name}” in this browser${isPhysicalPreset(p)&&p.sample.enabled?', including its sample':''}.`);});
- const saveCurrentToHexBoard=()=>run(async()=>{
-  if(!client)return;const p=current(),path=libraryFolder(folder),d=link.device,replace=d&&d.folder===path?d:undefined;
-  const favorite=!!replace&&!!library.catalog?.rows.find(row=>row.id===replace.slot)?.label.favorite;
-  const r=await client.saveDevicePreset(p,replace?replace.slot:deviceEngineBase(engine),{name:p.name,folder:path,favorite},replace?replace.medium:medium,undefined,!replace);
-  updateIdentity({folder:path,link:{...link,device:{slot:r.slot,folder:path,medium:r.medium===2?2:1}}});await library.refresh([folderOf(r.slot)]);setNotice(`Saved “${p.name}” to the HexBoard ${r.medium===2?'SD card':'internal flash'}.`);
+ const saveCurrentToBrowser=(asNew:boolean)=>run(async()=>{
+  const p=current(),path=libraryFolder(folder),entry=await saveBrowser(p,path,asNew?undefined:link.browser);if(!entry)return;
+  if(entry.preset.name!==p.name)onRename(entry.preset.name);
+  updateIdentity({folder:path,link:{...link,browser:entry.id},saved:soundSignature(entry.preset)});
+  setNotice(`Saved “${entry.preset.name}” in this browser${isPhysicalPreset(p)&&p.sample.enabled?', including its sample':''}.`);
  });
- const loadBrowser=async(row:LibraryPreset)=>{pendingDevice.current=undefined;await onLoad(storedPreset(row.preset));updateIdentity({folder:row.folder,link:{browser:row.id}});setNotice(`Loaded ${row.preset.name}.`);};
- const loadFactory=async(row:LibraryPreset)=>{pendingDevice.current=undefined;await onLoad(storedPreset(row.preset));updateIdentity({folder:'',link:{}});setNotice(`Loaded ${row.preset.name}. Save it to keep your changes.`);};
+ const saveCurrentToHexBoard=()=>run(async()=>{
+  if(!client)return;let p=current();const path=libraryFolder(folder),d=link.device;let replace=d&&d.folder===path?d:undefined;
+  if(replace){
+   const slot=replace.slot,stored=library.catalog?.rows.find(row=>row.id===slot)?.label.name??p.name;
+   const choice=await askOverwrite(stored,`HexBoard Library · ${folderName(path)}`,p.name);
+   if(!choice)return;
+   if(choice==='new'){
+    const taken=(library.catalog?.rows??[]).filter(row=>row.label.folder===path).map(row=>row.label.name);
+    p={...p,name:uniqueSoundName([...taken,stored],p.name)} as SoundPreset;replace=undefined;onRename(p.name);
+   }
+  }
+  const kept=replace,favorite=!!kept&&!!library.catalog?.rows.find(row=>row.id===kept.slot)?.label.favorite;
+  const r=await client.saveDevicePreset(p,kept?kept.slot:deviceEngineBase(engine),{name:p.name,folder:path,favorite},kept?kept.medium:medium,undefined,!kept);
+  updateIdentity({folder:path,link:{...link,device:{slot:r.slot,folder:path,medium:r.medium===2?2:1}},saved:soundSignature(p)});await library.refresh([folderOf(r.slot)]);setNotice(`Saved “${p.name}” to the HexBoard ${r.medium===2?'SD card':'internal flash'}.`);
+ });
+ const loadBrowser=async(row:LibraryPreset)=>{pendingDevice.current=undefined;await onLoad(storedPreset(row.preset));updateIdentity({folder:row.folder,link:{browser:row.id}});adoptLoaded();setNotice(`Loaded ${row.preset.name}.`);};
+ const loadFactory=async(row:LibraryPreset)=>{pendingDevice.current=undefined;await onLoad(storedPreset(row.preset));updateIdentity({folder:'',link:{}});adoptLoaded();setNotice(`Loaded ${row.preset.name}. Save it to keep your changes.`);};
  const loadDevice=async(r:DeviceRow)=>{const s=await client!.presetCatalog(2,r.id,r.medium);pendingDevice.current={engine:r.label.engine,name:r.label.name};updateIdentity({folder:r.label.folder,link:{device:{slot:r.id,folder:r.label.folder,medium:r.medium}}});setNotice(`Loaded ${r.label.name} in ${(s.elapsedMs/1000).toFixed(2)} s.`);};
  const loadFavorite=async(f:DeviceFavorite)=>{
   const s=await client!.presetCatalog(2,f.slot,f.medium);pendingDevice.current={engine:f.engine,name:f.name};
@@ -82,9 +120,9 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
  };
  const copyToBrowser=async(r:DeviceRow)=>{await loadDevice(r);const p=storedPreset(await client!.readSound(r.label.name)),entry=await saveBrowser(p,libraryFolder(r.label.folder));if(!entry)return;updateIdentity({folder:entry.folder,link:{browser:entry.id,device:{slot:r.id,folder:r.label.folder,medium:r.medium}}});setNotice(`Copied ${r.label.name} to this browser.`);};
  const replaceDevice=async(r:DeviceRow)=>{
-  const p=await sound();if(!window.confirm(`Replace “${r.label.name}” on the HexBoard with “${p.name}”?`))return;
+  const p=await sound();if(!await askOverwrite(r.label.name,`HexBoard Library · ${folderName(r.label.folder)}`,p.name,false))return;
   await client!.saveDevicePreset(p,r.id,{name:p.name,folder:r.label.folder,favorite:r.label.favorite},r.medium,undefined,false);
-  updateIdentity({folder:r.label.folder,link:{...link,device:{slot:r.id,folder:r.label.folder,medium:r.medium}}});await library.refresh([folderOf(r.id)]);setNotice(`Replaced ${r.label.name} on the HexBoard.`);
+  updateIdentity({folder:r.label.folder,link:{...link,device:{slot:r.id,folder:r.label.folder,medium:r.medium}},...(pendingDevice.current?{}:{saved:soundSignature(p)})});await library.refresh([folderOf(r.id)]);setNotice(`Replaced ${r.label.name} on the HexBoard.`);
  };
  const favoriteDevice=async(r:DeviceRow)=>{
   const on=!r.label.favorite;if(on&&library.favorites.length>=deviceFavoriteLimit)throw Error(`The HexBoard already has ${deviceFavoriteLimit} favorites. Remove one before adding another.`);
@@ -119,20 +157,21 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
   }
   await refreshEntries();if(added){setBrowserFolder('Imports');setNotice(`Imported ${added} preset${added===1?'':'s'} into Imports${skipped?`; skipped ${skipped} for another engine`:''}.`);}else if(skipped)setError(`No ${label} presets found. Open the matching engine to import those files.`);
  });
- const close=()=>run(async()=>{if(pendingDevice.current){const p=pendingDevice.current;await onDeviceLoad(p.engine,p.name);pendingDevice.current=undefined;}setOpen(false);});
+ const close=()=>run(async()=>{if(pendingDevice.current){const p=pendingDevice.current;await onDeviceLoad(p.engine,p.name);pendingDevice.current=undefined;adoptLoaded();}setOpen(false);});
 
  const visibleBrowser=filterEntries(mine,browserFolder,browserQuery),visibleIds=visibleBrowser.map(r=>r.id),selectedRows=mine.filter(r=>selected.includes(r.id));
  const visibleFactory=filterEntries(factory,factoryFolder,factoryQuery);
  const fileInput=<input ref={files} className="hiddenFileInput" type="file" multiple accept={engine===5?'.json,.syx':'.json'} onChange={e=>{const list=[...(e.target.files??[])];e.target.value='';if(list.length)importFiles(list);}}/>;
  const status=<>{error&&<p role="alert" className="error">{error}</p>}{!error&&notice&&<p role="status" className="muted">{notice}</p>}</>;
 
- const where=<span className="saveState"><span data-state={linked?'ok':'off'}>{linked?`Browser · ${folderName(linked.folder)}`:'Not in browser'}</span><span data-state={link.device?'ok':'off'}>{link.device?`HexBoard · ${folderName(link.device.folder)}`:client?'Not on HexBoard':'Offline'}</span></span>;
+ const where=<span className="saveState">{unsaved&&<span data-state="pending" title="This sound has changed since it was last saved or loaded.">Unsaved changes</span>}<span data-state={linked?'ok':'off'}>{linked?`Browser · ${folderName(linked.folder)}`:'Not in browser'}</span><span data-state={link.device?'ok':'off'}>{link.device?`HexBoard · ${folderName(link.device.folder)}`:client?'Not on HexBoard':'Offline'}</span></span>;
  return <>
   {fileInput}
+  {question&&!open&&<OverwriteDialog itemLabel="sound" stored={question.stored} where={question.where} name={question.name} onOverwrite={()=>answer('overwrite')} onSaveNew={question.allowNew?()=>answer('new'):undefined} onCancel={()=>answer()}/>}
   <EditorBar itemLabel="Sound"
    library={{open,disabled,buttonRef:launcher,onOpen:()=>{setOpen(true);setError('');setNotice('');}}}
    identity={<>
-    <EditorBarField label="Name" grow><input value={preset.name} maxLength={60} disabled={disabled||working} onChange={e=>onRename(e.target.value)}/></EditorBarField>
+    <EditorBarField label="Name" grow mark={unsaved?<UnsavedMark/>:undefined}><input value={preset.name} maxLength={60} disabled={disabled||working} onChange={e=>onRename(e.target.value)}/></EditorBarField>
     <EditorBarField label="Folder"><input list={`sound-folders-${engine}`} value={folder} maxLength={39} placeholder="Unfiled" disabled={disabled||working} onChange={e=>updateIdentity({folder:e.target.value})}/><datalist id={`sound-folders-${engine}`}>{folderCounts(mine).filter(([f])=>f).map(([f])=><option key={f} value={f}/>)}</datalist></EditorBarField>
    </>}
    status={<>{where}{!open&&status}</>}
@@ -149,6 +188,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
    hint="Click a sound to load it. The library stays open so you can audition."
    status={working?'Working…':error?<span className="error" role="alert">{error}</span>:notice||undefined}
    overlays={<>
+    {question&&<OverwriteDialog itemLabel="sound" stored={question.stored} where={question.where} name={question.name} onOverwrite={()=>answer('overwrite')} onSaveNew={question.allowNew?()=>answer('new'):undefined} onCancel={()=>answer()}/>}
     {organizing&&<OrganizeLibraryItemDialog itemLabel="preset" libraryLabel="Browser Library" name={organizing.preset.name} folderPath={organizing.folder} folders={folderCounts(mine).map(([f])=>f)} maxNameLength={60} maxFolderLength={39} normalizeName={presetName} normalizeFolderPath={libraryFolder} folderLabel={folderName}
      findConflict={(name,path)=>{const c=sameName(mine,engine,name,path,organizing.id);return c?{name:c.preset.name,folderPath:c.folder}:null;}}
      onCancel={()=>setOrganizing(undefined)}

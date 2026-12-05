@@ -90,3 +90,20 @@ export function browserSaveTarget(rows:LibraryPreset[],engine:number,linked:stri
  const own=linked?rows.find(r=>r.id===linked&&presetEngine(r.preset)===engine):undefined,conflict=sameName(rows,engine,name,folder,own?.id);
  return own?{id:own.id,favorite:own.favorite,remove:conflict?.id,conflict}:{id:conflict?.id,favorite:conflict?.favorite??false,conflict};
 }
+/** A short fingerprint of everything a save would store. Two sounds with the
+ * same fingerprint save identically, so it tells whether the sound in the
+ * editor still matches what was last saved or loaded. A tested voice limit is
+ * left out: it is measured, not edited. */
+export function soundSignature(value:unknown):string|undefined{
+ let text:string;
+ try{text=JSON.stringify({...storedPreset(value),voiceBudget:undefined});}catch{return undefined;}
+ let hash=0x811c9dc5;
+ for(let i=0;i<text.length;++i){hash^=text.charCodeAt(i);hash=Math.imul(hash,0x01000193);}
+ return `${(hash>>>0).toString(36)}.${text.length.toString(36)}`;
+}
+/** A name no other sound in the folder uses: the name itself, or the name with the next free number. */
+export function uniqueSoundName(taken:readonly string[],name:string){
+ if(!taken.includes(name))return name;
+ const base=name.replace(/ \d+$/,'');
+ for(let n=2;;++n){const next=`${base.slice(0,60-String(n).length-1)} ${n}`;if(!taken.includes(next))return next;}
+}

@@ -17,3 +17,19 @@ describe('Advanced sound library',()=>{
  it('keeps wavetable patches and their table references in the shared library',()=>{const wave=structuredClone(factoryWavetablePresets[0]);wave.parameters[P.TableLow]=1234;wave.table={id:'shared-table',name:'Shared Table'};const entry=libraryEntry({id:'wave',preset:wave,folder:'Pads',favorite:true,updated:4});expect(presetEngine(entry.preset)).toBe(7);expect(entry.preset).toEqual(wave);});
  it('imports single sounds and exported selections',()=>{expect(importedPresets(initialClassic(4))).toHaveLength(1);expect(importedPresets([initialClassic(4),initialPreset])).toHaveLength(2);});
 });
+
+it('fingerprints what a save would store, so an edit shows and undoing it clears', async () => {
+ const {soundSignature, uniqueSoundName} = await import('./presetLibrary.ts');
+ const sound = factoryWavetablePresets[0], same = JSON.parse(JSON.stringify(sound));
+ expect(soundSignature(sound)).toBe(soundSignature(same));
+ const edited = {...sound, parameters: sound.parameters.map((v, i) => i === P.Cutoff ? (v + 1) % 65536 : v)};
+ expect(soundSignature(edited)).not.toBe(soundSignature(sound));
+ expect(soundSignature({...sound, name: `${sound.name} 2`})).not.toBe(soundSignature(sound));
+ // Something that is not a sound has no fingerprint, and never throws.
+ expect(soundSignature({format: 'nope'})).toBeUndefined();
+ // "Save as new" keeps both by taking the next free number.
+ expect(uniqueSoundName(['Pad'], 'Lead')).toBe('Lead');
+ expect(uniqueSoundName(['Pad'], 'Pad')).toBe('Pad 2');
+ expect(uniqueSoundName(['Pad', 'Pad 2', 'Pad 3'], 'Pad 2')).toBe('Pad 4');
+ expect(uniqueSoundName(['x'.repeat(60)], 'x'.repeat(60))).toHaveLength(60);
+});
