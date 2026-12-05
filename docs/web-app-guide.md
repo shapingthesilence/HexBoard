@@ -139,8 +139,8 @@ Click a chip (or right-click/long-press a ring) for exact depth, **Invert** and
 **Remove**. With a chip focused, arrow keys adjust depth and Delete removes it.
 X/Y tilt is bidirectional around neutral.
 
-Physical Strings shares a DSP budget across velocity, pressure, release, tilt,
-Envelope, LFO, Joystick Mod, Expression, sample loops and sound/FX processing.
+Physical Strings shares a DSP budget across Velocity, Pressure, Release, tilt,
+Env, LFO, Joystick, Expression, sample loops and sound/FX processing.
 Each target permits four sources, with 32 connections total. The small budget
 bar previews proposed additions. Reduce processing or remove an assignment when
 it is full. Its estimate describes render work; Test DSP budget measures the
@@ -1121,7 +1121,11 @@ Choose Physical Strings, Juno, DX7 or Wavetable in Synth. Each uses direct modul
 
 Use **Test voice limit** after finishing a patch and its effects. Playback is muted while the device finds the largest passing count within the 99% render budget, including two release-tail slots. The result saves with the preset. Any edit returns to eight voices until you test again. Physical Strings currently stops at eight because of its allocation ceiling. **Cancel voice test** stops the measurement.
 
-Switching engines shows measured loading progress and waits for actual device readiness before completing. Typical eight-voice switches take about 3.2 seconds into Juno, 3.4 into DX7 and 3.5 into Physical Strings.
+Every engine editor shares one frame: Undo and Redo, **Edit values** and the modulation sources (Velocity, Pressure, Release, X tilt, Y tilt, Env, LFO, Joystick, Expression; Wavetable has Env 1–2 and LFO 1–2), with the budget on the row beneath, then the engine title and a transport bar with the audio storage choice and **Start synth** / **Stop synth**. A source shows how many controls it modulates once it has any. Tilt meters read in degrees.
+
+Choosing an engine tab only changes the editor on screen; the board keeps playing. The tab for the engine on the board is marked *on board*. While another engine is open, its edits stay in the browser and a bar offers **Switch board to …**, which stops the current engine, loads the open engine's draft and starts it again if it was playing. Switching shows measured loading progress and waits for actual device readiness before completing.
+
+With no board connected, a browser that has previously had an Advanced board connected shows **Editing sounds for: HexBoard / HexBoard Advanced** above the Synth Editor, so Advanced sounds can be edited offline as browser drafts. Connecting a board makes the editor follow that board. Typical eight-voice switches take about 3.2 seconds into Juno, 3.4 into DX7 and 3.5 into Physical Strings.
 
 **Library** opens the sound library with Browser, HexBoard and Factory columns.
 Search sounds, organize folders and favorites, rename/move entries, and import or
@@ -1234,7 +1238,7 @@ Click a selected modulation source again to deselect it in every engine.
 Shift-click locks assignment until another click or Escape; source settings
 remain available through their separate caret buttons.
 
-In Physical Strings or Wavetable, select X/Y tilt, Joystick Mod, Expression or LFO 1 in the
+In Physical Strings or Wavetable, select X/Y tilt, Joystick, Expression or LFO 1 in the
 source toolbar and drag an FX knob to set signed modulation depth. Release
 returns to Edit values. Available FX knobs glow while a global source is selected. FX use a shared LFO clock even
 when individual notes restart their own LFO. Per-note sources cannot control the

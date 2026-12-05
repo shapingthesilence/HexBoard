@@ -39,7 +39,8 @@ export const physicalParameters = [
   { id: 32, name: "Direct sample", describe:(v:number)=>`${Math.round(v/65535*100)}%`, behavior:"More direct sample" },
 ] as const;
 export const negativePhysicalBehaviors = ["Shorter ring", "Less damping", "Softer attack", "Shorter release", "Pluck toward nut", "Pickup toward nut", "Softer string", "", "", "Less space above string", "Lighter object", "Slower return", "Softer collisions", "More bounce", "Pickup toward nut", "Toward mono", "Weaker impacts", "Fewer marbles", "Drops toward nut", "Narrower drop region", "More regular timing", "", "Less bow pressure", "Slower bow", "Softer marble impacts", "Less marble ringing", "Cleaner bridge"];
-export const physicalSources = ["Strike velocity", "Key pressure", "Release velocity", "X tilt", "Y tilt", "Envelope", "LFO", "Joystick Mod", "Expression"] as const;
+/** Modulation sources, named the same in every Advanced engine editor. */
+export const physicalSources = ["Velocity", "Pressure", "Release", "X tilt", "Y tilt", "Env", "LFO", "Joystick", "Expression"] as const;
 export const velocityEngines = [
   { id: 0, name: "Threshold Strike", hint: "Threshold timing · dynamic strikes" },
   { id: 1, name: "Expressive Strike", hint: "Peak press speed · expressive attacks" },

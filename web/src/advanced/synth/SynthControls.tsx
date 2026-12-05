@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from "react";
 import { modulationRings, knobRingPoint, knobRingViewBox } from "./modulationRing.ts";
 import type { ValueParser } from "./valueEntry.ts";
+import { physicalSources } from "./schema.ts";
 import "./SynthControls.css";
 export const sourceColors = ["#efb86b", "#5cdac6", "#b29aff", "#70b8ff", "#ef8eb8", "#f3cf6e", "#91aaff", "#f39cce", "#a7dc82"];
-export const sourceShortNames = ["Strike", "Pressure", "Release", "X tilt", "Y tilt", "Env", "LFO", "Joystick", "Expression"];
+export const sourceShortNames: readonly string[] = physicalSources;
 /** Selects a modulation source. Shift-click locks it; dragging it onto a knob adds a route;
  * sources with settings get a separate caret that opens their editor. */
 export function ModSourceButton({ label, color, pressed, locked, count, editorOpen, onSelect, onEditor, title, events }: {

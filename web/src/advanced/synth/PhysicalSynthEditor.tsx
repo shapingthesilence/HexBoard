@@ -20,7 +20,6 @@ import {routeDepth} from "./modulationBudget.ts";
 import {PerformanceRow} from './PerformanceRow.tsx';
 import {validVoiceBudget,presetFingerprint} from "./voiceBudget.ts";
 import {VoiceBudgetEditor} from "./VoiceBudgetEditor.tsx";
-import {SynthProgress} from './SynthProgress.tsx';
 import type {SynthProgress as Progress} from './progress.ts';
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { MidiTransport } from "../../midi/types.ts";
@@ -32,7 +31,7 @@ import { StringAnimation } from "./StringAnimation.tsx";
 import { StringResponseView, driveGlyphs } from "./StringResponseView.tsx";
 import { SampleEditor } from "./SampleEditor.tsx";
 import { ModSourceEditor, modSourceHelp } from "./ModSourceEditor.tsx";
-import { modulationRouteCount, modulationSeconds, modulationRate, type FxRack, type SampleExciter, bowKind, exciterValues, initialPreset, physicalParameters, physicalSources, physicalPresetFromUnknown, type PhysicalPreset } from "./schema.ts";
+import { modulationSeconds, modulationRate, type FxRack, type SampleExciter, bowKind, exciterValues, initialPreset, physicalParameters, physicalSources, physicalPresetFromUnknown, type PhysicalPreset } from "./schema.ts";
 import "./PhysicalSynthEditor.css";
 import "./SynthIdentity.css";
 import {targetingEscape, sourceClickTool} from "./modulationTargeting.ts";
@@ -40,7 +39,7 @@ import {RouteChip,RouteMenu,dropDepth,useSourceDrag} from "./modulationGestures.
 import {Knob,KnobValue,ModSourceButton,sourceColors,sourceShortNames,modulationCursor} from "./SynthControls.tsx";
 import {depthParser,depthPercent,readoutParser} from "./valueEntry.ts";
 import {FxRackEditor} from "./FxRackEditor.tsx";
-import {HistoryIcon} from "./HistoryIcon";
+import {InstrumentTitle, ModulationToolbar, SoundHistory, SynthTransport, boardState, engineNames, historyKey, routeCount, tiltDegrees} from "./SynthShell.tsx";
 
 const previewParameterIds = physicalParameters.map((_, id) => id);
 const draftKey = "hexboard.physical.draft.v1";
@@ -52,7 +51,7 @@ function readDraft(): PhysicalPreset | undefined {
 function PadLabels({corners,x,y}:{corners:[string,string,string,string];x:string;y:string}){
  return <><span className="pad-corner top-left">{corners[0]}</span><span className="pad-corner top-right">{corners[1]}</span><span className="pad-corner bottom-left">{corners[2]}</span><span className="pad-corner bottom-right">{corners[3]}</span><span className="pad-axis-x">{x}</span><span className="pad-axis-y">{y}</span></>;
 }
-export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoaded }: { transport?: MidiTransport;advanced?:boolean;onDeviceEngineLoaded?:(engine:2|4|5|7)=>void }) {
+export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoaded,away }: { transport?: MidiTransport;advanced?:boolean;onDeviceEngineLoaded?:(engine:2|4|5|7)=>void;away?:string }) {
   const performance=usePerformance(),performanceTempo=usePerformanceTempo();
   const [client, setClient] = useState<PhysicalSynthClient>();
   const [connectionAttempt, setConnectionAttempt] = useState(0);
@@ -327,45 +326,38 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   return <PreviewContext.Provider value={visual}><section ref={root} className="card physical-editor strings-editor" data-modulating={tool === "modulate" || undefined} data-source-dragging={drag?true:undefined} data-source-preview={drag===undefined&&budgetSource!==undefined||undefined} style={{ "--modulation-cursor": modulationCursor(source), "--modulation-color": sourceColors[source], "--highlight-color": sourceColors[highlight??source] } as CSSProperties} aria-label="Physical string editor"
     onPointerDownCapture={()=>beginEdit()} onClickCapture={()=>beginEdit()} onClick={()=>endEdit()}
     onKeyDownCapture={e=>{
-      const target=e.target as HTMLElement;
-      const text=target.closest('input:not([type="range"]):not([type="radio"]):not([type="checkbox"]),textarea,[contenteditable="true"]');
-      if((e.metaKey||e.ctrlKey)&&!e.altKey&&!text&&(["z","y"].includes(e.key.toLowerCase()))){
-        e.preventDefault();e.stopPropagation();restoreHistory(e.key.toLowerCase()==="y"||e.shiftKey?"redo":"undo");return;
-      }
+      const direction=historyKey(e);
+      if(direction){e.preventDefault();e.stopPropagation();restoreHistory(direction);return;}
       if(!e.metaKey&&!e.ctrlKey&&!e.altKey)beginEdit();
     }}>
 
     <PresetLibrary preset={namedPreset} client={ready?client:undefined} disabled={busy} onRename={value=>replacePreset(p=>({...p,name:value}))} onBusy={v=>{if(v){edits.current.clear();clearTimeout(fxTimer.current);setFxWaiting(false);}setLoading(v);}} onLoad={async p=>{if(!isPhysicalPreset(p))throw Error('Select the matching engine.');await apply(p);}} onDeviceLoad={async(engine,name)=>{edits.current.clear();clearTimeout(fxTimer.current);retainedDraft.current=true;const value=await client!.readSound(name);if(engine!==2&&engine!==3){writeStoredText(localStorage, presetDraftKey(engine),JSON.stringify(value));onDeviceEngineLoaded?.(engine as 4|5|7);return;}if(!isPhysicalPreset(value))return;setDevice(await client!.status());resetPreset(value);}}/>
     <PerformanceRow transport={transport} disabled={busy} voiceControls={advanced?<MonoControls polyAvailable={dspAllows(preset,{...preset,mono:{...(preset.mono??{glideMs:0}),flags:(preset.mono?.flags??0)&~3}})} value={preset.mono} disabled={busy} onChange={setMono}/>:undefined}/><ControllerControls transport={transport} disabled={busy} onState={visual.setController}/>
 
-    <div className="modulation-toolbar" role="toolbar" aria-label="Modulation tools">
-      <div className="sound-history" role="group" aria-label="Sound edit history"><button type="button" disabled={!canUndo||busy||sampleEditor} title="Undo sound edit · Ctrl/⌘ Z" onClick={()=>restoreHistory("undo")}><HistoryIcon direction="undo"/>Undo</button><button type="button" disabled={!canRedo||busy||sampleEditor} title="Redo sound edit · Ctrl/⌘ Shift Z" onClick={()=>restoreHistory("redo")}><HistoryIcon direction="redo"/>Redo</button></div>
-      <button aria-pressed={tool === "value"} onClick={() => { setTool("value"); setLocked(false); setSourceEditor(undefined); }}>Edit values</button>
-      {physicalSources.map((label,i) => <ModSourceButton key={label} label={label} color={sourceColors[i]} pressed={tool === "modulate" && source === i} locked={locked && tool === "modulate" && source === i}
-        title={i<5?modSourceHelp(i):undefined} count={i>=5&&i<7?modulationRouteCount(preset.modulation.routes,i-5):undefined} editorOpen={sourceEditor===i}
+    <ModulationToolbar history={<SoundHistory canUndo={canUndo} canRedo={canRedo} disabled={busy||sampleEditor} onUndo={()=>restoreHistory("undo")} onRedo={()=>restoreHistory("redo")}/>}
+      editingValues={tool === "value"} onEditValues={() => { setTool("value"); setLocked(false); setSourceEditor(undefined); }}
+      sources={physicalSources.map((label,i) => <ModSourceButton key={label} label={label} color={sourceColors[i]} pressed={tool === "modulate" && source === i} locked={locked && tool === "modulate" && source === i}
+        title={i<5?modSourceHelp(i):undefined} count={routeCount(physicalParameters.reduce((n,_parameter,id)=>n+(routeDepth(preset,id,i)?1:0),0))} editorOpen={sourceEditor===i}
         events={{...dragBind(i),onPointerEnter:()=>{setBudgetTarget(undefined);setBudgetSource(i);},onPointerLeave:()=>setBudgetSource(undefined),onFocus:()=>{setBudgetSource(i);setBudgetFocus(undefined);},onBlur:()=>setBudgetSource(undefined)}}
         onSelect={lock => { if(dragged())return; if(sourceClickTool(tool==="modulate"&&source===i,lock)==="value"){setTool("value");setLocked(false);setSourceEditor(undefined);setBlockedTip(undefined);return;} setSource(i); setLocked(lock||(locked&&tool==="modulate")); setTool("modulate"); setSourceEditor(v=>v===i?v:undefined); }}
         onEditor={i>=5&&i<7?() => { setSourceEditor(v=>v===i?undefined:i); }:undefined}/>)}
-      <small>{tool === "modulate" ? `${physicalSources[source]}${locked?" locked":""} → drag knobs${source >= 3 && source<5 ? " · neutral uses the base value; negative depth reverses":""} · ${locked?"click it again or Esc to finish":"Shift-click to lock"}` : `Drag knobs · drag a source onto a knob · ⌥/Alt-drag adds ${sourceShortNames[source]} · drag a route ring or chip for depth`}</small>
-    <ModulationBudget mono={!!((preset.mono?.flags??0)&3)} label="DSP budget" capacity={dspCapacity} testedUs={tested?.peakUs} used={budget.units} connections={budget.connections} projected={budgetProjection?.units} blocked={budgetProjection&&!budgetProjection.fits?(!budgetProjection.targetsValid?"Target has 4 sources":budgetProjection.connections>32?"Connection limit reached":undefined):undefined} contribution={budgetSource!==undefined?dspSourceContribution(preset,budgetSource):undefined}/>
+      hint={tool === "modulate" ? `${physicalSources[source]}${locked?" locked":""} → drag knobs${source >= 3 && source<5 ? " · neutral uses the base value; negative depth reverses":""} · ${locked?"click it again or Esc to finish":"Shift-click to lock"}` : `Drag knobs · drag a source onto a knob · ⌥/Alt-drag adds ${sourceShortNames[source]} · drag a route ring or chip for depth`}
+      budget={<><ModulationBudget mono={!!((preset.mono?.flags??0)&3)} label="DSP budget" capacity={dspCapacity} testedUs={tested?.peakUs} used={budget.units} connections={budget.connections} projected={budgetProjection?.units} blocked={budgetProjection&&!budgetProjection.fits?(!budgetProjection.targetsValid?"Target has 4 sources":budgetProjection.connections>32?"Connection limit reached":undefined):undefined} contribution={budgetSource!==undefined?dspSourceContribution(preset,budgetSource):undefined}/>
+        {advanced&&<VoiceBudgetEditor dsp preset={namedPreset} busy={busy} testing={busy&&/voic/.test(progress?.label??operationLabel)} connected={!!client&&ready} onCancel={()=>void client?.cancelVoiceTest().catch(fail)} onInvalidate={()=>{replacePreset(p=>({...p,voiceBudget:undefined}));if(client&&ready)void client.resetVoiceBudget().catch(fail);}} onTest={()=>{replacePreset(p=>({...p,voiceBudget:undefined}));edits.current.clear();clearTimeout(fxTimer.current);void operation(async()=>{const value=await client!.testVoiceLimit({...preset,name});replacePreset(value);return client!.status();},"Testing voice limit…");}}/>}</>}>
     {sourceEditor!==undefined && sourceEditor<7 && <ModSourceEditor source={sourceEditor} settings={preset.modulation.settings} onChange={setModSetting} onClose={()=>setSourceEditor(undefined)} onAssign={()=>{setSource(sourceEditor);setTool("modulate");setSourceEditor(undefined);}} disabled={busy} renderControl={(id,label)=>{const sourceText=(v:number)=>id===2?`${Math.round(v/65535*100)}%`:id===8?performance.values[PerformanceSetting.lfoSync]?`${Math.min(50,performanceTempo/600*(1<<performance.values[PerformanceSetting.lfoDivision])).toFixed(2)} Hz · synced`:`${modulationRate(v).toFixed(2)} Hz`:id===11?`${Math.round(v/65535*360)}°`:id===15?`${Math.round(v/65535*500)} ms`:id===6?v<24000?"Fast rise":v>41000?"Slow rise":"Linear":modulationSeconds(v)<1?`${Math.round(modulationSeconds(v)*1000)} ms`:`${modulationSeconds(v).toFixed(1)} s`;return <div className="mod-source-control"><span>{label}</span><Knob label={label} value={preset.modulation.settings[id]} disabled={busy||(id===8&&!!performance.values[PerformanceSetting.lfoSync])} onChange={v=>setModSetting(id,Math.round(v))}/><KnobValue label={label} text={sourceText(preset.modulation.settings[id])} disabled={busy||(id===8&&!!performance.values[PerformanceSetting.lfoSync])} parse={readoutParser(sourceText)} onCommit={v=>setModSetting(id,v)}/></div>;}} />}
-    </div>
+    </ModulationToolbar>
 
 
     {drag&&<div className="mod-drag-ghost" data-blocked={drag.target!==undefined&&(()=>{const t=targetState(drag.target,drag.source);return !t.modulatable||t.full;})()||undefined} style={{left:drag.x+14,top:drag.y+14,borderColor:sourceColors[drag.source]}}><span className="source-dot" style={{background:sourceColors[drag.source]}}/>{sourceShortNames[drag.source]}</div>}
     {routeMenu&&routeDepth(preset,routeMenu.target,routeMenu.source)!==0&&<RouteMenu title={`${physicalSources[routeMenu.source]} → ${routeMenu.target>=33?`Spring ${springNames[routeMenu.target-33].name.toLowerCase()}`:physicalParameters[routeMenu.target].name}`} color={sourceColors[routeMenu.source]} depth={routeDepth(preset,routeMenu.target,routeMenu.source)} x={routeMenu.x} y={routeMenu.y} onDepth={d=>setRoute(routeMenu.target,routeMenu.source,d)} onClose={()=>setRouteMenu(undefined)}/>}
     {blockedTip && tool==="modulate"&&<div className="mod-limit-tooltip" role="tooltip" style={{left:Math.min(blockedTip.x,window.innerWidth-220),top:blockedTip.y}}>DSP budget full · reduce another feature</div>}
-    <header className="instrument-title"><h2>Physical Strings</h2><span>Stereo</span>{activity?<SynthProgress progress={activity}/>:<p role="status" className={failed ? "error" : ""}>{message}</p>}</header>
-    <div className="synth-activation" aria-label="Instrument playback">
-      <div><strong>{!transport ? "Connect Advanced to play" : !ready ? "Synth connection unavailable" : device?.state === "loading" ? "Starting synth…" : device?.state === "playing" ? "Synth running" : "Synth stopped"}</strong>
-        <small>{!transport ? "Use Connect HexBoard above, then start the synth here." : !ready ? "Waiting for the synth controls. Retry if the connection was interrupted." : device?.state === "playing" ? "Play the keys. Preview draft applies your current sound." : "Start loads your current draft and enables the instrument’s audio."}</small></div>
-      <div className="button-row">
-        <button className="synth-start" disabled={!ready || busy || !client || device?.state === "playing"} onClick={() => { edits.current.clear(); void operation(async () => { await client!.load({ ...preset, name }); return client!.start(); },"Starting synth…"); }}>{busy ? "Starting synth…" : "Start synth"}</button>
-        <button disabled={!ready || busy || !client || device?.state !== "playing"} onClick={() => void operation(() => client!.stop())}>Stop synth</button>
-        {client && <button disabled={!ready || busy} onClick={() => void apply({ ...preset, name })}>Preview draft</button>}
-        {transport && failed && <button onClick={() => setConnectionAttempt(value => value + 1)}>Retry synth connection</button>}
-      </div>
-    </div>
+    <InstrumentTitle name={engineNames[2]} detail="Stereo" activity={activity} message={message} failed={failed}/>
+    <SynthTransport engine={engineNames[2]} away={away} busy={busy||!client} storage={advanced?<AssetStorageSelector client={client??undefined} disabled={busy}/>:undefined}
+      state={boardState({connected:!!transport,away,ready,deviceState:device?.state})}
+      onStart={() => { edits.current.clear(); void operation(async () => { await client!.load({ ...preset, name }); return client!.start(); },"Starting synth…"); }} onStop={() => void operation(() => client!.stop())}>
+      {client && <button disabled={!ready || busy} title="Loads this draft on the board" onClick={() => void apply({ ...preset, name })}>Preview draft</button>}
+      {transport && failed && <button onClick={() => setConnectionAttempt(value => value + 1)}>Retry synth connection</button>}
+    </SynthTransport>
 
     <div className="physical-workspace"><div className="instrument-workspace">
     <div className="physical-grid compact-shaping"><fieldset className={`material-panel exciter-panel${preset.sample.enabled&&!bowMode?" sample-exciter":""}`} disabled={busy}><legend>Exciter</legend>
@@ -454,7 +446,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     <fieldset className="expression-panel" disabled={busy}><legend>Expression</legend>
       <PreviewExpression>{live => <>{client&&ready&&<p className="panel-note">Tilt X ± {((live?.tiltX??0)*45).toFixed(1)}° · Y {((live?.tiltY??0)*45).toFixed(1)}° · {live?.motionValid?"Live":live?.motionDetected?"Waiting for valid gravity":"Connect for tilt"} {client&&ready&&<button disabled={busy||!live?.motionValid} onClick={()=>void operation(async()=>{await client.zeroMotion();return client.read();})}>Set tilt neutral</button>}</p>}
       <p className="panel-note">{client && ready ? live?.key === null || live?.key === undefined ? "Play a key to see its pressure." : `Key ${live.key} · ${live.held ? "held" : "released"}` : "Connect to see live key expression."}</p></>}</PreviewExpression>
-      {physicalSources.map((label, i) => <div className="source-meter" key={label}><span>{sourceShortNames[i]}{i>=5&&i<7?" · preview":""}</span><PreviewSource id={i}>{value => <><meter aria-label={`${label}${i>=5?" preview":""} meter`} min={i<3||i===5||(i===6&&preset.modulation.settings[14])||i===8?0:-1} max={1} value={value} /><output aria-live="off">{i<3||i>=5?`${Math.round(value*100)}%`:`${Math.round(value*45)}°`}</output></>}</PreviewSource></div>)}
+      {physicalSources.map((label, i) => <div className="source-meter" key={label}><span>{sourceShortNames[i]}{i>=5&&i<7?" · preview":""}</span><PreviewSource id={i}>{value => <><meter aria-label={`${label}${i>=5?" preview":""} meter`} min={i<3||i===5||(i===6&&preset.modulation.settings[14])||i===8?0:-1} max={1} value={value} /><output aria-live="off">{i<3||i>=5?`${Math.round(value*100)}%`:tiltDegrees(value)}</output></>}</PreviewSource></div>)}
       {!client && <label className="physical-control">Pressure preview<Knob label="Pressure preview" value={previewPressure} onChange={setPreviewPressure} /></label>}
     </fieldset>
     <fieldset className="output-panel" disabled={busy}><legend>Output</legend>{control(7)}
@@ -462,8 +454,6 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
       </fieldset>
     </div>
     </div><div className="engine-side"><FxRackEditor before={bodyPanel} rack={preset.effects} canApply={rack=>dspAllows(preset,{...preset,effects:rack})} onPreview={rack=>{setFxPreview(rack);setBudgetSource(undefined);}} targeting={{tool,source,values:[],finish:()=>{if(!locked)setTool("value");},focus:()=>setSourceEditor(undefined)}} busy={busy} waiting={fxWaiting} onChange={(rack,reorder)=>reorder?setEffects(rack):setRackControls(rack)}/></div></div>
-    {advanced&&<AssetStorageSelector client={client??undefined} disabled={busy}/>}
     {sampleEditor&&<SampleEditor progress={progress} sample={preset.sample} onApply={sample=>applySample(sample)} onPreview={sample=>applySample(sample,true)} onClose={()=>setSampleEditor(false)}/>}
-    {advanced&&<VoiceBudgetEditor dsp preset={namedPreset} busy={busy} testing={busy&&/voic/.test(progress?.label??operationLabel)} connected={!!client&&ready} onCancel={()=>void client?.cancelVoiceTest().catch(fail)} onInvalidate={()=>{replacePreset(p=>({...p,voiceBudget:undefined}));if(client&&ready)void client.resetVoiceBudget().catch(fail);}} onTest={()=>{replacePreset(p=>({...p,voiceBudget:undefined}));edits.current.clear();clearTimeout(fxTimer.current);void operation(async()=>{const value=await client!.testVoiceLimit({...preset,name});replacePreset(value);return client!.status();},"Testing voice limit…");}}/>}
       </section></PreviewContext.Provider>;
 }

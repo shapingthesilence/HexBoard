@@ -1,3 +1,4 @@
+import {SoundHistory} from "./SynthShell.tsx";
 import {AssetStorageSelector} from "./AssetStorageSelector.tsx";
 import {MotionEditor} from "./sampler/MotionEditor.tsx";
 import {useAutosave} from '../../editor/useAutosave.ts';
@@ -69,7 +70,6 @@ import {
 import "./PhysicalSynthEditor.css";
 import "./SynthIdentity.css";
 import "./SamplerEditor.css";
-import {HistoryIcon} from "./HistoryIcon";
 function LoopReviewDialog({children, onClose}: {children: ReactNode; onClose: () => void}) {
   const ref = useRef<HTMLDialogElement>(null);
   useEffect(() => { ref.current?.showModal(); }, []);
@@ -282,6 +282,14 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
     setRedo((r) => [...r, patch]);
     const restored=history.at(-1)!;setPatch(restored);setTemplate(restored.zones?.some(z=>z.key!==undefined&&z.key!==65535)?(template==="slices"?"slices":"kit"):"instrument");
     setHistory((h) => h.slice(0, -1));
+    setPrepared(undefined);
+  };
+  const redoEdit = () => {
+    if (!redo.length) return;
+    preview.current!.clear();
+    setHistory((h) => [...h, patch]);
+    const restored=redo.at(-1)!;setPatch(restored);setTemplate(restored.zones?.some(z=>z.key!==undefined&&z.key!==65535)?(template==="slices"?"slices":"kit"):"instrument");
+    setRedo((r) => r.slice(0, -1));
     setPrepared(undefined);
   };
   // Opening a sound's instrument from Sounds.
@@ -1207,6 +1215,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
       {!classic && <LiveSamplerPanel client={client} transport={transport} paused={!!busy}
         onPlayback={setActiveSource} onBrowse={() => setExportOpen("library")}/>}
       <div className="sampler-toolbar">
+        <SoundHistory canUndo={!!history.length} canRedo={!!redo.length} disabled={!!busy} onUndo={undo} onRedo={redoEdit}/>
         <input
           aria-label="Sound name"
           disabled={!!busy}
@@ -1243,24 +1252,6 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
             }}
           />
         </label>
-        <span className="sampler-toolbar-group" role="group" aria-label="Edit history">
-          <button disabled={!history.length || !!busy} title="Undo" onClick={undo}>
-            <HistoryIcon direction="undo"/>Undo
-          </button>
-          <button
-            disabled={!redo.length || !!busy}
-            title="Redo"
-            onClick={() => {
-              preview.current!.clear();
-              setHistory((h) => [...h, patch]);
-              const restored=redo.at(-1)!;setPatch(restored);setTemplate(restored.zones?.some(z=>z.key!==undefined&&z.key!==65535)?(template==="slices"?"slices":"kit"):"instrument");
-              setRedo((r) => r.slice(0, -1));
-              setPrepared(undefined);
-            }}
-          >
-            <HistoryIcon direction="redo"/>Redo
-          </button>
-        </span>
         <InstrumentResources patch={patch} classic={classic} disabled={!!busy} onSetup={()=>setSetupOpen(true)}/>
         <button className="sampler-toolbar-end" disabled={!!busy} onClick={()=>setExportOpen("export")}>Save / export…</button>
       </div>

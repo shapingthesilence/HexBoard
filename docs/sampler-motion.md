@@ -17,7 +17,7 @@ dock stays available.
 ## Motion
 
 Motion opens on Vibrato, with Depth, Rate, Delay and Fade in. Depth follows
-Automatic, Motion envelope, Key pressure or Strike velocity. Envelope opens the
+Automatic, Motion envelope, Pressure or Velocity. Envelope opens the
 separate DAHDSR and its Pitch/Brightness depths. LFO opens rate, delay, fade and
 Pitch/Brightness/Tremolo depths. Tremolo is bipolar in dB and stays at unity while delayed; negative depth reverses its direction. The two LFOs share the Sine/Triangle choice and
 start relative to note-on. Zero depth disables a route. Pitch units are cents;

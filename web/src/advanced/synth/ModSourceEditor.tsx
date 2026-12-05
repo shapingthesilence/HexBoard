@@ -15,7 +15,7 @@ export function envelopePoints(s:number[]) {
   return [[x,86],...times.map((t,i)=>{x+=280*t/total;return [x,i===0?86:i<=2?14:i<=4?86-72*s[2]/65535:86];})];
 }
 export function lfoWave(shape:number,phase:number){const p=phase-Math.floor(phase);return shape===0?Math.sin(p*2*Math.PI):shape===1?1-4*Math.abs(p-.5):shape===2?2*p-1:shape===3?1-2*p:shape===4?p<.5?1:-1:Math.sin(Math.floor(phase)*13.7);}
-export function ModSourceEditor({source,title=physicalSources[source],settings:s,onChange,onClose,onAssign,disabled,renderControl}:{source:number;title?:string;settings:number[];onChange:(id:number,value:number)=>void;onClose:()=>void;onAssign:()=>void;disabled:boolean;renderControl:(id:number,label:string)=>ReactNode}){
+export function ModSourceEditor({source,title=source===5?"Envelope":physicalSources[source],settings:s,onChange,onClose,onAssign,disabled,renderControl}:{source:number;title?:string;settings:number[];onChange:(id:number,value:number)=>void;onClose:()=>void;onAssign:()=>void;disabled:boolean;renderControl:(id:number,label:string)=>ReactNode}){
   const root=useRef<HTMLDivElement>(null);const close=useRef(onClose);close.current=onClose;
   useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.key==="Escape")close.current();};const outside=(e:PointerEvent)=>{if(e.target instanceof Element&&!root.current?.contains(e.target)&&!e.target.closest(".modulation-toolbar"))close.current();};document.addEventListener("keydown",key);document.addEventListener("pointerdown",outside);root.current?.focus();return()=>{document.removeEventListener("keydown",key);document.removeEventListener("pointerdown",outside);};},[source]);
   const points=envelopePoints(s),shape=Math.round(s[9]/13107);

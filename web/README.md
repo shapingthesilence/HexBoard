@@ -415,7 +415,7 @@ return to eight. The estimate is not measured whole-processor CPU utilization.
 
 Joystick menu/play ownership is automatic. Pedal type, reversal and learned
 endpoints are device-menu settings with explicit save; Web operation 52 reads
-input state only. Joystick Mod and Expression routes remain editable Web sources.
+input state only. Joystick and Expression routes remain editable Web sources.
 
 
 Engine-switch progress uses measured main-USB load-to-playable timings: about 3.2 seconds into Juno, 3.4 into DX7 and 3.5 into Physical Strings at eight voices. Larger qualified presets extend the preparation estimate. The bar finishes only after the device reports DAC and patch readiness. See the Advanced firmware repository’s `docs/juno-dx7.md` and `docs/juno-dx7-load-times.json` for measured scope.

@@ -11,11 +11,12 @@ import type { MidiTransport } from '../../midi/types.ts';
 import { PhysicalSynthClient } from './client.ts';
 import { classicFromUnknown, initialClassic, parameterName, addExpression, classicEffects, type ClassicPreset } from './classicSchema.ts';
 import { assignAdvanced, continuousParameter, parameterMaximum } from './advancedSchema.ts';
-import { Knob, KnobValue, sourceColors, sourceShortNames, modulationCursor } from './SynthControls.tsx';
+import { Knob, KnobValue, ModSourceButton, sourceColors, sourceShortNames, modulationCursor } from './SynthControls.tsx';
+import { useEditHistory } from './useEditHistory.ts';
+import { InstrumentTitle, ModulationToolbar, SoundHistory, SynthTransport, boardState, engineNames, historyKey, routeCount, tiltDegrees } from './SynthShell.tsx';
 import { depthParser, depthPercent, readoutParser } from './valueEntry.ts';
 import { FxRackEditor } from './FxRackEditor.tsx';
 import { ModSourceEditor } from './ModSourceEditor.tsx';
-import { SynthProgress } from './SynthProgress.tsx';
 import type { SynthProgress as Progress } from './progress.ts';
 import { physicalSources, type FxRack } from './schema.ts';
 import {ClassicPreview} from './enginePreview.ts';
@@ -37,16 +38,20 @@ function draft(engine: 4 | 5) {
         return initialClassic(engine);
     }
 }
-export function ClassicSynthEditor({ engine, transport,onDeviceEngineLoaded }: {
+// Undo steps follow the sound; a rename or a voice test result is not one.
+const sameClassic = (a: ClassicPreset, b: ClassicPreset) => JSON.stringify([a.patch, a.effects]) === JSON.stringify([b.patch, b.effects]);
+export function ClassicSynthEditor({ engine, transport,onDeviceEngineLoaded,away }: {
     onDeviceEngineLoaded?:(engine:2|4|5|7)=>void;
     engine: 4 | 5;
     transport?: MidiTransport;
+    /** The engine the board is on while this editor shows another one. */
+    away?: string;
 }) {
-    const [preset, setPreset] = useState(() => draft(engine));
+    const {value: preset, set: setPreset, reset: resetPreset, replace: replacePreset, undo, redo, canUndo, canRedo, begin: beginEdit, end: endEdit} = useEditHistory<ClassicPreset>(() => draft(engine), sameClassic);
     const root = useRef<HTMLElement>(null);
     const [visual] = useState(() => new ClassicPreview(preset.patch));
     const [client, setClient] = useState<PhysicalSynthClient>(), [ready, setReady] = useState(false), [state, setState] = useState(0), [loading, setLoading] = useState(false), [progress, setProgress] = useState<Progress>(), [retry, setRetry] = useState(0);
-    const [message, setMessage] = useState('Connect Advanced to hear this engine.'), [failed, setFailed] = useState(false), [pressure, setPressure] = useState(0), [bend, setBend] = useState(0);
+    const [message, setMessage] = useState(''), [failed, setFailed] = useState(false), [pressure, setPressure] = useState(0), [bend, setBend] = useState(0);
     const [tool, setTool] = useState<'value' | 'modulate' | 'delete'>('value'), [source, setSource] = useState(1), [sourceEditor, setSourceEditor] = useState<number>(), [operator, setOperator] = useState(5), [waiting, setWaiting] = useState(false);
     const edits = useRef(new Map<string, () => Promise<unknown>>()), flushing = useRef(false), fxTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined), alive = useRef(true), busyRef = useRef(false), retained = useRef(false);
     useEffect(() => visual.configure(preset.patch, !!client && ready, pressure), [visual, preset.patch, client, ready, pressure]);
@@ -92,7 +97,7 @@ export function ClassicSynthEditor({ engine, transport,onDeviceEngineLoaded }: {
                 setReady(true);
                 setState(r.state);
                 if (r.patch.engine === engine && !retained.current) {
-                    setPreset(p => { const next = { ...p, voiceBudget: undefined, patch: r.patch, effects: r.effects }; return r.budget.qualified && r.budget.phase === 3 ? attachVoiceBudget(next, r.budget) : next; });
+                    replacePreset(p => { const next = { ...p, voiceBudget: undefined, patch: r.patch, effects: r.effects }; return r.budget.qualified && r.budget.phase === 3 ? attachVoiceBudget(next, r.budget) : next; });
                 }
                 setMessage('Connected. Load a preset or preview your draft.');
             }).catch(fail);
@@ -181,7 +186,7 @@ export function ClassicSynthEditor({ engine, transport,onDeviceEngineLoaded }: {
         while(flushing.current&&alive.current)await new Promise(r=>setTimeout(r,10));
         const p = classicFromUnknown(value);
         retained.current = true;
-        setPreset(p);
+        resetPreset(p);
         if (client && ready)
             await operation(async () => {
                 const r = await client.loadClassic(p);
@@ -215,6 +220,17 @@ export function ClassicSynthEditor({ engine, transport,onDeviceEngineLoaded }: {
         else
             queue('fx', () => client!.effects(effects));
     };
+    // Undo and redo send only what differs, as ordinary edits, so the sound keeps playing.
+    const restore = (direction: 'undo' | 'redo') => {
+        if (busy) return;
+        const before = preset, next = direction === 'undo' ? undo() : redo();
+        if (!next) return;
+        retained.current = true; setTool('value'); setSourceEditor(undefined);
+        next.patch.parameters.forEach((v, i) => { if (v !== before.patch.parameters[i]) queue(`p${i}`, () => client!.editAdvanced(i, v)); });
+        next.patch.settings.forEach((v, i) => { if (v !== before.patch.settings[i]) queue(`p${148 + i}`, () => client!.editAdvanced(148 + i, v)); });
+        next.patch.routes.forEach((r, i) => { const b = before.patch.routes[i]; if (r.destination !== b.destination || r.depth !== b.depth) queue(`r${i}`, () => client!.routeAdvanced(i, r.destination, r.depth)); });
+        if (JSON.stringify(next.effects) !== JSON.stringify(before.effects)) queue('fx', () => client!.effects(next.effects));
+    };
     const control = (id: number) => {
         const max = parameterMaximum(engine, id), base = preset.patch.parameters[id], label = parameterName(engine, id), continuous = continuousParameter(engine, id), r = preset.patch.routes.slice(source * 4, source * 4 + 4).find(r => r.destination === id), modulating = tool === 'modulate' && continuous;
         const readout = (v: number) => engine === 4 ? id === 6 ? `${Math.round(65 * 2 ** (8 * v / 65535))} Hz` : id === 20 ? `${(.05 * 2 ** (8.65 * v / 65535)).toFixed(2)} Hz` : id === 25 ? `${Math.round(v * 48 / 65535) - 24} st` : `${Math.round(v / max * 100)}%` : id === 134 ? `${v + 1}` : String(v);
@@ -241,25 +257,37 @@ export function ClassicSynthEditor({ engine, transport,onDeviceEngineLoaded }: {
      onCommit={v => { if (!modulating) { edit(id, v); return; } route(id, v); setTool('value'); }}/> : <output>{readout(base)}</output>}<div className="knob-routes">{routes.map(r => <button key={r.i} title="Remove assignment" disabled={busy} style={{ color: sourceColors[r.i] }} onClick={e => { e.stopPropagation(); const at = preset.patch.routes.findIndex((v, i) => v.destination === id && Math.floor(i / 4) === r.i); const next = structuredClone(preset.patch); next.routes[at] = { destination: 65535, depth: 0 }; setPreset(p => ({ ...p, patch: next })); queue(`r${at}`, () => client!.routeAdvanced(at, 65535, 0)); }}>{sourceShortNames[r.i]} {Math.round(r.depth / 65536 * 100)}%</button>)}</div></div>;
     };
     const group = (name: string, ids: number[]) => <fieldset disabled={busy}><legend>{name}</legend><div className="knob-bank">{ids.map(control)}</div></fieldset>;
-    return <PreviewContext.Provider value={visual}><section ref={root} className={`card physical-editor classic-editor ${engine === 4 ? 'juno-editor' : 'dx7-editor'}`} style={{ '--modulation-cursor': modulationCursor(source), '--modulation-color': sourceColors[source] } as CSSProperties} data-modulating={tool === 'modulate' || undefined} aria-label={engine === 4 ? 'Juno editor' : 'DX7 editor'}>
+    return <PreviewContext.Provider value={visual}><section ref={root} className={`card physical-editor classic-editor ${engine === 4 ? 'juno-editor' : 'dx7-editor'}`} style={{ '--modulation-cursor': modulationCursor(source), '--modulation-color': sourceColors[source] } as CSSProperties} data-modulating={tool === 'modulate' || undefined} aria-label={engine === 4 ? 'Juno editor' : 'DX7 editor'}
+  onPointerDownCapture={() => beginEdit()} onClick={() => endEdit()} onKeyUp={() => endEdit()}
+  onKeyDownCapture={e => { const direction = historyKey(e); if (direction) { e.preventDefault(); restore(direction); return; } if (!e.metaKey && !e.ctrlKey && !e.altKey) beginEdit(); }}>
  <PresetLibrary preset={preset} client={ready?client:undefined} disabled={busy} onRename={name=>setPreset(p=>({...p,name}))} onBusy={v=>{if(v){edits.current.clear();clearTimeout(fxTimer.current);}busyRef.current=v;setLoading(v);}} onLoad={async p=>{if(p.format!=='hexboard.advanced.v2'||p.engine!==engine)throw Error('Select the matching engine.');await apply(p);}} onDeviceLoad={async(next,name)=>{edits.current.clear();clearTimeout(fxTimer.current);retained.current=true;const value=await client!.readSound(name);if(next!==engine){writeStoredText(localStorage, presetDraftKey(next),JSON.stringify(value));onDeviceEngineLoaded?.((next===3?2:next) as 2|4|5|7);return;}if(value.format!=='hexboard.advanced.v2')return;setPreset(value);setState((await client!.status()).state==='playing'?1:0);}}/>
  <PerformanceRow transport={transport} disabled={busy} physical={false}/>
- <div className="modulation-toolbar" role="toolbar" aria-label="Modulation tools"><button aria-pressed={tool === 'value'} onClick={() => { setTool('value'); setSourceEditor(undefined); }}>Edit values</button>{sourceLabels.map((label, i) => <button key={i} style={{ borderColor: sourceColors[i] }} aria-pressed={source === i && (tool === 'modulate' || sourceEditor === i)} onClick={() => { if (sourceClickTool(source === i && (tool === 'modulate' || sourceEditor === i)) === 'value') { setTool('value'); setSourceEditor(undefined); return; } setSource(i); setTool(i >= 5 && i < 7 ? 'value' : 'modulate'); setSourceEditor(i < 7 ? i : undefined); }}><span className="source-dot" style={{ background: sourceColors[i] }}/>{label}<span className="source-route-count">{preset.patch.routes.slice(i * 4, i * 4 + 4).filter(r => r.destination !== 65535).length}/4</span></button>)}<button aria-pressed={tool === 'delete'} onClick={() => setTool('delete')}>Delete modulation</button><small>{tool === 'modulate' ? `${sourceLabels[source]} → drag a knob · release to return to Edit values` : 'Drag knobs up / down · Shift for fine adjustment'}</small>
- {sourceEditor !== undefined && sourceEditor < 5 && <ModSourceEditor source={sourceEditor} settings={preset.patch.settings} disabled={busy} onChange={(id, v) => edit(148 + id, v)} onClose={() => setSourceEditor(undefined)} onAssign={() => { setTool('modulate'); setSourceEditor(undefined); }} renderControl={(id, label) => <label className="physical-control">{label}<Knob label={label} value={preset.patch.settings[id]} onChange={v => edit(148 + id, Math.round(v))}/></label>}/>}{sourceEditor !== undefined && sourceEditor >= 5 && <div className="mod-source-editor native-source-editor" role="dialog" aria-label={sourceEditor === 5 ? "Envelope source editor" : "LFO source editor"}><header><strong>{sourceEditor === 5 ? "Envelope" : "LFO"}</strong><button aria-label="Close source editor" onClick={() => setSourceEditor(undefined)}>×</button></header>
- {sourceEditor === 5 && <div className="native-source"><label>Envelope source<select aria-label="Envelope source" disabled={busy} value={engine === 4 ? (preset.patch.settings[5] >= 32768 ? 65535 : 0) : Math.round(preset.patch.settings[5] / 13107) * 13107} onChange={e => edit(153, +e.target.value)}>{engine === 4 ? <><option value={0}>Amplitude envelope</option><option value={65535}>Filter envelope</option></> : Array.from({ length: 6 }, (_, i) => <option value={i * 13107} key={i}>OP{i + 1} envelope</option>)}</select></label><p className="panel-note">Uses the voice envelope shown in the sound controls. Each note has its own envelope.</p><button disabled={busy} onClick={() => { setTool('modulate'); setSourceEditor(undefined); }}>Assign to controls</button></div>}
- {sourceEditor === 6 && <div className="native-source"><p className="panel-note">The engine's LFO also drives every LFO assignment.</p>{group('LFO', engine === 4 ? [20, 21, 22] : [137, 138, 139, 140, 141, 142, 143])}{engine === 4 && <><label>Waveform<select aria-label="LFO waveform" disabled={busy} value={preset.patch.settings[9]} onChange={e => edit(157, +e.target.value)}>{['Sine', 'Triangle', 'Rise', 'Fall', 'Square', 'Random'].map((n, i) => <option key={n} value={i * 13107}>{n}</option>)}</select></label><label><input type="checkbox" checked={!!preset.patch.settings[10]} disabled={busy} onChange={e => edit(158, e.target.checked ? 65535 : 0)}/>Restart each note</label></>}<button disabled={busy} onClick={() => { setTool('modulate'); setSourceEditor(undefined); }}>Assign to controls</button></div>}
- </div>}</div>
- <header className="instrument-title"><h2>{engine === 4 ? 'Juno' : 'DX7'}</h2><span>{engine === 4 ? 'Analog color, shaped by touch.' : 'Six operators, played with expression.'}</span>{engine===5&&<button disabled={busy} onClick={()=>void apply(addExpression(preset))}>Add Advanced expression</button>}</header>
- {preset.conversionNotes?.length ? <details className="preset-conversion"><summary>AMY conversion notes</summary>{preset.conversionNotes.map(note => <p key={note}>{note}</p>)}</details> : null}
- <p className={`synth-message${failed ? ' error' : ''}`} role="status">{message}</p>{(progress || loading) && <SynthProgress progress={progress ?? { label: "Updating synth…" }}/>}
- <div className="synth-playbar"><div><strong>{state ? 'Synth playing' : 'Synth stopped'}</strong><small>{!transport ? 'Connect Advanced to audition presets.' : 'Load or Preview draft saves this as your startup sound.'}</small></div><div className="button-row"><button className="synth-start" disabled={!ready || busy || state === 1} onClick={() => void operation(async () => { await client!.loadClassic(preset); await client!.start(engine); setState(1); })}>Start synth</button><button disabled={!ready || busy || !state} onClick={() => void operation(async () => { await client!.stop(); setState(0); })}>Stop synth</button><button disabled={!ready || busy} onClick={() => void apply(preset)}>Preview draft</button>{failed && transport && <button onClick={() => setRetry(v => v + 1)}>Retry connection</button>}</div></div>
- <VoiceBudgetEditor preset={preset} busy={busy} testing={!!progress && /voic/.test(progress.label)} connected={!!client && ready} onCancel={() => void client?.cancelVoiceTest().catch(fail)} onInvalidate={() => {
+ <ModulationToolbar history={<SoundHistory canUndo={canUndo} canRedo={canRedo} disabled={busy} onUndo={() => restore('undo')} onRedo={() => restore('redo')}/>}
+   editingValues={tool === 'value'} onEditValues={() => { setTool('value'); setSourceEditor(undefined); }}
+   sources={sourceLabels.map((label, i) => <ModSourceButton key={label} label={label} color={sourceColors[i]} pressed={tool === 'modulate' && source === i} editorOpen={sourceEditor === i}
+     count={routeCount(preset.patch.routes.slice(i * 4, i * 4 + 4).filter(r => r.destination !== 65535).length, 4)}
+     onSelect={() => { if (sourceClickTool(tool === 'modulate' && source === i) === 'value') { setTool('value'); setSourceEditor(undefined); return; } setSource(i); setTool('modulate'); setSourceEditor(v => v === i ? v : undefined); }}
+     onEditor={() => { setSource(i); setSourceEditor(v => v === i ? undefined : i); }}/>)}
+   tools={<button aria-pressed={tool === 'delete'} onClick={() => setTool('delete')}>Delete modulation</button>}
+   hint={tool === 'modulate' ? `${sourceLabels[source]} → drag a knob · release to return to Edit values` : tool === 'delete' ? 'Click a modulated knob to remove its routes' : 'Drag knobs · Shift for fine adjustment · pick a source, then drag a knob to modulate it'}
+   budget={<VoiceBudgetEditor preset={preset} busy={busy} testing={!!progress && /voic/.test(progress.label)} connected={!!client && ready} onCancel={() => void client?.cancelVoiceTest().catch(fail)} onInvalidate={() => {
             setPreset(p => ({ ...p, voiceBudget: undefined }));
             if (client && ready)
                 void client.resetVoiceBudget().catch(fail);
-        }} onTest={() => { setPreset(p => ({ ...p, voiceBudget: undefined })); void operation(async () => { const value = await client!.testVoiceLimit(preset); setPreset(value); setState(0); setMessage(`${value.voiceBudget.voices} voices tested. Save this sound in Presets to keep the result.`); }); }}/>
+        }} onTest={() => { setPreset(p => ({ ...p, voiceBudget: undefined })); void operation(async () => { const value = await client!.testVoiceLimit(preset); setPreset(value); setState(0); setMessage(`${value.voiceBudget.voices} voices tested. Save this sound in Presets to keep the result.`); }); }}/>}>
+ {sourceEditor !== undefined && sourceEditor < 5 && <ModSourceEditor source={sourceEditor} settings={preset.patch.settings} disabled={busy} onChange={(id, v) => edit(148 + id, v)} onClose={() => setSourceEditor(undefined)} onAssign={() => { setTool('modulate'); setSourceEditor(undefined); }} renderControl={(id, label) => <label className="physical-control">{label}<Knob label={label} value={preset.patch.settings[id]} onChange={v => edit(148 + id, Math.round(v))}/></label>}/>}{sourceEditor !== undefined && sourceEditor >= 5 && <div className="mod-source-editor native-source-editor" role="dialog" aria-label={sourceEditor === 5 ? "Envelope source editor" : "LFO source editor"}><header><strong>{sourceEditor === 5 ? "Envelope" : "LFO"}</strong><button aria-label="Close source editor" onClick={() => setSourceEditor(undefined)}>×</button></header>
+ {sourceEditor === 5 && <div className="native-source"><label>Envelope source<select aria-label="Envelope source" disabled={busy} value={engine === 4 ? (preset.patch.settings[5] >= 32768 ? 65535 : 0) : Math.round(preset.patch.settings[5] / 13107) * 13107} onChange={e => edit(153, +e.target.value)}>{engine === 4 ? <><option value={0}>Amplitude envelope</option><option value={65535}>Filter envelope</option></> : Array.from({ length: 6 }, (_, i) => <option value={i * 13107} key={i}>OP{i + 1} envelope</option>)}</select></label><p className="panel-note">Uses the voice envelope shown in the sound controls. Each note has its own envelope.</p><button disabled={busy} onClick={() => { setTool('modulate'); setSourceEditor(undefined); }}>Assign to controls</button></div>}
+ {sourceEditor === 6 && <div className="native-source"><p className="panel-note">The engine's LFO also drives every LFO assignment.</p>{group('LFO', engine === 4 ? [20, 21, 22] : [137, 138, 139, 140, 141, 142, 143])}{engine === 4 && <><label>Waveform<select aria-label="LFO waveform" disabled={busy} value={preset.patch.settings[9]} onChange={e => edit(157, +e.target.value)}>{['Sine', 'Triangle', 'Rise', 'Fall', 'Square', 'Random'].map((n, i) => <option key={n} value={i * 13107}>{n}</option>)}</select></label><label><input type="checkbox" checked={!!preset.patch.settings[10]} disabled={busy} onChange={e => edit(158, e.target.checked ? 65535 : 0)}/>Restart each note</label></>}<button disabled={busy} onClick={() => { setTool('modulate'); setSourceEditor(undefined); }}>Assign to controls</button></div>}
+ </div>}</ModulationToolbar>
+ <InstrumentTitle name={engineNames[engine]} detail={engine === 4 ? 'Analog color, shaped by touch.' : 'Six operators, played with expression.'} activity={progress ?? (loading ? { label: "Updating synth…" } : undefined)} message={message} failed={failed}>{engine===5&&<button disabled={busy} onClick={()=>void apply(addExpression(preset))}>Add Advanced expression</button>}</InstrumentTitle>
+ {preset.conversionNotes?.length ? <details className="preset-conversion"><summary>AMY conversion notes</summary>{preset.conversionNotes.map(note => <p key={note}>{note}</p>)}</details> : null}
+ <SynthTransport engine={engineNames[engine]} away={away} busy={busy} state={boardState({ connected: !!transport, away, ready, deviceState: state ? 'playing' : 'stopped' })}
+   onStart={() => void operation(async () => { await client!.loadClassic(preset); await client!.start(engine); setState(1); })} onStop={() => void operation(async () => { await client!.stop(); setState(0); })}>
+   {client && <button disabled={!ready || busy} title="Loads this draft on the board and makes it the startup sound" onClick={() => void apply(preset)}>Preview draft</button>}
+   {failed && transport && <button onClick={() => setRetry(v => v + 1)}>Retry connection</button>}
+ </SynthTransport>
  <div className="physical-workspace"><div className="instrument-workspace">
  {engine === 4 ? <>{group('Oscillator', [0, 1, 2, 3, 4, 5, 24, 25])}{group('Filter', [6, 8, 9, 10, 11, 27])}{group('Amplitude envelope', [12, 13, 14, 15, 26])}{group('Filter envelope', [16, 17, 18, 19])}{group('Voice', [23])}</> : <><fieldset><legend>Algorithm {preset.patch.parameters[134] + 1}</legend><AlgorithmDiagram algorithm={preset.patch.parameters[134] + 1} selected={operator} onSelect={setOperator}/><div className="knob-bank">{[134, 135, 136].map(control)}</div></fieldset><fieldset disabled={busy}><legend>Operators</legend><div className="source-tabs">{[0, 1, 2, 3, 4, 5].map(i => <button key={i} aria-pressed={operator === i} onClick={() => setOperator(i)}>OP{6 - i}</button>)}</div><div className="knob-bank">{Array.from({ length: 21 }, (_, i) => control(operator * 21 + i))}</div></fieldset>{group('Pitch envelope', Array.from({ length: 8 }, (_, i) => 126 + i))}{group('Voice', [144, 146, 147])}</>}
- {group('Output', [engine === 4 ? 7 : 145])}<fieldset disabled={busy}><legend>Expression</legend>{sourceLabels.map((label, i) => <div className="source-meter" key={label}><span>{label}{i >= 5 ? ' · preview' : ''}</span><PreviewSource id={i}>{value => <><meter min={i === 3 || i === 4 || i === 6 ? -1 : 0} max={1} value={value}/><output aria-live="off">{Math.round(value * 100)}%</output></>}</PreviewSource></div>)}{!client && <label className="physical-control">Pressure preview<Knob label="Pressure preview" value={pressure} onChange={v => setPressure(Math.round(v))}/></label>}{client && <><PreviewExpression>{live => <button disabled={!live?.motionValid} onClick={() => void client.zeroMotion().catch(fail)}>Set tilt neutral</button>}</PreviewExpression><label className="physical-control">Global pitch bend<Knob label="Global pitch bend" min={-2} max={2} value={bend} onChange={v => { setBend(v); queue('bend', () => client.bend(v)); }} onRelease={() => { setBend(0); queue('bend', () => client.bend(0)); }}/></label></>}</fieldset></div><div className="engine-side"><FxRackEditor available={classicEffects(engine)} rack={preset.effects} busy={busy} waiting={waiting} onChange={setEffects}/></div></div>
+ {group('Output', [engine === 4 ? 7 : 145])}<fieldset disabled={busy}><legend>Expression</legend>{sourceLabels.map((label, i) => <div className="source-meter" key={label}><span>{label}{i >= 5 ? ' · preview' : ''}</span><PreviewSource id={i}>{value => <><meter min={i === 3 || i === 4 || i === 6 ? -1 : 0} max={1} value={value}/><output aria-live="off">{i === 3 || i === 4 ? tiltDegrees(value) : `${Math.round(value * 100)}%`}</output></>}</PreviewSource></div>)}{!client && <label className="physical-control">Pressure preview<Knob label="Pressure preview" value={pressure} onChange={v => setPressure(Math.round(v))}/></label>}{client && <><PreviewExpression>{live => <button disabled={!live?.motionValid} onClick={() => void client.zeroMotion().catch(fail)}>Set tilt neutral</button>}</PreviewExpression><label className="physical-control">Global pitch bend<Knob label="Global pitch bend" min={-2} max={2} value={bend} onChange={v => { setBend(v); queue('bend', () => client.bend(v)); }} onRelease={() => { setBend(0); queue('bend', () => client.bend(0)); }}/></label></>}</fieldset></div><div className="engine-side"><FxRackEditor available={classicEffects(engine)} rack={preset.effects} busy={busy} waiting={waiting} onChange={setEffects}/></div></div>
  <p className="editor-footnote">Pressure range: Calibration · Presets: computer / HexBoard · Rings: clockwise + / counterclockwise −</p></section></PreviewContext.Provider>;
 }

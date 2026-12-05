@@ -41,8 +41,8 @@ export const parameterCount = 102, modSettingCount = 18, routeCount = 16;
 export const editCount = parameterCount + 2 * modSettingCount, wordCount = editCount + 2 * routeCount;
 export const S = {Velocity: 0, Pressure: 1, Release: 2, TiltX: 3, TiltY: 4, Env1: 5, Lfo1: 6, Env2: 7, Lfo2: 8, Joystick: 9, Pedal: 10} as const;
 export const sourceCount = 11;
-export const wavetableSources = ['Strike velocity', 'Key pressure', 'Release velocity', 'X tilt', 'Y tilt', 'Envelope 1', 'LFO 1', 'Envelope 2', 'LFO 2', 'Joystick Mod', 'Expression'] as const;
-export const wavetableSourceShort = ['Strike', 'Pressure', 'Release', 'X tilt', 'Y tilt', 'Env 1', 'LFO 1', 'Env 2', 'LFO 2', 'Joystick', 'Expression'];
+export const wavetableSources = ['Velocity', 'Pressure', 'Release', 'X tilt', 'Y tilt', 'Env 1', 'LFO 1', 'Env 2', 'LFO 2', 'Joystick', 'Expression'] as const;
+export const wavetableSourceShort: readonly string[] = wavetableSources;
 // Shared sources keep Physical Strings colors; the second envelope/LFO get their own.
 export const wavetableSourceColors = ['#efb86b', '#5cdac6', '#b29aff', '#70b8ff', '#ef8eb8', '#f3cf6e', '#91aaff', '#ff9f73', '#62d6ec', '#f39cce', '#a7dc82'];
 export const warpNames = ['Off', 'Fold', 'Poly', 'Duty', 'Sync'] as const;

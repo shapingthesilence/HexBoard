@@ -1,0 +1,15 @@
+/* Shared engine-editor frame. The budget sits on its own row under the tools in every editor. */
+.physical-editor .modulation-toolbar .shell-budget { flex: 0 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-width: 0; border-top: 1px solid var(--border); padding-top: 3px; }
+.physical-editor .modulation-toolbar .shell-budget .modulation-budget { flex: 1 1 320px; border-top: 0; padding-top: 0; }
+.physical-editor .modulation-toolbar .shell-budget .voice-budget { flex: 1 1 320px; margin: 0; padding: 0; border: 0; border-radius: 0; gap: 8px; font-size: 10px; line-height: 18px; color: var(--text-soft); }
+.physical-editor .modulation-toolbar .shell-budget .voice-budget > div { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; min-width: 0; }
+.physical-editor .modulation-toolbar .shell-budget .voice-budget strong { color: var(--text); font-size: 10px; }
+.physical-editor .modulation-toolbar .shell-budget .voice-budget small { margin: 0; max-width: none; min-height: 0; font-size: 10px; }
+.physical-editor .modulation-toolbar .shell-budget .voice-budget button { font-size: 10px; padding: 2px 8px; }
+.physical-editor .modulation-toolbar .shell-budget > small { margin: 0; max-width: none; min-height: 0; }
+/* The board is on another engine: say so once, with the way to switch. */
+.engine-away { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0 0; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface-muted); font-size: 12px; }
+.engine-away strong { font-size: 12px; }
+.engine-away span { flex: 1 1 260px; color: var(--text-soft); }
+.engine-selector button[data-board=true]::after { content: "on board"; margin-left: 4px; font-size: 9px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-soft); }
+.sampler-editor .sound-history { display: flex; gap: 3px; padding-right: 6px; border-right: 1px solid var(--border-strong); }
