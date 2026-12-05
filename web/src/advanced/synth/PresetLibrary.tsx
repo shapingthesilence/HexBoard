@@ -11,7 +11,7 @@ import {factoryWavetablePresets} from './wavetableSchema.ts';
 import {importDx7} from './dx7Import.ts';
 import {LibraryBulkActions} from '../../components/LibraryBulkActions.tsx';
 import {OrganizeLibraryItemDialog} from '../../components/OrganizeLibraryItemDialog.tsx';
-import {storedPreset,presetEngine,libraryFolder,readLibrary,putLibraryPreset,removeLibraryPreset,downloadPreset,downloadPresets,importPortablePreset,isPhysicalPreset,folderName,presetName,favoritesFilter,filterEntries,folderCounts,sameName,browserSaveTarget,soundSignature,uniqueSoundName,type SoundPreset,type LibraryPreset} from './presetLibrary.ts';
+import {storedPreset,presetEngine,libraryFolder,readLibrary,putLibraryPreset,removeLibraryPreset,downloadPreset,downloadPresets,importPortablePreset,isPhysicalPreset,folderName,presetName,favoritesFilter,filterEntries,folderCounts,sameName,sameSoundName,browserSaveTarget,soundSignature,uniqueSoundName,type SoundPreset,type LibraryPreset} from './presetLibrary.ts';
 
 interface Link {browser?:string;device?:{slot:number;folder:string;medium:1|2}}
 /** `saved` is the fingerprint of the sound as it was last saved or loaded. */
@@ -89,13 +89,19 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
   setNotice(`Saved “${entry.preset.name}” in this browser${isPhysicalPreset(p)&&p.sample.enabled?', including its sample':''}.`);
  });
  const saveCurrentToHexBoard=()=>run(async()=>{
-  if(!client)return;let p=current();const path=libraryFolder(folder),d=link.device;let replace=d&&d.folder===path?d:undefined;
+  if(!client)return;let p=current();const path=libraryFolder(folder),d=link.device,rows=library.catalog?.rows??[];
+  // The sound this one was loaded from or last saved as is replaced only while
+  // it keeps that name: a new name makes a new sound and asks nothing. A name
+  // another sound in the folder already has asks about that one instead.
+  const linked=d&&d.folder===path?{slot:d.slot,medium:d.medium,name:rows.find(row=>row.id===d.slot)?.label.name??p.name}:undefined;
+  const clash=rows.find(row=>row.label.folder===path&&sameSoundName(row.label.name,p.name));
+  let replace=linked&&sameSoundName(linked.name,p.name)?linked:clash?{slot:clash.id,medium:clash.medium,name:clash.label.name}:undefined;
   if(replace){
-   const slot=replace.slot,stored=library.catalog?.rows.find(row=>row.id===slot)?.label.name??p.name;
+   const stored=replace.name;
    const choice=await askOverwrite(stored,`HexBoard Library · ${folderName(path)}`,p.name);
    if(!choice)return;
    if(choice==='new'){
-    const taken=(library.catalog?.rows??[]).filter(row=>row.label.folder===path).map(row=>row.label.name);
+    const taken=rows.filter(row=>row.label.folder===path).map(row=>row.label.name);
     p={...p,name:uniqueSoundName([...taken,stored],p.name)} as SoundPreset;replace=undefined;onRename(p.name);
    }
   }

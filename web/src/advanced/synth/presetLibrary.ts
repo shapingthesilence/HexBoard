@@ -84,10 +84,14 @@ export function filterEntries(rows:LibraryPreset[],folder:string|null,query:stri
 }
 export function folderCounts(rows:LibraryPreset[]){const counts=new Map<string,number>();for(const r of rows)counts.set(r.folder,(counts.get(r.folder)??0)+1);return [...counts].sort(([a],[b])=>a.localeCompare(b));}
 export function sameName(rows:LibraryPreset[],engine:number,name:string,folder:string,except?:string){return rows.find(r=>r.id!==except&&presetEngine(r.preset)===engine&&r.folder===folder&&r.preset.name===name);}
-/** Saving updates the linked browser sound in place. An unlinked save, or a
- * rename that lands on another sound, names the entry it would overwrite. */
+/** Names are the same sound's name when they match apart from case and outer spaces. */
+export const sameSoundName=(a:string,b:string)=>a.trim().toLowerCase()===b.trim().toLowerCase();
+/** Saving under the stored name updates the linked browser sound in place. A
+ * new name makes a new sound and leaves the linked one alone. Either way, a
+ * save that lands on another sound's name names the entry it would overwrite. */
 export function browserSaveTarget(rows:LibraryPreset[],engine:number,linked:string|undefined,name:string,folder:string){
- const own=linked?rows.find(r=>r.id===linked&&presetEngine(r.preset)===engine):undefined,conflict=sameName(rows,engine,name,folder,own?.id);
+ const linkedRow=linked?rows.find(r=>r.id===linked&&presetEngine(r.preset)===engine):undefined;
+ const own=linkedRow&&sameSoundName(linkedRow.preset.name,name)?linkedRow:undefined,conflict=sameName(rows,engine,name,folder,own?.id);
  return own?{id:own.id,favorite:own.favorite,remove:conflict?.id,conflict}:{id:conflict?.id,favorite:conflict?.favorite??false,conflict};
 }
 /** A short fingerprint of everything a save would store. Two sounds with the

@@ -9,8 +9,11 @@ describe('Advanced sound library',()=>{
  it('keeps a sample saved in a different preset independent of replacement',()=>{const p=structuredClone(initialPreset);p.sample={...p.sample,enabled:true,frames:[0,123,-123,0]};const saved=storedPreset(p);storedPreset(initialPreset);if(!isPhysicalPreset(saved))throw Error('Wrong type');expect(saved.sample.frames).toEqual([0,123,-123,0]);});
  it('keeps names and folders separate from stable identity',()=>{const entry=libraryEntry({id:'stable-id',preset:initialClassic(4),folder:' / Pianos // Glass / ',favorite:true,updated:4});expect(entry.id).toBe('stable-id');expect(entry.folder).toBe('Pianos/Glass');expect(entry.favorite).toBe(true);expect(presetEngine(entry.preset)).toBe(4);expect(libraryFolder('  / / ')).toBe('');expect(()=>libraryEntry({...entry,id:''})).toThrow();});
  it('updates the linked sound in place and names any sound a save would overwrite',()=>{const row=(id:string,name:string,folder:string,engine:4|5=4):LibraryPreset=>({id,folder,favorite:id==='a',updated:1,preset:{...initialClassic(engine),name}});const rows=[row('a','Brass','Leads'),row('b','Pad','Pads'),row('c','Pad','Pads',5)];
-  expect(browserSaveTarget(rows,4,'a','Brass 2','Leads')).toEqual({id:'a',favorite:true,remove:undefined,conflict:undefined});
-  expect(browserSaveTarget(rows,4,'a','Pad','Pads')).toMatchObject({id:'a',remove:'b'});
+  expect(browserSaveTarget(rows,4,'a','Brass','Leads')).toEqual({id:'a',favorite:true,remove:undefined,conflict:undefined});
+  expect(browserSaveTarget(rows,4,'a',' brass ','Pads')).toMatchObject({id:'a',remove:undefined});
+  // A new name is a new sound: the linked one is left alone, and nothing is asked unless the name is taken.
+  expect(browserSaveTarget(rows,4,'a','Brass 2','Leads')).toEqual({id:undefined,favorite:false,conflict:undefined});
+  expect(browserSaveTarget(rows,4,'a','Pad','Pads')).toMatchObject({id:'b',conflict:rows[1]});
   expect(browserSaveTarget(rows,4,undefined,'Pad','Pads')).toMatchObject({id:'b',conflict:rows[1]});
   expect(browserSaveTarget(rows,4,'c','New','Pads')).toEqual({id:undefined,favorite:false,conflict:undefined});
   expect(filterEntries(rows,favoritesFilter,'').map(r=>r.id)).toEqual(['a']);expect(filterEntries(rows,'Pads','pad').map(r=>r.id)).toEqual(['b','c']);});
