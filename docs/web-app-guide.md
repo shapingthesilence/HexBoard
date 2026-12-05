@@ -145,6 +145,9 @@ Source rings show depth and direction; a white dot shows the combined value.
 Drag a ring, or the source chip under the knob, to change that route's depth.
 Click a chip (or right-click/long-press a ring) for exact depth, **Invert** and
 **Remove**. With a chip focused, arrow keys adjust depth and Delete removes it.
+A knob with several modulations shows one chip at a time and a colored dot for
+each source above it: click a dot to choose which modulation the chip edits. A
+route you have just added is the one shown.
 X/Y tilt is bidirectional around neutral by default. Click the arrow beside
 **X tilt** or **Y tilt** to change that for the sound: **Bipolar** swings both
 ways, **Unipolar** rises from zero, with **Rises when tilting** choosing either
@@ -195,18 +198,29 @@ and Import transfer them independently of sound presets. Extremely fast chord
 patterns/repeats are bounded by the instrument's note budget. These controls
 are not a promise that every patch has passed a maximum-rate hardware test.
 
-The FX rack has its own gain at each end. **Input gain**, at the top, sets the
-level into the first effect, from silence through 0 dB to +12 dB: it is how
-hard the rack is driven. **Output**, under the last effect, holds the engine's
-output level, which defaults to 0 dB and is followed only by the linked output
-limiter. Because it comes after the rack, turning a sound down there never
-changes how hard its effects are driven. The volume rocker
+A gain sits on each side of the FX rack card, from silence through 0 dB to
++12 dB. **Input gain**, above the card, sets the level into the first effect:
+how hard the rack is driven. It is a modulation target for the rack's sources
+(tilt, LFO, joystick, expression). **Output gain**, below the card, follows the
+last effect and is followed only by the linked output limiter, so turning a
+sound down there never changes how hard its effects are driven; it is a plain
+setting and cannot be modulated. Each engine's own **Level** is back in its
+section as the level of each note going into the rack, where it can be
+modulated per note. The volume rocker
 changes the DAC's analog level for headphones and
 speaker. The FX rack's **＋ Add** adds Distortion, Reverb, Volume Steps, Chorus,
-Filter, Ensemble or EQ, with one instance each. Effects run in numbered order
-from In down to the output limiter. **EQ** has a low shelf at 200 Hz, a **Mid**
-bell whose **Mid freq** sweeps 200 Hz to 8 kHz, and a high shelf at 4 kHz, each
-12 dB either way; double-click a band to return it to flat. Distortion has Warm, Clip, Fold, Diode and Crush
+Filter, Ensemble, EQ or Bitcrusher, with one instance each. Effects run in
+numbered order down the card. **EQ** draws its response with a handle for each
+of four bands: a low shelf (corner 40 to 800 Hz), two bells (40 Hz to 16 kHz,
+width Q 0.3 to 8) and a high shelf (corner 1 to 16 kHz), each 12 dB either way.
+Drag a handle across for frequency and up or down for gain; Shift-drag or
+scroll on a bell to change its width, and double-click a band to flatten it.
+**Edit bands…** opens a larger window with the same picture and a Freq, Gain
+and Width knob for every band, plus **Flat**. **Bitcrusher** has **Bit depth**
+(1 to 16 bits), **Sample rate** (500 Hz to 44.1 kHz), both continuous and
+modulatable, and **Mix**. At one or two bits only loud signals cross the first
+step, so single quiet notes drop out; raise Input gain to push more through. Filter **Resonance** now reads as Q and reaches down
+to 0.3 (sounds saved earlier keep the Q they had). Distortion has Warm, Clip, Fold, Diode and Crush
 characters. **Drive** adds up to 48 dB of gain before the shaper, and the
 effect turns its own output down as Drive rises so the knob changes character
 more than loudness; **Output** then trims the distorted signal by up to 18 dB
@@ -244,7 +258,7 @@ are not implemented.
 
 **Save on computer** stores presets in this browser. Export/Import uses JSON
 v22; earlier development formats are unsupported. Drafts survive navigation and
-reconnection. Under **Copy sound**, **Editor → HexBoard** sends the editor's
+reconnection. Under **Load sound**, **Editor → HexBoard** sends the editor's
 sound to the board again and **HexBoard → Editor** brings the sound the board is
 playing into the editor (Undo restores what was there); **Start synth** applies
 and starts it. A **Level** meter beside them shows the board's output before its
@@ -1167,7 +1181,7 @@ Choose Physical Strings, Juno, DX7 or Wavetable in Synth. Each uses direct modul
 
 Use **Test voice limit** after finishing a patch and its effects. Playback is muted while the device finds the largest passing count within the 99% render budget, including two release-tail slots. The result saves with the preset. Any edit returns to eight voices until you test again. Physical Strings currently stops at eight because of its allocation ceiling. **Cancel voice test** stops the measurement.
 
-Every engine editor shares one frame: Undo and Redo, **Edit values** and the modulation sources (Velocity, Pressure, Release, X tilt, Y tilt, Env, LFO, Joystick, Expression; Wavetable has Env 1–2 and LFO 1–2), with the budget on the row beneath, then the engine title and a transport bar with the audio storage choice and **Start synth** / **Stop synth**. A source shows how many controls it modulates once it has any. Tilt meters read in degrees.
+Every engine editor shares one frame: Undo and Redo, **Edit values** and the modulation sources (Velocity, Pressure, Release, X tilt, Y tilt, Env, LFO, Joystick, Expression; Wavetable has Env 1–2 and LFO 1–2), with the budget on the row beneath, then one header row: the engine's name, a single status line (a dot shows whether it is playing), the output meter, the audio storage choice, **Start synth** / **Stop synth** and **Load sound**. A source shows how many controls it modulates once it has any. Tilt meters read in degrees.
 
 Choosing an engine tab only changes the editor on screen; the board keeps playing. The tab for the engine on the board is marked *on board*. While another engine is open, its edits stay in the browser and a bar offers **Switch board to …**, which stops the current engine, loads the open engine's draft and starts it again if it was playing. Switching shows measured loading progress and waits for actual device readiness before completing.
 
@@ -1275,7 +1289,7 @@ the small graph above the controls follows cutoff, resonance, mix and global
 modulation. The limiter remains last.
 
 Physical Strings and Wavetable share the FX rack: Distortion, Reverb, Volume
-Steps, Chorus, Filter, Ensemble and EQ. Wavetable's signal flow shows the rack
+Steps, Chorus, Filter, Ensemble, EQ and Bitcrusher. Wavetable's signal flow shows the rack
 as its own stage with its share of the DSP budget. Wavetable places it after the voice mix; the clean sub
 joins afterward and stays dry. Rack settings save with the wavetable preset.
 Sampler Room uses the same stereo-reverb network, with Decay in milliseconds,
@@ -1372,6 +1386,30 @@ audition, fractional roots, confidence, and converted-loop verification.
 ### Advanced wavetable Osc 2
 
 Open **Osc 2 → Waveform** and choose **Wavetable · linked** to follow Osc 1’s Frame, or **Wavetable · independent** to show a separate **Position** knob. Raise Osc 2 Level to hear it. Drag Position or assign it a modulation source to scan Osc 2 independently. A hollow pink ring tracks the independent position, including modulation. The matching dashed pink trace shows Osc 2’s waveform alongside Osc 1’s solid trace. Switching back to linked retains the independent setting and its modulation assignments. Try a fifth (ratio 3/2) for a distinct second pitch, or detune slightly for beating. To use Osc 2 only as a phase modulator, lower its Level to zero and raise Phase mod. Selecting or importing a table changes both readers.
+
+### Advanced wavetable warp, drive and sub
+
+**Warp** bends where in the cycle the oscillator reads, by **Amount**:
+**Bend +** pulls the cycle early, **Bend −** late and **Bend ±** toward the
+middle; **Mirror** plays it forward then back; **PWM** widens one half and
+narrows the other; **Sync** restarts the cycle at a ratio. **Custom** follows a
+curve you draw: choose it and press **Draw curve…**. The Fold and Poly warps
+are gone; sounds that used them open with Warp off and their other settings as
+they were.
+
+**Drive → Custom** shapes each note through a drawn curve in the same way
+(across is the level going in, up the level coming out; the negative half is
+mirrored). In the curve window, drag a point to move it, drag the diamond on a
+stretch to bend it, double-click empty space to add a point (up to eight) and
+double-click a point to remove it. The buttons along the top are starting
+shapes. The sound follows the curve as you draw.
+
+**Sub** has four shapes on picture buttons: sine, triangle, square and saw.
+
+While a source is being assigned to **Frame**, or its dot is picked under the
+Frame knob, a line in that source's color runs along the frame axis from the
+frame's dot as far as the modulation can carry it (both ways for a source that
+swings both ways).
 
 ### Advanced wavetable voice filter
 
