@@ -1,7 +1,7 @@
 [
   {
     "name": "CrushGtr",
-    "group": "MP Presets",
+    "group": "Matthew Parker",
     "path": "web/public/advanced-wavetables/crushgtr.wav",
     "options": {
       "reduction": "nearest"
@@ -9,7 +9,7 @@
   },
   {
     "name": "Bob The Ripper",
-    "group": "MP Presets",
+    "group": "Matthew Parker",
     "path": "web/public/advanced-wavetables/bob-the-ripper.wav",
     "options": {
       "removeDc": false,
@@ -19,13 +19,13 @@
   },
   {
     "name": "ObjektBell",
-    "group": "MP Presets",
+    "group": "Matthew Parker",
     "path": "web/public/advanced-wavetables/objektbell.wav",
     "options": {}
   },
   {
     "name": "Cruzty Saw Lead",
-    "group": "MP Presets",
+    "group": "Matthew Parker",
     "path": "web/public/advanced-wavetables/cruzty-saw-lead.wav",
     "options": {
       "removeDc": false,
@@ -35,7 +35,7 @@
   },
   {
     "name": "Idiomas",
-    "group": "MP Presets",
+    "group": "Matthew Parker",
     "path": "web/public/advanced-wavetables/idiomas.wav",
     "options": {
       "reduction": "nearest"
@@ -43,7 +43,7 @@
   },
   {
     "name": "PWM Squine",
-    "group": "MP Presets",
+    "group": "Matthew Parker",
     "path": "web/public/advanced-wavetables/pwm-squine.wav",
     "options": {
       "normalization": "preserve",

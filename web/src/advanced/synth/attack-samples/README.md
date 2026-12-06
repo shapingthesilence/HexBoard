@@ -1,7 +1,8 @@
 # Wavetable attack recordings
 
 The seventeen default attack layers are the WAVs of the *Attack Layers 1*
-collection, supplied by the HexBoard project for its default sounds. They are
+collection by Matthew Parker (matthewparkermusic.com), made for HexBoard's
+default sounds. They are
 kept unchanged in `sources/`, with their SHA-256 digests in `sources.json`.
 
 `npm run generate:attack-samples` resamples each WAV to 32 kHz and applies the

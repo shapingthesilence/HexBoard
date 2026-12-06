@@ -95,7 +95,7 @@
   {
     "id": "factory:bob-the-ripper",
     "name": "Bob The Ripper",
-    "group": "MP Presets",
+    "group": "Matthew Parker",
     "crc": 705942516,
     "file": "bob-the-ripper",
     "source": "web/public/advanced-wavetables/bob-the-ripper.wav",
@@ -112,7 +112,7 @@
   {
     "id": "factory:crushgtr",
     "name": "CrushGtr",
-    "group": "MP Presets",
+    "group": "Matthew Parker",
     "crc": 2684355579,
     "file": "crushgtr",
     "source": "web/public/advanced-wavetables/crushgtr.wav",
@@ -127,7 +127,7 @@
   {
     "id": "factory:cruzty-saw-lead",
     "name": "Cruzty Saw Lead",
-    "group": "MP Presets",
+    "group": "Matthew Parker",
     "crc": 2525755759,
     "file": "cruzty-saw-lead",
     "source": "web/public/advanced-wavetables/cruzty-saw-lead.wav",
@@ -144,7 +144,7 @@
   {
     "id": "factory:idiomas",
     "name": "Idiomas",
-    "group": "MP Presets",
+    "group": "Matthew Parker",
     "crc": 2377229488,
     "file": "idiomas",
     "source": "web/public/advanced-wavetables/idiomas.wav",
@@ -159,7 +159,7 @@
   {
     "id": "factory:objektbell",
     "name": "ObjektBell",
-    "group": "MP Presets",
+    "group": "Matthew Parker",
     "crc": 3552165136,
     "file": "objektbell",
     "source": "web/public/advanced-wavetables/objektbell.wav",
@@ -172,7 +172,7 @@
   {
     "id": "factory:pwm-squine",
     "name": "PWM Squine",
-    "group": "MP Presets",
+    "group": "Matthew Parker",
     "crc": 1987238192,
     "file": "pwm-squine",
     "source": "web/public/advanced-wavetables/pwm-squine.wav",

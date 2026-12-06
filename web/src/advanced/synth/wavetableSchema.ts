@@ -443,7 +443,8 @@ export const wavetableParameters: ParameterInfo[] = [
 ];
 export function warpAmountDescription(mode: number, v: number) { return mode === Warp.Sync ? `×${(1 + 7 * v / 65535).toFixed(2)} sync` : pct(v); }
 
-// Default sounds: the MP preset collection, in its author's order. Each sound
+// Default sounds: Matthew Parker's preset collection (matthewparkermusic.com),
+// in his order. Each sound
 // carries its own attack sample; tables are named by their factory id. The
 // file is read through the same validation and upgrades as any saved sound.
 export const factoryWavetablePresets: WavetablePreset[] = (factoryPresets as unknown[]).map(wavetableFromUnknown);
