@@ -31,11 +31,15 @@ export const springRise=(v:number)=>3.89/(2*Math.PI*springHertz(v));
 // settings, after the eighteen envelope/LFO words: Pitch, Pitch's depth from
 // each of the ten sources, then Mod Spring's depth to each of the 33
 // parameters. Signed words are centred on 32768.
-export const pitchWords={pitch:18,routes:19,spring:29} as const;
-export const pitchTarget=33,springSource=9,pitchCents=200;
+export const pitchWords={pitch:18,routes:19,spring:29, secondMod:62, secondRoutes:80, secondPitch:146} as const;
+export const pitchTarget=33,springSource=9,secondModSource=10,pitchCents=200;
 export const pitchSettingDefaults=()=>Array(44).fill(32768) as number[];
 /** The settings word that holds a Physical Strings route kept in the settings block. */
-export const settingsRouteWord=(id:number,source:number)=>id===pitchTarget?pitchWords.routes+source:pitchWords.spring+id;
+export const routeInSettings=(id:number,source:number)=>id===pitchTarget||source===springSource||source>=secondModSource;
+export const settingsRouteWord=(id:number,source:number)=>{
+  if(source>=secondModSource)return (id===pitchTarget?pitchWords.secondPitch:pitchWords.secondRoutes+2*id)+source-secondModSource;
+  return id===pitchTarget?pitchWords.routes+source:pitchWords.spring+id;
+};
 
 // Sounds saved before Mod Spring kept a Pitch Spring in 24 settings words:
 // Source, Amount, Return, Bounce, eighteen route depths onto Amount and

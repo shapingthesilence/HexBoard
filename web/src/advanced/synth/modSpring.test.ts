@@ -19,7 +19,7 @@ describe('Mod Spring',()=>{
   expect(()=>validateFx(springPatch(rack,'input',3))).toThrow();expect(()=>validateFx(springPatch(rack,'direction',3))).toThrow();
   expect(springPatch(rack,'bounce',5).values[13][3]).toBe(5);expect(rack.values[13][3]).toBe(0);
   expect(springReturn(23200)).toBeCloseTo(.402,2);expect(springHolds(65535)).toBe(true);expect(springHolds(65000)).toBe(false);expect(springRise(0)).toBeLessThan(springRise(65535));});
- it('gives Physical Strings a Pitch word, ten Pitch routes and 33 spring routes',()=>{const s=initialPreset.modulation.settings;expect(s).toHaveLength(62);expect(s.slice(18)).toEqual(Array(44).fill(32768));
+ it('gives Physical Strings a Pitch word, ten Pitch routes and 33 spring routes',()=>{const s=initialPreset.modulation.settings;expect(s).toHaveLength(148);expect(s.slice(18,62)).toEqual(Array(44).fill(32768));
   expect(()=>validateModulation({...initialPreset.modulation,settings:s.map((v,i)=>i===pitchWords.spring+8?40000:v)})).toThrow();
   expect(validateModulation({...initialPreset.modulation,settings:s.map((v,i)=>i===pitchWords.spring+2?40000:v)}).settings[pitchWords.spring+2]).toBe(40000);});
  it('counts Pitch and spring routes in the same budget and supports more than four sources',()=>{let p=structuredClone(initialPreset);const before=dspUsage(p);
@@ -53,11 +53,11 @@ describe('Mod Spring',()=>{
  const old=(format:string,edit:Record<number,number>={},length=42)=>({...structuredClone(initialPreset),format,modulation:{...initialPreset.modulation,settings:oldSettings(edit).slice(0,length)}});
  it('turns a v25 Pitch Spring into a Mod Spring route onto Pitch, with its response in the rack',()=>{
   const p=physicalPresetFromUnknown(old('hexboard.physical.v25',{18:32768,19:50000,20:1000,21:2000,40:3000,41:32768,22:60000}));
-  expect(p.format).toBe('hexboard.physical.v26');expect(p.modulation.settings).toHaveLength(62);expect(p.modulation.settings[pitchWords.routes+springSource]).toBe(50000);expect(p.modulation.settings[pitchWords.pitch]).toBe(32768);
+  expect(p.format).toBe('hexboard.physical.v26');expect(p.modulation.settings).toHaveLength(148);expect(p.modulation.settings[pitchWords.routes+springSource]).toBe(50000);expect(p.modulation.settings[pitchWords.pitch]).toBe(32768);
   // The route onto the old Amount has no counterpart.
   expect(p.modulation.settings[pitchWords.routes]).toBe(32768);expect(springSettings(p.effects)).toEqual({input:1,direction:1,return:1000,weight:3000,bounce:2000});
   // An unused spring leaves the rack's defaults alone.
-  const idle=physicalPresetFromUnknown(old('hexboard.physical.v25'));expect(idle.modulation.settings.slice(18)).toEqual(Array(44).fill(32768));expect(springSettings(idle.effects)).toEqual(springSettings(defaultFx()));
+  const idle=physicalPresetFromUnknown(old('hexboard.physical.v25'));expect(idle.modulation.settings.slice(18,62)).toEqual(Array(44).fill(32768));expect(springSettings(idle.effects)).toEqual(springSettings(defaultFx()));
   expect(pitchSpringUpgrade(oldSettings({19:50000,22:60000,31:1}),defaultFx().values).dropped).toBe(2);});
  it('keeps the pitch side of a one-way spring when the bend was downward',()=>{
   const direction=(amount:number,word:number)=>springSettings(physicalPresetFromUnknown(old('hexboard.physical.v25',{19:amount,41:word})).effects).direction;
@@ -70,6 +70,6 @@ describe('Mod Spring',()=>{
   expect(springSettings(physicalPresetFromUnknown(old('hexboard.physical.v24',{19:10000,41:32768})).effects).direction).toBe(1);
   // A v25 Shake (removed then) loads as Rock, and the 44-word draft is trimmed first.
   expect(springSettings(physicalPresetFromUnknown(old('hexboard.physical.v25',{18:65535,19:50000})).effects).input).toBe(1);
-  const draft=old('hexboard.physical.v25',{19:50000});draft.modulation.settings.push(0,0);expect(physicalPresetFromUnknown(draft).modulation.settings).toHaveLength(62);
+  const draft=old('hexboard.physical.v25',{19:50000});draft.modulation.settings.push(0,0);expect(physicalPresetFromUnknown(draft).modulation.settings).toHaveLength(148);
   const original=old('hexboard.physical.v24',{18:10922});physicalPresetFromUnknown(original);expect(original.modulation.settings[18]).toBe(10922);});
 });

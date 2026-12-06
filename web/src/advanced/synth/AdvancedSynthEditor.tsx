@@ -12,11 +12,10 @@ import './SynthIdentity.css';
 
 const SamplerEditor = lazy(() => import('./SamplerEditor.tsx').then(module => ({default: module.SamplerEditor})));
 const PhysicalSynthEditor = lazy(() => import('./PhysicalSynthEditor.tsx').then(module => ({default: module.PhysicalSynthEditor})));
-const ClassicSynthEditor = lazy(() => import('./ClassicSynthEditor.tsx').then(module => ({default: module.ClassicSynthEditor})));
 const WavetableSynthEditor = lazy(() => import('./WavetableSynthEditor.tsx').then(module => ({default: module.WavetableSynthEditor})));
-type Engine = 2 | 4 | 5 | 6 | 7;
-const tabs = [[2, 'strings'], [7, 'wavetable'], [4, 'juno'], [5, 'dx7'], [6, 'sampler']] as const;
-const editorEngine = (id:number, sampler:boolean):Engine => id===7||id===4||id===5||(id===6&&sampler) ? id : 2;
+type Engine = 2 | 6 | 7;
+const tabs = [[2, 'strings'], [7, 'wavetable'], [6, 'sampler']] as const;
+const editorEngine = (id:number, sampler:boolean):Engine => id===7||(id===6&&sampler) ? id : 2;
 const draft = (engine:Exclude<Engine,6>) => engine===7 ? wavetableDraft() : editorDraft(engine);
 
 async function rememberPerformance(client:PhysicalSynthClient, engine:Engine) {
@@ -33,7 +32,6 @@ async function playDraft(client:PhysicalSynthClient, engine:Engine) {
     const sound=draft(engine);
     if(isWavetablePreset(sound)) await client.loadWavetableSound(sound);
     else if(isPhysicalPreset(sound)) await client.load(sound,false);
-    else await client.loadClassic(sound,false);
     let saved:Pick<SoundPreset,'performance'|'velocityEngine'>|undefined;
     try{
       const text=localStorage.getItem(`${engineDraftKey(engine)}.performance`);
@@ -53,7 +51,10 @@ export function AdvancedSynthEditor({transport, engines=false, sampler=false}: {
   const checking=!!transport&&engines&&connection?.transport!==transport;
   const away=transport&&engines&&board!==undefined&&board!==engine?engineNames[board]:undefined;
   const editorTransport=changing||away||(engines&&!connection?.ready)?undefined:transport;
-  const loaded=(next:Engine)=>{setIncoming(undefined);setEngine(next);setBoard(next);};
+  const loaded=(next:2|4|5|7)=>{
+    if(next!==2&&next!==7)return;
+    setIncoming(undefined);setEngine(next);setBoard(next);
+  };
 
   useEffect(()=>{
     if(!transport||!engines){setConnection(undefined);setBoard(undefined);return;}
@@ -68,6 +69,7 @@ export function AdvancedSynthEditor({transport, engines=false, sampler=false}: {
         if(revision===undefined){revision=load.revision;return;}
         if(load.revision===revision)return;
         const next=editorEngine(load.engine,sampler);
+        if(next!==load.engine){revision=load.revision;return;}
         if(next!==6){
           const sound=await client.readSound(load.name||'HexBoard sound');
           if(disposed||active.current)return;
@@ -119,6 +121,5 @@ export function AdvancedSynthEditor({transport, engines=false, sampler=false}: {
     <Suspense fallback={<p role="status">Opening instrument…</p>}>{checking||changing?<p role="status">Connecting instrument…</p>
       : engine===7?<WavetableSynthEditor onDeviceEngineLoaded={loaded} key={`wavetable:${transport?.label}:${incoming?.revision??0}`} incoming={incoming?.sound} transport={editorTransport} away={away}/>
       : engine===6?<SamplerEditor transport={editorTransport}/>
-      : engine===2?<PhysicalSynthEditor onDeviceEngineLoaded={loaded} advanced={engines} key={`physical:${transport?.label}:${incoming?.revision??0}`} incoming={incoming?.sound} transport={editorTransport} away={away}/>
-      : <ClassicSynthEditor onDeviceEngineLoaded={loaded} key={`${engine}:${transport?.label}:${incoming?.revision??0}`} incoming={incoming?.sound} engine={engine} transport={editorTransport} away={away}/>}</Suspense></>;
+      : <PhysicalSynthEditor onDeviceEngineLoaded={loaded} advanced={engines} key={`physical:${transport?.label}:${incoming?.revision??0}`} incoming={incoming?.sound} transport={editorTransport} away={away}/>}</Suspense></>;
 }

@@ -3,7 +3,7 @@ import { modulationRings, knobRingPoint, knobRingViewBox } from "./modulationRin
 import type { ValueParser } from "./valueEntry.ts";
 import { physicalSources } from "./schema.ts";
 import "./SynthControls.css";
-export const sourceColors = ["#efb86b", "#5cdac6", "#b29aff", "#70b8ff", "#ef8eb8", "#f3cf6e", "#91aaff", "#f39cce", "#a7dc82", "#e9e2a6"];
+export const sourceColors = ["#efb86b", "#5cdac6", "#b29aff", "#70b8ff", "#ef8eb8", "#f3cf6e", "#91aaff", "#f39cce", "#a7dc82", "#e9e2a6", "#e7a34b", "#ab92ff"];
 export const sourceShortNames: readonly string[] = physicalSources.map(name => name === "Mod Spring" ? "Spring" : name);
 /** Selects a modulation source. Shift-click locks it; dragging it onto a knob adds a route;
  * sources with settings get a separate caret that opens their editor. */

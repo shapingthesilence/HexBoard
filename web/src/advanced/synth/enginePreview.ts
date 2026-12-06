@@ -5,10 +5,11 @@ import {effectiveParameters, type PhysicalPreset} from './schema.ts';
 import {effectiveAdvanced, type AdvancedPatch} from './advancedSchema.ts';
 
 export class PhysicalPreview extends VisualPreview {
-  constructor(private preset: PhysicalPreset, origin = performance.now()) { super(preset.parameters.length+1, 1, origin); this.setSpring(preset.effects); this.advance(origin); }
+  constructor(private preset: PhysicalPreset, origin = performance.now()) { super(preset.parameters.length+1, 2, origin, 9, [5,6,10,11,7,8]); this.setSpring(preset.effects); this.advance(origin); }
   configure(preset: PhysicalPreset, connected: boolean, pressure: number) { this.preset = preset; this.connected = connected; this.pressure = pressure; this.setSpring(preset.effects); }
   protected sample(now: number) {
-    this.sampleSources([this.preset.modulation.settings], now);
+    const {settings}=this.preset.modulation;
+    this.sampleSources([settings,settings.slice(pitchWords.secondMod,pitchWords.secondRoutes)],now);
     const values = effectiveParameters(this.preset, this.sources);
     for (let i = 0; i < values.length; ++i) this.parameters[i] = values[i];
     // Pitch, as the knob shows it: the stored word plus its routes, on the same 0…1 scale.

@@ -86,14 +86,14 @@ export function DevicePresetLibrary({client,library,medium,onMedium,activeSlot,b
  const {catalog,favorites,reading,problem}=library,blocked=busy||!!reading,unread=catalog?.unread??[],shown=(catalog?.folders??[]).filter(f=>f.mask).sort((a,b)=>a.name.localeCompare(b.name));
  const q=query.trim().toLowerCase(),match=(text:string)=>!q||text.toLowerCase().includes(q);
  const rows=(catalog?.rows??[]).filter(r=>(folder==='all'||Math.floor(r.id/32)%32===folder)&&match(`${r.label.name} ${r.label.folder}`)).sort((a,b)=>a.label.folder.localeCompare(b.label.folder)||a.label.name.localeCompare(b.label.name,undefined,{numeric:true}));
- const starred=favorites.filter(f=>match(f.name)),count=folder==='favorites'?starred.length:rows.length;
+ const starred=favorites.filter(f=>(f.engine===2||f.engine===7)&&match(f.name)),count=folder==='favorites'?starred.length:rows.length;
  const chip=(key:typeof folder,label:string,n:string)=><LibraryChip key={String(key)} label={label} count={n} active={folder===key} onClick={()=>setFolder(key)}/>;
  return <LibraryColumn title="HexBoard Library" subtitle={catalog?`${catalog.medium===2?'SD card':'Internal flash'} · ${shown.length}/${deviceFolderLimit} folders`:'Saved on your HexBoard'} count={count}
   actions={<button type="button" disabled={blocked} title="Read the library from the HexBoard again" onClick={()=>run(()=>library.refresh())}>Refresh</button>}>
   <LibrarySearch label="Search HexBoard Library" placeholder="Search sounds" value={query} onChange={setQuery}><select aria-label="HexBoard storage" value={medium} disabled={blocked} onChange={e=>{onMedium(+e.target.value as DeviceMedium);setFolder('all');}}><option value={0}>SD preferred</option><option value={2}>SD card</option><option value={1}>Internal flash</option></select></LibrarySearch>
   <LibraryChips label="HexBoard Library folders">
    {chip('all','All',String(catalog?.rows.length??0))}
-   {chip('favorites','★ Favorites',`${favorites.length}/${deviceFavoriteLimit}`)}
+   {chip('favorites','★ Favorites',`${favorites.filter(f=>f.engine===2||f.engine===7).length}/${deviceFavoriteLimit}`)}
    {shown.map(f=>chip(f.index,folderName(f.name),unread.includes(f.index)?'!':`${occupied(f.mask)}/${devicePresetsPerFolder}`))}
   </LibraryChips>
   {reading&&<p className="libraryReading" role="status">{reading}</p>}

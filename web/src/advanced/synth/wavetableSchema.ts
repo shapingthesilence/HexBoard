@@ -8,7 +8,7 @@ import {signedCents} from './valueEntry.ts';
 // Wavetable patch: mirrors Advanced src/synth/wavetable_patch.h. Normalized U16
 // parameters, two envelope/LFO banks in the Physical Strings layout and sparse
 // source -> parameter routes, carried on the generic engine transport.
-export const wavetableEngine = 7, wavetableSchema = 15;
+export const wavetableEngine = 7, wavetableSchema = 16;
 export const P = {
   Frame: 0, FrameSpread: 1, Unison: 2, Detune: 3, Width: 4, WarpMode: 5, WarpAmount: 6, WarpBias: 7, Brightness: 8,
   Noise: 9, Transient: 10, TransientShape: 11, Sub: 12, SubReserved: 13, SubShape: 14,
@@ -41,11 +41,14 @@ export const P = {
   WarpCurve: 102, DriveCurve: 127
 } as const;
 export const curveNodes = 8, curveWords = 1 + 3 * curveNodes;
-export const parameterCount = 152, modSettingCount = 18, routeCount = 16;
+export const parameterCount = 152, modSettingCount = 18, legacyRouteCount = 16;
+export const wavetableCapacityUs = 2873, wavetableRouteUs = 8;
+export const wavetableFixedControlUs = 460;
+const routeCapacity = legacyRouteCount+Math.floor((wavetableCapacityUs-wavetableFixedControlUs)/wavetableRouteUs);
 /** Parameters a sound had before the drawn curves (v13 and earlier). */
 const curvelessCount = 102;
 export const isCurveWord = (id: number) => id >= P.WarpCurve && id < parameterCount;
-export const editCount = parameterCount + 2 * modSettingCount, wordCount = editCount + 2 * routeCount;
+export const editCount = parameterCount + 2 * modSettingCount, wordCount = editCount + 2 * legacyRouteCount, maxWordCount = editCount + 2 * routeCapacity;
 export const S = {Velocity: 0, Pressure: 1, Release: 2, TiltX: 3, TiltY: 4, Env1: 5, Lfo1: 6, Env2: 7, Lfo2: 8, Joystick: 9, Pedal: 10, Spring: 12, KeyTracking: 13} as const;
 // 11 marks an unused route, as it has in every stored sound; Mod Spring was
 // numbered after it. The lists below keep an empty entry at 11 so a source's
@@ -198,13 +201,13 @@ export function validWavetable(p: WavetablePatch): boolean {
   if(!validAttackDescriptor(descriptor)||(!descriptor&&(attackCrc(p)||option(P.TransientShape,p.parameters[P.TransientShape])===3)))return false;
   if (!validCurve(p.parameters, P.WarpCurve) || !validCurve(p.parameters, P.DriveCurve)) return false;
   if (!Array.isArray(p.mod) || p.mod.length !== 2 || p.mod.some(m => !Array.isArray(m) || m.length !== modSettingCount || m.some((v, i) => !validModSetting(i, v)))) return false;
-  if (!Array.isArray(p.routes) || p.routes.length !== routeCount) return false;
+  if (!Array.isArray(p.routes) || p.routes.length < legacyRouteCount || p.routes.length > routeCapacity) return false;
   return p.routes.every(r => Number.isInteger(r.source) && Number.isInteger(r.destination) && Number.isInteger(r.depth) && (r.source === sourceCount ? r.depth === 0 : activeSource(r.source) && modulatable(r.destination, r.source) && r.depth >= -65536 && r.depth <= 65536));
 }
 // Times use Modulators::seconds: 0 = instant, else 1 ms * e^(9.9 v).
 const defaultMod = [30000, 42000, 32768, 40000, 0, 0, 32768, 0, 26000, 0, 65535, 0, 0, 0, 0, 0, 32768, 32768];
 export function initialWavetable(): WavetablePatch {
-  const routes = Array.from({length: routeCount}, unused);
+  const routes = Array.from({length: legacyRouteCount}, unused);
   routes[0] = {source: S.Pressure, destination: P.Frame, depth: 26000};
   routes[1] = {source: S.Velocity, destination: P.Cutoff, depth: 0};
   const parameters = [22000, 8000, optionValue(P.Unison, 2), 23600, 65535, 0, 0, 65535, 65535,
@@ -316,22 +319,25 @@ export function wavetableWords(p: WavetablePatch): number[] {
   return [...p.parameters, ...p.mod[0], ...p.mod[1], ...p.routes.flatMap(r => [routeKey(r.source, r.destination), r.depth + 65536])];
 }
 export function wavetableFromWords(words: number[]): WavetablePatch {
-  if (words.length !== wordCount) throw Error('Incomplete wavetable patch.');
+  if (words.length < wordCount || words.length > maxWordCount || (words.length-editCount)%2) throw Error('Incomplete wavetable patch.');
   const patch: WavetablePatch = {parameters: words.slice(0, parameterCount), mod: [words.slice(parameterCount, parameterCount + modSettingCount), words.slice(parameterCount + modSettingCount, editCount)],
-    routes: Array.from({length: routeCount}, (_, i) => { const key = words[editCount + i * 2]; const r = {source: key >> 8, destination: key & 255, depth: words[editCount + 1 + i * 2] - 65536}; return activeSource(r.source) ? r : unused(); })};
+    routes: Array.from({length: (words.length-editCount)/2}, (_, i) => { const key = words[editCount + i * 2]; const r = {source: key >> 8, destination: key & 255, depth: words[editCount + 1 + i * 2] - 65536}; return activeSource(r.source) ? r : unused(); })};
   if (!validWavetable(patch)) throw Error('Invalid wavetable patch from the board.');
   return patch;
 }
 
 export function routeDepth(p: WavetablePatch, destination: number, source: number) { return p.routes.find(r => r.source === source && r.destination === destination)?.depth ?? 0; }
-/** Set, change or clear one source -> destination depth. Undefined: all 16 routes in use. */
+/** Set, change or clear one source -> destination depth. */
 export function withRoute(p: WavetablePatch, destination: number, source: number, depth: number): {patch: WavetablePatch; index: number} | undefined {
   let index = p.routes.findIndex(r => r.source === source && r.destination === destination);
   if (index < 0 && depth === 0) return {patch: p, index: -1};
   // A zero-depth route is inert and its slot is free.
   if (index < 0) index = p.routes.findIndex(r => r.source === sourceCount || r.depth === 0);
-  if (index < 0) return undefined;
-  const routes = p.routes.map((r, i) => i === index ? (depth ? {source, destination, depth} : unused()) : r);
+  if (index < 0) index = p.routes.length;
+  if (index >= routeCapacity) return undefined;
+  const routes = [...p.routes];
+  routes[index] = depth ? {source, destination, depth} : unused();
+  while(routes.length>legacyRouteCount && routes.at(-1)?.source===sourceCount) routes.pop();
   return {patch: {...p, routes}, index};
 }
 export const routesUsed = (p: WavetablePatch) => p.routes.filter(r => r.source !== sourceCount && r.depth !== 0).length;
@@ -437,7 +443,7 @@ export function warpAmountDescription(mode: number, v: number) { return mode ===
 const preset = (name: string, values: Record<number, number>, routes: WavetableRoute[] = [], mod?: [Record<number, number>?, Record<number, number>?], effects: FxRack = wavetableDefaultFx()): WavetablePreset => {
   const p: WavetablePatch & {effects: FxRack; table?: {id:string;name:string}} = {...initialWavetable(), effects};
   for (const [id, v] of Object.entries(values)) p.parameters[Number(id)] = v;
-  p.routes = Array.from({length: routeCount}, (_, i) => routes[i] ? {...routes[i]} : unused());
+  p.routes = Array.from({length: legacyRouteCount}, (_, i) => routes[i] ? {...routes[i]} : unused());
   mod?.forEach((m, bank) => { if (m) for (const [id, v] of Object.entries(m)) p.mod[bank][Number(id)] = v; });
   return wavetablePreset(name, p);
 };

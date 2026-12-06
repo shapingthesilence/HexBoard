@@ -1,4 +1,4 @@
-import {pitchTarget,pitchWords,settingsRouteWord,springSource,springWord} from './modSpring.ts';
+import {pitchTarget,pitchWords,routeInSettings,settingsRouteWord,springWord} from './modSpring.ts';
 import {fxRoutingUsage} from './fxRouting.ts';
 import {monoEnabled} from './mono.ts';
 import {modulationUsage,physicalSourceCount,physicalTargetCount,routeDepth} from './modulationBudget.ts';
@@ -9,14 +9,14 @@ export function dspUsage(p:PhysicalPreset){
  const mono=monoEnabled(p),routing=modulationUsage(p),fx=fxRoutingUsage(p.effects),bow=p.parameters[21]>32767;
  const enabled=(id:number)=>p.parameters[id]>0||Array.from({length:physicalSourceCount},(_,s)=>routeDepth(p,id,s)).some(Boolean);
  // A source moving Pitch retunes the string as it plays.
- const pitchRouted=p.modulation.settings.slice(pitchWords.routes,pitchWords.spring).some(v=>v!==32768);
+ const pitchRouted=[...p.modulation.settings.slice(pitchWords.routes,pitchWords.spring),...p.modulation.settings.slice(pitchWords.secondPitch)].some(v=>v!==32768);
  const rack=p.effects.order.reduce((sum,id)=>sum+effectDspCost(id),(p.effects.values[4][0]>0?80:0)+fx.cost);
  const units=(pitchRouted?(mono?65:200):0)+(mono?650:1250)+rack+(mono?1:3)*routing.units+(bow?(mono?100:350):p.sample.enabled&&p.sample.frames.length?(mono?200:730)+(p.sample.loop?.mode?40:0):0)+(enabled(26)?(mono?40:150):0)+(!bow&&enabled(29)?(mono?55:200):0)+(enabled(28)?(mono?20:60):0)+(p.parameters[8]>0?(mono?25:70):0);
  return {...routing,connections:routing.connections+fx.connections,targetsValid:routing.targetsValid&&fx.valid,units,modulationUnits:routing.units,fits:units<=dspCapacity&&routing.targetsValid&&fx.valid};
 }
 export function dspAllows(before:PhysicalPreset,after:PhysicalPreset){const a=dspUsage(before),b=dspUsage(after);return b.fits||(b.targetsValid&&b.units<=a.units);}
-export function routePatch(p:PhysicalPreset,id:number,source:number,value:number):PhysicalPreset{if(id===pitchTarget||source===springSource)return {...p,modulation:{...p.modulation,settings:p.modulation.settings.map((v,i)=>i===settingsRouteWord(id,source)?springWord(value):v)}};return source<3?{...p,routes:p.routes.map((v,i)=>i===id*3+source?value:v)}:source<5?{...p,tiltRoutes:p.tiltRoutes.map((v,i)=>i===id*2+source-3?value:v)}:source>=7?{...p,controllerRoutes:(p.controllerRoutes??Array(66).fill(0)).map((v,i)=>i===id*2+source-7?value:v)}:{...p,modulation:{...p.modulation,routes:p.modulation.routes.map((v,i)=>i===id*2+source-5?value:v)}};}
-export function dspRouteAllows(p:PhysicalPreset,id:number,source:number,value=1){return dspAllows(p,routePatch(p,id,source,value));}
+export function routePatch(p:PhysicalPreset,id:number,source:number,value:number):PhysicalPreset{if(routeInSettings(id,source))return {...p,modulation:{...p.modulation,settings:p.modulation.settings.map((v,i)=>i===settingsRouteWord(id,source)?springWord(value):v)}};return source<3?{...p,routes:p.routes.map((v,i)=>i===id*3+source?value:v)}:source<5?{...p,tiltRoutes:p.tiltRoutes.map((v,i)=>i===id*2+source-3?value:v)}:source>=7?{...p,controllerRoutes:(p.controllerRoutes??Array(66).fill(0)).map((v,i)=>i===id*2+source-7?value:v)}:{...p,modulation:{...p.modulation,routes:p.modulation.routes.map((v,i)=>i===id*2+source-5?value:v)}};}
+export function dspRouteAllows(p:PhysicalPreset,id:number,source:number,value=2){return dspAllows(p,routePatch(p,id,source,value));}
 export function dspSourceContribution(p:PhysicalPreset,source:number){let next=p;for(let id=0;id<physicalTargetCount;++id)if(routeDepth(next,id,source))next=routePatch(next,id,source,0);const s=fxSourceIds.indexOf(source);if(s>=0)next={...next,effects:{...next.effects,routes:(next.effects.routes??Array(fxRouteCount).fill(0)).map((v,i)=>i%fxSourceCount===s?0:v)}};return dspUsage(p).units-dspUsage(next).units;}
 export const parameterPatch=(p:PhysicalPreset,id:number,value:number):PhysicalPreset=>id===pitchTarget?({...p,modulation:{...p.modulation,settings:p.modulation.settings.map((v,i)=>i===pitchWords.pitch?value:v)}}):({...p,parameters:p.parameters.map((v,i)=>i===id?value:v)});
 export const rackPatch=(p:PhysicalPreset,effects:FxRack):PhysicalPreset=>({...p,effects});

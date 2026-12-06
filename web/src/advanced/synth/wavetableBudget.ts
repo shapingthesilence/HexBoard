@@ -2,13 +2,13 @@ import {attackEncoding,AttackEncoding} from './wavetableAttack.ts';
 import {effectDspCost} from './dspBudget.ts';
 import {fxRoutingUsage} from './fxRouting.ts';
 import type {FxRack} from './schema.ts';
-import {P, S, Warp, openResonance, option, routeCount, sourceCount, type WavetablePatch} from './wavetableSchema.ts';
+import {P, S, Warp, openResonance, option, legacyRouteCount, routesUsed, wavetableCapacityUs, wavetableFixedControlUs, wavetableRouteUs, sourceCount, type WavetablePatch} from './wavetableSchema.ts';
 // DSP estimate for eight held voices plus two tails. Advanced enforces the
 // same model in src/synth/wavetable_budget.h; both suites pin common fixtures.
 // Stereo bodies measured 212.5 / 359 added cycles per voice-sample (four modes /
 // dual-bank crossfade); reserve 240 / 400. Rack costs use the shared model.
-export const wavetableCapacityUs = 2873;
-const fixedUs = 460, usPerCycle = 2.56 * 1.036;
+export {wavetableCapacityUs};
+const usPerCycle = 2.56 * 1.036;
 export type WavetableStage = 'oscillator' | 'osc2' | 'warp' | 'unison' | 'layers' | 'resonator' | 'drive' | 'filter' | 'amp' | 'fx' | 'output';
 export interface WavetableCost {us: number; stages: Record<WavetableStage, number>; fits: boolean}
 const routed = (p: WavetablePatch, id: number) => p.routes.some(r => r.source !== sourceCount && r.destination === id && r.depth !== 0);
@@ -41,9 +41,9 @@ export function wavetableCost(p: WavetablePatch & {effects?: FxRack}): Wavetable
     osc2: wavetableAmountActive(p, P.Osc2Level) || wavetableAmountActive(p, P.PhaseMod) ? [30,30,34,34,30,85][option(P.Osc2Shape,p.parameters[P.Osc2Shape])] + (wavetableAmountActive(p, P.PhaseMod) ? 36 : 0) : 0
   };
   const stages: Record<WavetableStage, number> = {
-    oscillator: Math.round(cycles.oscillator * usPerCycle + fixedUs), osc2: Math.round(cycles.osc2 * usPerCycle), warp: Math.round(cycles.warp * usPerCycle)+Math.round(cycles.warpControl*usPerCycle), unison: Math.round(cycles.unison * usPerCycle)+Math.round(cycles.intervals*usPerCycle),
+    oscillator: Math.round(cycles.oscillator * usPerCycle + wavetableFixedControlUs), osc2: Math.round(cycles.osc2 * usPerCycle), warp: Math.round(cycles.warp * usPerCycle)+Math.round(cycles.warpControl*usPerCycle), unison: Math.round(cycles.unison * usPerCycle)+Math.round(cycles.intervals*usPerCycle),
     layers: Math.round(cycles.layers * usPerCycle), resonator: Math.round(cycles.resonator * usPerCycle), drive: Math.round(cycles.drive * usPerCycle), filter: Math.round(cycles.filter * usPerCycle),
-    amp: 0, fx: (p.effects ? p.effects.order.reduce((sum,id)=>sum+effectDspCost(id),fxRoutingUsage(p.effects).cost) : 0), output: 0
+    amp: Math.max(0,routesUsed(p)-legacyRouteCount)*wavetableRouteUs, fx: (p.effects ? p.effects.order.reduce((sum,id)=>sum+effectDspCost(id),fxRoutingUsage(p.effects).cost) : 0), output: 0
   };
   const us = Object.values(stages).reduce((a, b) => a + b, 0);
   return {us, stages, fits: us <= wavetableCapacityUs};
@@ -53,5 +53,4 @@ export function wavetableSourceCost(p: WavetablePatch, source: number) {
   const without = {...p, routes: p.routes.map(r => r.source === source ? {source: sourceCount, destination: 0, depth: 0} : r)};
   return wavetableCost(p).us - wavetableCost(without).us;
 }
-export const wavetableRouteLimit = routeCount;
 export const generatedSources = [S.Env1, S.Lfo1, S.Env2, S.Lfo2];

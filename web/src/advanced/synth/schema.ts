@@ -39,7 +39,7 @@ export const physicalParameters = [
 ] as const;
 export const negativePhysicalBehaviors = ["Shorter ring", "Less damping", "Softer attack", "Shorter release", "Pluck toward nut", "Pickup toward nut", "Softer string", "", "", "Less space above string", "Lighter object", "Slower return", "Softer collisions", "More bounce", "Pickup toward nut", "Toward mono", "Weaker impacts", "Fewer marbles", "Drops toward nut", "Narrower drop region", "More regular timing", "", "Less bow pressure", "Slower bow", "Softer marble impacts", "Less marble ringing", "Cleaner bridge"];
 /** Modulation sources, named the same in every Advanced engine editor. */
-export const physicalSources = ["Velocity", "Pressure", "Release", "X tilt", "Y tilt", "Env", "LFO", "Joystick", "Expression", "Mod Spring"] as const;
+export const physicalSources = ["Velocity", "Pressure", "Release", "X tilt", "Y tilt", "Env 1", "LFO 1", "Joystick", "Expression", "Mod Spring", "Env 2", "LFO 2"] as const;
 export const velocityEngines = [
   { id: 0, name: "Threshold Strike", hint: "Threshold timing · dynamic strikes" },
   { id: 1, name: "Expressive Strike", hint: "Peak press speed · expressive attacks" },
@@ -215,13 +215,23 @@ export interface ModulationSources { settings:number[]; routes:number[] }
 // 18-word Modulators layout: words 6/16/17 are attack/decay/release curves (32768 straight).
 // Physical Strings follows them with Pitch, its ten route depths and Mod
 // Spring's 33 (see pitchWords in modSpring.ts).
-export const modulationSettingCount=62;
-export const defaultModulation = ():ModulationSources => ({settings:[14000,30000,42000,34000,0,0,32768,0,30000,0,65535,0,0,0,0,0,32768,32768,...pitchSettingDefaults()],routes:Array(66).fill(0)});
+export const singleModulationSettingCount=pitchWords.secondMod, modulationSettingCount=148;
+const modulatorDefaults=[14000,30000,42000,34000,0,0,32768,0,30000,0,65535,0,0,0,0,0,32768,32768];
+const secondModDefaults=[...modulatorDefaults,...Array(68).fill(32768)];
+export const defaultModulation = ():ModulationSources => ({
+  settings:[...modulatorDefaults,...pitchSettingDefaults(),...secondModDefaults],routes:Array(66).fill(0)
+});
 export function modulationSeconds(v:number){return v===0?0:.001*Math.exp(9.903488*v/65535);}
 export function modulationRate(v:number){return .05*Math.exp(5.991465*v/65535);}
 export function validateModulation(value:unknown):ModulationSources {
-  const m=value as ModulationSources;
-  if(!m||!Array.isArray(m.settings)||m.settings.length!==modulationSettingCount||[7,8,21,27,31].some(id=>m.settings[pitchWords.spring+id]!==32768)||m.settings.some(v=>!Number.isInteger(v)||v<0||v>65535)||[7,10,14].some(i=>m.settings[i]!==0&&m.settings[i]!==65535)||m.settings[9]%13107!==0||!Array.isArray(m.routes)||m.routes.length!==66||m.routes.some(v=>!Number.isInteger(v)||v<-65536||v>65536)||[8,21,27,31].some(id=>m.routes.slice(id*2,id*2+2).some(Boolean)))throw Error("Invalid envelope / LFO modulation.");
+  const legacy=value as ModulationSources;
+  const m=legacy?.settings?.length===singleModulationSettingCount?
+    {...legacy,settings:[...legacy.settings,...secondModDefaults]}:legacy;
+  if(!m||!Array.isArray(m.settings)||m.settings.length!==modulationSettingCount||[7,8,21,27,31].some(id=>m.settings[pitchWords.spring+id]!==32768)||m.settings.some(v=>!Number.isInteger(v)||v<0||v>65535)||[7,10,14].some(i=>m.settings[i]!==0&&m.settings[i]!==65535)||m.settings[9]%13107!==0||
+    [7,10,14].some(i=>![0,65535].includes(m.settings[pitchWords.secondMod+i]))||
+    m.settings[pitchWords.secondMod+9]%13107!==0||
+    [8,21,27,31].some(id=>m.settings.slice(pitchWords.secondRoutes+2*id,pitchWords.secondRoutes+2*id+2).some(v=>v!==32768))||
+    !Array.isArray(m.routes)||m.routes.length!==66||m.routes.some(v=>!Number.isInteger(v)||v<-65536||v>65536)||[8,21,27,31].some(id=>m.routes.slice(id*2,id*2+2).some(Boolean)))throw Error("Invalid envelope / LFO modulation.");
   return {settings:[...m.settings],routes:[...m.routes]};
 }
 export interface SampleLoop {mode:0|1|2;start:number;end:number;crossfade:number}
@@ -320,7 +330,7 @@ export function physicalPresetFromUnknown(value: unknown): PhysicalPreset {
 
 export function effectiveParameters(p: PhysicalPreset, sources: number[]): number[] {
   return p.parameters.map((base,id)=>{
-    if(id===7)return Math.max(0,Math.min(1,base/65535*Math.max(0,Math.min(2,1+p.modulation.routes[14]*((sources[5]??0)-1)/65536+p.modulation.routes[15]*(sources[6]??0)/65536+(p.controllerRoutes?.[14]??0)*(sources[7]??0)/65536+(p.controllerRoutes?.[15]??0)*((sources[8]??1)-1)/65536))));
+    if(id===7)return Math.max(0,Math.min(1,base/65535*Math.max(0,Math.min(2,1+p.modulation.routes[14]*((sources[5]??0)-1)/65536+p.modulation.routes[15]*(sources[6]??0)/65536+(p.controllerRoutes?.[14]??0)*(sources[7]??0)/65536+(p.controllerRoutes?.[15]??0)*((sources[8]??1)-1)/65536+routeDepth(p,7,10)*((sources[10]??0)-1)/65536+routeDepth(p,7,11)*(sources[11]??0)/65536))));
     return Math.max(0,Math.min(1,base/65535+sources.reduce((sum,source,i)=>sum+source*routeDepth(p,id,i)/65536,0)));
   });
 }

@@ -45,9 +45,9 @@ import {type FxRack,fxSharedRow,fxShared,modulationRate, modulationSeconds} from
 import {
   P, S, Warp, curveWords, driveCustom, subNames, driveNames, unisonNames,bodyMotionNames,partialBase,partialField,modSettingCount, osc2Names, osc2IndependentTable, osc2LinkedTable, filterNames, filterHasAmount, filterGain, modulatable, option, optionValue, parameterCount,
   resonatorNames, tableCrc, routeDepth, routesUsed, sameWavetable, activeSource, transientNames, warpAmountDescription, warpNames, wavetableEngine,
-  wavetableParameters, wavetablePreset, wavetableSourceColors, wavetableSourceShort, wavetableSourceIds, wavetableSources, withRoute, bipolarSource, pitchDepthSpan, type WavetablePreset
+  wavetableParameters, wavetablePreset, wavetableSourceColors, wavetableSourceShort, wavetableSourceIds, wavetableSources, withRoute, bipolarSource, pitchDepthSpan, sourceCount, type WavetablePreset,
 } from './wavetableSchema.ts';
-import {filterOpen, wavetableAmountActive, wavetableCapacityUs, wavetableCost, wavetableSourceCost, wavetableRouteLimit, type WavetableStage} from './wavetableBudget.ts';
+import {filterOpen, wavetableAmountActive, wavetableCapacityUs, wavetableCost, wavetableSourceCost, type WavetableStage} from './wavetableBudget.ts';
 import {DriveScope, FilterCurve, ResonatorPartials, SignalFlow, TableTerrain, UnisonField, WarpScope} from './WavetableVisuals.tsx';
 import './PhysicalSynthEditor.css';
 import './SynthIdentity.css';
@@ -265,11 +265,11 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
   const setRoute = (destination: number, from: number, depth: number) => {
     const bodyEdit=partialField(destination)>=0&&option(P.Resonator,preset.parameters[P.Resonator])!==3;
     const result = withRoute(bodyEdit?customBody(preset):preset, destination, from, depth);
-    if (!result) { setFailed(true); setMessage(`All ${wavetableRouteLimit} modulation routes are in use. Delete one to add another.`); return false; }
+    if (!result) { setFailed(true); setMessage("DSP budget full. Reduce modulation or another stage first."); return false; }
     if (result.index < 0) return true;
     if (!canUse({...preset,...result.patch})) return false;
     retainedDraft.current = true; setPreset(x => ({...x,parameters:result.patch.parameters,routes: result.patch.routes}));
-    const route = result.patch.routes[result.index];
+    const route = result.patch.routes[result.index] ?? {source:sourceCount,destination:0,depth:0};
     if(bodyEdit){edits.current.clear();queue('whole-patch',()=>client!.applyWavetable({...preset,...result.patch}));return true;}
     queue(`r${result.index}`, () => client!.routeWavetable(result.index, route.source, route.destination, route.depth));
     return true;
@@ -284,8 +284,13 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
   const playing = onDevice && device?.state === 'playing';
   const pct = (us: number) => Math.round(us / wavetableCapacityUs * 100);
 
-  /** A source reaches a knob when the parameter accepts it and a route slot is free or already held. */
-  const canDrop = (id: number, src: number) => modulatable(id, src) && (routeDepth(preset, id, src) !== 0 || routesUsed(preset) < wavetableRouteLimit);
+  /** A source reaches a knob when the parameter accepts it and the patch has DSP capacity. */
+  const canDrop = (id: number, src: number) => {
+    if(!modulatable(id,src))return false;
+    if(routeDepth(preset,id,src))return true;
+    const candidate=withRoute(preset,id,src,dropDepth);
+    return !!candidate&&wavetableCost({...preset,...candidate.patch}).fits;
+  };
   const {drag, bind: dragBind, dragged} = useSourceDrag((id, src) => { if(id>=rackDragOffset){
     const next=rackDrop(preset.effects,id,toRackSource(src),dropDepth);
     if(next!==preset.effects)setEffects(next);
@@ -300,9 +305,9 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
       const active=routes.find(r=>r.i===i),depth=routeBypass.depth(id,i);
       return active?[{...active,bypassed:false}]:depth?[{i,label:wavetableSources[i],color:wavetableSourceColors[i],depth,bypassed:true}]:[];
     });
-    const full = modulating && !routeDepth(preset, id, source) && routesUsed(preset) >= wavetableRouteLimit;
+    const full = modulating && !canDrop(id,source);
     const value = modulating ? routeDepth(preset, id, source) : p[id];
-    const why = tool === 'modulate' && !canRoute ? 'Not modulatable' : full ? `All ${wavetableRouteLimit} routes in use` : undefined;
+    const why = tool === 'modulate' && !canRoute ? 'Not modulatable' : full ? "DSP budget full" : undefined;
     const alternate = tool === 'value' && canDrop(id, source) ? {value: routeDepth(preset, id, source), onChange: (d: number) => { setRoute(id, source, d); }} : undefined;
     return <div className="physical-control" key={id} data-mod-target={id} data-drop={drag ? canDrop(id, drag.source) ? 'ok' : 'blocked' : undefined} data-drop-hover={drag?.target === id || undefined}
       data-source-route={highlight === undefined ? undefined : routes.some(r => r.i === highlight) ? 'yes' : 'no'} data-modulatable={canRoute} data-route-full={full || undefined} title={why}
@@ -406,7 +411,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
         onSelect={lock => { if (dragged()) return; if (sourceClickTool(tool === 'modulate' && source === i, lock) === 'value') { setTool('value'); setLocked(false); setSourceEditor(undefined); return; } setSource(i); setLocked(lock || (locked && tool === 'modulate')); setTool('modulate'); setSourceEditor(v => v === i ? v : undefined); }}
         onEditor={(i >= S.Env1 && i <= S.Lfo2) || i === S.TiltX || i === S.TiltY || i === S.Spring ? () => { setSourceEditor(v => v === i ? undefined : i); } : undefined}/>)}
       hint={hint}
-      budget={<><ModulationBudget label="DSP budget" capacity={wavetableCapacityUs} used={cost.us} connections={routesUsed(preset)} connectionLimit={wavetableRouteLimit} projected={hoverCost}
+      budget={<><ModulationBudget label="DSP budget" capacity={wavetableCapacityUs} used={cost.us} connections={routesUsed(preset)} projected={hoverCost}
         contribution={budgetSource !== undefined ? wavetableSourceCost(preset, budgetSource) : undefined} blocked={!cost.fits ? 'Over budget · may drop audio' : undefined}/>
         <small title="Fitted to measured 8-voice workloads. The board refuses changes that exceed the budget.">8 voices + 2 tails · estimated</small></>}>
       {sourceEditor !== undefined && <ModSourceEditor source={sourceEditor === S.TiltX || sourceEditor === S.TiltY ? sourceEditor : sourceEditor === S.Env1 || sourceEditor === S.Env2 ? 5 : 6} title={wavetableSources[sourceEditor].replace('Env ', 'Envelope ')} settings={preset.mod[editorBank]}
@@ -551,7 +556,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
     {sourceMenu && <SourceMenu title={wavetableParameters[sourceMenu.target].name} x={sourceMenu.x} y={sourceMenu.y} onClose={() => setSourceMenu(undefined)}
       choices={wavetableSources.flatMap((label, i) => label && modulatable(sourceMenu.target, i) ? [{id: i, label, color: wavetableSourceColors[i], depth: routeDepth(preset, sourceMenu.target, i),
         depthText: pitchDepthSpan(sourceMenu.target) ? depthText(sourceMenu.target, routeDepth(preset, sourceMenu.target, i)) : undefined,
-        blocked: !routeDepth(preset, sourceMenu.target, i) && routesUsed(preset) >= wavetableRouteLimit ? `All ${wavetableRouteLimit} routes are in use` : undefined}] : [])}
+        blocked: !canDrop(sourceMenu.target,i) ? "DSP budget full" : undefined}] : [])}
       onPick={i => { const {target, x, y} = sourceMenu; setSourceMenu(undefined); if (!routeDepth(preset, target, i) && !setRoute(target, i, dropDepth)) return; setSource(i); setRouteMenu({target, source: i, x, y}); }}/>}
     {routeMenu&&(()=> {
       const {target,source,x,y}=routeMenu,active=routeDepth(preset,target,source),saved=routeBypass.depth(target,source),depth=active||saved;

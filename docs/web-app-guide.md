@@ -202,7 +202,7 @@ A gain sits on each side of the FX rack card, from silence through 0 dB to
 how hard each voice drives the rack. Drag a source to Input gain, or right-click it to assign one. LFO and a Pressure-driven Mod Spring can give each voice a different input level. Other available sources include tilt, joystick and expression. **Output gain**, below the card, follows the
 last effect and is followed only by the linked output limiter, so turning a
 sound down there never changes how hard its effects are driven; it is a plain
-setting and cannot be modulated. Physical Strings, Juno and DX7 keep their own
+setting and cannot be modulated. Physical Strings keeps its own
 **Level** as the level of each note going into the rack, where it can be
 modulated per note; Wavetable's Amp section no longer shows one, since Input
 gain does the same job (a sound that stored a Level or routes onto it still
@@ -1188,13 +1188,15 @@ visual gesture without playing audio; pause disables motion. Animation also
 pauses off-screen and respects reduced-motion preferences. Pickup and strike
 handles remain draggable.
 
-## Advanced Juno, DX7 and preset voice tests
+## Advanced synths and preset voice tests
 
-Choose Physical Strings, Juno, DX7 or Wavetable in Synth. Each uses direct modulation targeting, with a different color. All four engines use a side FX rack on desktop. Native envelopes remain with sound controls; native Envelope and LFO sources can also target other controls from toolbar source editors. Juno offers Chorus, Distortion, Volume Steps and Filter; DX7 also offers Reverb. DX7 imports single voices and 32-voice SysEx banks.
+Choose Physical Strings or Wavetable in Synth. Both have Env 1, Env 2,
+LFO 1 and LFO 2 in the modulation toolbar and a side FX rack on desktop.
+The DSP budget governs modulation assignments. Juno and DX7 are temporarily hidden.
 
 Use **Test voice limit** after finishing a patch and its effects. Playback is muted while the device finds the largest passing count within the 99% render budget, including two release-tail slots. The result saves with the preset. Any edit returns to eight voices until you test again. Physical Strings currently stops at eight because of its allocation ceiling. **Cancel voice test** stops the measurement.
 
-Every engine editor shares one frame: Undo and Redo, **Edit values** and the modulation sources (Velocity, Pressure, Release, X tilt, Y tilt, Env, LFO, Joystick, Expression in Physical Strings and Wavetable, and Mod Spring; Wavetable has Env 1–2 and LFO 1–2), with the budget on the row beneath, then one header row: the engine's name, a single status line (a dot shows whether it is playing), the output meter, the audio storage choice, **Start synth** / **Stop synth** and **Load sound**. A source shows how many controls it modulates once it has any. Tilt meters read in degrees.
+Every engine editor shares one frame: Undo and Redo, **Edit values** and the modulation sources (Velocity, Pressure, Release, X tilt, Y tilt, Env 1–2, LFO 1–2, Joystick, Expression and Mod Spring), with the budget on the row beneath, then one header row: the engine's name, a single status line (a dot shows whether it is playing), the output meter, the audio storage choice, **Start synth** / **Stop synth** and **Load sound**. A source shows how many controls it modulates once it has any. Tilt meters read in degrees.
 
 **Mod Spring** is a source in every engine: a weighted spring driven by key
 **Pressure** (one spring per note), by **Rock** (how fast the board rocks left
@@ -1226,12 +1228,11 @@ each direction. Osc 2 joins after Osc 1's warp and unison.
 
 **Library** opens the sound library with Browser, HexBoard and Factory columns.
 Search sounds, organize folders and favorites, rename/move entries, and import or
-export JSON. Factory banks include the AMY Juno and DX7 voices; DX7 SysEx banks can
-also be imported here. Save current as new preserves a separate sound; Update
+export JSON. Save current as new preserves a separate sound; Update
 selected sound explicitly replaces its settings. Active sample excitation is
 stored with the preset, while dormant imports are discarded on a sound switch.
 
-HexBoard groups sounds by engine and folder: 32 folders of up to 32 presets for each of Physical Strings, Juno and DX7 (3,072 presets per medium, subject to free storage bytes). SD is preferred
+HexBoard groups sounds by engine and folder: 32 folders of up to 32 presets for each of Physical Strings and Wavetable (2,048 presets per medium, subject to free storage bytes). SD is preferred
 when available, with internal flash fallback; the storage selector can choose
 either library. Load leaves the library open for auditioning. The last audition is
 read into the editor when closing, so browsing does not repeatedly download PCM. Names appear from top to bottom in small batches while a folder loads; rows keep their saved order.

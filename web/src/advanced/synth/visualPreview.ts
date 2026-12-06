@@ -20,7 +20,7 @@ export abstract class VisualPreview {
    * bank, joystick and expression, then Mod Spring at `springIndex` (directly
    * after them unless the engine numbers it elsewhere).
    */
-  constructor(parameters: number, banks: number, readonly origin = performance.now(), readonly springIndex = 7 + banks * 2) {
+  constructor(parameters: number, banks: number, readonly origin = performance.now(), readonly springIndex = 7 + banks * 2, private readonly sourceOrder?:readonly number[]) {
     this.parameters = Array(parameters).fill(0);
     this.sources = Array(Math.max(7 + banks * 2, springIndex) + 1).fill(0);
     this.banks = Array.from({length: banks}, () => new SourcePreview(origin));
@@ -43,10 +43,11 @@ export abstract class VisualPreview {
     s[3] = e?.tiltX ?? 0; s[4] = e?.tiltY ?? 0;
     for (let i = 0; i < this.banks.length; ++i) {
       const values = this.banks[i].advance(settings[i], e, now);
-      s[5 + i * 2] = values[0]; s[6 + i * 2] = values[1];
+      s[this.sourceOrder?.[2*i] ?? 5+i*2] = values[0];
+      s[this.sourceOrder?.[2*i+1] ?? 6+i*2] = values[1];
     }
-    s[5 + this.banks.length * 2] = this.controller?.modulation ?? 0;
-    s[6 + this.banks.length * 2] = this.controller?.expression ?? expressionDefault;
+    s[this.sourceOrder?.[this.banks.length*2] ?? 5+this.banks.length*2] = this.controller?.modulation ?? 0;
+    s[this.sourceOrder?.[this.banks.length*2+1] ?? 6+this.banks.length*2] = this.controller?.expression ?? expressionDefault;
     // The displayed note's spring; `rock` is the board's Rock or Shake, whichever the spring follows.
     s[this.springIndex] = this.springSettings ? this.spring.advance(this.springSettings, s[1], now, e?.key, e?.held ?? true, e?.rock ?? 0) : 0;
   }

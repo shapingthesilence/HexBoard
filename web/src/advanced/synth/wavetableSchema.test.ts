@@ -28,12 +28,16 @@ describe('wavetable patch', () => {
     expect(validWavetable(bad)).toBe(false);
     expect(() => wavetableFromUnknown({format: wavetableFormat, name: 'x', ...bad})).toThrow();
   });
-  it('allocates, edits and clears sparse routes within sixteen', () => {
+  it('allocates, edits and clears sparse routes beyond the original sixteen slots', () => {
     let patch = initialWavetable();
     const first = withRoute(patch, P.Cutoff, S.Lfo2, 9000)!; patch = first.patch;
     expect(patch.routes[first.index]).toEqual({source: S.Lfo2, destination: P.Cutoff, depth: 9000});
     for (let i = 0; routesUsed(patch) < 16; ++i) patch = withRoute(patch, [P.Detune, P.Width, P.Noise, P.Sub, P.Resonance, P.KeyTrack, P.AmpAttack][i % 7], i % sourceCount, 100 + i)?.patch ?? patch;
-    expect(withRoute(patch, P.Level, S.Joystick, 1)).toBeUndefined();
+    const before=wavetableCost(patch).us;
+    const expanded=withRoute(patch, P.Level, S.Joystick, 1)!;
+    expect(expanded.index).toBe(16);
+    expect(wavetableCost(expanded.patch).us).toBe(before+8);
+    expect(wavetableFromWords(wavetableWords(expanded.patch))).toEqual(expanded.patch);
     const cleared = withRoute(patch, P.Cutoff, S.Lfo2, 0)!;
     expect(cleared.patch.routes[first.index].source).toBe(sourceCount);
   });

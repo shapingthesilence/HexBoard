@@ -1,7 +1,7 @@
 import {rackDragOffset,rackDrop,rackRouteCount} from './fxRouting.ts';
 import type {SoundPreset} from './presetLibrary.ts';
 import {AssetStorageSelector} from "./AssetStorageSelector.tsx";
-import {pitchCents,pitchTarget,pitchWords,settingsRouteWord,springPatch,springSettings,springSigned,springSource,springWord} from './modSpring.ts';
+import {pitchCents,pitchTarget,pitchWords,routeInSettings,settingsRouteWord,springPatch,springSettings,springSigned,springSource,springWord} from './modSpring.ts';
 import {isPhysicalPreset,presetDraftKey} from './presetLibrary.ts';
 import {PresetLibrary} from './PresetLibrary.tsx';
 import {useAutosave} from '../../editor/useAutosave.ts';
@@ -14,7 +14,6 @@ import {ModulationBudget} from "./ModulationBudget.tsx";
 import {dspUsage,dspAllows,dspRouteAllows,dspSourceContribution,dspCapacity,routePatch,parameterPatch} from "./dspBudget.ts";
 import {useEditHistory} from "./useEditHistory.ts";
 import {samePhysicalSound} from "./physicalHistory.ts";
-import {canAssignTarget} from "./targetModulation.ts";
 import {usePerformance,usePerformanceTempo,S as PerformanceSetting} from './performanceSchema.ts';
 import {ControllerControls} from "./ControllerControls.tsx";
 import {routeDepth} from "./modulationBudget.ts";
@@ -219,7 +218,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   };
   const setRoute = (id: number, which: number, value: number, preflighted=false) => {
     // Pitch's routes and every Mod Spring route are words in the settings block.
-    if(id===pitchTarget||which===springSource){if(preflighted||value===0||dspRouteAllows(preset,id,which,value))setModSetting(settingsRouteWord(id,which),springWord(value),preflighted);return;}
+    if(routeInSettings(id,which)){if(preflighted||value===0||dspRouteAllows(preset,id,which,value))setModSetting(settingsRouteWord(id,which),springWord(value),preflighted);return;}
     if(!preflighted&&value!==0&&!dspRouteAllows(preset,id,which,value))return;
     retainedDraft.current = true;
     if(which>=7){setPreset(p=>({...p,controllerRoutes:(p.controllerRoutes??Array(66).fill(0)).map((v,i)=>i===id*2+which-7?value:v)}));queue(`c${id}:${which}`,()=>client!.controllerRoute(id,which-7,value));}
@@ -285,8 +284,8 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     const sampleGate=performanceGated(id), unavailable = sampleGate || ([29,30].includes(id) && bowMode) || (id===32&&(bowMode||!preset.sample.enabled));
     // Level takes the envelope, LFO, joystick and expression only.
     const modulatable = !unavailable && ![8,21,27,31].includes(id) && (id!==7 || (src>=5&&src!==springSource));
-    const targetFull=!canAssignTarget(preset,id,src), full=modulatable&&(targetFull||!dspRouteAllows(preset,id,src));
-    return {sampleGate,unavailable,modulatable,targetFull,full};
+    const full=modulatable&&!dspRouteAllows(preset,id,src);
+    return {sampleGate,unavailable,modulatable,full};
   };
   const dropRoute=(id:number,src:number)=>{if(id>=rackDragOffset){const rack=rackDrop(preset.effects,id,src,dropDepth);if(rack!==preset.effects&&dspAllows(preset,{...preset,effects:rack}))setRackControls(rack);return;}const t=targetState(id,src);if(!t.modulatable||t.full)return;if(!routeDepth(preset,id,src))setRoute(id,src,dropDepth);};
   const {drag,bind:dragBind,dragged}=useSourceDrag(dropRoute);
@@ -295,15 +294,15 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   const control = (id: number) => {
     const base=id===pitchTarget?preset.modulation.settings[pitchWords.pitch]:preset.parameters[id];
     const original = id===pitchTarget?pitchControl:physicalParameters[id],p=bowMode&&id===28?{...original,name:"Bow texture"}:original;
-    const {sampleGate,unavailable,modulatable,targetFull,full}=targetState(id,source);
-    const routes = physicalSources.map((label, i) => ({ label:String(label), i, bipolar:i===3||i===4||i===7||i===springSource||(i===6&&!preset.modulation.settings[14]), depth:routeDepth(preset,id,i) })).filter(r => r.depth !== 0);
+    const {sampleGate,unavailable,modulatable,full}=targetState(id,source);
+    const routes = physicalSources.map((label, i) => ({ label:String(label), i, bipolar:i===3||i===4||i===7||i===springSource||(i===6&&!preset.modulation.settings[14])||(i===11&&!preset.modulation.settings[pitchWords.secondMod+14]), depth:routeDepth(preset,id,i) })).filter(r => r.depth !== 0);
     const routeFull=tool==="modulate"&&full;
     const modulating = tool === "modulate" && modulatable;
     const value = modulating ? routeDepth(preset,id,source) : base;
     const dropState=drag?(()=>{const t=targetState(id,drag.source);return t.modulatable&&!t.full?"ok":"blocked";})():undefined;
     const alternate=tool==="value"&&modulatable&&!full?{value:routeDepth(preset,id,source),onChange:(d:number)=>setRoute(id,source,d)}:undefined;
     const menu=(i:number,x:number,y:number)=>setRouteMenu({target:id,source:i,x,y});
-    return <div className="physical-control" key={id} data-mod-target={id} data-drop={dropState} data-drop-hover={drag?.target===id||undefined} data-source-route={highlight===undefined?undefined:routes.some(r=>r.i===highlight)?"yes":"no"} data-unavailable={unavailable||undefined} data-modulatable={modulatable} data-route-full={routeFull||undefined} title={routeFull?(targetFull?"4 sources on this target · remove one to add another":"DSP budget full · reduce another feature"):unavailable?sampleGate?"DSP budget full · reduce another feature":"Available with Strike":undefined} onPointerEnter={()=>{if(modulatable){setBudgetTarget(id);setBudgetSource(undefined);}}} onFocusCapture={()=>{if(modulatable){setBudgetFocus(id);setBudgetSource(undefined);}}} onBlurCapture={()=>setBudgetFocus(undefined)} onPointerMove={e=>{if(routeFull)setBlockedTip({x:e.clientX+16,y:e.clientY+18});}} onPointerLeave={()=>{setBlockedTip(undefined);setBudgetTarget(undefined);}}>
+    return <div className="physical-control" key={id} data-mod-target={id} data-drop={dropState} data-drop-hover={drag?.target===id||undefined} data-source-route={highlight===undefined?undefined:routes.some(r=>r.i===highlight)?"yes":"no"} data-unavailable={unavailable||undefined} data-modulatable={modulatable} data-route-full={routeFull||undefined} title={routeFull?"DSP budget full · reduce another feature":unavailable?sampleGate?"DSP budget full · reduce another feature":"Available with Strike":undefined} onPointerEnter={()=>{if(modulatable){setBudgetTarget(id);setBudgetSource(undefined);}}} onFocusCapture={()=>{if(modulatable){setBudgetFocus(id);setBudgetSource(undefined);}}} onBlurCapture={()=>setBudgetFocus(undefined)} onPointerMove={e=>{if(routeFull)setBlockedTip({x:e.clientX+16,y:e.clientY+18});}} onPointerLeave={()=>{setBlockedTip(undefined);setBudgetTarget(undefined);}}>
       <strong>{p.name}</strong>
       <PreviewValues ids={[id]}>{([effective]) => <><div className="knob-wrap">
         {id===32?<input key={modulating?`route-${source}`:"value"} className="sample-direct-slider" type="range" aria-label={modulating?`${physicalSources[source]} to ${p.name}`:p.name} min={modulating?-65536:0} max={modulating?65536:65535} step="1" value={value} disabled={busy||unavailable||routeFull} onChange={e=>modulating?setRoute(id,source,Number(e.target.value)):setParameter(id,Number(e.target.value))} onPointerUp={()=>{if(modulating&&!locked)setTool("value");}} onKeyUp={()=>{if(modulating&&!locked)setTool("value");}}/>:<Knob key={modulating?`route-${source}`:"value"} label={modulating ? `${physicalSources[source]} to ${id===7?"Voice level":p.name}` : p.name} value={value} min={modulating ? -65536 : 0} max={modulating ? 65536 : 65535} neutral={!modulating && id === 7 ? 21845 : !modulating && id === pitchTarget ? 32768 : undefined} disabled={busy || unavailable || routeFull} baseValue={base} effectiveValue={effective} routes={routes} onRouteDepth={(i,d)=>setRoute(id,i,d)} onRouteMenu={menu} alternate={alternate} onSourceMenu={tool==="value"?(x,y)=>{setRouteMenu(undefined);setSourceMenu({target:id,x,y});}:undefined}
@@ -325,6 +324,10 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
         <PadLabels corners={["Bell","Plate","Wood","Cabinet"]} x="Size" y="Color"/><span className="material-dot" style={{left:`${preset.effects.values[4][1]/65535*100}%`,top:`${100-preset.effects.values[4][2]/65535*100}%`}}/></div></div>
       <div className="body-levels">{["Intensity","Focus"].map((label,i)=>{const id=i?3:0;return <label key={label}><span>{label}</span><input type="range" aria-label={`Body ${label}`} min="0" max="65535" step="1" value={preset.effects.values[4][id]} disabled={busy} onChange={e=>setBody(id,Number(e.target.value))}/><output>{Math.round(preset.effects.values[4][id]/65535*100)}%</output></label>;})}</div>
     </div></fieldset>;
+  const secondEditor=sourceEditor!==undefined&&sourceEditor>=10;
+  const sourceOffset=secondEditor?pitchWords.secondMod:0;
+  const sourceSettings=preset.modulation.settings.slice(sourceOffset,sourceOffset+18);
+  const editSourceSetting=(id:number,value:number)=>setModSetting(sourceOffset+id,value);
   return <PreviewContext.Provider value={visual}><section ref={root} className="card physical-editor strings-editor" data-modulating={tool === "modulate" || undefined} data-source-dragging={drag?true:undefined} data-source-preview={drag===undefined&&budgetSource!==undefined||undefined} style={{ "--modulation-cursor": modulationCursor(source), "--modulation-color": sourceColors[source], "--highlight-color": sourceColors[highlight??source] } as CSSProperties} aria-label="Physical string editor"
     onPointerDownCapture={()=>beginEdit()} onClickCapture={()=>beginEdit()} onClick={()=>endEdit()}
     onKeyDownCapture={e=>{
@@ -346,9 +349,11 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
       hint={tool === "modulate" ? `${physicalSources[source]}${locked?" locked":""} → drag knobs${source >= 3 && source<5 ? " · neutral uses the base value; negative depth reverses":""} · ${locked?"click it again or Esc to finish":"Shift-click to lock"}` : `Drag knobs · drag a source onto a knob · ⌥/Alt-drag adds ${sourceShortNames[source]} · drag a route ring or chip for depth`}
       budget={<><ModulationBudget mono={!!((preset.mono?.flags??0)&3)} label="DSP budget" capacity={dspCapacity} testedUs={tested?.peakUs} used={budget.units} connections={budget.connections} projected={budgetProjection?.units} contribution={budgetSource!==undefined?dspSourceContribution(preset,budgetSource):undefined}/>
         {advanced&&<VoiceBudgetEditor dsp preset={namedPreset} busy={busy} testing={busy&&/voic/.test(progress?.label??operationLabel)} connected={!!client&&ready} onCancel={()=>void client?.cancelVoiceTest().catch(fail)} onInvalidate={()=>{replacePreset(p=>({...p,voiceBudget:undefined}));if(client&&ready)void client.resetVoiceBudget().catch(fail);}} onTest={()=>{replacePreset(p=>({...p,voiceBudget:undefined}));edits.current.clear();clearTimeout(fxTimer.current);void operation(async()=>{const value=await client!.testVoiceLimit({...preset,name});replacePreset(value);return client!.status();},"Testing voice limit…");}}/>}</>}>
-    {sourceEditor!==undefined && (sourceEditor<7||sourceEditor===springSource) && <ModSourceEditor source={sourceEditor} settings={preset.modulation.settings} onChange={setModSetting}
+    {sourceEditor!==undefined && (sourceEditor<7||sourceEditor===springSource||secondEditor) && <ModSourceEditor
+      source={secondEditor?sourceEditor-5:sourceEditor} title={sourceEditor===5||sourceEditor===10?`Envelope ${secondEditor?2:1}`:sourceEditor===6||sourceEditor===11?`LFO ${secondEditor?2:1}`:undefined}
+      settings={sourceSettings} onChange={editSourceSetting}
       spring={sourceEditor===springSource?{settings:springSettings(preset.effects),live:springSource,onChange:(setting,value)=>setRackControls(springPatch(preset.effects,setting,value))}:undefined}
-      tilt={sourceEditor===3||sourceEditor===4?{mode:preset.effects.values[fxSharedRow][sourceEditor===3?fxShared.tiltX:fxShared.tiltY],onChange:(mode:number)=>{const values=preset.effects.values.map(row=>[...row]);values[fxSharedRow][sourceEditor===3?fxShared.tiltX:fxShared.tiltY]=mode;setRackControls({...preset.effects,values});}}:undefined} onClose={()=>setSourceEditor(undefined)} onAssign={()=>{setSource(sourceEditor);setTool("modulate");setSourceEditor(undefined);}} disabled={busy} renderControl={(id,label)=>{const sourceText=(v:number)=>id===2?`${Math.round(v/65535*100)}%`:id===8?performance.values[PerformanceSetting.lfoSync]?`${Math.min(50,performanceTempo/600*(1<<performance.values[PerformanceSetting.lfoDivision])).toFixed(2)} Hz · synced`:`${modulationRate(v).toFixed(2)} Hz`:id===11?`${Math.round(v/65535*360)}°`:id===15?(Math.round(preset.modulation.settings[9]/13107)===5?`${Math.round(v/65535*100)}% glide`:`${Math.round(v/65535*500)} ms`):id===6?v<24000?"Fast rise":v>41000?"Slow rise":"Linear":modulationSeconds(v)<1?`${Math.round(modulationSeconds(v)*1000)} ms`:`${modulationSeconds(v).toFixed(1)} s`;return <div className="mod-source-control"><span>{label}</span><Knob label={label} value={preset.modulation.settings[id]} disabled={busy||(id===8&&!!performance.values[PerformanceSetting.lfoSync])} onChange={v=>setModSetting(id,Math.round(v))}/><KnobValue label={label} text={sourceText(preset.modulation.settings[id])} disabled={busy||(id===8&&!!performance.values[PerformanceSetting.lfoSync])} parse={readoutParser(sourceText)} onCommit={v=>setModSetting(id,v)}/></div>;}} />}
+      tilt={sourceEditor===3||sourceEditor===4?{mode:preset.effects.values[fxSharedRow][sourceEditor===3?fxShared.tiltX:fxShared.tiltY],onChange:(mode:number)=>{const values=preset.effects.values.map(row=>[...row]);values[fxSharedRow][sourceEditor===3?fxShared.tiltX:fxShared.tiltY]=mode;setRackControls({...preset.effects,values});}}:undefined} onClose={()=>setSourceEditor(undefined)} onAssign={()=>{setSource(sourceEditor);setTool("modulate");setSourceEditor(undefined);}} disabled={busy} renderControl={(id,label)=>{const sourceText=(v:number)=>id===2?`${Math.round(v/65535*100)}%`:id===8?performance.values[PerformanceSetting.lfoSync]?`${Math.min(50,performanceTempo/600*(1<<performance.values[PerformanceSetting.lfoDivision])).toFixed(2)} Hz · synced`:`${modulationRate(v).toFixed(2)} Hz`:id===11?`${Math.round(v/65535*360)}°`:id===15?(Math.round(sourceSettings[9]/13107)===5?`${Math.round(v/65535*100)}% glide`:`${Math.round(v/65535*500)} ms`):id===6?v<24000?"Fast rise":v>41000?"Slow rise":"Linear":modulationSeconds(v)<1?`${Math.round(modulationSeconds(v)*1000)} ms`:`${modulationSeconds(v).toFixed(1)} s`;return <div className="mod-source-control"><span>{label}</span><Knob label={label} value={sourceSettings[id]} disabled={busy||(id===8&&!!performance.values[PerformanceSetting.lfoSync])} onChange={v=>editSourceSetting(id,Math.round(v))}/><KnobValue label={label} text={sourceText(sourceSettings[id])} disabled={busy||(id===8&&!!performance.values[PerformanceSetting.lfoSync])} parse={readoutParser(sourceText)} onCommit={v=>editSourceSetting(id,v)}/></div>;}} />}
     </ModulationToolbar>
 
 
@@ -462,7 +467,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     <fieldset className="expression-panel" disabled={busy}><legend>Expression</legend>
       <PreviewExpression>{live => <>{client&&ready&&<p className="panel-note">Tilt X ± {((live?.tiltX??0)*45).toFixed(1)}° · Y {((live?.tiltY??0)*45).toFixed(1)}° · {live?.motionValid?"Live":live?.motionDetected?"Waiting for valid gravity":"Connect for tilt"} {client&&ready&&<button disabled={busy||!live?.motionValid} onClick={()=>void operation(async()=>{await client.zeroMotion();return client.read();})}>Set tilt neutral</button>}</p>}
       <p className="panel-note">{client && ready ? live?.key === null || live?.key === undefined ? "Play a key to see its pressure." : `Key ${live.key} · ${live.held ? "held" : "released"}` : "Connect to see live key expression."}</p></>}</PreviewExpression>
-      {physicalSources.map((label, i) => <div className="source-meter" key={label}><span>{sourceShortNames[i]}{i>=5&&i<7?" · preview":""}</span><PreviewSource id={i}>{value => <><meter aria-label={`${label}${i>=5?" preview":""} meter`} min={i<3||i===5||(i===6&&preset.modulation.settings[14])||i===8?0:-1} max={1} value={value} /><output aria-live="off">{i<3||i>=5?`${Math.round(value*100)}%`:tiltDegrees(value)}</output></>}</PreviewSource></div>)}
+      {physicalSources.map((label, i) => <div className="source-meter" key={label}><span>{sourceShortNames[i]}{(i===5||i===6||i>=10)?" · preview":""}</span><PreviewSource id={i}>{value => <><meter aria-label={`${label}${i>=5?" preview":""} meter`} min={i<3||i===5||(i===6&&preset.modulation.settings[14])||i===8||i===10||(i===11&&preset.modulation.settings[pitchWords.secondMod+14])?0:-1} max={1} value={value} /><output aria-live="off">{i<3||i>=5?`${Math.round(value*100)}%`:tiltDegrees(value)}</output></>}</PreviewSource></div>)}
       {!client && <label className="physical-control">Pressure preview<Knob label="Pressure preview" value={previewPressure} onChange={setPreviewPressure} /></label>}
     </fieldset>
     {client && <fieldset className="output-panel" disabled={busy}><legend>Pitch bend</legend>
