@@ -54,9 +54,9 @@ describe('modulations under a knob', () => {
 describe('loading the sound from the HexBoard', () => {
   it('warns that it replaces unsaved work, and only then', () => {
     const saved = renderToStaticMarkup(<SoundSyncButtons onSend={() => {}} onLoad={() => {}}/>);
-    expect(saved).not.toContain('⚠');expect(saved).not.toContain('aria-expanded');expect(saved).not.toContain('unsaved changes');
+    expect(saved).not.toContain('⚠');expect(saved).not.toContain('aria-expanded');expect(saved).not.toContain('is not saved');
     const unsaved = renderToStaticMarkup(<SoundSyncButtons unsaved onSend={() => {}} onLoad={() => {}}/>);
-    expect(unsaved).toContain('⚠');expect(unsaved).toContain('aria-expanded="false"');expect(unsaved).toContain('it asks before replacing them');
+    expect(unsaved).toContain('⚠');expect(unsaved).toContain('aria-expanded="false"');expect(unsaved).toContain('it asks before replacing it');
     // The question itself opens on the click.
     expect(unsaved).not.toContain('role="alertdialog"');
   });

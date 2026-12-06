@@ -75,9 +75,9 @@ export function SoundSyncButtons({ disabled, onSend, onLoad, unsaved }: { disabl
     <button type="button" disabled={disabled} onClick={onSend}
       title="Send the sound in this editor to the HexBoard again. Use it if what you hear does not match what you see.">Editor → HexBoard</button>
     {onLoad && <button type="button" disabled={disabled} aria-expanded={unsaved ? asking : undefined} onClick={() => { if (unsaved) setAsking(v => !v); else onLoad(); }}
-      title={`Bring the sound the HexBoard is playing into this editor, for example after changing it on the HexBoard itself.${unsaved ? " This sound has unsaved changes: it asks before replacing them." : ""} Undo restores what was here.`}>HexBoard → Editor{unsaved && <span className="sound-sync-warn" aria-hidden="true"> ⚠</span>}</button>}
+      title={`Bring the sound the HexBoard is playing into this editor, for example after changing it on the HexBoard itself.${unsaved ? " This sound is not saved: it asks before replacing it." : ""} Undo restores what was here.`}>HexBoard → Editor{unsaved && <span className="sound-sync-warn" aria-hidden="true"> ⚠</span>}</button>}
     {onLoad && asking && <span className="sound-sync-confirm" role="alertdialog" aria-label="Replace the sound in this editor?">
-      <span>This replaces the sound in this browser, which has unsaved changes.</span>
+      <span>This replaces the sound in this browser, which is not saved.</span>
       <button type="button" className="danger" onClick={() => { setAsking(false); onLoad(); }}>Replace it</button>
       <button type="button" onClick={() => setAsking(false)}>Keep editing</button>
     </span>}

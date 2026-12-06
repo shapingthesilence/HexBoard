@@ -33,7 +33,7 @@ function FolderChips({label,rows,folder,favorites,onFolder}:{label:string;rows:L
  </LibraryChips>;
 }
 
-/** `onUnsaved` reports whether the sound has changed since it was last saved or loaded. */
+/** `onUnsaved` reports whether the sound has changed since it was last saved or loaded, or never was. */
 export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy,onRename,onImportAsset,onUnsaved}:{onUnsaved?:(unsaved:boolean)=>void;preset:SoundPreset;client?:PhysicalSynthClient;disabled?:boolean;onLoad:(p:SoundPreset)=>Promise<void>;onDeviceLoad:(engine:number,name:string)=>Promise<void>;onBusy?:(v:boolean)=>void|Promise<void>;onRename:(name:string)=>void;onImportAsset?:(value:unknown)=>Promise<boolean>}){
  const engine=presetEngine(preset),label=engineName(engine);
  const [open,setOpen]=useState(false),[entries,setEntries]=useState<LibraryPreset[]>([]),[extra,setExtra]=useState<SoundPreset[]>([]),[identity,setIdentity]=useState(()=>readIdentity(engine)),[medium,setMedium]=useState<DeviceMedium>(0),[working,setWorking]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
@@ -58,7 +58,9 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
  },[preset,adoptions]);
  const unsaved=identity.saved!==undefined&&signature!==undefined&&signature!==identity.saved;
  const reportUnsaved=useRef(onUnsaved);reportUnsaved.current=onUnsaved;
- useEffect(()=>{reportUnsaved.current?.(unsaved);},[unsaved]);
+ // A sound that was never saved or loaded is unsaved work too.
+ const neverSaved=identity.saved===undefined;
+ useEffect(()=>{reportUnsaved.current?.(unsaved||neverSaved);},[unsaved,neverSaved]);
  // A save pulses where it went (and its message) a few times, so it is noticed.
  const [pulse,setPulse]=useState<{where:'browser'|'device';count:number}>();
  const saved=(where:'browser'|'device')=>setPulse(v=>({where,count:(v?.count??0)+1}));

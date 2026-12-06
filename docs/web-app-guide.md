@@ -270,8 +270,8 @@ v22; earlier development formats are unsupported. Drafts survive navigation and
 reconnection. Under **Load sound**, **Editor → HexBoard** sends the editor's
 sound to the board again and **HexBoard → Editor** brings the sound the board is
 playing into the editor (Undo restores what was there). When the sound in the
-editor has unsaved changes the button shows a warning mark and asks before
-replacing it. After **Save to Browser** or **Save to HexBoard**, the place it
+editor has unsaved changes, or was never saved, the button shows a warning mark
+and asks before replacing it. After **Save to Browser** or **Save to HexBoard**, the place it
 was saved and the message fade out and in four times so the save is noticed; **Start synth** applies
 and starts it. A **Level** meter beside them shows the board's output before its
 volume control, with a mark at the recent peak, and reads **Limiting** when the
