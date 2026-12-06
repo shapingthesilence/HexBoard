@@ -3,7 +3,10 @@ export interface AdvancedRoute {
     destination: number;
     depth: number;
 }
-export const advancedWordCount = 220;
+// Eight sources of four routes each: velocity, pressure, release, tilt X/Y,
+// envelope, LFO and Mod Spring (sounds saved before it had seven).
+export const advancedSourceCount = 8, advancedRouteCount = advancedSourceCount * 4, advancedSpringSource = 7;
+export const advancedWordCount = 148 + 16 + 2 * advancedRouteCount;
 export interface AdvancedPatch {
     engine: AdvancedEngine;
     parameters: number[];
@@ -26,7 +29,7 @@ export function continuousParameter(e: number, id: number) {
     return e === 4 ? ![25, 26, 27].includes(id) : e === 5 ? id >= 145 || (id < 126 ? ![11, 12, 17].includes(id % 21) : ![134, 136, 141, 142, 144].includes(id)) : ![8, 21, 27, 31].includes(id);
 }
 export function initialAdvanced(engine: AdvancedEngine): AdvancedPatch {
-    const p: AdvancedPatch = { engine, parameters: Array(148).fill(0), settings: [14000, 30000, 42000, 34000, 0, 0, 32768, 0, 30000, 0, 65535, 0, 0, 0, 0, 0], routes: Array.from({ length: 28 }, () => ({ destination: 65535, depth: 0 })) };
+    const p: AdvancedPatch = { engine, parameters: Array(148).fill(0), settings: [14000, 30000, 42000, 34000, 0, 0, 32768, 0, 30000, 0, 65535, 0, 0, 0, 0, 0], routes: Array.from({ length: advancedRouteCount }, () => ({ destination: 65535, depth: 0 })) };
     if (engine === 4)
         p.parameters.splice(0, 28, ...[65535, 65535, 9000, 0, 32768, 10000, 42000, 32768, 8000, 0, 16000, 30000, 14000, 30000, 45000, 24000, 14000, 30000, 45000, 24000, 30000, 0, 0, 30000, 32768, 32768, 0, 0]);
     if (engine === 5) {
@@ -53,10 +56,11 @@ export function initialAdvanced(engine: AdvancedEngine): AdvancedPatch {
 }
 const integer = (v: unknown, low: number, high: number): v is number => Number.isInteger(v) && Number(v) >= low && Number(v) <= high;
 export function validateAdvanced(value: unknown): AdvancedPatch {
-    const p = value as AdvancedPatch;
-    if (!p || ![2, 3, 4, 5].includes(p.engine) || !Array.isArray(p.parameters) || p.parameters.length !== 148 || p.parameters.some((v, i) => !integer(v, 0, parameterMaximum(p.engine, i))) || !Array.isArray(p.settings) || p.settings.length !== 16 || p.settings.some((v, i) => !integer(v, 0, 65535) || [7, 10, 14].includes(i) && v !== 0 && v !== 65535 || i === 9 && v % 13107 !== 0) || !Array.isArray(p.routes) || p.routes.length !== 28)
+    let p = value as AdvancedPatch;
+    if (p && Array.isArray(p.routes) && p.routes.length === 28) p = {...p, routes: [...p.routes, ...Array.from({length: 4}, () => ({destination: 65535, depth: 0}))]};
+    if (!p || ![2, 3, 4, 5].includes(p.engine) || !Array.isArray(p.parameters) || p.parameters.length !== 148 || p.parameters.some((v, i) => !integer(v, 0, parameterMaximum(p.engine, i))) || !Array.isArray(p.settings) || p.settings.length !== 16 || p.settings.some((v, i) => !integer(v, 0, 65535) || [7, 10, 14].includes(i) && v !== 0 && v !== 65535 || i === 9 && v % 13107 !== 0) || !Array.isArray(p.routes) || p.routes.length !== advancedRouteCount)
         throw Error('Invalid Advanced engine settings.');
-    for (let source = 0; source < 7; source++) {
+    for (let source = 0; source < advancedSourceCount; source++) {
         const seen = new Set<number>();
         for (const r of p.routes.slice(source * 4, source * 4 + 4)) {
             if (!r || !integer(r.destination, 0, 65535) || !integer(r.depth, -65536, 65536))
@@ -74,10 +78,10 @@ export function validateAdvanced(value: unknown): AdvancedPatch {
     return { engine: p.engine, parameters: [...p.parameters], settings: [...p.settings], routes: p.routes.map(r => ({ ...r })) };
 }
 export const advancedWords = (p: AdvancedPatch) => [...p.parameters, ...p.settings, ...p.routes.flatMap(r => [r.destination, r.depth + 65536])];
-export function advancedFromWords(engine: AdvancedEngine, w: number[]) { if (w.length !== 220)
-    throw Error('Incomplete engine readback.'); return validateAdvanced({ engine, parameters: w.slice(0, 148), settings: w.slice(148, 164), routes: Array.from({ length: 28 }, (_, i) => ({ destination: w[164 + 2 * i], depth: w[165 + 2 * i] - 65536 })) }); }
+export function advancedFromWords(engine: AdvancedEngine, w: number[]) { if (w.length !== advancedWordCount)
+    throw Error('Incomplete engine readback.'); return validateAdvanced({ engine, parameters: w.slice(0, 148), settings: w.slice(148, 164), routes: Array.from({ length: advancedRouteCount }, (_, i) => ({ destination: w[164 + 2 * i], depth: w[165 + 2 * i] - 65536 })) }); }
 export function assignAdvanced(p: AdvancedPatch, source: number, destination: number, depth: number) {
-    if (source < 0 || source >= 7 || !continuousParameter(p.engine, destination))
+    if (source < 0 || source >= advancedSourceCount || !continuousParameter(p.engine, destination))
         throw Error('Choose a direct modulation source and sound control.');
     const next = validateAdvanced(p);
     const start = source * 4;
@@ -91,7 +95,7 @@ export function assignAdvanced(p: AdvancedPatch, source: number, destination: nu
 }
 export function effectiveAdvanced(p: AdvancedPatch, sources: number[]) {
     const values = p.parameters.map((v, i) => v / (parameterMaximum(p.engine, i) || 1));
-    for (let s = 0; s < 7; s++)
+    for (let s = 0; s < advancedSourceCount; s++)
         for (const r of p.routes.slice(s * 4, s * 4 + 4))
             if (r.destination < parameterCount(p.engine))
                 values[r.destination] += sources[s] * r.depth / 65536;

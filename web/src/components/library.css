@@ -44,6 +44,10 @@
 .saveState > span::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--border-strong); }
 .saveState > span[data-state="ok"]::before { background: var(--brand); }
 .saveState > span[data-state="pending"]::before { background: var(--accent); }
+/* A save fades its place and its message out and in four times, twice a second. */
+@keyframes saved-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+.saveState > span[data-pulse], .editorBarStatus [data-pulse] { animation: saved-pulse .5s ease-in-out 4; }
+@media (prefers-reduced-motion: reduce) { .saveState > span[data-pulse], .editorBarStatus [data-pulse] { animation: none; } }
 .editorBarActions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
 .editorBarActions .checkField { font-size: .8rem; white-space: nowrap; }
 .editorBarGroup { display: inline-flex; }

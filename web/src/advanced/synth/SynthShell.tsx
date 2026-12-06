@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { HistoryIcon } from "./HistoryIcon";
 import { SynthProgress } from "./SynthProgress.tsx";
 import { OutputMeter } from "./OutputMeter.tsx";
@@ -65,13 +65,22 @@ export function boardState({ connected, away, ready, deviceState, playingThis = 
  * Edits already reach the board as they are made, so these are for getting the
  * two back in step: after changing the sound on the HexBoard itself, or when
  * what you hear does not match the editor. */
-export function SoundSyncButtons({ disabled, onSend, onLoad }: { disabled?: boolean; onSend: () => void; onLoad?: () => void }) {
+export function SoundSyncButtons({ disabled, onSend, onLoad, unsaved }: { disabled?: boolean; onSend: () => void; onLoad?: () => void; /** The editor's sound has changes that are not saved. */ unsaved?: boolean }) {
+  // Loading from the board replaces the sound in the browser: with unsaved
+  // work in it, ask first.
+  const [asking, setAsking] = useState(false);
+  useEffect(() => { if (!unsaved || disabled) setAsking(false); }, [unsaved, disabled]);
   return <span className="sound-sync" role="group" aria-label="Load the sound from this editor or from the HexBoard">
     <small>Load sound</small>
     <button type="button" disabled={disabled} onClick={onSend}
       title="Send the sound in this editor to the HexBoard again. Use it if what you hear does not match what you see.">Editor → HexBoard</button>
-    {onLoad && <button type="button" disabled={disabled} onClick={onLoad}
-      title="Bring the sound the HexBoard is playing into this editor, for example after changing it on the HexBoard itself. Undo restores what was here.">HexBoard → Editor</button>}
+    {onLoad && <button type="button" disabled={disabled} aria-expanded={unsaved ? asking : undefined} onClick={() => { if (unsaved) setAsking(v => !v); else onLoad(); }}
+      title={`Bring the sound the HexBoard is playing into this editor, for example after changing it on the HexBoard itself.${unsaved ? " This sound has unsaved changes: it asks before replacing them." : ""} Undo restores what was here.`}>HexBoard → Editor{unsaved && <span className="sound-sync-warn" aria-hidden="true"> ⚠</span>}</button>}
+    {onLoad && asking && <span className="sound-sync-confirm" role="alertdialog" aria-label="Replace the sound in this editor?">
+      <span>This replaces the sound in this browser, which has unsaved changes.</span>
+      <button type="button" className="danger" onClick={() => { setAsking(false); onLoad(); }}>Replace it</button>
+      <button type="button" onClick={() => setAsking(false)}>Keep editing</button>
+    </span>}
   </span>;
 }
 

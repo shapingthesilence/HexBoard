@@ -201,22 +201,31 @@ are not a promise that every patch has passed a maximum-rate hardware test.
 A gain sits on each side of the FX rack card, from silence through 0 dB to
 +12 dB. **Input gain**, above the card, sets the level into the first effect:
 how hard the rack is driven. It is a modulation target for the rack's sources
-(tilt, LFO, joystick, expression). **Output gain**, below the card, follows the
+(tilt, LFO, joystick, expression, Mod Spring). **Output gain**, below the card, follows the
 last effect and is followed only by the linked output limiter, so turning a
 sound down there never changes how hard its effects are driven; it is a plain
-setting and cannot be modulated. Each engine's own **Level** is back in its
-section as the level of each note going into the rack, where it can be
-modulated per note. The volume rocker
+setting and cannot be modulated. Physical Strings, Juno and DX7 keep their own
+**Level** as the level of each note going into the rack, where it can be
+modulated per note; Wavetable's Amp section no longer shows one, since Input
+gain does the same job (a sound that stored a Level or routes onto it still
+plays with them). The volume rocker
 changes the DAC's analog level for headphones and
-speaker. The FX rack's **＋ Add** adds Distortion, Reverb, Volume Steps, Chorus,
+speaker; on the speaker the board also drives its limiter harder as the volume
+rises, up to +8 dB at the top step. The FX rack's **＋ Add** adds Distortion, Reverb, Volume Steps, Chorus,
 Filter, Ensemble, EQ or Bitcrusher, with one instance each. Effects run in
-numbered order down the card. **EQ** draws its response with a handle for each
+numbered order down the card. The switch at the left of each effect's title
+bypasses it: the switch slides off and the card dims, and its settings and
+place in the order are kept. A bypassed effect still counts toward the DSP
+budget, so switching it back on is never refused. **EQ** draws its response with a handle for each
 of four bands: a low shelf (corner 40 to 800 Hz), two bells (40 Hz to 16 kHz,
 width Q 0.3 to 8) and a high shelf (corner 1 to 16 kHz), each 12 dB either way.
-Drag a handle across for frequency and up or down for gain; Shift-drag or
-scroll on a bell to change its width, and double-click a band to flatten it.
-**Edit bands…** opens a larger window with the same picture and a Freq, Gain
-and Width knob for every band, plus **Flat**. **Bitcrusher** has **Bit depth**
+Each shelf has a **Q** from 0.3 to 2: 0.71 is the steepest shelf with no
+overshoot, and above it the shelf overshoots at its corner. Drag a handle
+across for frequency and up or down for gain; Shift-drag or scroll on a band
+to change a bell's width or a shelf's Q, and double-click a band to flatten
+it. **Edit bands…** opens a larger window with the same picture and a Freq,
+Gain and Width or Q knob for every band, plus **Reset**, which returns every
+band to flat at its starting frequency and Q. **Bitcrusher** has **Bit depth**
 (1 to 16 bits), **Sample rate** (500 Hz to 44.1 kHz), both continuous and
 modulatable, and **Mix**. At one or two bits only loud signals cross the first
 step, so single quiet notes drop out; raise Input gain to push more through. Filter **Resonance** now reads as Q and reaches down
@@ -260,7 +269,10 @@ are not implemented.
 v22; earlier development formats are unsupported. Drafts survive navigation and
 reconnection. Under **Load sound**, **Editor → HexBoard** sends the editor's
 sound to the board again and **HexBoard → Editor** brings the sound the board is
-playing into the editor (Undo restores what was there); **Start synth** applies
+playing into the editor (Undo restores what was there). When the sound in the
+editor has unsaved changes the button shows a warning mark and asks before
+replacing it. After **Save to Browser** or **Save to HexBoard**, the place it
+was saved and the message fade out and in four times so the save is noticed; **Start synth** applies
 and starts it. A **Level** meter beside them shows the board's output before its
 volume control, with a mark at the recent peak, and reads **Limiting** when the
 output limiter is turning the sound down. Durable Advanced device preset saving and Z-impact excitation
@@ -1093,7 +1105,10 @@ start at their centre and unipolar ones at their lowest point (a square starts
 high when bipolar, and a falling ramp at its top when unipolar). The picture
 shows exactly one cycle from the Phase setting, as the board plays it, and says
 how long that cycle lasts; Random shows eight values. **Smoothing** shows in
-the picture too, as the glide between values a note would hear. Every control is in view. Choose **Assign to controls**, then drag a
+the picture too. For Random it is glide: the part of each step spent easing
+from the last value to the next, so full Smoothing is one continuous curve
+through the random values and none is steps. The board draws new pseudo-random
+values for every note (the picture's eight are only an illustration). Every control is in view. Choose **Assign to controls**, then drag a
 parameter knob to set modulation depth. Releasing it returns to normal editing.
 You can also right-click any knob to list the sources that can modulate it:
 pick one to add it (or open the one already there) and set its depth.
@@ -1181,7 +1196,22 @@ Choose Physical Strings, Juno, DX7 or Wavetable in Synth. Each uses direct modul
 
 Use **Test voice limit** after finishing a patch and its effects. Playback is muted while the device finds the largest passing count within the 99% render budget, including two release-tail slots. The result saves with the preset. Any edit returns to eight voices until you test again. Physical Strings currently stops at eight because of its allocation ceiling. **Cancel voice test** stops the measurement.
 
-Every engine editor shares one frame: Undo and Redo, **Edit values** and the modulation sources (Velocity, Pressure, Release, X tilt, Y tilt, Env, LFO, Joystick, Expression; Wavetable has Env 1–2 and LFO 1–2), with the budget on the row beneath, then one header row: the engine's name, a single status line (a dot shows whether it is playing), the output meter, the audio storage choice, **Start synth** / **Stop synth** and **Load sound**. A source shows how many controls it modulates once it has any. Tilt meters read in degrees.
+Every engine editor shares one frame: Undo and Redo, **Edit values** and the modulation sources (Velocity, Pressure, Release, X tilt, Y tilt, Env, LFO, Joystick, Expression in Physical Strings and Wavetable, and Mod Spring; Wavetable has Env 1–2 and LFO 1–2), with the budget on the row beneath, then one header row: the engine's name, a single status line (a dot shows whether it is playing), the output meter, the audio storage choice, **Start synth** / **Stop synth** and **Load sound**. A source shows how many controls it modulates once it has any. Tilt meters read in degrees.
+
+**Mod Spring** is a source in every engine: a weighted spring driven by key
+**Pressure** (one spring per note), by **Rock** (how fast the board rocks left
+or right) or by **Shake** (how hard it is shaken up and down). Open its arrow
+to choose the input, which side of rest it may reach, and its **Return**,
+**Weight** and **Bounce**; the picture shows its answer to a standard gesture
+and a meter beside it follows the displayed note. Those settings belong to the
+sound. Assign it like any other source; in the FX rack it works with Rock or
+Shake (a Pressure spring is per note, and the rack has no notes). It replaces
+Physical Strings' Pitch Spring panel: Physical Strings now has a **Pitch** knob
+in String response (±200 cents) that every source can move, so Mod Spring on
+Pitch is the old pitch spring and the LFO on Pitch is vibrato. Sounds that
+used the Pitch Spring open with that route already made.
+
+In Wavetable, **Frame spread** now sits with the other Unison controls.
 
 Choosing an engine tab only changes the editor on screen; the board keeps playing. The tab for the engine on the board is marked *on board*. While another engine is open, its edits stay in the browser and a bar offers **Switch board to …**, which stops the current engine, loads the open engine's draft and starts it again if it was playing. Switching shows measured loading progress and waits for actual device readiness before completing.
 

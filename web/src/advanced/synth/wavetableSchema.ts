@@ -46,12 +46,19 @@ export const parameterCount = 152, modSettingCount = 18, routeCount = 16;
 const curvelessCount = 102;
 export const isCurveWord = (id: number) => id >= P.WarpCurve && id < parameterCount;
 export const editCount = parameterCount + 2 * modSettingCount, wordCount = editCount + 2 * routeCount;
-export const S = {Velocity: 0, Pressure: 1, Release: 2, TiltX: 3, TiltY: 4, Env1: 5, Lfo1: 6, Env2: 7, Lfo2: 8, Joystick: 9, Pedal: 10} as const;
-export const sourceCount = 11;
-export const wavetableSources = ['Velocity', 'Pressure', 'Release', 'X tilt', 'Y tilt', 'Env 1', 'LFO 1', 'Env 2', 'LFO 2', 'Joystick', 'Expression'] as const;
-export const wavetableSourceShort: readonly string[] = wavetableSources;
+export const S = {Velocity: 0, Pressure: 1, Release: 2, TiltX: 3, TiltY: 4, Env1: 5, Lfo1: 6, Env2: 7, Lfo2: 8, Joystick: 9, Pedal: 10, Spring: 12} as const;
+// 11 marks an unused route, as it has in every stored sound; Mod Spring was
+// numbered after it. The lists below keep an empty entry at 11 so a source's
+// id is its index.
+export const sourceCount = 11, sourceEnd = 13;
+/** A source a route can use (not the unused marker). */
+export const activeSource = (source: number) => source >= 0 && source < sourceEnd && source !== sourceCount;
+export const wavetableSources = ['Velocity', 'Pressure', 'Release', 'X tilt', 'Y tilt', 'Env 1', 'LFO 1', 'Env 2', 'LFO 2', 'Joystick', 'Expression', '', 'Mod Spring'] as const;
+export const wavetableSourceShort: readonly string[] = wavetableSources.map(name => name === 'Mod Spring' ? 'Spring' : name);
+/** Source ids in the order the editor lists them. */
+export const wavetableSourceIds = wavetableSources.flatMap((name, i) => name ? [i] : []);
 // Shared sources keep Physical Strings colors; the second envelope/LFO get their own.
-export const wavetableSourceColors = ['#efb86b', '#5cdac6', '#b29aff', '#70b8ff', '#ef8eb8', '#f3cf6e', '#91aaff', '#ff9f73', '#62d6ec', '#f39cce', '#a7dc82'];
+export const wavetableSourceColors = ['#efb86b', '#5cdac6', '#b29aff', '#70b8ff', '#ef8eb8', '#f3cf6e', '#91aaff', '#ff9f73', '#62d6ec', '#f39cce', '#a7dc82', '', '#e9e2a6'];
 // Bend, Mirror and Custom remap the phase through a curve by Warp amount; PWM
 // and Sync have their own kernels. v13 had Off, Fold, Poly, Duty and Sync.
 export const warpNames = ['Off', 'Bend +', 'Bend −', 'Bend ±', 'Mirror', 'PWM', 'Sync', 'Custom'] as const;
@@ -115,7 +122,7 @@ export const osc2Names = ['Sine', 'Triangle', 'Saw', 'Square', 'Noise', 'Current
 export const validModSetting = (id: number, v: number) => Number.isInteger(v) && v >= 0 && v <= 65535 && ((id !== 7 && id !== 10 && id !== 14) || v === 0 || v === 65535) && (id !== 9 || v % 13107 === 0);
 /** Bipolar: signed sources move the target both ways around its base value. */
 /** A tilt source swings both ways unless the sound's rack makes it unipolar. */
-export const bipolarSource = (source: number, p?: WavetablePatch & {effects?: FxRack}) => ((source === S.TiltX || source === S.TiltY) && !p?.effects?.values[fxSharedRow]?.[source === S.TiltX ? fxShared.tiltX : fxShared.tiltY]) || source === S.Joystick || ((source === S.Lfo1 || source === S.Lfo2) && !p?.mod[source === S.Lfo1 ? 0 : 1][14]);
+export const bipolarSource = (source: number, p?: WavetablePatch & {effects?: FxRack}) => ((source === S.TiltX || source === S.TiltY) && !p?.effects?.values[fxSharedRow]?.[source === S.TiltX ? fxShared.tiltX : fxShared.tiltY]) || source === S.Joystick || source === S.Spring || ((source === S.Lfo1 || source === S.Lfo2) && !p?.mod[source === S.Lfo1 ? 0 : 1][14]);
 
 /** Resonance: Q 0.3 to 8 on an exponential knob (linear from Q 0.5 before v14).
  * An open low-pass at or below Q 0.5 is bypassed. */
@@ -192,7 +199,7 @@ export function validWavetable(p: WavetablePatch): boolean {
   if (!validCurve(p.parameters, P.WarpCurve) || !validCurve(p.parameters, P.DriveCurve)) return false;
   if (!Array.isArray(p.mod) || p.mod.length !== 2 || p.mod.some(m => !Array.isArray(m) || m.length !== modSettingCount || m.some((v, i) => !validModSetting(i, v)))) return false;
   if (!Array.isArray(p.routes) || p.routes.length !== routeCount) return false;
-  return p.routes.every(r => Number.isInteger(r.source) && Number.isInteger(r.destination) && Number.isInteger(r.depth) && (r.source === sourceCount ? r.depth === 0 : r.source >= 0 && r.source < sourceCount && modulatable(r.destination, r.source) && r.depth >= -65536 && r.depth <= 65536));
+  return p.routes.every(r => Number.isInteger(r.source) && Number.isInteger(r.destination) && Number.isInteger(r.depth) && (r.source === sourceCount ? r.depth === 0 : activeSource(r.source) && modulatable(r.destination, r.source) && r.depth >= -65536 && r.depth <= 65536));
 }
 // Times use Modulators::seconds: 0 = instant, else 1 ms * e^(9.9 v).
 const defaultMod = [30000, 42000, 32768, 40000, 0, 0, 32768, 0, 26000, 0, 65535, 0, 0, 0, 0, 0, 32768, 32768];
@@ -311,7 +318,7 @@ export function wavetableWords(p: WavetablePatch): number[] {
 export function wavetableFromWords(words: number[]): WavetablePatch {
   if (words.length !== wordCount) throw Error('Incomplete wavetable patch.');
   const patch: WavetablePatch = {parameters: words.slice(0, parameterCount), mod: [words.slice(parameterCount, parameterCount + modSettingCount), words.slice(parameterCount + modSettingCount, editCount)],
-    routes: Array.from({length: routeCount}, (_, i) => { const key = words[editCount + i * 2]; const r = {source: key >> 8, destination: key & 255, depth: words[editCount + 1 + i * 2] - 65536}; return r.source >= sourceCount ? unused() : r; })};
+    routes: Array.from({length: routeCount}, (_, i) => { const key = words[editCount + i * 2]; const r = {source: key >> 8, destination: key & 255, depth: words[editCount + 1 + i * 2] - 65536}; return activeSource(r.source) ? r : unused(); })};
   if (!validWavetable(patch)) throw Error('Invalid wavetable patch from the board.');
   return patch;
 }
@@ -331,7 +338,7 @@ export const routesUsed = (p: WavetablePatch) => p.routes.filter(r => r.source !
 /** Values the board computes per voice: base + sum(source * depth), clamped. */
 export function effectiveWavetable(p: WavetablePatch, sources: number[]): number[] {
   const values = p.parameters.map(v => v / 65535);
-  for (const r of p.routes) if (r.source < sourceCount && r.destination < parameterCount) values[r.destination] += (sources[r.source] ?? 0) * r.depth / 65536;
+  for (const r of p.routes) if (activeSource(r.source) && r.destination < parameterCount) values[r.destination] += (sources[r.source] ?? 0) * r.depth / 65536;
   return values.map(v => Math.max(0, Math.min(1, v)));
 }
 

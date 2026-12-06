@@ -36,8 +36,8 @@ describe('Editable envelope and LFO sources',()=>{
     for(const shape of [0,1,2,4])expect(ys(lfoPicturePath(shape,0,true))[0]).toBeCloseTo(86);
     expect(ys(lfoPicturePath(3,0,true))[0]).toBeCloseTo(14);expect(ys(lfoPicturePath(4,0,true))[100]).toBeCloseTo(14);
     expect([lfoStart(0,true),lfoStart(1,false),lfoStart(2,false),lfoStart(4,true),lfoStart(5,true)]).toEqual([.75,.25,.5,.5,0]);
-    // Smoothing shows in the picture: random steps become glides from rest, and a square loses its corners.
-    const steps=ys(lfoPicturePath(5,0,false,0,4)),glides=ys(lfoPicturePath(5,0,false,.1,4));
+    // Smoothing shows in the picture: random steps become one continuous glide from rest through each value, and a square loses its corners.
+    const steps=ys(lfoPicturePath(5,0,false,0,4)),glides=ys(lfoPicturePath(5,0,false,0,4,1));
     expect(new Set(steps.slice(0,160)).size).toBe(8);expect(new Set(glides).size).toBeGreaterThan(80);expect(glides[0]).toBeCloseTo(50);
     const square=ys(lfoPicturePath(4,0,true,.05,1));expect(square[0]).toBeCloseTo(86);expect(square[81]).toBeGreaterThan(square[90]);expect(square[160]).toBeLessThan(40);
     expect(new Set(ys(lfoPicturePath(5,0,false)).slice(0,160)).size).toBe(8);

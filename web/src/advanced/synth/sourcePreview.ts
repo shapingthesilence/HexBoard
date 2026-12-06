@@ -1,5 +1,5 @@
 import {modulationRate,modulationSeconds} from './schema.ts';
-import {lfoWave} from './ModSourceEditor.tsx';
+import {lfoRandomGlide,lfoWave} from './ModSourceEditor.tsx';
 import {curveBend,envelopeCurve} from './envelopeCurve.ts';
 import type {PhysicalExpression} from './client.ts';
 // Last-key visualization only; the instrument generates independent sources.
@@ -34,9 +34,10 @@ export class SourcePreview {
     const age = (now - this.started) / 1000;
     this.values[0] = held ? envelopePreview(s, age) : this.off ? this.releaseFrom * releaseLeft(s, (now - this.off) / 1000) : 0;
     const phase = (now - (s[10] ? this.started : this.origin)) / 1000 * modulationRate(s[8]) + s[11] / 65535;
-    const wave = lfoWave(Math.round(s[9] / 13107), phase), delay = modulationSeconds(s[12]), fade = modulationSeconds(s[13]);
+    const shape = Math.round(s[9] / 13107), random = shape === 5;
+    const wave = random ? lfoRandomGlide(phase, (s[15] ?? 0) / 65535) : lfoWave(shape, phase), delay = modulationSeconds(s[12]), fade = modulationSeconds(s[13]);
     const amount = age < delay ? 0 : fade > 0 ? Math.min(1, (age - delay) / fade) : 1;
-    const target = (s[14] ? (wave + 1) / 2 : wave) * amount, smoothing = .5 * s[15] / 65535;
+    const target = (s[14] ? (wave + 1) / 2 : wave) * amount, smoothing = random ? 0 : .5 * s[15] / 65535;
     const elapsed = Math.max(0, now - this.last) / 1000;
     this.values[1] += (target - this.values[1]) * (smoothing ? 1 - (smoothing / (.05 + smoothing)) ** (elapsed / .05) : 1);
     this.last = now;

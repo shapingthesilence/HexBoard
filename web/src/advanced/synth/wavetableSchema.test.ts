@@ -130,7 +130,7 @@ it('retains the shared effects rack through wavetable preset export and reload',
 it('starts wavetable sounds with the rack ensemble and refuses superseded files',()=>{
  const p=wavetablePreset('Default',initialWavetable());
  expect(p.effects.order).toEqual([6]);expect(p.effects.values[6]).toEqual([32768,52000,0,32768]);
- const pad=factoryWavetablePresets.find(f=>f.name==='Glass Pad')!;expect(pad.effects.values[6][2]).toBe(1);expect(pad.effects.routes![15*5]).toBe(20000);
+ const pad=factoryWavetablePresets.find(f=>f.name==='Glass Pad')!;expect(pad.effects.values[6][2]).toBe(1);expect(pad.effects.routes![15*6]).toBe(20000);
  expect(factoryWavetablePresets.find(f=>f.name==='Sync Bass')!.effects.order).toEqual([]);
  expect(()=>wavetableFromUnknown({...JSON.parse(JSON.stringify(p)),format:'hexboard.wavetable.v1'})).toThrow();
 });
@@ -289,8 +289,8 @@ it('recalls v12 sounds with their fixed bell and bright shelf as they sounded', 
 it('counts the FX rack as its own stage of the DSP estimate', () => {
   const dry = wavetablePreset('Dry', {...initialWavetable(), effects: defaultFx()}), wet = {...dry, effects: {...defaultFx(), order: [2, 7]}};
   expect(wavetableCost(dry).stages.fx).toBe(0);
-  expect(wavetableCost(wet).stages.fx).toBe(280);expect(wavetableCost(wet).stages.output).toBe(0);
-  expect(wavetableCost(wet).us - wavetableCost(dry).us).toBe(280);
+  expect(wavetableCost(wet).stages.fx).toBe(290);expect(wavetableCost(wet).stages.output).toBe(0);
+  expect(wavetableCost(wet).us - wavetableCost(dry).us).toBe(290);
   // The Bitcrusher is charged what the EQ is.
   expect(wavetableCost({...dry, effects: {...defaultFx(), order: [8]}}).stages.fx).toBe(60);
 });

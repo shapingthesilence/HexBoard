@@ -1,26 +1,28 @@
 import {useEffect, useMemo, useRef, useState} from 'react';
-import {eqBell, eqCells, eqDefaults, eqDefaults2, eqDefaults3, eqGainDb, eqGainWord, eqHigh, eqLow, eqQ, hzText, type FxRack} from './schema.ts';
+import {eqBell, eqCells, eqDefaults, eqDefaults2, eqDefaults3, eqGainDb, eqGainWord, eqHigh, eqLow, eqQ, eqShelfQ, eqShelfQDefault, hzText, type FxRack} from './schema.ts';
 import {eqBands, eqResponseDb} from './eqResponse.ts';
 import {Knob, KnobValue} from './SynthControls.tsx';
 import {readoutParser} from './valueEntry.ts';
 import {SynthPopover} from './SynthPopover.tsx';
 
 type Cell = readonly [number, number];
-interface Band {name: string; short: string; gain: Cell; hz: Cell; q?: Cell; map: typeof eqBell; color: string}
+// Every band has a Q: a bell's is its width, a shelf's how sharply it turns
+// (above 0.71 it overshoots at the corner).
+interface Band {name: string; short: string; gain: Cell; hz: Cell; q: Cell; qMap: typeof eqQ; qDefault: number; shelf?: true; map: typeof eqBell; color: string}
 const bands: Band[] = [
-  {name: 'Low shelf', short: 'L', gain: eqCells.lowGain, hz: eqCells.lowHz, map: eqLow, color: '#efb86b'},
-  {name: 'Bell 1', short: '1', gain: eqCells.bell1Gain, hz: eqCells.bell1Hz, q: eqCells.bell1Q, map: eqBell, color: '#5cdac6'},
-  {name: 'Bell 2', short: '2', gain: eqCells.bell2Gain, hz: eqCells.bell2Hz, q: eqCells.bell2Q, map: eqBell, color: '#b29aff'},
-  {name: 'High shelf', short: 'H', gain: eqCells.highGain, hz: eqCells.highHz, map: eqHigh, color: '#ef8eb8'},
+  {name: 'Low shelf', short: 'L', gain: eqCells.lowGain, hz: eqCells.lowHz, q: eqCells.lowQ, qMap: eqShelfQ, qDefault: eqShelfQDefault, shelf: true, map: eqLow, color: '#efb86b'},
+  {name: 'Bell 1', short: '1', gain: eqCells.bell1Gain, hz: eqCells.bell1Hz, q: eqCells.bell1Q, qMap: eqQ, qDefault: eqDefaults2()[2], map: eqBell, color: '#5cdac6'},
+  {name: 'Bell 2', short: '2', gain: eqCells.bell2Gain, hz: eqCells.bell2Hz, q: eqCells.bell2Q, qMap: eqQ, qDefault: eqDefaults3()[1], map: eqBell, color: '#b29aff'},
+  {name: 'High shelf', short: 'H', gain: eqCells.highGain, hz: eqCells.highHz, q: eqCells.highQ, qMap: eqShelfQ, qDefault: eqShelfQDefault, shelf: true, map: eqHigh, color: '#ef8eb8'},
 ];
 const dbRange = 15, gainLimit = 12.0412;
 const dbText = (db: number) => `${db > .05 ? '+' : db < -.05 ? '−' : ''}${Math.abs(db).toFixed(1)} dB`;
 const gainText = (word: number) => dbText(eqGainDb(word));
-const qText = (word: number) => `Q ${eqQ.value(word).toFixed(2)}`;
+const qText = (band: Band) => (word: number) => `Q ${band.qMap.value(word).toFixed(2)}`;
 const clampWord = (v: number) => Math.round(Math.max(0, Math.min(65535, v)));
 
 /** The curve with a handle per band: across is frequency, up is gain. Shift-drag
- * or the wheel on a bell changes its width; a double-click flattens the band. */
+ * or the wheel on a band changes its Q; a double-click flattens the band. */
 function EqPlot({rack, width, height, busy, onCells}: {rack: FxRack; width: number; height: number; busy: boolean; onCells: (cells: [Cell, number][]) => void}) {
   const svg = useRef<SVGSVGElement>(null), drag = useRef<{band: number; y: number; q: number} | undefined>(undefined), latest = useRef({rack, onCells, busy});
   latest.current = {rack, onCells, busy};
@@ -36,7 +38,7 @@ function EqPlot({rack, width, height, busy, onCells}: {rack: FxRack; width: numb
     const node = svg.current!;
     const wheel = (e: WheelEvent) => {
       const index = Number((e.target as Element).closest<SVGElement>('[data-band]')?.dataset.band ?? -1), band = bands[index];
-      if (!band?.q || latest.current.busy) return;
+      if (!band || latest.current.busy) return;
       e.preventDefault();
       const values = latest.current.rack.values;
       latest.current.onCells([[band.q, clampWord(values[band.q[0]][band.q[1]] - Math.sign(e.deltaY) * 2200)]]);
@@ -51,12 +53,12 @@ function EqPlot({rack, width, height, busy, onCells}: {rack: FxRack; width: numb
     <path className="eq-curve" d={path}/>
     <text className="eq-axis" x={pad} y={height - 1}>20 Hz</text><text className="eq-axis" x={xOf(1000)} y={height - 1} textAnchor="middle">1 kHz</text><text className="eq-axis" x={width - pad} y={height - 1} textAnchor="end">20 kHz</text>
     {bands.map((band, i) => {
-      const hz = band.map.value(word(band.hz)), db = eqGainDb(word(band.gain)), label = `${band.name}: ${hzText(hz)}, ${dbText(db)}${band.q ? `, ${qText(word(band.q))}` : ''}`;
+      const hz = band.map.value(word(band.hz)), db = eqGainDb(word(band.gain)), label = `${band.name}: ${hzText(hz)}, ${dbText(db)}, ${qText(band)(word(band.q))}`;
       return <g key={band.name} className="eq-handle" data-band={i} role="slider" tabIndex={busy ? -1 : 0} aria-label={`${band.name} gain`} aria-valuemin={-12} aria-valuemax={12} aria-valuenow={Math.round(db * 10) / 10} aria-valuetext={label} aria-disabled={busy} style={{color: band.color}}
-        onPointerDown={e => { if (busy || e.button !== 0) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); drag.current = {band: i, y: e.clientY, q: band.q ? word(band.q) : 0}; }}
+        onPointerDown={e => { if (busy || e.button !== 0) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); drag.current = {band: i, y: e.clientY, q: word(band.q)}; }}
         onPointerMove={e => {
           const d = drag.current; if (!d || d.band !== i) return;
-          if (e.shiftKey && band.q) { onCells([[band.q, clampWord(d.q + (d.y - e.clientY) * 400)]]); return; }
+          if (e.shiftKey) { onCells([[band.q, clampWord(d.q + (d.y - e.clientY) * 400)]]); return; }
           const p = at(e), nextHz = 20 * 1000 ** Math.max(0, Math.min(1, (p.x - pad) / plotW)), nextDb = Math.max(-gainLimit, Math.min(gainLimit, (mid - p.y) / plotH * dbRange));
           onCells([[band.hz, band.map.word(nextHz)], [band.gain, Math.abs(nextDb) < .4 ? 32768 : eqGainWord(nextDb)]]);
         }}
@@ -81,7 +83,7 @@ function EqPlot({rack, width, height, busy, onCells}: {rack: FxRack; width: numb
 export function EqEditor({rack, busy, onChange}: {rack: FxRack; busy: boolean; onChange: (rack: FxRack) => void}) {
   const [open, setOpen] = useState(false);
   const setCells = (cells: [Cell, number][]) => { const values = rack.values.map(row => [...row]); for (const [[row, column], value] of cells) values[row][column] = value; onChange({...rack, values}); };
-  const flat = () => setCells([...eqDefaults().map((v, i): [Cell, number] => [[7, i], v]), ...eqDefaults2().map((v, i): [Cell, number] => [[10, i], v]), ...eqDefaults3().slice(0, 2).map((v, i): [Cell, number] => [[11, i], v])]);
+  const reset = () => setCells([...eqDefaults().map((v, i): [Cell, number] => [[7, i], v]), ...eqDefaults2().map((v, i): [Cell, number] => [[10, i], v]), ...eqDefaults3().slice(0, 2).map((v, i): [Cell, number] => [[11, i], v]), [eqCells.lowQ, eqShelfQDefault], [eqCells.highQ, eqShelfQDefault]]);
   const knob = (label: string, cell: Cell, describe: (word: number) => string, neutral: number | undefined, full: string) => {
     const value = rack.values[cell[0]][cell[1]];
     return <div className="physical-control"><strong>{label}</strong><div className="knob-wrap"><Knob label={full} value={value} neutral={neutral} disabled={busy} valueText={describe(value)} onChange={v => setCells([[cell, Math.round(v)]])}/></div>
@@ -90,14 +92,14 @@ export function EqEditor({rack, busy, onChange}: {rack: FxRack; busy: boolean; o
   return <div className="eq-editor">
     <EqPlot rack={rack} width={240} height={104} busy={busy} onCells={setCells}/>
     <button type="button" className="eq-open" disabled={busy} onClick={() => setOpen(true)}>Edit bands…</button>
-    {open && <SynthPopover title="EQ" className="eq-popover" onClose={() => setOpen(false)} actions={<button type="button" className="eq-flat" disabled={busy} onClick={flat}>Flat</button>}>
+    {open && <SynthPopover title="EQ" className="eq-popover" onClose={() => setOpen(false)} actions={<button type="button" className="eq-flat" disabled={busy} title="Every band flat, at its starting frequency and Q" onClick={reset}>Reset</button>}>
       <EqPlot rack={rack} width={640} height={260} busy={busy} onCells={setCells}/>
       <div className="eq-bands">{bands.map(band => <fieldset key={band.name} style={{borderColor: band.color}}><legend><span className="source-dot" style={{background: band.color}}/>{band.name}</legend><div className="knob-bank">
         {knob('Freq', band.hz, w => hzText(band.map.value(w)), band === bands[0] ? eqDefaults2()[0] : band === bands[3] ? eqDefaults2()[1] : band === bands[1] ? eqDefaults()[2] : eqDefaults3()[0], `${band.name} frequency`)}
         {knob('Gain', band.gain, gainText, 32768, `${band.name} gain`)}
-        {band.q && knob('Width', band.q, qText, eqDefaults2()[2], `${band.name} width`)}
+        {knob(band.shelf ? 'Q' : 'Width', band.q, qText(band), band.qDefault, `${band.name} ${band.shelf ? 'Q' : 'width'}`)}
       </div></fieldset>)}</div>
-      <p className="panel-note">Drag a band across for frequency and up or down for gain. Shift-drag or scroll on a bell changes its width; double-click flattens a band.</p>
+      <p className="panel-note">Drag a band across for frequency and up or down for gain. Shift-drag or scroll on a band changes a bell's width or a shelf's Q; double-click flattens a band.</p>
     </SynthPopover>}
   </div>;
 }

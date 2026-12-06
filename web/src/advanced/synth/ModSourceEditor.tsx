@@ -2,6 +2,16 @@ import { useEffect, useRef, type ReactNode } from "react";
 import { modulationSeconds, modulationRate, physicalSources, tiltPolarities } from "./schema.ts";
 import { CurvedEnvelope } from "./CurvedEnvelope.tsx";
 import { curveBend, curveWord, linearCurveWord } from "./envelopeCurve.ts";
+import { Knob, KnobValue } from "./SynthControls.tsx";
+import { readoutParser } from "./valueEntry.ts";
+import { ModSpringView, directionGlyphs, springInputGlyphs, springInputHelp } from "./ModSpringView.tsx";
+import { springDirectionNames, springHolds, springInputNames, springReturn, springRise, springRowDefaults, type SpringSettings } from "./modSpring.ts";
+/** Mod Spring's settings (stored with the sound's rack) and the preview source that shows its live value. */
+export interface SpringEditing {settings:SpringSettings;onChange:(setting:keyof SpringSettings,value:number)=>void;live?:number}
+const springKnobs:{setting:"return"|"weight"|"bounce";name:string;title:string;neutral:number;describe:(v:number)=>string}[]=[
+  {setting:"return",name:"Return",title:"How long the spring takes to come home. At maximum it holds: Pressure while the key is held, Rock and Shake until the board moves the other way",neutral:springRowDefaults()[1],describe:v=>springHolds(v)?"Hold":`${Math.round(springReturn(v)*1000)} ms`},
+  {setting:"weight",name:"Weight",title:"Heavier springs ease in and wobble more slowly",neutral:springRowDefaults()[2],describe:v=>`${Math.round(springRise(v)*1000)} ms`},
+  {setting:"bounce",name:"Bounce",title:"Overshoot and wobble as the spring settles. With a short Return it rings about rest",neutral:springRowDefaults()[3],describe:v=>`${Math.round(v/65535*100)}%`}];
 /** Curve words in the 18-word Modulators layout (Advanced src/synth/modulators.h). */
 export const curveSettings={attack:6,decay:16,release:17} as const;
 
@@ -28,13 +38,24 @@ export const lfoStart=(shape:number,unipolar:boolean)=>lfoStarts[shape]?.[unipol
  * range the board sends (0 to 1 when unipolar), run through the Smoothing
  * setting's one-pole glide from rest as a note would hear it. `smoothing` is
  * the glide's time constant and `seconds` the time the picture spans. */
-export function lfoPictureValues(shape:number,phase:number,unipolar:boolean,smoothing=0,seconds=1){
-  const cycles=lfoPictureCycles(shape),start=phase+lfoStart(shape,unipolar),dt=seconds/160,alpha=smoothing>0?dt/(dt+smoothing):1;
+export function lfoPictureValues(shape:number,phase:number,unipolar:boolean,smoothing=0,seconds=1,glide=0){
+  const cycles=lfoPictureCycles(shape),start=phase+lfoStart(shape,unipolar),dt=seconds/160,alpha=smoothing>0&&shape!==5?dt/(dt+smoothing):1;
   let held=0;
-  return Array.from({length:161},(_,i)=>{const w=lfoWave(shape,i/160*cycles+start),target=unipolar?.5+.5*w:w;held=i?held+(target-held)*alpha:smoothing>0?0:target;return held;});
+  return Array.from({length:161},(_,i)=>{const at=i/160*cycles+start,w=shape===5?lfoRandomGlide(at,glide,Math.floor(start),unipolar?-1:0):lfoWave(shape,at),target=unipolar?.5+.5*w:w;held=i?held+(target-held)*alpha:alpha<1?0:target;return held;});
 }
-export function lfoPicturePath(shape:number,phase:number,unipolar:boolean,smoothing=0,seconds=1){
-  return lfoPictureValues(shape,phase,unipolar,smoothing,seconds).map((v,i)=>`${i?"L":"M"}${10+i*1.75},${(unipolar?86-v*72:50-v*36).toFixed(2)}`).join(" ");
+/** Random's Smoothing is glide: the part of each step spent easing from the
+ * last value to the new one (Modulators::State::glided). The first step eases
+ * in from `rest`. The picture's values are a fixed illustration; the board
+ * draws new pseudo-random values for every note. */
+export function lfoRandomGlide(phase:number,glide:number,first=-Infinity,rest=0){
+  const n=Math.floor(phase),x=phase-n,to=lfoWave(5,n),from=n<=first?rest:lfoWave(5,n-1);
+  if(glide<=0||x>=glide)return to;
+  const t=x/glide;return from+(to-from)*t*t*(3-2*t);
+}
+/** Random's glide as a fraction of each step. */
+export const lfoGlide=(word:number)=>word/65535;
+export function lfoPicturePath(shape:number,phase:number,unipolar:boolean,smoothing=0,seconds=1,glide=0){
+  return lfoPictureValues(shape,phase,unipolar,smoothing,seconds,glide).map((v,i)=>`${i?"L":"M"}${10+i*1.75},${(unipolar?86-v*72:50-v*36).toFixed(2)}`).join(" ");
 }
 /** Smoothing's time constant in seconds (Modulators::Config::resolve). */
 export const lfoSmoothingSeconds=(word:number)=>.5*word/65535;
@@ -44,12 +65,13 @@ export function lfoPictureCaption(shape:number,rateHz:number){
   return shape===5?`8 random values · a new one every ${time}`:`One cycle · ${time}`;
 }
 export function lfoWave(shape:number,phase:number){const p=phase-Math.floor(phase);return shape===0?Math.sin(p*2*Math.PI):shape===1?1-4*Math.abs(p-.5):shape===2?2*p-1:shape===3?1-2*p:shape===4?p<.5?1:-1:Math.sin(Math.floor(phase)*13.7);}
-/** `tilt` gives a tilt source its polarity choice (stored with the sound's rack). */
-export function ModSourceEditor({source,title=source===5?"Envelope":physicalSources[source],settings:s,onChange,onClose,onAssign,disabled,renderControl,tilt}:{source:number;title?:string;settings:number[];onChange:(id:number,value:number)=>void;onClose:()=>void;onAssign:()=>void;disabled:boolean;renderControl:(id:number,label:string)=>ReactNode;tilt?:{mode:number;onChange:(mode:number)=>void}}){
+/** `tilt` gives a tilt source its polarity choice and `spring` makes this the Mod Spring editor (both stored with the sound's rack). */
+export function ModSourceEditor({source,title:givenTitle,settings:s,onChange,onClose,onAssign,disabled,renderControl,tilt,spring}:{source:number;title?:string;settings:number[];onChange:(id:number,value:number)=>void;onClose:()=>void;onAssign:()=>void;disabled:boolean;renderControl:(id:number,label:string)=>ReactNode;tilt?:{mode:number;onChange:(mode:number)=>void};spring?:SpringEditing}){
+  const title=givenTitle??(spring?"Mod Spring":source===5?"Envelope":physicalSources[source]);
   const root=useRef<HTMLDivElement>(null);const close=useRef(onClose);close.current=onClose;
   useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.key==="Escape")close.current();};const outside=(e:PointerEvent)=>{if(e.target instanceof Element&&!root.current?.contains(e.target)&&!e.target.closest(".modulation-toolbar"))close.current();};document.addEventListener("keydown",key);document.addEventListener("pointerdown",outside);root.current?.focus();return()=>{document.removeEventListener("keydown",key);document.removeEventListener("pointerdown",outside);};},[source]);
   const points=envelopePoints(s),shape=Math.round(s[9]/13107);
-  const envelope=source===5,lfo=source===6,curved=s.length>=18;
+  const envelope=!spring&&source===5,lfo=!spring&&source===6,curved=s.length>=18;
   const straight={6:linearCurveWord,16:linearCurveWord,17:linearCurveWord};
   const quick=(values:Record<number,number|undefined>)=>Object.entries(values).forEach(([id,v])=>{if(v!==undefined)onChange(Number(id),v);});
   const curve=2*s[6]/65535-1;
@@ -57,7 +79,7 @@ export function ModSourceEditor({source,title=source===5?"Envelope":physicalSour
     const [px,py]=points[i];return Array.from({length:12},(_,j)=>{const t=(j+1)/12;const f=curve>=0?t+curve*(t*t-t):t-curve*((1-(1-t)*(1-t))-t);return `L${(px+(x-px)*t).toFixed(1)},${(py+(y-py)*f).toFixed(1)}`;}).join(' ');
   }).join(' ');
   const lfoSeconds=lfoPictureCycles(shape)/modulationRate(s[8]);
-  const lfoPath=lfoPicturePath(shape,s[11]/65535,!!s[14],lfoSmoothingSeconds(s[15]??0),lfoSeconds);
+  const lfoPath=lfoPicturePath(shape,s[11]/65535,!!s[14],lfoSmoothingSeconds(s[15]??0),lfoSeconds,shape===5?lfoGlide(s[15]??0):0);
   const move=(e:React.PointerEvent<SVGCircleElement>,id:number)=>{
     if(disabled||!e.currentTarget.hasPointerCapture(e.pointerId))return;
     const r=e.currentTarget.ownerSVGElement!.getBoundingClientRect();const x=(e.clientX-r.left)/r.width*300,y=(e.clientY-r.top)/r.height*100;
@@ -66,7 +88,15 @@ export function ModSourceEditor({source,title=source===5?"Envelope":physicalSour
   };
   return <div ref={root} tabIndex={-1} className="mod-source-editor" role="dialog" aria-label={`${title} editor`}>
     <header><strong>{title}</strong><button type="button" aria-label="Close source editor" onClick={onClose}>×</button></header>
-    {envelope||lfo ? <>
+    {spring ? <>
+      <div className="mod-source-options">
+        <div className="source-tabs spring-sources" role="group" aria-label="Mod Spring input">{springInputNames.map((name,i)=><button type="button" key={name} disabled={disabled} aria-pressed={spring.settings.input===i} title={springInputHelp[i]} onClick={()=>spring.onChange("input",i)}><svg className="drive-glyph" viewBox="0 0 24 14" aria-hidden="true"><path d={springInputGlyphs[i]}/></svg>{name}</button>)}</div>
+        <div className="source-tabs spring-direction" role="group" aria-label="Mod Spring direction">{springDirectionNames.map((name,i)=><button type="button" key={name} disabled={disabled} aria-label={name} aria-pressed={spring.settings.direction===i} title={name} onClick={()=>spring.onChange("direction",i)}><svg className="drive-glyph" viewBox="0 0 24 14" aria-hidden="true"><path d={directionGlyphs[i]}/></svg></button>)}</div>
+      </div>
+      <ModSpringView settings={spring.settings} live={spring.live}/>
+      <div className="mod-source-knobs">{springKnobs.map(k=>{const value=spring.settings[k.setting];return <div className="physical-control" key={k.setting} title={k.title}><strong>{k.name}</strong><div className="knob-wrap"><Knob label={`Mod Spring ${k.name.toLowerCase()}`} value={value} neutral={k.neutral} valueText={k.describe(value)} disabled={disabled} onChange={v=>spring.onChange(k.setting,Math.round(v))}/></div><KnobValue label={`Mod Spring ${k.name.toLowerCase()}`} text={k.describe(value)} disabled={disabled} parse={readoutParser(k.describe)} onCommit={v=>spring.onChange(k.setting,v)}/></div>;})}</div>
+      <small>{spring.settings.input===0?"One spring per note, driven by that key's pressure. It does not reach the FX rack.":"One spring for every note and the FX rack, driven by the board's movement."} −1 to +1 · these settings belong to this sound.</small>
+    </>:envelope||lfo ? <>
       {envelope&&curved?<CurvedEnvelope label="Envelope" disabled={disabled}
         values={{delay:modulationSeconds(s[4]),attack:modulationSeconds(s[0]),hold:modulationSeconds(s[5]),decay:modulationSeconds(s[1]),sustain:s[2]/65535,release:modulationSeconds(s[3])}}
         bends={{attack:curveBend(s[6]),decay:curveBend(s[16]),release:curveBend(s[17])}}

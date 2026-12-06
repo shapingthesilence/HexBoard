@@ -11,7 +11,7 @@ export const wavetableCapacityUs = 2873;
 const fixedUs = 460, usPerCycle = 2.56 * 1.036;
 export type WavetableStage = 'oscillator' | 'osc2' | 'warp' | 'unison' | 'layers' | 'resonator' | 'drive' | 'filter' | 'amp' | 'fx' | 'output';
 export interface WavetableCost {us: number; stages: Record<WavetableStage, number>; fits: boolean}
-const routed = (p: WavetablePatch, id: number) => p.routes.some(r => r.source < sourceCount && r.destination === id && r.depth !== 0);
+const routed = (p: WavetablePatch, id: number) => p.routes.some(r => r.source !== sourceCount && r.destination === id && r.depth !== 0);
 export const wavetableAmountActive = (p: WavetablePatch, id: number) => p.parameters[id] > 0 || routed(p, id);
 /** True when the filter is bypassed: switched off, or an open low-pass with no resonance or movement. */
 export function filterOpen(p: WavetablePatch) {

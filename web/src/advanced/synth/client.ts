@@ -58,12 +58,12 @@ export function decodePhysicalState(payload: number[]): PhysicalState {
   const parameters = Array.from({ length: 33 }, (_, i) => decodeU21(payload.slice(6 + i * 3, 9 + i * 3)));
   const routes = Array.from({ length: 99 }, (_, i) => decodeU21(payload.slice(105 + i * 3, 108 + i * 3)) - 65536);
   return { state: (["stopped", "playing", "loading"] as const)[payload[1]], instrument: payload[2], bend,
-    preset: physicalPresetFromUnknown({ format: "hexboard.physical.v25",sample:defaultSample(),modulation:defaultModulation(),effects:defaultFx(),tiltRoutes:Array(66).fill(0), name: "Device RAM", parameters, routes, velocityEngine: payload[402] }) };
+    preset: physicalPresetFromUnknown({ format: "hexboard.physical.v26",sample:defaultSample(),modulation:defaultModulation(),effects:defaultFx(),tiltRoutes:Array(66).fill(0), name: "Device RAM", parameters, routes, velocityEngine: payload[402] }) };
 }
 export interface ControllerState {play:boolean;pedal:number;invert:boolean;minimum:number;maximum:number;tip:number;ring:number;valid:boolean;sustain:boolean;armed:boolean;expression:number;modulation:number}
 export interface MotionState {detected:boolean;valid:boolean;tiltX:number;tiltY:number;tiltRoutes:number[];rock:number}
 export function decodeMotion(p:number[]):MotionState {if(p.length!==210||p[0]!==17||p[1]>1||p[2]>1)throw Error("Unsupported motion response. Update Advanced firmware.");const x=decodeU21(p.slice(3,6)),y=decodeU21(p.slice(6,9)),routes=Array.from({length:66},(_,i)=>decodeU21(p.slice(9+i*3,12+i*3))-65536),rock=decodeU21(p.slice(207,210));if(x>65534||y>65534||rock>65534||routes.some(v=>v<-65536||v>65536)||[7,8,21,27,31].some(id=>routes.slice(id*2,id*2+2).some(Boolean)))throw Error("Invalid motion state.");return {detected:!!p[1],valid:!!p[2],tiltX:(x-32767)/32767,tiltY:(y-32767)/32767,tiltRoutes:routes,rock:(rock-32767)/32767};}
-export interface PhysicalExpression { /** Output meter: loudest output and lowest limiter gain since the previous read, 0…1. */peak?:number;limiter?:number; tiltX?:number;tiltY?:number;/** Largest Pitch Spring Rock since the previous read, −1…1. */rock?:number;motionValid?:boolean;motionDetected?:boolean; key: number | null; held: boolean; velocity: number; pressure: number; release: number }
+export interface PhysicalExpression { /** Output meter: loudest output and lowest limiter gain since the previous read, 0…1. */peak?:number;limiter?:number; tiltX?:number;tiltY?:number;/** Largest Mod Spring motion (Rock, or Shake when the sound's spring follows it) since the previous read, −1…1. */rock?:number;motionValid?:boolean;motionDetected?:boolean; key: number | null; held: boolean; velocity: number; pressure: number; release: number }
 /** The board sends each meter value as the top half of a non-negative float
  * (sign, exponent and seven bits of mantissa), which it can keep and compare
  * without converting. Steps are under 0.1 dB. */
@@ -87,7 +87,7 @@ export function decodeFx(payload:number[]): FxRack {
   return validateFx({room:true,steps:Array.from({length:16},(_,i)=>decodeU21(payload.slice(fxStepsAt+i*3,fxStepsAt+3+i*3))),order:padded.filter(Boolean),routes:Array.from({length:fxRouteCount},(_,i)=>decodeU21(payload.slice(fxRoutesAt+i*3,fxRoutesAt+3+i*3))-65536),values:Array.from({length:fxRowCount},(_,i)=>Array.from({length:4},(_,j)=>decodeU21(payload.slice(fxValuesAt+(i*4+j)*3,fxValuesAt+3+(i*4+j)*3))))});
 }
 export function decodeModulation(payload:number[]):ModulationSources {
-  const n=modulationSettingCount;if(payload.length!==1+3*(n+66)||payload[0]!==17)throw Error("Update Advanced firmware for Pitch Spring.");
+  const n=modulationSettingCount;if(payload.length!==1+3*(n+66)||payload[0]!==17)throw Error("Update Advanced firmware for Mod Spring.");
   return validateModulation({settings:Array.from({length:n},(_,i)=>decodeU21(payload.slice(1+i*3,4+i*3))),routes:Array.from({length:66},(_,i)=>decodeU21(payload.slice(1+3*n+i*3,4+3*n+i*3))-65536)});
 }
 export {sampleChecksum} from './sampleEditing.ts';

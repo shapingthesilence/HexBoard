@@ -23,5 +23,10 @@
 .output-meter[data-limiting=true] .output-meter-track { border-color: #ef6b6b; }
 .output-meter[data-limiting=true] .output-meter-value { color: #ef6b6b; font-weight: 600; }
 /* Copying the whole sound between the editor and the board. */
-.sound-sync { display: inline-flex; align-items: center; gap: 4px; }
+.sound-sync { position: relative; display: inline-flex; align-items: center; gap: 4px; }
+.sound-sync-warn { color: var(--accent); }
+/* Asked before the board's sound replaces unsaved work in the browser. */
+.sound-sync-confirm { position: absolute; z-index: 30; top: calc(100% + 6px); right: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: max-content; max-width: min(340px, 80vw); padding: 8px 10px; border: 1px solid var(--accent); border-radius: 8px; background: var(--surface-raised); box-shadow: 0 8px 24px rgb(0 0 0 / .35); font-size: 12px; }
+.sound-sync-confirm > span { flex: 1 1 100%; }
+.sound-sync-confirm .danger { border-color: var(--danger); color: var(--danger); }
 .sound-sync small { font-size: 9px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-soft); margin-right: 2px; }

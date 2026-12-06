@@ -20,7 +20,7 @@ describe('AMY factory catalog',()=>{
   expect(amy[2].effects.order).toEqual([]);expect(amy[1].conversionNotes?.some(n=>n.includes('20-second'))).toBe(true);
  });
  it('exports valid unqualified patches without macro data',()=>{
-  for(const p of amy){expect(classicFromUnknown(JSON.parse(JSON.stringify(p)))).toEqual(p);expect(p.voiceBudget).toBeUndefined();expect(p.patch.routes).toHaveLength(28);expect(p.patch).not.toHaveProperty('macros');}
+  for(const p of amy){expect(classicFromUnknown(JSON.parse(JSON.stringify(p)))).toEqual(p);expect(p.voiceBudget).toBeUndefined();expect(p.patch.routes).toHaveLength(32);expect(p.patch).not.toHaveProperty('macros');}
   expect(()=>classicFromUnknown({...initialClassic(4),format:'hexboard.advanced.v1'})).toThrow();
  });
 });

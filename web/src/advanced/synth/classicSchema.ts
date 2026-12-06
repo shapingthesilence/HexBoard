@@ -1,6 +1,6 @@
 import { amyFactoryPresets } from './amyFactory.ts';
 import { validVoiceBudget, type VoiceBudgetProfile } from "./voiceBudget.ts";
-import { defaultFx, validateFx, type FxRack } from './schema.ts';
+import { defaultFx, validateFx, type FxRack ,fxSourceCount} from './schema.ts';
 import { initialAdvanced, validateAdvanced, type AdvancedPatch } from './advancedSchema.ts';
 export interface ClassicPreset {
     voiceBudget?: VoiceBudgetProfile;
@@ -20,7 +20,7 @@ export function classicFromUnknown(value: unknown): ClassicPreset {
     if (!p || p.format !== 'hexboard.advanced.v2' || ![4, 5].includes(p.engine) || typeof p.name !== 'string' || !p.name.trim() || p.name.length > 80 || !Number.isInteger(p.velocityEngine) || p.velocityEngine < 0 || p.velocityEngine > 4)
         throw Error('Invalid Advanced preset.');
     const effects = validateFx(p.effects);
-    if(effects.routes?.some((v,i)=>i%5===2&&v))throw Error('Classic FX accept tilt, joystick and expression; shared LFO routing is available in Physical Strings.');
+    if(effects.routes?.some((v,i)=>i%fxSourceCount===2&&v))throw Error('Classic FX accept tilt, joystick and expression; shared LFO routing is available in Physical Strings.');
     if (effects.order.some(id => !classicEffects(p.engine).includes(id)))
         throw Error('Reverb is unavailable on Juno within its current performance budget.');
     const patch = validateAdvanced(p.patch);

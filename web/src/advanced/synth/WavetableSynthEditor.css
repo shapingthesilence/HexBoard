@@ -217,3 +217,6 @@
 .wavetable-editor .wt-wave-icon { width: 24px; height: 12px; display: block; }
 .wavetable-editor .wt-wave-icon path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 .wavetable-editor .wt-curve-open { justify-self: start; min-height: 24px; padding: 2px 10px; font-size: 11px; }
+
+/* Four unison knobs: two rows of two keep "Frame spread" inside its column. */
+.wavetable-editor .wt-stage-unison .knob-bank {grid-template-columns:repeat(2,minmax(0,1fr));}

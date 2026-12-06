@@ -33,7 +33,8 @@ function FolderChips({label,rows,folder,favorites,onFolder}:{label:string;rows:L
  </LibraryChips>;
 }
 
-export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy,onRename,onImportAsset}:{preset:SoundPreset;client?:PhysicalSynthClient;disabled?:boolean;onLoad:(p:SoundPreset)=>Promise<void>;onDeviceLoad:(engine:number,name:string)=>Promise<void>;onBusy?:(v:boolean)=>void|Promise<void>;onRename:(name:string)=>void;onImportAsset?:(value:unknown)=>Promise<boolean>}){
+/** `onUnsaved` reports whether the sound has changed since it was last saved or loaded. */
+export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy,onRename,onImportAsset,onUnsaved}:{onUnsaved?:(unsaved:boolean)=>void;preset:SoundPreset;client?:PhysicalSynthClient;disabled?:boolean;onLoad:(p:SoundPreset)=>Promise<void>;onDeviceLoad:(engine:number,name:string)=>Promise<void>;onBusy?:(v:boolean)=>void|Promise<void>;onRename:(name:string)=>void;onImportAsset?:(value:unknown)=>Promise<boolean>}){
  const engine=presetEngine(preset),label=engineName(engine);
  const [open,setOpen]=useState(false),[entries,setEntries]=useState<LibraryPreset[]>([]),[extra,setExtra]=useState<SoundPreset[]>([]),[identity,setIdentity]=useState(()=>readIdentity(engine)),[medium,setMedium]=useState<DeviceMedium>(0),[working,setWorking]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
  const [browserFolder,setBrowserFolder]=useState<string|null>(null),[browserQuery,setBrowserQuery]=useState(''),[factoryFolder,setFactoryFolder]=useState<string|null>(null),[factoryQuery,setFactoryQuery]=useState(''),[selected,setSelected]=useState<string[]>([]),[organizing,setOrganizing]=useState<LibraryPreset>(),[organizingDevice,setOrganizingDevice]=useState<DeviceRow>();
@@ -56,9 +57,14 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
   return()=>clearTimeout(timer);
  },[preset,adoptions]);
  const unsaved=identity.saved!==undefined&&signature!==undefined&&signature!==identity.saved;
+ const reportUnsaved=useRef(onUnsaved);reportUnsaved.current=onUnsaved;
+ useEffect(()=>{reportUnsaved.current?.(unsaved);},[unsaved]);
+ // A save pulses where it went (and its message) a few times, so it is noticed.
+ const [pulse,setPulse]=useState<{where:'browser'|'device';count:number}>();
+ const saved=(where:'browser'|'device')=>setPulse(v=>({where,count:(v?.count??0)+1}));
  useEffect(()=>{void readLibrary().then(setEntries).catch(e=>setError(String(e)));},[]);
  useEffect(()=>{if(open)void readLibrary().then(setEntries).catch(e=>setError(String(e)));},[open]);
- const operation=async(fn:()=>Promise<void>)=>{setWorking(true);setError('');setNotice('');try{await onBusy?.(true);await fn();}catch(e){setError(e instanceof Error?e.message:String(e));}finally{onBusy?.(false);setWorking(false);}};
+ const operation=async(fn:()=>Promise<void>)=>{setWorking(true);setError('');setNotice('');setPulse(undefined);try{await onBusy?.(true);await fn();}catch(e){setError(e instanceof Error?e.message:String(e));}finally{onBusy?.(false);setWorking(false);}};
  const run=(fn:()=>Promise<void>)=>void operation(fn);
  const mine=entries.filter(e=>presetEngine(e.preset)===engine),linked=mine.find(e=>e.id===link.browser);
  const factory:LibraryPreset[]=[...(engine===2?factoryPhysicalPresets:engine===7?factoryWavetablePresets:factoryClassicPresets.filter(p=>p.engine===engine)),...extra].map((p,i)=>({id:`factory-${i}`,preset:p,folder:'factoryBank' in p?p.factoryBank??'Factory':'Factory',favorite:false,updated:0}));
@@ -86,7 +92,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
   const p=current(),path=libraryFolder(folder),entry=await saveBrowser(p,path,asNew?undefined:link.browser);if(!entry)return;
   if(entry.preset.name!==p.name)onRename(entry.preset.name);
   updateIdentity({folder:path,link:{...link,browser:entry.id},saved:soundSignature(entry.preset)});
-  setNotice(`Saved “${entry.preset.name}” in this browser${isPhysicalPreset(p)&&p.sample.enabled?', including its sample':''}.`);
+  setNotice(`Saved “${entry.preset.name}” in this browser${isPhysicalPreset(p)&&p.sample.enabled?', including its sample':''}.`);saved('browser');
  });
  const saveCurrentToHexBoard=()=>run(async()=>{
   if(!client)return;let p=current();const path=libraryFolder(folder),d=link.device,rows=library.catalog?.rows??[];
@@ -107,7 +113,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
   }
   const kept=replace,favorite=!!kept&&!!library.catalog?.rows.find(row=>row.id===kept.slot)?.label.favorite;
   const r=await client.saveDevicePreset(p,kept?kept.slot:deviceEngineBase(engine),{name:p.name,folder:path,favorite},kept?kept.medium:medium,undefined,!kept);
-  updateIdentity({folder:path,link:{...link,device:{slot:r.slot,folder:path,medium:r.medium===2?2:1}},saved:soundSignature(p)});await library.refresh([folderOf(r.slot)]);setNotice(`Saved “${p.name}” to the HexBoard ${r.medium===2?'SD card':'internal flash'}.`);
+  updateIdentity({folder:path,link:{...link,device:{slot:r.slot,folder:path,medium:r.medium===2?2:1}},saved:soundSignature(p)});await library.refresh([folderOf(r.slot)]);setNotice(`Saved “${p.name}” to the HexBoard ${r.medium===2?'SD card':'internal flash'}.`);saved('device');
  });
  const loadBrowser=async(row:LibraryPreset)=>{pendingDevice.current=undefined;await onLoad(storedPreset(row.preset));updateIdentity({folder:row.folder,link:{browser:row.id}});adoptLoaded();setNotice(`Loaded ${row.preset.name}.`);};
  const loadFactory=async(row:LibraryPreset)=>{pendingDevice.current=undefined;await onLoad(storedPreset(row.preset));updateIdentity({folder:'',link:{}});adoptLoaded();setNotice(`Loaded ${row.preset.name}. Save it to keep your changes.`);};
@@ -128,7 +134,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
  const replaceDevice=async(r:DeviceRow)=>{
   const p=await sound();if(!await askOverwrite(r.label.name,`HexBoard Library · ${folderName(r.label.folder)}`,p.name,false))return;
   await client!.saveDevicePreset(p,r.id,{name:p.name,folder:r.label.folder,favorite:r.label.favorite},r.medium,undefined,false);
-  updateIdentity({folder:r.label.folder,link:{...link,device:{slot:r.id,folder:r.label.folder,medium:r.medium}},...(pendingDevice.current?{}:{saved:soundSignature(p)})});await library.refresh([folderOf(r.id)]);setNotice(`Replaced ${r.label.name} on the HexBoard.`);
+  updateIdentity({folder:r.label.folder,link:{...link,device:{slot:r.id,folder:r.label.folder,medium:r.medium}},...(pendingDevice.current?{}:{saved:soundSignature(p)})});await library.refresh([folderOf(r.id)]);setNotice(`Replaced ${r.label.name} on the HexBoard.`);saved('device');
  };
  const favoriteDevice=async(r:DeviceRow)=>{
   const on=!r.label.favorite;if(on&&library.favorites.length>=deviceFavoriteLimit)throw Error(`The HexBoard already has ${deviceFavoriteLimit} favorites. Remove one before adding another.`);
@@ -168,9 +174,9 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
  const visibleBrowser=filterEntries(mine,browserFolder,browserQuery),visibleIds=visibleBrowser.map(r=>r.id),selectedRows=mine.filter(r=>selected.includes(r.id));
  const visibleFactory=filterEntries(factory,factoryFolder,factoryQuery);
  const fileInput=<input ref={files} className="hiddenFileInput" type="file" multiple accept={engine===5?'.json,.syx':'.json'} onChange={e=>{const list=[...(e.target.files??[])];e.target.value='';if(list.length)importFiles(list);}}/>;
- const status=<>{error&&<p role="alert" className="error">{error}</p>}{!error&&notice&&<p role="status" className="muted">{notice}</p>}</>;
+ const status=<>{error&&<p role="alert" className="error">{error}</p>}{!error&&notice&&<p key={pulse?.count??0} role="status" className="muted" data-pulse={(pulse&&/^(Saved|Replaced)/.test(notice))||undefined}>{notice}</p>}</>;
 
- const where=<span className="saveState">{unsaved&&<span data-state="pending" title="This sound has changed since it was last saved or loaded.">Unsaved changes</span>}<span data-state={linked?'ok':'off'}>{linked?`Browser · ${folderName(linked.folder)}`:'Not in browser'}</span><span data-state={link.device?'ok':'off'}>{link.device?`HexBoard · ${folderName(link.device.folder)}`:client?'Not on HexBoard':'Offline'}</span></span>;
+ const where=<span className="saveState">{unsaved&&<span data-state="pending" title="This sound has changed since it was last saved or loaded.">Unsaved changes</span>}<span key={`browser${pulse?.where==='browser'?pulse.count:''}`} data-pulse={pulse?.where==='browser'||undefined} data-state={linked?'ok':'off'}>{linked?`Browser · ${folderName(linked.folder)}`:'Not in browser'}</span><span key={`device${pulse?.where==='device'?pulse.count:''}`} data-pulse={pulse?.where==='device'||undefined} data-state={link.device?'ok':'off'}>{link.device?`HexBoard · ${folderName(link.device.folder)}`:client?'Not on HexBoard':'Offline'}</span></span>;
  return <>
   {fileInput}
   {question&&!open&&<OverwriteDialog itemLabel="sound" stored={question.stored} where={question.where} name={question.name} onOverwrite={()=>answer('overwrite')} onSaveNew={question.allowNew?()=>answer('new'):undefined} onCancel={()=>answer()}/>}

@@ -1,6 +1,6 @@
-import {springDefaults,springDirectionWords,springSourceUpgrade,springSourceWords,springUpgrade,springWords} from './pitchSpring.ts';
+import {pitchSettingDefaults,pitchSpringUpgrade,pitchWords,springLegacyDirection,springRowDefaults,springUpgrade} from './modSpring.ts';
 import {type MonoConfig,validateMono} from "./mono.ts";
-import {modulationUsage} from "./modulationBudget.ts";
+import {modulationUsage,routeDepth} from "./modulationBudget.ts";
 import {targetDepths, targetSourceLimit} from "./targetModulation.ts";
 import {validVoiceBudget,type VoiceBudgetProfile} from "./voiceBudget.ts";
 export function releaseSeconds(value:number) { const v=value/65535; return v<=.8 ? .03+.7125*v : .6*Math.exp(14.978661*(v-.8)); }
@@ -40,7 +40,7 @@ export const physicalParameters = [
 ] as const;
 export const negativePhysicalBehaviors = ["Shorter ring", "Less damping", "Softer attack", "Shorter release", "Pluck toward nut", "Pickup toward nut", "Softer string", "", "", "Less space above string", "Lighter object", "Slower return", "Softer collisions", "More bounce", "Pickup toward nut", "Toward mono", "Weaker impacts", "Fewer marbles", "Drops toward nut", "Narrower drop region", "More regular timing", "", "Less bow pressure", "Slower bow", "Softer marble impacts", "Less marble ringing", "Cleaner bridge"];
 /** Modulation sources, named the same in every Advanced engine editor. */
-export const physicalSources = ["Velocity", "Pressure", "Release", "X tilt", "Y tilt", "Env", "LFO", "Joystick", "Expression"] as const;
+export const physicalSources = ["Velocity", "Pressure", "Release", "X tilt", "Y tilt", "Env", "LFO", "Joystick", "Expression", "Mod Spring"] as const;
 export const velocityEngines = [
   { id: 0, name: "Threshold Strike", hint: "Threshold timing · dynamic strikes" },
   { id: 1, name: "Expressive Strike", hint: "Peak press speed · expressive attacks" },
@@ -49,14 +49,17 @@ export const velocityEngines = [
   { id: 4, name: "Fixed Velocity", hint: "Constant attack and release · continuous pressure" }
 ] as const;
 export type PhysicalVelocityEngine = typeof velocityEngines[number]["id"];
-export const fxSourceIds=[3,4,6,7,8];
+/** The rack's sources, by their Physical Strings ids: tilt X/Y, LFO, joystick, expression and Mod Spring. */
+export const fxSourceIds=[3,4,6,7,8,9];
+export const fxSourceCount=fxSourceIds.length;
 // Mirrors Advanced src/synth/fx_rack.h: effects 1-4 use rows 0-3, row 4 is
 // Body EQ, Filter (5) row 5, Ensemble (6) row 6, EQ (7) row 7 and Bitcrusher
 // (8) row 9. Row 8 holds what every sound has whatever its rack contains:
 // input gain, room size and the two tilt sources' polarity. Rows 10 and 11
-// carry the rest of the EQ and the output gain.
+// carry the rest of the EQ and the output gain; row 12 the shelves' Q, the
+// bypass switches and Mod Spring's direction; row 13 the rest of Mod Spring.
 export const fxTargetIds=[0,1,4,5,6,8,9,10,12,13,14,20,21,22,24,25,32,36,37,38];
-export const fxSlotCount=8,fxEffectCount=8,fxRowCount=12,fxRouteCount=fxTargetIds.length*5;
+export const fxSlotCount=8,fxEffectCount=8,fxRowCount=14,fxRouteCount=fxTargetIds.length*fxSourceCount;
 export const fxEq=7,fxCrusher=8,fxSharedRow=8,fxCrusherRow=9;
 export const fxShared={inputGain:0,roomSize:1,tiltX:2,tiltY:3} as const;
 /** The effect id that names the shared row's values in the helpers below. */
@@ -66,11 +69,17 @@ export const fxRow=(id:number)=>id===sharedFx?fxSharedRow:id===fxCrusher?fxCrush
 // value, and the rack gained EQ, input gain and tilt polarity.
 // 20: Bitcrusher, a four-band EQ with its own corners and widths, output gain
 // in the rack, input gain as a modulation target, and resonance from Q 0.3.
-export const roomFxSchema = 20;
+// 21: a bypass switch on every effect, Q on both EQ shelves (second order),
+// and Mod Spring as the sixth source with its settings.
+export const roomFxSchema = 21;
 export const fxInputUnity=41285;
 /** Where each EQ setting and the output gain live: [row, column]. */
-export const eqCells={lowGain:[7,0],bell1Gain:[7,1],bell1Hz:[7,2],highGain:[7,3],lowHz:[10,0],highHz:[10,1],bell1Q:[10,2],bell2Gain:[10,3],bell2Hz:[11,0],bell2Q:[11,1]} as const;
+export const eqCells={lowGain:[7,0],bell1Gain:[7,1],bell1Hz:[7,2],highGain:[7,3],lowHz:[10,0],highHz:[10,1],bell1Q:[10,2],bell2Gain:[10,3],bell2Hz:[11,0],bell2Q:[11,1],lowQ:[12,0],highQ:[12,1]} as const;
 export const fxOutputCell=[11,2] as const;
+/** One bypass bit per effect (bit id − 1). */
+export const fxBypassCell=[12,2] as const;
+export const fxBypassed=(rack:{values:number[][]},id:number)=>((rack.values[fxBypassCell[0]]?.[fxBypassCell[1]]??0)>>(id-1)&1)===1;
+export function fxBypassPatch(rack:FxRack,id:number,bypassed:boolean):FxRack{const values=rack.values.map(row=>[...row]),bit=1<<(id-1),mask=values[fxBypassCell[0]][fxBypassCell[1]];values[fxBypassCell[0]][fxBypassCell[1]]=bypassed?mask|bit:mask&~bit;return {...rack,values};}
 /** Filter resonance at Q 0.5, the lowest it went before schema 20. */
 export const fxFilterDefaultResonance=10196;
 /** Stored tilt polarity: bipolar, then the three unipolar readings. */
@@ -81,10 +90,14 @@ export interface FxRack { room?: true; order: number[]; values: number[][]; step
 export const eqDefaults=()=>[32768,32768,27626,32768];
 export const eqDefaults2=()=>[35208,32768,21928,32768];
 export const eqDefaults3=()=>[39643,21928,fxInputUnity,0];
+// Shelf Q 0.71 (the steepest shelf with no overshoot), nothing bypassed, and
+// Mod Spring reaching both ways.
+export const eqShelfQDefault=29618;
+export const eqDefaults4=()=>[eqShelfQDefault,eqShelfQDefault,0,0];
 // 8 bits at 11 kHz, fully wet.
 export const crusherDefaults=()=>[30583,45254,65535,0];
 export const sharedFxDefaults=()=>[fxInputUnity,65535,0,0];
-export const defaultFx = (): FxRack => ({room:true,order:[],routes:Array(fxRouteCount).fill(0),steps:Array.from({length:16},(_,i)=>i%2?0:65535),values:[[20000,16000,0,0],[24000,48589,35535,65535],[26214,35000,6000,47],[18000,22000,18000,0],[0,32768,32768,18000],[65535,fxFilterDefaultResonance,65535,0],ensembleDefaults(),eqDefaults(),sharedFxDefaults(),crusherDefaults(),eqDefaults2(),eqDefaults3()]});
+export const defaultFx = (): FxRack => ({room:true,order:[],routes:Array(fxRouteCount).fill(0),steps:Array.from({length:16},(_,i)=>i%2?0:65535),values:[[20000,16000,0,0],[24000,48589,35535,65535],[26214,35000,6000,47],[18000,22000,18000,0],[0,32768,32768,18000],[65535,fxFilterDefaultResonance,65535,0],ensembleDefaults(),eqDefaults(),sharedFxDefaults(),crusherDefaults(),eqDefaults2(),eqDefaults3(),eqDefaults4(),springRowDefaults()]});
 // Mix 50%, width, voices (0: Duo, 1: Quad) and rate ×1.
 export const ensembleDefaults=()=>[32768,52000,0,32768];
 // A control is a parameter of its own effect's row unless `shared` puts it in
@@ -115,6 +128,8 @@ export const eqGainWord=(db:number)=>Math.round(65535*Math.max(0,Math.min(1,(db/
 // shelf's 1 to 16 kHz, and bell width Q 0.3 to 8.
 const octaveMap=(lowest:number,octaves:number)=>({value:(word:number)=>lowest*2**(octaves*word/65535),word:(value:number)=>Math.round(65535*Math.max(0,Math.min(1,Math.log2(value/lowest)/octaves)))});
 export const eqBell=octaveMap(40,8.643856),eqLow=octaveMap(40,4.321928),eqHigh=octaveMap(1000,4),eqQ=octaveMap(.3,4.736966);
+/** Shelf Q runs 0.3 to 2; above 0.71 the shelf overshoots at its corner. */
+export const eqShelfQ=octaveMap(.3,2.736966);
 /** Filter resonance as Q: 0.3 to 8 on an exponential knob. */
 export const filterQ=(word:number)=>.3*2**(4.736966*Math.max(0,Math.min(1,word/65535)));
 /** The word that keeps the Q a resonance had on the linear 0.5 to 8 knob (before schema 20). */
@@ -138,13 +153,16 @@ export const fxStoredValue=(id:number,param:number,knob:number)=>isDistortionOut
 export const fxNeutral=(id:number,param:number)=>isDistortionOutput(id,param)?distortionUnity:id===sharedFx?sharedFxDefaults()[param]:id===fxCrusher?crusherDefaults()[param]:undefined;
 export function validateFx(value: unknown): FxRack {
   const f=value as FxRack;
-  if(!f || !Array.isArray(f.order) || f.order.length>fxSlotCount || new Set(f.order).size!==f.order.length || f.order.some(id=>!Number.isInteger(id)||id<1||id>fxEffectCount) || !Array.isArray(f.values) || ![5,6,7,9,fxRowCount].includes(f.values.length) || f.values.some(row=>!Array.isArray(row)||row.length!==4||row.some(v=>!Number.isInteger(v)||v<0||v>65535)))throw Error("Invalid effect rack.");
+  if(!f || !Array.isArray(f.order) || f.order.length>fxSlotCount || new Set(f.order).size!==f.order.length || f.order.some(id=>!Number.isInteger(id)||id<1||id>fxEffectCount) || !Array.isArray(f.values) || ![5,6,7,9,12,fxRowCount].includes(f.values.length) || f.values.some(row=>!Array.isArray(row)||row.length!==4||row.some(v=>!Number.isInteger(v)||v<0||v>65535)))throw Error("Invalid effect rack.");
   const steps=f.steps??defaultFx().steps;if(!Array.isArray(steps)||steps.length!==16||steps.some(v=>!Number.isInteger(v)||v<0||v>65535))throw Error("Invalid volume steps.");
   // Earlier racks gain a bypass-neutral filter and default ensemble; new
   // targets are appended, so earlier routes keep their positions.
   const values=f.values.map(row=>[...row]),stored=values.length;if(values.length===5)values.push([65535,0,65535,0]);if(values.length===6)values.push(ensembleDefaults());
   if(values[5][3]>2)throw Error("Invalid filter mode.");if(values[6][2]>1)throw Error("Invalid ensemble voices.");
-  const given=f.routes??[];const routes=given.length===70||given.length===80?[...given,...Array(fxRouteCount-given.length).fill(0)]:f.routes??Array(fxRouteCount).fill(0);if(!Array.isArray(routes)||routes.length!==fxRouteCount||routes.some(v=>!Number.isInteger(v)||v<-65536||v>65536)||fxTargetIds.some((_,t)=>routes.slice(t*5,t*5+5).filter(Boolean).length>4))throw Error("Invalid global FX modulation.");
+  // Racks before schema 21 had five sources a target (70, 80 or 100 routes):
+  // each target gains an unrouted Mod Spring, and new targets are appended.
+  const given=f.routes??[];const widened=Array.isArray(given)&&[70,80,100].includes(given.length)?Array.from({length:given.length/5},(_,t)=>[...given.slice(t*5,t*5+5),0]).flat():undefined;
+  const routes=widened?[...widened,...Array(fxRouteCount-widened.length).fill(0)]:f.routes??Array(fxRouteCount).fill(0);if(!Array.isArray(routes)||routes.length!==fxRouteCount||routes.some(v=>!Number.isInteger(v)||v<-65536||v>65536)||fxTargetIds.some((_,t)=>routes.slice(t*fxSourceCount,(t+1)*fxSourceCount).filter(Boolean).length>4))throw Error("Invalid global FX modulation.");
   const convertedRoutes = [...routes];
   if (f.room !== undefined && f.room !== true) throw Error("Invalid reverb settings.");
   if (!f.room) {
@@ -163,14 +181,17 @@ export function validateFx(value: unknown): FxRack {
     values.push(eqDefaults(),sharedFxDefaults());
     values[fxSharedRow][fxShared.roomSize]=Math.round(65535*(Math.max(.2,Math.min(1,seconds))-.1)/.9);
   }
-  if(stored<fxRowCount){
+  if(stored<14)values.push(...(stored<12?[]:[eqDefaults4(),springRowDefaults()]));
+  if(stored<12){
     // Before schema 20 resonance was linear from Q 0.5 and the EQ's one bell
     // spanned 200 Hz to 8 kHz. Keep the Q and the frequency they held.
     values[5][1]=filterResonanceFromLinear(values[5][1]);
     if(stored===9)values[7][2]=eqBellFromMid(values[7][2]);
-    values.push(crusherDefaults(),eqDefaults2(),eqDefaults3());
+    values.push(crusherDefaults(),eqDefaults2(),eqDefaults3(),eqDefaults4(),springRowDefaults());
   }
   if(values[fxSharedRow][fxShared.tiltX]>3||values[fxSharedRow][fxShared.tiltY]>3)throw Error("Invalid tilt polarity.");
+  if(values[fxBypassCell[0]][fxBypassCell[1]]>=1<<fxEffectCount)throw Error("Invalid effect bypass.");
+  if(values[13][0]>2||values[12][3]>2)throw Error("Invalid Mod Spring settings.");
   return {room:true,order:[...f.order],values,steps:[...steps],routes:convertedRoutes};
 }
 export function effectDescription(id:number,index:number,value:number) {
@@ -193,13 +214,15 @@ export function modulationRouteCount(routes:number[],source:number){return route
 export function canAssignModulation(routes:number[],id:number,source:number){const copy=[...routes];copy[id*2+source]=copy[id*2+source]||1;return modulationUsage({routes:Array(99).fill(0),tiltRoutes:Array(66).fill(0),modulation:{routes:copy}}).fits;}
 export interface ModulationSources { settings:number[]; routes:number[] }
 // 18-word Modulators layout: words 6/16/17 are attack/decay/release curves (32768 straight).
-export const modulationSettingCount=42;
-export const defaultModulation = ():ModulationSources => ({settings:[14000,30000,42000,34000,0,0,32768,0,30000,0,65535,0,0,0,0,0,32768,32768,...springDefaults],routes:Array(66).fill(0)});
+// Physical Strings follows them with Pitch, its ten route depths and Mod
+// Spring's 33 (see pitchWords in modSpring.ts).
+export const modulationSettingCount=62;
+export const defaultModulation = ():ModulationSources => ({settings:[14000,30000,42000,34000,0,0,32768,0,30000,0,65535,0,0,0,0,0,32768,32768,...pitchSettingDefaults()],routes:Array(66).fill(0)});
 export function modulationSeconds(v:number){return v===0?0:.001*Math.exp(9.903488*v/65535);}
 export function modulationRate(v:number){return .05*Math.exp(5.991465*v/65535);}
 export function validateModulation(value:unknown):ModulationSources {
   const m=value as ModulationSources;
-  if(!m||!Array.isArray(m.settings)||m.settings.length!==modulationSettingCount||!springSourceWords.includes(m.settings[springWords.source])||!springDirectionWords.includes(m.settings[springWords.direction])||m.settings.some(v=>!Number.isInteger(v)||v<0||v>65535)||[7,10,14].some(i=>m.settings[i]!==0&&m.settings[i]!==65535)||m.settings[9]%13107!==0||!Array.isArray(m.routes)||m.routes.length!==66||m.routes.some(v=>!Number.isInteger(v)||v<-65536||v>65536)||[8,21,27,31].some(id=>m.routes.slice(id*2,id*2+2).some(Boolean)))throw Error("Invalid envelope / LFO modulation.");
+  if(!m||!Array.isArray(m.settings)||m.settings.length!==modulationSettingCount||[7,8,21,27,31].some(id=>m.settings[pitchWords.spring+id]!==32768)||m.settings.some(v=>!Number.isInteger(v)||v<0||v>65535)||[7,10,14].some(i=>m.settings[i]!==0&&m.settings[i]!==65535)||m.settings[9]%13107!==0||!Array.isArray(m.routes)||m.routes.length!==66||m.routes.some(v=>!Number.isInteger(v)||v<-65536||v>65536)||[8,21,27,31].some(id=>m.routes.slice(id*2,id*2+2).some(Boolean)))throw Error("Invalid envelope / LFO modulation.");
   if(!modulationUsage({routes:Array(99).fill(0),tiltRoutes:Array(66).fill(0),modulation:m}).fits)throw Error("Modulation capacity full. Remove a destination before adding another.");
   return {settings:[...m.settings],routes:[...m.routes]};
 }
@@ -221,9 +244,9 @@ export function validateSample(value:unknown):SampleExciter{
  if(![0,1,2].includes(loop.mode)||![loop.start,loop.end,loop.crossfade].every(Number.isInteger)||loop.start<0||loop.end>s.frames.length||loop.crossfade<0||loop.crossfade>3200||loop.crossfade===1||(loop.mode===0?(loop.start!==0||loop.end!==0||loop.crossfade!==0):(loop.end-loop.start<160||loop.crossfade*2>loop.end-loop.start)))throw Error("Use a loop of at least 10 ms, with a crossfade up to half its length (maximum 200 ms).");
  return {enabled:s.enabled,gain:s.gain,direct,loop:{...loop},name:s.name.slice(0,80),frames:[...s.frames]};
 }
-export interface PhysicalPreset { mono?:MonoConfig; voiceBudget?:VoiceBudgetProfile; controllerRoutes?:number[]; format: "hexboard.physical.v25"; modulation:ModulationSources; tiltRoutes: number[]; effects: FxRack; sample:SampleExciter; name: string; parameters: number[]; routes: number[]; velocityEngine: PhysicalVelocityEngine }
+export interface PhysicalPreset { mono?:MonoConfig; voiceBudget?:VoiceBudgetProfile; controllerRoutes?:number[]; format: "hexboard.physical.v26"; modulation:ModulationSources; tiltRoutes: number[]; effects: FxRack; sample:SampleExciter; name: string; parameters: number[]; routes: number[]; velocityEngine: PhysicalVelocityEngine }
 export const initialPreset: PhysicalPreset = {
-  mono:{flags:0,glideMs:0},format: "hexboard.physical.v25", modulation:defaultModulation(), tiltRoutes: Array(66).fill(0), controllerRoutes:Array(66).fill(0), effects: defaultFx(), sample:defaultSample(), name: "Pressure Sweep", velocityEngine: 0,
+  mono:{flags:0,glideMs:0},format: "hexboard.physical.v26", modulation:defaultModulation(), tiltRoutes: Array(66).fill(0), controllerRoutes:Array(66).fill(0), effects: defaultFx(), sample:defaultSample(), name: "Pressure Sweep", velocityEngine: 0,
   parameters: [56000, 9000, 36000, 30000, 24000, 12000, 14000, 43690, 0, 65535, 30000, 18000, 10000, 18000, 50000, 32768, 32768, 0, 32768, 22000, 16000],
   routes: [0, 0, 0, 0, 0, 0, 14000, 0, 0, 0, 0, -26000, 0, 0, 0, 0, 42000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -50000, 0, ...Array(12).fill(0), 0, -20000, 0, 0, 0, 0, ...Array(15).fill(0)]
 };
@@ -272,16 +295,20 @@ export function physicalPresetFromUnknown(value: unknown): PhysicalPreset {
   const valid = (v: unknown, count: number, low: number, high: number): v is number[] =>
     Array.isArray(v) && v.length === count && v.every(n => Number.isInteger(n) && n >= low && n <= high);
   if (typeof p.name !== "string" || !p.name.trim() || p.name.length > 80) throw Error("Give the preset a name.");
-  if (p.format !== "hexboard.physical.v25" && p.format !== "hexboard.physical.v24" && p.format !== "hexboard.physical.v23")
-    throw Error("This file is not a supported physical string preset. Use JSON v25.");
+  if (!["hexboard.physical.v26","hexboard.physical.v25","hexboard.physical.v24","hexboard.physical.v23"].includes(p.format as string))
+    throw Error("This file is not a supported physical string preset. Use JSON v26.");
   // v23 carried the 40-word Pitch Spring: its Warble is now the spring's Bounce.
-  const modulation=Array.isArray((p.modulation as ModulationSources|undefined)?.settings)?{...(p.modulation as ModulationSources),settings:[...springUpgrade((p.modulation as ModulationSources).settings)]}:p.modulation;
+  let modulation=Array.isArray((p.modulation as ModulationSources|undefined)?.settings)&&p.format!=="hexboard.physical.v26"?{...(p.modulation as ModulationSources),settings:[...springUpgrade((p.modulation as ModulationSources).settings)]}:p.modulation;
+  let effects=p.effects;
   // v23/v24 springs: Tilt becomes Rock, other sources Pressure, and Direction
-  // (then Pressing/Easing) keeps its pitch side when Amount is negative.
-  // A v25 Shake (since removed) becomes Rock.
-  if(Array.isArray((modulation as ModulationSources|undefined)?.settings)&&(modulation as ModulationSources).settings.length===modulationSettingCount){
-    const s=(modulation as ModulationSources).settings,current=p.format==="hexboard.physical.v25";s[springWords.source]=springSourceUpgrade(s[springWords.source],current);
-    if(!current&&s[springWords.amount]<32768&&s[springWords.direction])s[springWords.direction]=s[springWords.direction]===32768?65535:32768;
+  // (then Pressing/Easing) keeps its pitch side when Amount is negative. A v25
+  // Shake (removed then) becomes Rock. Then the Pitch Spring itself becomes a
+  // Mod Spring route onto Pitch, with its response in the rack.
+  if(p.format!=="hexboard.physical.v26"&&Array.isArray((modulation as ModulationSources|undefined)?.settings)&&(modulation as ModulationSources).settings.length===42){
+    const s=(modulation as ModulationSources).settings;springLegacyDirection(s,p.format==="hexboard.physical.v25");
+    if(s.some(v=>!Number.isInteger(v)||v<0||v>65535)||![0,32768,65535].includes(s[41]))throw Error("Invalid envelope / LFO modulation.");
+    const rack=validateFx(p.effects),upgraded=pitchSpringUpgrade(s,rack.values);
+    modulation={...(modulation as ModulationSources),settings:upgraded.settings};effects={...rack,values:upgraded.values};
   }
   const discrete=[7,8,21,27,31];
   if (!valid(p.tiltRoutes,66,-65536,65536) || discrete.some(id=>(p.tiltRoutes as number[]).slice(id*2,id*2+2).some(Boolean)))throw Error("Invalid tilt modulation routes.");
@@ -289,7 +316,7 @@ export function physicalPresetFromUnknown(value: unknown): PhysicalPreset {
     throw Error("This file is not a supported physical string preset.");
   if(!Array.isArray((p.effects as FxRack)?.steps)||((p.effects as FxRack).values[2][3]>127||(p.effects as FxRack).values[0][2]>4))throw Error("Invalid volume step configuration.");
   if(p.controllerRoutes!==undefined&&(!valid(p.controllerRoutes,66,-65536,65536)||[8,21,27,31].some(id=>(p.controllerRoutes as number[]).slice(id*2,id*2+2).some(Boolean))))throw Error("Invalid controller modulation routes.");
-  const result:PhysicalPreset={mono:validateMono(p.mono),controllerRoutes:[...((p.controllerRoutes as number[]|undefined)??Array(66).fill(0))],format:"hexboard.physical.v25",sample:validateSample({...validateSample(p.sample),direct:p.parameters[32]}),modulation:validateModulation(modulation),tiltRoutes:[...(p.tiltRoutes as number[])],effects:validateFx(p.effects),name:p.name.trim(),parameters:[...p.parameters],routes:[...p.routes],velocityEngine:p.velocityEngine as PhysicalVelocityEngine};
+  const result:PhysicalPreset={mono:validateMono(p.mono),controllerRoutes:[...((p.controllerRoutes as number[]|undefined)??Array(66).fill(0))],format:"hexboard.physical.v26",sample:validateSample({...validateSample(p.sample),direct:p.parameters[32]}),modulation:validateModulation(modulation),tiltRoutes:[...(p.tiltRoutes as number[])],effects:validateFx(effects),name:p.name.trim(),parameters:[...p.parameters],routes:[...p.routes],velocityEngine:p.velocityEngine as PhysicalVelocityEngine};
   if(result.parameters.some((_,id)=>targetDepths(result,id).filter(Boolean).length>targetSourceLimit))throw Error("Each target allows four modulation sources. Remove an assignment before adding another.");
   if(!modulationUsage(result).fits||modulationUsage(result).connections+(result.effects.routes??[]).filter(Boolean).length>32)throw Error("Modulation capacity full. Remove a destination before adding another.");
   const voiceBudget=validVoiceBudget(result,p.voiceBudget);return voiceBudget?{...result,voiceBudget}:result;
@@ -298,7 +325,7 @@ export function physicalPresetFromUnknown(value: unknown): PhysicalPreset {
 export function effectiveParameters(p: PhysicalPreset, sources: number[]): number[] {
   return p.parameters.map((base,id)=>{
     if(id===7)return Math.max(0,Math.min(1,base/65535*Math.max(0,Math.min(2,1+p.modulation.routes[14]*((sources[5]??0)-1)/65536+p.modulation.routes[15]*(sources[6]??0)/65536+(p.controllerRoutes?.[14]??0)*(sources[7]??0)/65536+(p.controllerRoutes?.[15]??0)*((sources[8]??1)-1)/65536))));
-    return Math.max(0,Math.min(1,base/65535+sources.reduce((sum,source,i)=>sum+source*(i<3?p.routes[id*3+i]:i<5?p.tiltRoutes[id*2+i-3]:i<7?p.modulation.routes[id*2+i-5]:(p.controllerRoutes?.[id*2+i-7]??0))/65536,0)));
+    return Math.max(0,Math.min(1,base/65535+sources.reduce((sum,source,i)=>sum+source*routeDepth(p,id,i)/65536,0)));
   });
 }
 export function encodeLogPitchHz(hz: number): number[] {
@@ -307,4 +334,5 @@ export function encodeLogPitchHz(hz: number): number[] {
   return Array.from({ length: 5 }, (_, i) => Math.floor(biased / 2 ** (7 * (4 - i))) % 128);
 }
 
-factoryPhysicalPresets.push({...initialPreset,name:'Elastic Pressure',modulation:{...defaultModulation(),settings:defaultModulation().settings.map((v,i)=>i===19?40960:i===21?18000:v)}});
+// A pressed key bends the pitch up a little and springs back with some bounce.
+factoryPhysicalPresets.push(physicalPresetFromUnknown({...initialPreset,name:'Elastic Pressure',modulation:{...defaultModulation(),settings:defaultModulation().settings.map((v,i)=>i===pitchWords.routes+9?40960:v)},effects:{...defaultFx(),values:defaultFx().values.map((row,i)=>i===13?[0,23200,16384,18000]:row)}}));

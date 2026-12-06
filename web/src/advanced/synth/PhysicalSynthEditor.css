@@ -100,7 +100,9 @@
 .physical-workspace {display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:16px;align-items:start;}
 .instrument-workspace {min-width:0;}
 /* FX rack: a signal chain from In to the limiter, drawn on a rail in the engine's colors. */
-.fx-column {display:grid;gap:6px;min-width:0;position:sticky;top:12px;}
+/* The panels beside the rack are fieldsets, whose top border runs through the
+   middle of their legend: start the rack's first box at that line. */
+.fx-column {display:grid;gap:6px;min-width:0;position:sticky;top:12px;margin-top:6px;}
 .engine-side .fx-column, .wt-side .fx-column {position:static;}
 .fx-rack {--fx-rail:18px;border:1px solid var(--border);border-radius:8px;padding:10px;background:var(--surface-raised);}
 .fx-rack[data-dragging], .fx-rack[data-dragging] .fx-card > header {cursor:grabbing;}
@@ -133,6 +135,13 @@
 .physical-editor .fx-card > header button:hover:not(:disabled) {border-color:var(--border);color:var(--text);}
 .physical-editor .fx-card > header .fx-remove:hover:not(:disabled) {color:var(--danger);}
 .physical-editor .fx-card > header button:disabled {opacity:.25;}
+/* Bypass: a switch that reads on or off at a glance, and a dimmed card when off. */
+.physical-editor .fx-card > header .fx-power {position:relative;flex:none;width:26px;min-height:14px;height:14px;margin-right:3px;border:1px solid var(--border);border-radius:999px;background:var(--surface-raised);}
+.physical-editor .fx-card > header .fx-power::after {content:"";position:absolute;top:1px;left:1px;width:10px;height:10px;border-radius:50%;background:var(--text-soft);transition:transform 120ms ease,background 120ms ease;}
+.physical-editor .fx-card > header .fx-power[aria-checked="true"] {border-color:var(--brand);background:color-mix(in srgb,var(--brand) 30%,var(--surface-raised));}
+.physical-editor .fx-card > header .fx-power[aria-checked="true"]::after {transform:translateX(12px);background:var(--brand);}
+.physical-editor .fx-card > header .fx-power:disabled {opacity:.6;}
+.fx-card[data-bypassed] > :not(header), .fx-card[data-bypassed] > header strong {opacity:.45;}
 .fx-card.dragging {opacity:.45;border-style:dashed;border-color:var(--brand);}
 /* The drop line marks where the dragged effect will land. */
 .fx-card[data-drop]::after {content:"";position:absolute;left:calc(-1 * var(--fx-rail));right:0;height:3px;border-radius:3px;background:linear-gradient(90deg,var(--synth-1),var(--synth-2));box-shadow:0 0 8px color-mix(in srgb,var(--synth-1) 55%,transparent);pointer-events:none;}
@@ -540,7 +549,7 @@
 /* Shared curved envelope inside the source editor follows the source color. */
 .mod-source-editor .curved-envelope { --envelope-color: var(--modulation-color, var(--brand)); margin: 2px 0 6px; }
 
-/* Pitch Spring: one row of choices, then the response picture beside its four knobs. */
+/* Mod Spring: its response picture and live meter, in the source editor. */
 .physical-editor .pitch-spring-panel { grid-column:1/-1; }
 .physical-editor .spring-bar { display:flex;flex-wrap:wrap;gap:6px 10px;align-items:center;margin:0 0 6px; }
 .physical-editor .spring-bar .source-tabs { margin:0; }

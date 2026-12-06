@@ -50,3 +50,14 @@ describe('modulations under a knob', () => {
     expect(render([])).toBe('<div class="knob-routes"></div>');
   });
 });
+
+describe('loading the sound from the HexBoard', () => {
+  it('warns that it replaces unsaved work, and only then', () => {
+    const saved = renderToStaticMarkup(<SoundSyncButtons onSend={() => {}} onLoad={() => {}}/>);
+    expect(saved).not.toContain('⚠');expect(saved).not.toContain('aria-expanded');expect(saved).not.toContain('unsaved changes');
+    const unsaved = renderToStaticMarkup(<SoundSyncButtons unsaved onSend={() => {}} onLoad={() => {}}/>);
+    expect(unsaved).toContain('⚠');expect(unsaved).toContain('aria-expanded="false"');expect(unsaved).toContain('it asks before replacing them');
+    // The question itself opens on the click.
+    expect(unsaved).not.toContain('role="alertdialog"');
+  });
+});
