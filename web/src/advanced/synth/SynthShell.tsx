@@ -99,6 +99,7 @@ export function SynthHeader({ name, detail, activity, message, failed, state, aw
     : state === "playing" ? `${name} running · edits apply as you make them`
     : state === "other" ? "Another engine is playing" : `Stopped · Start loads this sound and switches the board to ${name}`;
   const live = state !== "offline" && state !== "elsewhere" && state !== "unavailable";
+  const running = state === "playing" || state === "other";
   return <header className="synth-header" aria-label="Instrument playback" data-state={state}>
     <h2 title={detail}>{name}</h2>
     {activity ? <SynthProgress progress={activity}/>
@@ -106,8 +107,7 @@ export function SynthHeader({ name, detail, activity, message, failed, state, aw
     <div className="synth-header-tools">
       {live && <OutputMeter/>}
       {storage}
-      <button className="synth-start" disabled={!live || busy || state === "playing"} onClick={onStart}>Start synth</button>
-      <button disabled={!live || busy || (state !== "playing" && state !== "other")} onClick={onStop}>Stop synth</button>
+      <button type="button" className={running?undefined:"synth-start"} disabled={!live||busy||state==="starting"} onClick={running?onStop:onStart}>{running?"Stop synth":"Start synth"}</button>
       {children}
     </div>
   </header>;

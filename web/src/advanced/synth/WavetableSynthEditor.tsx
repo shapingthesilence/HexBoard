@@ -1,3 +1,5 @@
+import {rackDragOffset,rackDrop,rackRouteCount} from './fxRouting.ts';
+import type {SoundPreset} from './presetLibrary.ts';
 import {springPatch, springSettings} from './modSpring.ts';
 import {SampleEditor} from './SampleEditor.tsx';
 import {factoryAttackSamples,validateAttack,upgradeLegacyAttack,sampleChecksum,attackDescriptor,attackChannels,attackSampleRate,attackRate,maxAttackWords,AttackEncoding,attackPitchCents,attackPitchCentre} from './wavetableAttack.ts';
@@ -7,7 +9,7 @@ import {defaultSample,type SampleExciter} from './schema.ts';
 import {AssetStorageSelector} from "./AssetStorageSelector.tsx";
 import {LayersPicture,SubWave,WaveIcon,IntervalControls,PartialsDialog,PartialsPicture,ratioChoices} from './WavetableIntervalControls.tsx';
 import {CurveEditor,type CurvePreset} from './CurveEditor.tsx';
-import {bipolar,bodyPartials,unisonPitches,customBody,defaultTuning,type TuningGrid} from './wavetableIntervals.ts';
+import {bipolar,unisonPitches,customBody,defaultTuning,type TuningGrid} from './wavetableIntervals.ts';
 import {MonoControls} from './MonoControls.tsx';
 import {PresetLibrary} from './PresetLibrary.tsx';
 import {isWavetablePreset,presetDraftKey} from './presetLibrary.ts';
@@ -37,12 +39,12 @@ import type {SynthProgress as Progress} from './progress.ts';
 import {Knob, KnobValue, ModSourceButton, modulationCursor} from './SynthControls.tsx';
 import {depthParser, depthPercent, eitherParser, readoutParser, signedCents} from './valueEntry.ts';
 import {targetingEscape, sourceClickTool} from './modulationTargeting.ts';
-import {KnobRoutes, RouteMenu, SourceMenu, dropDepth, useSourceDrag} from './modulationGestures.tsx';
+import {KnobRoutes, RouteMenu, SourceMenu, dropDepth, useSourceDrag, useBypassedRoutes} from './modulationGestures.tsx';
 import {type FxRack,fxSharedRow,fxShared,modulationRate, modulationSeconds} from './schema.ts';
 import {
   P, S, Warp, curveWords, driveCustom, subNames, driveNames, unisonNames,bodyMotionNames,partialBase,partialField,modSettingCount, osc2Names, osc2IndependentTable, osc2LinkedTable, filterNames, filterHasAmount, filterGain, modulatable, option, optionValue, parameterCount,
   resonatorNames, tableCrc, routeDepth, routesUsed, sameWavetable, activeSource, transientNames, warpAmountDescription, warpNames, wavetableEngine,
-  wavetableParameters, wavetablePreset, wavetableSourceColors, wavetableSourceShort, wavetableSources, withRoute, bipolarSource, pitchDepthSpan, type WavetablePreset
+  wavetableParameters, wavetablePreset, wavetableSourceColors, wavetableSourceShort, wavetableSourceIds, wavetableSources, withRoute, bipolarSource, pitchDepthSpan, type WavetablePreset
 } from './wavetableSchema.ts';
 import {filterOpen, wavetableAmountActive, wavetableCapacityUs, wavetableCost, wavetableSourceCost, wavetableRouteLimit, type WavetableStage} from './wavetableBudget.ts';
 import {DriveScope, FilterCurve, ResonatorPartials, SignalFlow, TableTerrain, UnisonField, WarpScope} from './WavetableVisuals.tsx';
@@ -69,8 +71,8 @@ const driveCurvePresets: CurvePreset[] = [
   {name: 'Crush', nodes: [{x: .25, y: .3, bend: -1}, {x: .5, y: .55, bend: -1}, {x: .75, y: .8, bend: -1}, {x: 1, y: 1, bend: -1}]},
 ];
 const stageOrder: {id: WavetableStage; label: string}[] = [
-  {id: 'oscillator', label: 'Osc 1'}, {id: 'osc2', label: 'Osc 2'}, {id: 'warp', label: 'Warp'}, {id: 'unison', label: 'Unison'}, {id: 'layers', label: 'Layers'},
-  {id: 'resonator', label: 'Resonator'}, {id: 'drive', label: 'Drive'}, {id: 'filter', label: 'Filter'}, {id: 'amp', label: 'Amp'}, {id: 'fx', label: 'FX rack'}, {id: 'output', label: 'Output'}
+  {id: 'oscillator', label: 'Osc 1'}, {id: 'warp', label: 'Warp'}, {id: 'unison', label: 'Unison'},
+  {id: 'resonator', label: 'Resonator'}, {id: 'drive', label: 'Drive'}, {id: 'filter', label: 'Filter'}, {id: 'amp', label: 'Voice level'}, {id: 'fx', label: 'FX rack'}, {id: 'output', label: 'Output'}
 ];
 /** Pitch offsets (not Fine or Detune) read in semitones when the board's tuning is 12 equal steps. */
 const isPitchOffset = (id: number) => id === P.Coarse || id === P.SubCoarse || id === P.Osc2Coarse || id === P.AttackPitch || partialField(id) === 1;
@@ -85,14 +87,17 @@ function modText(id: number, v: number, random = false) {
   const t = modulationSeconds(v); return t < 1 ? `${Math.round(t * 1000)} ms` : `${t.toFixed(1)} s`;
 }
 
-export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away }: { transport?: MidiTransport;onDeviceEngineLoaded?:(engine:2|4|5|7)=>void;away?:string }) {
-  const {value: preset, set: setPreset, reset: resetPreset, replace: replacePreset, undo, redo, canUndo, canRedo, begin: beginEdit, end: endEdit} = useEditHistory<WavetablePreset>(wavetableDraft, sameWavetable);
+export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incoming }: { transport?: MidiTransport;onDeviceEngineLoaded?:(engine:2|4|5|7)=>void;away?:string;incoming?:SoundPreset }) {
+  const {value: preset, set: setPreset, reset: resetPreset, replace: replacePreset, undo, redo, canUndo, canRedo, begin: beginEdit, end: endEdit} = useEditHistory<WavetablePreset>(()=>incoming&&isWavetablePreset(incoming)?incoming:wavetableDraft(), sameWavetable);
   const [tables,setTables]=useState<TableRef[]>([]),[selectedTable,setSelectedTable]=useState<TableAsset>(),[importing,setImporting]=useState<'new'|'edit'|undefined>();
   useEffect(()=>{void listTables().then(setTables).catch(()=>undefined);},[]);
   useEffect(()=>{let disposed=false;setSelectedTable(undefined);if(preset.table)void getTable(preset.table.id).then(t=>{if(!disposed)setSelectedTable(t);}).catch(error=>{if(!disposed)fail(error);});return()=>{disposed=true;};},[preset.table?.id]);
   const [attackOpen,setAttackOpen]=useState(false),[curveOpen,setCurveOpen]=useState<'warp'|'drive'>();
   const [partsOpen,setPartsOpen]=useState(false),[activePart,setActivePart]=useState<number>(),[tuning,setTuning]=useState<TuningGrid>(defaultTuning);
-  const p = partsOpen&&option(P.Resonator,preset.parameters[P.Resonator])!==3 ? [...preset.parameters.slice(0,partialBase(0)),...bodyPartials(preset).flat(),...preset.parameters.slice(P.AttackFrames)] : preset.parameters;
+  const p = preset.parameters;
+  const routeBypass=useBypassedRoutes();
+  const toRackSource=(i:number)=>i===S.Joystick?7:i===S.Pedal?8:i===S.Spring?9:i===S.TiltX||i===S.TiltY||i===S.Lfo1?i:-1;
+  const bypassedChoices = useRef<Record<number, number>>({});
   const root = useRef<HTMLElement>(null);
   const [preview] = useState(() => new WavetablePreview(preset));
   const [client, setClient] = useState<PhysicalSynthClient>();
@@ -106,7 +111,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away }: { 
   const [focused, setFocused] = useState<string>();
   // Which modulation each knob's route row shows, where the player has picked one.
   const [routeFocus, setRouteFocus] = useState<Record<number, number>>({});
-  const edits = useRef(new Map<string, () => Promise<unknown>>()), flushing = useRef(false), libraryBusy=useRef(false), alive = useRef(true), progressRef = useRef<Progress | undefined>(undefined), retainedDraft = useRef(stored(draftKey) !== null);
+  const edits = useRef(new Map<string, () => Promise<unknown>>()), flushing = useRef(false), libraryBusy=useRef(false), alive = useRef(true), progressRef = useRef<Progress | undefined>(undefined), retainedDraft = useRef(!!incoming||stored(draftKey) !== null);
   const deviceRef = useRef<PhysicalState | undefined>(undefined); deviceRef.current = device;
   const onDevice = ready && device?.instrument === wavetableEngine;
   // Pitch offsets in the unit that suits the board's tuning; other readouts as the schema describes them.
@@ -237,9 +242,9 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away }: { 
     parameters[P.AttackFrames]=attackDescriptor(attack);parameters[P.AttackCrcLow]=crc&65535;parameters[P.AttackCrcHigh]=crc>>>16;
     parameters[P.TransientShape]=optionValue(P.TransientShape,3);parameters[P.Transient]=sample.gain;
     const next={...preset,parameters,attack};if(!canUse(next))throw Error('Reduce voices or effects before adding the attack.');
-    retainedDraft.current=true;setPreset(next);
     if(client&&ready){if(await loadOnDevice(next,preview,true)===false)throw Error('Could not load the attack sample.');if(preview)await client.previewWavetableAttack();}
     else if(preview)throw Error('Connect Advanced to preview through the synth.');
+    retainedDraft.current=true;setPreset(next);
   };
   const chooseAttack=(value:string)=>{
     if(value==='import'){setAttackOpen(true);return;}
@@ -276,12 +281,20 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away }: { 
 
   /** A source reaches a knob when the parameter accepts it and a route slot is free or already held. */
   const canDrop = (id: number, src: number) => modulatable(id, src) && (routeDepth(preset, id, src) !== 0 || routesUsed(preset) < wavetableRouteLimit);
-  const {drag, bind: dragBind, dragged} = useSourceDrag((id, src) => { if (canDrop(id, src) && !routeDepth(preset, id, src)) setRoute(id, src, dropDepth); });
+  const {drag, bind: dragBind, dragged} = useSourceDrag((id, src) => { if(id>=rackDragOffset){
+    const next=rackDrop(preset.effects,id,toRackSource(src),dropDepth);
+    if(next!==preset.effects)setEffects(next);
+    return;
+  } if (canDrop(id, src) && !routeDepth(preset, id, src)) setRoute(id, src, dropDepth); });
   const highlight = drag?.source ?? budgetSource;
   const control = (id: number, label = wavetableParameters[id].name, describe = describeOf(id)): ReactNode => {
     const canRoute = modulatable(id, source), modulating = tool === 'modulate' && canRoute;
     const menu = (i: number, x: number, y: number) => setRouteMenu({target: id, source: i, x, y});
     const routes = preset.routes.filter(r => r.destination === id && activeSource(r.source) && r.depth).map(r => ({label: wavetableSources[r.source], i: r.source, depth: r.depth, color: wavetableSourceColors[r.source], bipolar: bipolarSource(r.source, preset)}));
+    const shownRoutes=wavetableSourceIds.flatMap(i=>{
+      const active=routes.find(r=>r.i===i),depth=routeBypass.depth(id,i);
+      return active?[{...active,bypassed:false}]:depth?[{i,label:wavetableSources[i],color:wavetableSourceColors[i],depth,bypassed:true}]:[];
+    });
     const full = modulating && !routeDepth(preset, id, source) && routesUsed(preset) >= wavetableRouteLimit;
     const value = modulating ? routeDepth(preset, id, source) : p[id];
     const why = tool === 'modulate' && !canRoute ? 'Not modulatable' : full ? `All ${wavetableRouteLimit} routes in use` : undefined;
@@ -300,9 +313,9 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away }: { 
         text={modulating ? depthText(id, value) : describe(value)} parse={modulating ? depthEntry(id) : readoutParser(describe)}
         disabled={busy || full || (tool === 'modulate' && !canRoute)}
         onCommit={v => typedStep(() => { if (!modulating) { setParameter(id, v); return; } setRoute(id, source, v); if (!locked) setTool('value'); })}/></>;}}</PreviewValues>
-      <KnobRoutes routes={routes.map(r => ({i: r.i, short: wavetableSourceShort[r.i], label: r.label, color: r.color, depth: r.depth}))} target={label} prefer={source}
+      <KnobRoutes routes={shownRoutes.map(r => ({i: r.i, short: wavetableSourceShort[r.i], label: r.label, color: r.color, depth: r.depth,bypassed:r.bypassed}))} target={label} prefer={source}
         selected={routeFocus[id]} onSelect={i => setRouteFocus(f => f[id] === i ? f : {...f, [id]: i})}
-        format={pitchDepthSpan(id) ? d => depthText(id, d) : undefined} disabled={busy} onDepth={(i, d) => { setRoute(id, i, d); }} onMenu={menu}/>
+        format={pitchDepthSpan(id) ? d => depthText(id, d) : undefined} disabled={busy} onDepth={(i, d) => { if(routeBypass.depth(id,i))routeBypass.set(id,i,d);else setRoute(id, i, d); }} onMenu={menu}/>
     </div>;
   };
   const choice = (id: number, names: readonly string[], label: string, values?: number[]) => <div className="source-tabs wt-choice" role="radiogroup" aria-label={label}>
@@ -334,8 +347,19 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away }: { 
   const osc2Active = wavetableAmountActive(preset, P.Osc2Level) || wavetableAmountActive(preset, P.PhaseMod);
   const attackAndNoiseActive = wavetableAmountActive(preset, P.Noise) || wavetableAmountActive(preset, P.Transient);
   const subActive = wavetableAmountActive(preset, P.Sub);
-  const flow = stageOrder.map(s => ({...s, cost: pct(cost.stages[s.id]),
-    active: s.id === 'osc2' ? osc2Active : s.id === 'warp' ? warpMode > 0 : s.id === 'unison' ? copies > 1 : s.id === 'layers' ? attackAndNoiseActive : s.id === 'resonator' ? resonator > 0 : s.id === 'drive' ? driveMode > 0 : s.id === 'filter' ? !filterBypassed : s.id === 'fx' ? preset.effects.order.length > 0 : true}));
+  const stagePower = (id:number, off:number, fallback:number) => {
+    const on = option(id, p[id]) !== off;
+    return {on, toggle: () => {
+      if (on) bypassedChoices.current[id] = p[id];
+      setParameter(id, on ? optionValue(id, off) : bypassedChoices.current[id] ?? optionValue(id, fallback));
+    }};
+  };
+  const switches: Partial<Record<WavetableStage, ReturnType<typeof stagePower>>> = {
+    warp: stagePower(P.WarpMode, 0, Warp.BendUp), unison: stagePower(P.Unison, 0, 1),
+    resonator: stagePower(P.Resonator, 0, 1), drive: stagePower(P.DriveMode, 0, 1), filter: stagePower(P.FilterBypass, 1, 0)
+  };
+  const flow = stageOrder.map(s => ({...s, cost: pct(cost.stages[s.id]), power: switches[s.id],
+    active: s.id === 'filter' ? !filterBypassed : s.id === 'fx' ? preset.effects.order.length > 0 : switches[s.id]?.on ?? true}));
   const select = (id: string) => { setFocused(id); document.getElementById(`wt-stage-${id}`)?.scrollIntoView({behavior: 'smooth', block: 'nearest'}); window.setTimeout(() => setFocused(f => f === id ? undefined : f), 1200); };
   const editorBank = sourceEditor === undefined ? 0 : sourceEditor === S.Env1 || sourceEditor === S.Lfo1 ? 0 : 1;
   const hint = tool === 'modulate' ? `${wavetableSources[source]}${locked ? ' locked' : ''} → drag knobs · ${locked ? 'click it again or Esc to finish' : 'Shift-click to lock'}` : `Drag knobs or pictures · drag a source onto a knob · ⌥/Alt-drag adds ${wavetableSourceShort[source]} · drag a route ring or chip for depth`;
@@ -364,7 +388,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away }: { 
     <ModulationToolbar history={<SoundHistory canUndo={canUndo} canRedo={canRedo} disabled={busy} onUndo={() => restore('undo')} onRedo={() => restore('redo')}/>}
       editingValues={tool === 'value'} onEditValues={() => { setTool('value'); setLocked(false); setSourceEditor(undefined); }}
       sources={wavetableSources.map((label, i) => !label ? null : <ModSourceButton key={label} label={label} color={wavetableSourceColors[i]} pressed={tool === 'modulate' && source === i} locked={locked && tool === 'modulate' && source === i}
-        title={i < S.Env1 ? modSourceHelp(i) : label} editorOpen={sourceEditor === i} count={routeCount(preset.routes.filter(r => r.source === i && r.depth).length)} events={{...dragBind(i), onPointerEnter: () => setBudgetSource(i), onPointerLeave: () => setBudgetSource(undefined), onFocus: () => setBudgetSource(i), onBlur: () => setBudgetSource(undefined)}}
+        title={i < S.Env1 ? modSourceHelp(i) : label} editorOpen={sourceEditor === i} count={routeCount(preset.routes.filter(r => r.source === i && r.depth).length+rackRouteCount(preset.effects,toRackSource(i)))} events={{...dragBind(i), onPointerEnter: () => setBudgetSource(i), onPointerLeave: () => setBudgetSource(undefined), onFocus: () => setBudgetSource(i), onBlur: () => setBudgetSource(undefined)}}
         onSelect={lock => { if (dragged()) return; if (sourceClickTool(tool === 'modulate' && source === i, lock) === 'value') { setTool('value'); setLocked(false); setSourceEditor(undefined); return; } setSource(i); setLocked(lock || (locked && tool === 'modulate')); setTool('modulate'); setSourceEditor(v => v === i ? v : undefined); }}
         onEditor={(i >= S.Env1 && i <= S.Lfo2) || i === S.TiltX || i === S.TiltY || i === S.Spring ? () => { setSourceEditor(v => v === i ? undefined : i); } : undefined}/>)}
       hint={hint}
@@ -388,7 +412,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away }: { 
         {transport && failed && <button onClick={() => setAttempt(v => v + 1)}>Retry synth connection</button>}
     </SynthHeader>
 
-    <PreviewNote>{(_key, held) => <SignalFlow stages={flow} subActive={subActive} playing={held} onSelect={select}/>}</PreviewNote>
+    <PreviewNote>{(_key, held) => <SignalFlow stages={flow} subActive={subActive} osc2Active={osc2Active} layersActive={attackAndNoiseActive} disabled={busy} playing={held} onSelect={select}/>}</PreviewNote>
 
     <datalist id="wt-ratio-choices">{ratioChoices.map(([v,name])=><option key={v} value={v} label={name}/>)}</datalist>
     {attackOpen&&<SampleEditor progress={progress} options={{maxWords:maxAttackWords,rate:attackRate,stereo:true,looping:false,title:'Wavetable attack',previewLabel:'Preview in synth',gain:false,fadeIn:0,hint:'Choose a pluck, breath, key click or any short hit'}} sample={{...defaultSample(),name:preset.attack?.name??'',frames:preset.attack?.frames??[],channels:attackChannels(preset.attack?.encoding??0),rate:attackSampleRate(preset.attack?.encoding??0),gain:p[P.Transient]||30000}} onApply={sample=>useAttack(sample)} onPreview={sample=>useAttack(sample,true)} onClose={()=>setAttackOpen(false)}/>}
@@ -422,7 +446,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away }: { 
             </select>
           </label>
           <IntervalControls label="Osc 2" parameters={p} spec={{amount:P.Osc2Coarse,num:P.Osc2RatioNum,den:P.Osc2RatioDen,fine:P.Osc2Fine}} disabled={busy} onFields={setFields} control={control} before={<>{control(P.Osc2Level, 'Level')}{control(P.PhaseMod)}{p[P.Osc2Shape]===osc2IndependentTable && control(P.Osc2Frame,'Position')}</>}/>
-        </>, undefined, 'A second voice to mix in, or to bend the main oscillator’s phase with Phase mod.')}
+        </>, undefined, 'Mixed in after Osc 1’s warp and unison. Phase mod also uses Osc 2 to bend Osc 1’s phase.')}
         {stage('warp', 'Warp', warpMode > 0, <>
           {choice(P.WarpMode, warpNames, 'Warp mode')}
           <PreviewValues ids={[P.WarpAmount, P.Frame, P.Brightness]}>{([amount, frame, brightness]) => <WarpScope table={selectedTable?.prepared} mode={warpMode} amount={amount} frame={frame} brightness={brightness} curve={warpCurve}/>}</PreviewValues>
@@ -447,8 +471,12 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away }: { 
         </>)}
         {stage('resonator', 'Resonator', resonator > 0, <>
           {choice(P.Resonator, resonatorNames, 'Resonator')}
-          <PreviewValues ids={[P.ResonatorTune, P.ResonatorDecay, P.ResonatorMix]}>{([tune, decay, mix]) => <ResonatorPartials mode={resonator} tune={tune} decay={decay} mix={mix} patch={preset} grid={tuning}/>}</PreviewValues>
-          <div className="knob-bank">{control(P.ResonatorMix, 'Mix')}{control(P.BodyLevel)}{control(P.ResonatorTune,option(P.BodyMotion,p[P.BodyMotion])===3?'Partial focus':'Tune',v=>option(P.BodyMotion,p[P.BodyMotion])===3?`${(1+3*v/65535).toFixed(2)}`:`${(3*v/65535).toFixed(2)} periods`)}{control(P.NaturalTuned,'Tuned')}{control(P.ResonatorDecay)}{control(P.BodyAir,'Air')}</div>{choice(P.BodyMotion,bodyMotionNames,'Body movement')}<button type="button" disabled={busy} onClick={()=>setPartsOpen(true)}>Customize partials…</button><p className="panel-note">Follows the board’s current tuning · {tuning.count} steps · period ×{(2**tuning.period).toFixed(3)}. Ratios and cents stay the same when the tuning changes.</p>
+          <div className="wt-partials-visual"><PreviewValues ids={[P.ResonatorTune, P.ResonatorDecay, P.ResonatorMix]}>{([tune, decay, mix]) => <ResonatorPartials mode={resonator} tune={tune} decay={decay} mix={mix} patch={preset} grid={tuning}/>}</PreviewValues>
+            <button type="button" className="wt-audition" disabled={busy} aria-label="Customize partials" title="Customize partials" onClick={()=>setPartsOpen(true)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4-.8L20 7l-3-3L5 16zM14 7l3 3"/></svg></button>
+          </div>
+          <div className="knob-bank">{control(P.ResonatorMix, 'Mix')}{control(P.BodyLevel)}{control(P.ResonatorTune,option(P.BodyMotion,p[P.BodyMotion])===3?'Partial focus':'Tune',v=>option(P.BodyMotion,p[P.BodyMotion])===3?`${(1+3*v/65535).toFixed(2)}`:`${(3*v/65535).toFixed(2)} periods`)}{control(P.NaturalTuned,'Tuned')}{control(P.ResonatorDecay)}{control(P.BodyAir,'Air')}
+            <label className="wt-body-movement">Movement<select value={option(P.BodyMotion,p[P.BodyMotion])} onChange={e=>setParameter(P.BodyMotion,optionValue(P.BodyMotion,Number(e.target.value)))}>{bodyMotionNames.map((name,index)=><option key={name} value={index}>{name}</option>)}</select></label>
+          </div><p className="panel-note">Follows the board’s current tuning · {tuning.count} steps · period ×{(2**tuning.period).toFixed(3)}. Ratios and cents stay the same when the tuning changes.</p>
         </>, resonator ? 'Body level balances wet and dry. Continuous sweep can leave the tuning; snapped/crossfaded pitches and partial-level movement follow it at 100% Tuned.' : undefined)}
         <div className="wt-column">
         {stage('drive', 'Drive', driveMode > 0, <>
@@ -492,7 +520,8 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away }: { 
         <div id="wt-stage-fx" className="wt-stage-fx" data-focused={focused === 'fx' || focused === 'output' || undefined}>
         <FxRackEditor rack={preset.effects} busy={busy} onChange={setEffects} canApply={rack => { const next = wavetableCost({...preset, effects: rack}); return next.fits || next.us <= cost.us; }}
           outputId="wt-stage-output"
-          targeting={{tool,source:source===S.Joystick?7:source===S.Pedal?8:source===S.Spring?9:source===S.Env2||source===S.Lfo2?-1:source,values:[],
+          targeting={{tool,source:toRackSource(source),values:[],highlight:highlight===undefined?undefined:toRackSource(highlight),
+            drag:drag?{...drag,source:toRackSource(drag.source)}:undefined,
             previewSource:i=>i===7?S.Joystick:i===8?S.Pedal:i===9?S.Spring:i,
             finish:()=>{if(!locked)setTool('value');},focus:()=>setSourceEditor(undefined)}}/>
         </div>
@@ -510,8 +539,27 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away }: { 
         depthText: pitchDepthSpan(sourceMenu.target) ? depthText(sourceMenu.target, routeDepth(preset, sourceMenu.target, i)) : undefined,
         blocked: !routeDepth(preset, sourceMenu.target, i) && routesUsed(preset) >= wavetableRouteLimit ? `All ${wavetableRouteLimit} routes are in use` : undefined}] : [])}
       onPick={i => { const {target, x, y} = sourceMenu; setSourceMenu(undefined); if (!routeDepth(preset, target, i) && !setRoute(target, i, dropDepth)) return; setSource(i); setRouteMenu({target, source: i, x, y}); }}/>}
-    {routeMenu && routeDepth(preset, routeMenu.target, routeMenu.source) !== 0 && <RouteMenu title={`${wavetableSources[routeMenu.source]} → ${wavetableParameters[routeMenu.target].name}`} color={wavetableSourceColors[routeMenu.source]}
-      span={pitchDepthSpan(routeMenu.target) || undefined} unit={pitchDepthSpan(routeMenu.target) ? '¢' : undefined}
-      depth={routeDepth(preset, routeMenu.target, routeMenu.source)} x={routeMenu.x} y={routeMenu.y} onDepth={d => { setRoute(routeMenu.target, routeMenu.source, d); }} onClose={() => setRouteMenu(undefined)}/>}
+    {routeMenu&&(()=> {
+      const {target,source,x,y}=routeMenu,active=routeDepth(preset,target,source),saved=routeBypass.depth(target,source),depth=active||saved;
+      if(!depth)return null;
+      return <RouteMenu title={`${wavetableSources[source]} → ${wavetableParameters[target].name}`} color={wavetableSourceColors[source]}
+        depth={depth} x={x} y={y} span={pitchDepthSpan(target)||undefined} unit={pitchDepthSpan(target)?'¢':undefined}
+        bypassed={!active}
+        onBypass={()=>{if(active){if(setRoute(target,source,0))routeBypass.set(target,source,depth);}else if(setRoute(target,source,depth))routeBypass.set(target,source,0);}}
+        replacements={wavetableSourceIds.filter(i=>i!==source&&!routeDepth(preset,target,i)&&!routeBypass.depth(target,i)).map(id=>({id,label:wavetableSources[id]}))}
+        onReplace={next=>{
+          if(!active)routeBypass.move(target,source,next);
+          else{
+            const index=preset.routes.findIndex(r=>r.destination===target&&r.source===source);
+            const patch={...preset,routes:preset.routes.map((r,i)=>i===index?{...r,source:next}:r)};
+            if(!canUse(patch))return;
+            retainedDraft.current=true;setPreset(patch);
+            queue(`r${index}`,()=>client!.routeWavetable(index,next,target,depth));
+          }
+          setRouteMenu({...routeMenu,source:next});
+        }}
+        onDepth={d=>{if(active)setRoute(target,source,d);else routeBypass.set(target,source,d);}} onClose={()=>setRouteMenu(undefined)}/>;
+    })()}
+
   </section></PreviewContext.Provider>;
 }

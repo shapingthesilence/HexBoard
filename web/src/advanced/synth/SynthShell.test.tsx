@@ -9,7 +9,8 @@ describe('engine header', () => {
     const html = header({detail: 'Stereo · Basic Shapes table', message: 'Wavetable selected. Start the synth to play.'});
     expect(html.match(/<h2/g)).toHaveLength(1);expect(html.match(/role="status"/g)).toHaveLength(1);
     expect(html).toContain('title="Stereo · Basic Shapes table"');expect(html).toContain('Wavetable selected. Start the synth to play.');
-    expect(html).toContain('Start synth');expect(html).toContain('Stop synth');
+    expect(html).toContain('Start synth');expect(html).not.toContain('Stop synth');
+    expect(header({state:'playing'})).toContain('Stop synth');
     // The description is a hover hint, not a second line of text.
     expect(html).not.toContain('>Stereo · Basic Shapes table<');
   });

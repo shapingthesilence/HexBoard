@@ -9,12 +9,12 @@ import {SynthRequestCancelledError} from "./requestError.ts";
 import {defaultMono,validateMono,type MonoConfig} from './mono.ts';
 import {dspUsage} from "./dspBudget.ts";
 import {modulationUsage} from "./modulationBudget.ts";
-import {performanceWords,performanceFromWords,type PerformanceConfig,type PerformanceState} from './performanceSchema.ts';
+import {defaultPerformance,publishPerformanceState,performanceWords,performanceFromWords,type PerformanceConfig,type PerformanceState} from './performanceSchema.ts';
 import {prepareEstimate,engineNames} from "./loadTiming.ts";
 import {attachVoiceBudget,validVoiceBudget,type VoiceBudgetProfile,type VoiceBudgetState} from "./voiceBudget.ts";
 import {advancedWords,advancedFromWords,validateAdvanced,initialAdvanced,advancedWordCount,type AdvancedPatch,type AdvancedEngine} from './advancedSchema.ts';
 import {classicFromUnknown,initialClassic,type ClassicPreset} from './classicSchema.ts';
-import {P as WavetableParameter,attackCrc,tableCrc,wavetablePreset,wavetableEngine,wavetableSchema,wavetableWords,wavetableFromWords,validWavetable,wordCount as wavetableWordCount,type WavetablePatch} from './wavetableSchema.ts';
+import {P as WavetableParameter,attackCrc,tableCrc,wavetablePreset,wavetableEngine,wavetableSchema,wavetableWords,wavetableFromWords,validWavetable,wordCount as wavetableWordCount,type WavetablePatch,type WavetablePreset} from './wavetableSchema.ts';
 import type {SynthProgress} from './progress.ts';
 import type { MidiTransport } from "../../midi/types.ts";
 import { decodePresetSyncFrame, encodeDefaultPresetSyncFrame, encodeU14, encodeU21, decodeU14, decodeU21 } from "../../protocol/index.ts";
@@ -117,11 +117,28 @@ export class PhysicalSynthClient {
   assetStorage(medium=this.assetMedium,format=false){return this.request<{freeBytes:number;totalBytes:number}>(80,[+(medium==="flash"),+format]);}
   constructor(private transport: MidiTransport,private onProgress?:(progress?:SynthProgress)=>void,private advanced=false) {}
   close() { this.closed = true; this.serialUpload?.cancel();for(const abort of this.aborts)abort(); }
-  async readSound(name:string){const state=await this.status();if(state.instrument===wavetableEngine){
+  deviceSoundLoad(){return this.request<{revision:number;engine:number;name:string}>(93);}
+  async loadWavetableSound(preset: WavetablePreset){
+    await this.stopAndWait();
+    const crc=tableCrc(preset);
+    try{await this.selectWavetableTable(crc);}
+    catch(error){const table=await presetTable(crc,preset.table?.id);if(!table)throw error;await this.selectWavetableTable(crc,table.prepared);}
+    await this.setWavetableAttack(preset.attack);
+    await this.effects({...preset.effects,order:[],routes:preset.effects.routes?.map(()=>0)});
+    await this.monoSettings(preset.mono);
+    await this.applyWavetable(preset);
+    await this.effects(preset.effects);
+  }
+  async recallPerformance(sound:SoundPreset){
+    const config=sound.performance??defaultPerformance();
+    await this.velocityEngine(sound.velocityEngine??0);
+    publishPerformanceState(await this.performance(config));
+  }
+  async readSound(name:string){const state=await this.status();const performance=(await this.performance()).config;if(state.instrument===wavetableEngine){
     const {patch}=await this.readWavetable(),attack=await this.readWavetableAttack(patch),effects=await this.readEffects(),mono=await this.monoSettings();
     const table=await tableReference(tableCrc(patch)).catch(()=>undefined);
-    return wavetablePreset(name,{...patch,attack,effects,mono,table} as Parameters<typeof wavetablePreset>[1]);
-  }if(state.instrument===4||state.instrument===5){const r=await this.readAdvanced(),p={...initialClassic(state.instrument),name,patch:r.patch,effects:r.effects,velocityEngine:state.preset.velocityEngine};return r.budget.qualified?attachVoiceBudget(p,r.budget):p;}return {...(await this.read()).preset,name};}
+    return {...wavetablePreset(name,{...patch,attack,effects,mono,table}),performance,velocityEngine:state.preset.velocityEngine};
+  }if(state.instrument===4||state.instrument===5){const r=await this.readAdvanced(),p={...initialClassic(state.instrument),name,patch:r.patch,effects:r.effects,performance,velocityEngine:state.preset.velocityEngine};return r.budget.qualified?attachVoiceBudget(p,r.budget):p;}return {...(await this.read()).preset,name,performance};}
   async presetLabel(slot:number):Promise<DevicePresetLabel>{return this.request(59,encodeU14(slot));}
   async presetFolders():Promise<DevicePresetFolder[]>{const rows:DevicePresetFolder[]=[];for(let at=0;at<32;at+=4)rows.push(...await this.request<DevicePresetFolder[]>(60,[at,4]));return rows;}
   async presetCatalog(action:number,slot=0,medium=0,progress?:(state:PresetCatalogState)=>unknown,label?:number[]):Promise<PresetCatalogState>{
@@ -150,7 +167,8 @@ export class PhysicalSynthClient {
    * directly; any other sound goes through a staged save that restores the live sound. */
   async saveDevicePreset(preset:SoundPreset,slot:number,label:Omit<DevicePresetLabel,'engine'>,medium=0,progress?:(state:PresetCatalogState)=>void,create=false){
     const p=storedPreset(preset),engine=presetEngine(p);
-    if(await this.devicePlays(p)){
+    if(await this.devicePlays(p)&&(!p.performance||JSON.stringify((await this.performance()).config)===JSON.stringify(p.performance))&&
+      (p.velocityEngine===undefined||p.velocityEngine===(await this.status()).preset.velocityEngine)){
       try{return await this.presetCatalog(create?4:1,slot,medium,progress,presetLabelBytes(engine,label));}
       catch(error){if(!isWavetablePreset(p)||!(error instanceof Error)||error.message!==presetErrors[5])throw error;}
     }
@@ -187,7 +205,7 @@ export class PhysicalSynthClient {
       else await this.apply(p,false);
       const sample=isPhysicalPreset(p)?p.sample:undefined,frames=sample?.enabled?sample.frames:[],loop=sample?.loop??defaultSampleLoop();
       const meta=[+(frames.length>0),...encodeU21(frames.length),...u32(sampleChecksum(frames)),...encodeU21(sample?.gain??32768),...encodeU21(sample?.direct??65535),loop.mode,...encodeU21(loop.start),...encodeU21(loop.end),...encodeU21(loop.crossfade)];
-      let state=await this.request<PresetCatalogState>(58,[create?7:8,...encodeU14(slot),medium,...presetLabelBytes(engine,label),...meta]);const started=Date.now();
+      let state=await this.request<PresetCatalogState>(58,[create?7:8,...encodeU14(slot),medium,...presetLabelBytes(engine,label),...meta,...(p.performance?[p.velocityEngine??0,...performanceWords(p.performance).flatMap(encodeU21)]:[])]);const started=Date.now();
       const poll=async()=>{await progress?.(state);this.onProgress?.({label:'Saving preset…',completed:state.progress,total:100});await new Promise(r=>setTimeout(r,25));state=await this.request<PresetCatalogState>(57);if(Date.now()-started>120000)throw Error('Preset operation timed out. Reconnect to inspect the device.');};
       while(state.phase===1&&!state.awaiting)await poll();
       if(state.phase===1&&state.awaiting){
@@ -498,6 +516,12 @@ export class PhysicalSynthClient {
           if (frame.transactionId !== transaction) return;
           if (frame.message === 7) {
             finish(Error(operation===41?"Update Advanced main firmware to use the global arpeggiator.":frame.payload[1] === 3 ? operation>=16?"Update Advanced firmware for envelope and LFO modulation.":"Update Advanced main firmware for preset velocity engines." : frame.payload[1] === 9 ? "DSP budget full. Reduce another effect, feature or modulation first." : frame.payload[1] === 8 ? "Stop Learn or Calibration and release keys before changing the velocity engine or loading a sound." : operation===21?"Release the keys and stop the synth before importing a sample.":operation===25?"Release the keys before sample preview.":operation===42?"Release the keys before switching Arp on/off or changing its output. If playback is being tested, wait for it to finish.":operation===44?"The board is loading a sound. Save performance settings again in a moment.":"The board rejected this synth operation."));
+          } else if(operation===93&&frame.message===0x5a){
+            const p=frame.payload;if(p.length!==159||p[0]!==17||![0,2,3,4,5,6,7].includes(p[6]))throw Error('Invalid HexBoard sound notification.');
+            const revision=p.slice(1,6).reduce((a,b)=>a*128+b,0);
+            const name=Uint8Array.from({length:76},(_,i)=>{if(p[7+i*2]>1)throw Error('Invalid sound name.');return p[7+i*2]*128+p[8+i*2];});
+            const end=name.indexOf(0);if(end<0)throw Error('Invalid sound name.');
+            finish(undefined,{revision,engine:p[6],name:new TextDecoder().decode(name.slice(0,end))} as T);return;
           } else if(operation>=87&&operation<=92&&frame.message===0x56){
             const p=frame.payload;if(p.length!==7||p[0]!==17||p[1]!==7)throw Error('Invalid attack response.');finish(undefined,p.slice(2).reduce((a,b)=>a*128+b,0) as T);return;
           } else if(operation===90&&frame.message===0x57){

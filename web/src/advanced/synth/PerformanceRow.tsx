@@ -6,7 +6,7 @@ import {velocityEngines,type PhysicalVelocityEngine} from './schema.ts';
 import {ArpeggiatorEditor} from './ArpeggiatorEditor.tsx';
 import {S,arpModes,arpRates,publishPerformance,publishPerformanceState,usePerformance,type PerformanceConfig,type PerformanceState} from './performanceSchema.ts';
 import './PerformanceRow.css';
-export function PerformanceRow({transport,disabled=false,physical=true,voiceControls}:{voiceControls?:ReactNode;transport?:MidiTransport;disabled?:boolean;physical?:boolean}){
+export function PerformanceRow({transport,disabled=false,voiceControls}:{voiceControls?:ReactNode;transport?:MidiTransport;disabled?:boolean;}){
  const config=usePerformance(),v=config.values;
  const [open,setOpen]=useState(false),[velocity,setVelocity]=useState<PhysicalVelocityEngine>(0),[state,setState]=useState<PerformanceState>(),[error,setError]=useState(''),[ready,setReady]=useState(!transport),[pending,setPending]=useState(false),[saved,setSaved]=useState(false);
  const client=useRef<PhysicalSynthClient|undefined>(undefined),latest=useRef(config),queued=useRef<PerformanceConfig|undefined>(undefined),sending=useRef(false),mounted=useRef(true),epoch=useRef(0),taps=useRef<number[]>([]);
@@ -37,6 +37,6 @@ export function PerformanceRow({transport,disabled=false,physical=true,voiceCont
    <span className="arp-live" aria-live="off">{pending?'Updating…':state?.notes?`${state.notes} notes${state.running?' · playing':''}`:v[S.enabled]?'Play a chord':'Ready'}</span>
   </div>
   {error&&<div className="performance-error" role="alert">{error}</div>}
-  {open&&<ArpeggiatorEditor config={config} state={state} disabled={blocked} physical={physical} onChange={change} onClose={()=>setOpen(false)} onClear={clear} onSave={()=>{if(!client.current){setSaved(true);return;}void client.current.savePerformance().then(()=>setSaved(true)).catch(fail);}} saved={saved} connected={!!transport} error={error}/>}
+  {open&&<ArpeggiatorEditor config={config} state={state} disabled={blocked} onChange={change} onClose={()=>setOpen(false)} onClear={clear} onSave={()=>{if(!client.current){setSaved(true);return;}void client.current.savePerformance().then(()=>setSaved(true)).catch(fail);}} saved={saved} connected={!!transport} error={error}/>}
  </div>;
 }

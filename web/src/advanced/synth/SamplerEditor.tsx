@@ -1558,7 +1558,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
         <ArpeggiatorEditor
           config={patch.performance ?? defaultPerformance()}
           disabled={!!busy}
-          physical={false}
+          lfo={false}
           browserAudition
           connected={false}
           saved={false}

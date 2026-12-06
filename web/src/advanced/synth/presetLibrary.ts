@@ -1,9 +1,10 @@
-import {physicalPresetFromUnknown,defaultSample,type PhysicalPreset} from './schema.ts';
+import {validatePerformance,type PerformanceConfig} from './performanceSchema.ts';
+import {physicalPresetFromUnknown,defaultSample,type PhysicalPreset,type PhysicalVelocityEngine} from './schema.ts';
 import {classicFromUnknown,type ClassicPreset} from './classicSchema.ts';
 import {tableCrc,wavetableFromUnknown,wavetableFormat,type WavetablePreset} from './wavetableSchema.ts';
 import {wavetableDraftKey} from './editorDraft.ts';
 import {exportTable,importTable,presetTable,putTable,tableReference} from './wavetable/library.ts';
-export type SoundPreset=PhysicalPreset|ClassicPreset|WavetablePreset;
+export type SoundPreset=(PhysicalPreset|ClassicPreset|WavetablePreset)&{performance?:PerformanceConfig;velocityEngine?:PhysicalVelocityEngine};
 export const isWavetablePreset=(p:SoundPreset):p is WavetablePreset=>p.format===wavetableFormat;
 export const isPhysicalPreset=(p:SoundPreset):p is PhysicalPreset=>p.format==='hexboard.physical.v26';
 export const presetDraftKey=(engine:number)=>engine===7?wavetableDraftKey:engine<4?'hexboard.physical.draft.v1':`hexboard.advanced.${engine}.draft`;
@@ -12,11 +13,15 @@ export const presetEngine=(p:SoundPreset):2|4|5|7=>isWavetablePreset(p)?7:p.form
 // Only the selected exciter owns a resident asset. Editing can retain an import
 // temporarily, but saving/loading a sound never carries an unused PCM buffer.
 export function storedPreset(value:unknown):SoundPreset {
- const format=(value as {format?:unknown})?.format;
- if(typeof format==='string'&&format.startsWith('hexboard.wavetable.'))return wavetableFromUnknown(value);
+ const data=value as {format?:unknown;performance?:unknown;velocityEngine?:number}|undefined;
+ const format=data?.format,performance=data?.performance===undefined?undefined:validatePerformance(data.performance);
+ if(typeof format==='string'&&format.startsWith('hexboard.wavetable.')){
+  const velocity=data?.velocityEngine,velocityEngine=velocity!==undefined&&Number.isInteger(velocity)&&velocity>=0&&velocity<=4?velocity as PhysicalVelocityEngine:undefined;
+  return {...wavetableFromUnknown(value),performance,velocityEngine};
+ }
  const p=format==='hexboard.advanced.v2'?classicFromUnknown(value):physicalPresetFromUnknown(value);
- if(p.format==='hexboard.advanced.v2')return p;
- return p.sample.enabled&&p.sample.frames.length&&p.parameters[21]<=32767?p:{...p,sample:defaultSample()};
+ if(p.format==='hexboard.advanced.v2')return {...p,performance};
+ return {...p,performance,sample:p.sample.enabled&&p.sample.frames.length&&p.parameters[21]<=32767?p.sample:defaultSample()};
 }
 export function libraryFolder(value:string){return value.trim().split('/').map(v=>v.trim()).filter(Boolean).join('/').slice(0,120);}
 export function libraryEntry(value:unknown):LibraryPreset {

@@ -1,3 +1,4 @@
+import {defaultPerformance,publishPerformance,usePerformance} from './performanceSchema.ts';
 import {useEffect,useRef,useState} from 'react';
 import {useAutosave} from '../../editor/useAutosave.ts';
 import {writeStoredText} from '../../editor/autosave.ts';
@@ -35,7 +36,7 @@ function FolderChips({label,rows,folder,favorites,onFolder}:{label:string;rows:L
 
 /** `onUnsaved` reports whether the sound has changed since it was last saved or loaded, or never was. */
 export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy,onRename,onImportAsset,onUnsaved}:{onUnsaved?:(unsaved:boolean)=>void;preset:SoundPreset;client?:PhysicalSynthClient;disabled?:boolean;onLoad:(p:SoundPreset)=>Promise<void>;onDeviceLoad:(engine:number,name:string)=>Promise<void>;onBusy?:(v:boolean)=>void|Promise<void>;onRename:(name:string)=>void;onImportAsset?:(value:unknown)=>Promise<boolean>}){
- const engine=presetEngine(preset),label=engineName(engine);
+ const engine=presetEngine(preset),label=engineName(engine),performance=usePerformance();
  const [open,setOpen]=useState(false),[entries,setEntries]=useState<LibraryPreset[]>([]),[extra,setExtra]=useState<SoundPreset[]>([]),[identity,setIdentity]=useState(()=>readIdentity(engine)),[medium,setMedium]=useState<DeviceMedium>(0),[working,setWorking]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
  const [browserFolder,setBrowserFolder]=useState<string|null>(null),[browserQuery,setBrowserQuery]=useState(''),[factoryFolder,setFactoryFolder]=useState<string|null>(null),[factoryQuery,setFactoryQuery]=useState(''),[selected,setSelected]=useState<string[]>([]),[organizing,setOrganizing]=useState<LibraryPreset>(),[organizingDevice,setOrganizingDevice]=useState<DeviceRow>();
  const library=useDeviceLibrary(open?client:undefined,engine,medium);
@@ -53,9 +54,9 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
  useAutosave(()=>writeIdentity(engine,identity),[engine,identity]);
  useEffect(()=>{
   // Fingerprinting reads the whole sound (and any sample): wait for a pause in editing.
-  const timer=setTimeout(()=>{const next=soundSignature({...preset,name:presetName(preset.name)});setSignature(next);if(adopt.current&&next){adopt.current=false;setIdentity(v=>({...v,saved:next}));}},adopt.current?0:180);
+  const timer=setTimeout(()=>{const next=soundSignature({...preset,performance,name:presetName(preset.name)});setSignature(next);if(adopt.current&&next){adopt.current=false;setIdentity(v=>({...v,saved:next}));}},adopt.current?0:180);
   return()=>clearTimeout(timer);
- },[preset,adoptions]);
+ },[preset,performance,adoptions]);
  const unsaved=identity.saved!==undefined&&signature!==undefined&&signature!==identity.saved;
  const reportUnsaved=useRef(onUnsaved);reportUnsaved.current=onUnsaved;
  // A sound that was never saved or loaded is unsaved work too.
@@ -70,7 +71,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
  const run=(fn:()=>Promise<void>)=>void operation(fn);
  const mine=entries.filter(e=>presetEngine(e.preset)===engine),linked=mine.find(e=>e.id===link.browser);
  const factory:LibraryPreset[]=[...(engine===2?factoryPhysicalPresets:engine===7?factoryWavetablePresets:factoryClassicPresets.filter(p=>p.engine===engine)),...extra].map((p,i)=>({id:`factory-${i}`,preset:p,folder:'factoryBank' in p?p.factoryBank??'Factory':'Factory',favorite:false,updated:0}));
- const current=()=>storedPreset({...preset,name:presetName(preset.name)});
+ const current=()=>storedPreset({...preset,performance,name:presetName(preset.name)});
  // A device audition is only read back (with any PCM) when it is needed.
  const sound=async()=>pendingDevice.current&&client?storedPreset(await client.readSound(pendingDevice.current.name)):current();
  const refreshEntries=async()=>setEntries(await readLibrary());
@@ -97,15 +98,18 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
   setNotice(`Saved “${entry.preset.name}” in this browser${isPhysicalPreset(p)&&p.sample.enabled?', including its sample':''}.`);saved('browser');
  });
  const saveCurrentToHexBoard=()=>run(async()=>{
-  if(!client)return;let p=current();const path=libraryFolder(folder),d=link.device,rows=library.catalog?.rows??[];
-  // The sound this one was loaded from or last saved as is replaced only while
-  // it keeps that name: a new name makes a new sound and asks nothing. A name
-  // another sound in the folder already has asks about that one instead.
-  const linked=d&&d.folder===path?{slot:d.slot,medium:d.medium,name:rows.find(row=>row.id===d.slot)?.label.name??p.name}:undefined;
-  const clash=rows.find(row=>row.label.folder===path&&sameSoundName(row.label.name,p.name));
-  let replace=linked&&sameSoundName(linked.name,p.name)?linked:clash?{slot:clash.id,medium:clash.medium,name:clash.label.name}:undefined;
+  if(!client)return;let p=current();
+  p={...p,velocityEngine:(await client.status()).preset.velocityEngine};const path=libraryFolder(folder),base=deviceEngineBase(engine);
+  // Fetch the destination folder even when the preset library has not been opened.
+  const state=await client.presetCatalog(0,base,medium);
+  const storage=state.medium===2?2:1;
+  const target=(await client.presetFolders()).find(f=>f.mask&&libraryFolder(f.name)===path);
+  let rows:Pick<DeviceRow,'id'|'label'>[]=[];
+  if(target)await client.browsePresetFolder(base+32*target.index,storage,()=>{},r=>{rows=r;});
+  const clash=rows.find(row=>sameSoundName(row.label.name,p.name));
+  let replace=clash;
   if(replace){
-   const stored=replace.name;
+   const stored=replace.label.name;
    const choice=await askOverwrite(stored,`HexBoard Library · ${folderName(path)}`,p.name);
    if(!choice)return;
    if(choice==='new'){
@@ -113,12 +117,13 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
     p={...p,name:uniqueSoundName([...taken,stored],p.name)} as SoundPreset;replace=undefined;onRename(p.name);
    }
   }
-  const kept=replace,favorite=!!kept&&!!library.catalog?.rows.find(row=>row.id===kept.slot)?.label.favorite;
-  const r=await client.saveDevicePreset(p,kept?kept.slot:deviceEngineBase(engine),{name:p.name,folder:path,favorite},kept?kept.medium:medium,undefined,!kept);
+  const kept=replace,favorite=!!kept?.label.favorite;
+  const r=await client.saveDevicePreset(p,kept?.id??base,{name:p.name,folder:path,favorite},storage,undefined,!kept);
   updateIdentity({folder:path,link:{...link,device:{slot:r.slot,folder:path,medium:r.medium===2?2:1}},saved:soundSignature(p)});await library.refresh([folderOf(r.slot)]);setNotice(`Saved “${p.name}” to the HexBoard ${r.medium===2?'SD card':'internal flash'}.`);saved('device');
  });
- const loadBrowser=async(row:LibraryPreset)=>{pendingDevice.current=undefined;await onLoad(storedPreset(row.preset));updateIdentity({folder:row.folder,link:{browser:row.id}});adoptLoaded();setNotice(`Loaded ${row.preset.name}.`);};
- const loadFactory=async(row:LibraryPreset)=>{pendingDevice.current=undefined;await onLoad(storedPreset(row.preset));updateIdentity({folder:'',link:{}});adoptLoaded();setNotice(`Loaded ${row.preset.name}. Save it to keep your changes.`);};
+ const loadLocal=async(p:SoundPreset)=>{await onLoad(p);if(client)await client.recallPerformance(p);else publishPerformance(p.performance??defaultPerformance());};
+ const loadBrowser=async(row:LibraryPreset)=>{pendingDevice.current=undefined;await loadLocal(storedPreset(row.preset));updateIdentity({folder:row.folder,link:{browser:row.id}});adoptLoaded();setNotice(`Loaded ${row.preset.name}.`);};
+ const loadFactory=async(row:LibraryPreset)=>{pendingDevice.current=undefined;await loadLocal(storedPreset(row.preset));updateIdentity({folder:'',link:{}});adoptLoaded();setNotice(`Loaded ${row.preset.name}. Save it to keep your changes.`);};
  const loadDevice=async(r:DeviceRow)=>{const s=await client!.presetCatalog(2,r.id,r.medium);pendingDevice.current={engine:r.label.engine,name:r.label.name};updateIdentity({folder:r.label.folder,link:{device:{slot:r.id,folder:r.label.folder,medium:r.medium}}});setNotice(`Loaded ${r.label.name} in ${(s.elapsedMs/1000).toFixed(2)} s.`);};
  const loadFavorite=async(f:DeviceFavorite)=>{
   const s=await client!.presetCatalog(2,f.slot,f.medium);pendingDevice.current={engine:f.engine,name:f.name};
