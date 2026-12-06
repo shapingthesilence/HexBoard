@@ -1,15 +1,39 @@
 // Offline asset preparation; runtime imports only the generated PCM JSON.
 import {readFile,writeFile} from 'node:fs/promises';import {createHash} from 'node:crypto';
-import {StbVorbis} from 'stb-vorbis';
 import {preparePcmChannels,sampleChecksum} from '../src/advanced/synth/sampleEditing.ts';
 const base=new URL('../src/advanced/synth/attack-samples/',import.meta.url),sources=JSON.parse(await readFile(new URL('sources.json',base),'utf8'));
-await StbVorbis.ready;const output=[],sampleRate=32000,maxFrames=sampleRate*.256;
+// An attack holds 8192 words at 32 kHz: 256 ms mono, or 128 ms stereo.
+const sampleRate=32000,maxWords=8192,output=[];
+function decodeWav(bytes){
+ const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),tag=at=>String.fromCharCode(...bytes.subarray(at,at+4));
+ if(tag(0)!=='RIFF'||tag(8)!=='WAVE')throw Error('Not a WAV file');
+ let format,data;
+ for(let at=12;at+8<=bytes.length;){const size=view.getUint32(at+4,true);if(tag(at)==='fmt ')format=at+8;else if(tag(at)==='data')data={at:at+8,size:Math.min(size,bytes.length-at-8)};at+=8+size+(size&1);}
+ if(format===undefined||!data)throw Error('WAV has no audio');
+ let kind=view.getUint16(format,true);const count=view.getUint16(format+2,true),rate=view.getUint32(format+4,true),bits=view.getUint16(format+14,true),step=bits/8;
+ if(kind===0xfffe)kind=view.getUint16(format+24,true);
+ if(!count||!((kind===1&&[16,24,32].includes(bits))||(kind===3&&bits===32)))throw Error('Unsupported WAV encoding');
+ const frames=Math.floor(data.size/(step*count)),channels=Array.from({length:count},()=>new Float32Array(frames));
+ for(let i=0;i<frames;++i)for(let ch=0;ch<count;++ch){const at=data.at+(i*count+ch)*step;
+  channels[ch][i]=kind===3?view.getFloat32(at,true):bits===16?view.getInt16(at,true)/32768:bits===32?view.getInt32(at,true)/2147483648:((view.getUint8(at)|view.getUint8(at+1)<<8|view.getInt8(at+2)<<16)/8388608);}
+ return {sampleRate:rate,channels};
+}
+// Windowed-sinc resampling with the cutoff below the lower of the two Nyquist rates.
+function resample(source,from){
+ const ratio=from/sampleRate,cutoff=.45/Math.max(1,ratio),count=Math.floor(source.length/ratio),radius=32;
+ return Float32Array.from({length:count},(_,i)=>{const at=i*ratio,center=Math.floor(at);let sum=0,weight=0;
+  for(let j=center-radius;j<=center+radius;++j){const d=j-at;if(Math.abs(d)>radius)continue;const x=2*Math.PI*cutoff*d,w=(d?Math.sin(x)/x:1)*(.5+.5*Math.cos(Math.PI*d/radius));sum+=(source[j]??0)*w;weight+=w;}
+  return weight?sum/weight:0;});
+}
 for(const row of sources){
- const bytes=await readFile(new URL('sources/'+row.file,base));if(createHash('sha256').update(bytes).digest('hex')!==row.sha256)throw Error('Changed attack source '+row.file);
- const decoded=StbVorbis.decode(bytes),mono=Float32Array.from(decoded.channels[0],(_,i)=>decoded.channels.reduce((s,c)=>s+c[i],0)/decoded.channels.length);
- const peak=mono.reduce((p,v)=>Math.max(p,Math.abs(v)),0);let onset=mono.findIndex(v=>Math.abs(v)>peak*.015);onset=Math.max(0,onset-Math.round(decoded.sampleRate*.001));
- const ratio=decoded.sampleRate/sampleRate,cutoff=.45/Math.max(1,ratio),count=Math.min(maxFrames,Math.floor((mono.length-onset)/ratio)),radius=32;
- const resampled=Float32Array.from({length:count},(_,i)=>{const at=onset+i*ratio,center=Math.floor(at);let sum=0,weight=0;for(let j=center-radius;j<=center+radius;++j){const d=j-at;if(Math.abs(d)>radius)continue;const x=2*cutoff*d,k=2*cutoff*(Math.abs(x)<1e-10?1:Math.sin(Math.PI*x)/(Math.PI*x))*(.5+.5*Math.cos(Math.PI*d/radius));weight+=k;if(j>=0&&j<mono.length)sum+=mono[j]*k;}return sum/weight;});
- const frames=preparePcmChannels([resampled],sampleRate,true,1,5);output.push({name:row.name,frames,source:row,crc:sampleChecksum(frames)});console.log(`${row.name}: ${frames.length} frames / ${(frames.length/(sampleRate/1000)).toFixed(1)} ms`);
+ const bytes=await readFile(new URL('sources/'+encodeURIComponent(row.file),base));if(createHash('sha256').update(bytes).digest('hex')!==row.sha256)throw Error('Changed attack source '+row.file);
+ const wav=decodeWav(bytes);let channels=wav.channels.slice(0,2).map(c=>resample(c,wav.sampleRate));
+ // Stereo while both channels fit; a sample too long for that is mixed to mono, then trimmed to the limit.
+ if(channels.length===2&&channels[0].length*2>maxWords)channels=[Float32Array.from(channels[0],(v,i)=>(v+channels[1][i])/2)];
+ channels=channels.map(c=>c.subarray(0,Math.floor(maxWords/channels.length)));
+ // The import editor's own DC removal, normalization and closing fade; the start is left as recorded.
+ const frames=preparePcmChannels(channels,sampleRate,true,0,2),encoding=channels.length===2?2:1;
+ output.push({name:row.name,frames,encoding,source:row,crc:sampleChecksum(frames)});
+ console.log(`${row.name}: ${channels.length===2?'stereo':'mono'}, ${frames.length} words, ${(channels[0].length/sampleRate*1000).toFixed(1)} ms`);
 }
 await writeFile(new URL('factory-attacks.json',base),JSON.stringify(output)+'\n');

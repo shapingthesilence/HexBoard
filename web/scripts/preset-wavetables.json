@@ -1,0 +1,56 @@
+[
+  {
+    "name": "CrushGtr",
+    "group": "MP Presets",
+    "path": "web/public/advanced-wavetables/crushgtr.wav",
+    "options": {
+      "reduction": "nearest"
+    }
+  },
+  {
+    "name": "Bob The Ripper",
+    "group": "MP Presets",
+    "path": "web/public/advanced-wavetables/bob-the-ripper.wav",
+    "options": {
+      "removeDc": false,
+      "smoothFrames": false,
+      "reduction": "blend"
+    }
+  },
+  {
+    "name": "ObjektBell",
+    "group": "MP Presets",
+    "path": "web/public/advanced-wavetables/objektbell.wav",
+    "options": {}
+  },
+  {
+    "name": "Cruzty Saw Lead",
+    "group": "MP Presets",
+    "path": "web/public/advanced-wavetables/cruzty-saw-lead.wav",
+    "options": {
+      "removeDc": false,
+      "normalization": "preserve",
+      "reduction": "blend"
+    }
+  },
+  {
+    "name": "Idiomas",
+    "group": "MP Presets",
+    "path": "web/public/advanced-wavetables/idiomas.wav",
+    "options": {
+      "reduction": "nearest"
+    }
+  },
+  {
+    "name": "PWM Squine",
+    "group": "MP Presets",
+    "path": "web/public/advanced-wavetables/pwm-squine.wav",
+    "options": {
+      "normalization": "preserve",
+      "removeDc": false,
+      "channel": "left",
+      "reduction": "blend",
+      "smoothFrames": false
+    }
+  }
+]

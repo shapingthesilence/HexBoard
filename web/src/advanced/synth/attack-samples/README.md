@@ -1,13 +1,16 @@
 # Wavetable attack recordings
 
-Six sounds from Kenney’s [Impact Sounds](https://kenney.nl/assets/impact-sounds),
-licensed CC0 1.0. Original license included as `LICENSE.txt`. The official download
-was unavailable; the unchanged OGGs were obtained from the pinned public mirror
-recorded in `sources.json`, checked against its Git blobs and SHA-256 digests.
+The seventeen default attack layers are the WAVs of the *Attack Layers 1*
+collection, supplied by the HexBoard project for its default sounds. They are
+kept unchanged in `sources/`, with their SHA-256 digests in `sources.json`.
 
-`npm run generate:attack-samples` decodes the vendored OGGs, mixes to mono,
-removes leading silence, filters/resamples to 16 kHz, trims to at most 256 ms,
-then uses the same DC removal, normalization and fades as the import editor.
-Generated PCM and provenance live in `factory-attacks.json`. Source files are
-kept for reproducible offline generation; neither decoder nor source OGGs enter
-the audio firmware or runtime bundle. Only one selected clip occupies board SRAM.
+`npm run generate:attack-samples` resamples each WAV to 32 kHz and applies the
+import editor's own DC removal, normalization and closing fade. An attack holds
+8192 words: a layer of 128 ms or less stays stereo, and a longer one is mixed
+to mono (256 ms at most). Generated PCM and provenance live in
+`factory-attacks.json`. The source WAVs are kept for reproducible offline
+generation; they do not enter the audio firmware or the runtime bundle. Only
+one selected clip occupies board SRAM.
+
+The default Wavetable sounds carry their own attacks, as their author imported
+them, in `../factory-wavetable-presets.json`.

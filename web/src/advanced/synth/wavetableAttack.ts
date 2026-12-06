@@ -1,5 +1,5 @@
 import recordings from './attack-samples/factory-attacks.json';
-import {preparePcmChannels,sampleChecksum} from './sampleEditing.ts';
+import {sampleChecksum} from './sampleEditing.ts';
 export {sampleChecksum};
 export const attackRate=32000, legacyAttackRate=16000, maxAttackWords=8192;
 export const AttackEncoding={Mono16:0,Mono32:1,Stereo32:2} as const;
@@ -44,11 +44,6 @@ export function upgradeLegacyAttack(sample:AttackSample):AttackSample{
 export const attackRootHz=261.625565,builtInAttackRootHz=[220,900,220],attackPitchRange=3600,attackPitchCentre=32768;
 export const attackPitchCents=(word:number)=>Math.max(-1,Math.min(1,(word-attackPitchCentre)/32767))*attackPitchRange;
 export const attackPitchWord=(cents:number)=>Math.round(attackPitchCentre+Math.max(-1,Math.min(1,cents/attackPitchRange))*32767);
-function texture(name:string,kind:number):AttackSample{
- let random=0x6d2b79f5,low=0;const n=kind===2?8192:4096;
- const pcm=Float32Array.from({length:n},(_,i)=>{random^=random<<13;random^=random>>>17;random^=random<<5;const noise=(random|0)/2147483648,t=i/attackRate;low+=.09*(noise-low);
-  return kind===0?(noise-low)*Math.exp(-t/ .018)*(i%166<22?.9:.15):kind===1?Math.round(noise*4)/4*Math.exp(-t/.032)*Math.sin(2*Math.PI*1370*t):(.6*Math.sin(2*Math.PI*(550*t+3000*t*t))+.4*noise)*(i/n)**2;
- });
- return {name,frames:preparePcmChannels([pcm],attackRate,true,kind===2?20:1,4),encoding:AttackEncoding.Mono32};
-}
-export const factoryAttackSamples=[texture('Paper grain',0),texture('Digital grit',1),texture('Reverse shimmer',2),...recordings.map(({name,frames})=>({name,frames,encoding:AttackEncoding.Mono32}))];
+/** The default attack layers (see attack-samples/README.md): stereo where the
+ * layer is short enough for it, mono otherwise. */
+export const factoryAttackSamples:AttackSample[]=recordings.map(({name,frames,encoding})=>({name,frames,encoding:encoding as AttackEncoding}));

@@ -91,5 +91,101 @@
     "sourceFrames": 28,
     "sourceFrameSize": 2048,
     "options": {}
+  },
+  {
+    "id": "factory:bob-the-ripper",
+    "name": "Bob The Ripper",
+    "group": "MP Presets",
+    "crc": 705942516,
+    "file": "bob-the-ripper",
+    "source": "web/public/advanced-wavetables/bob-the-ripper.wav",
+    "sourceSha256": "afb13fcbbfd4396789470e1726bcd33d6156f48947a7cd03795d40bd48f2f987",
+    "sourcePrecision": "original WAV",
+    "sourceFrames": 254,
+    "sourceFrameSize": 2048,
+    "options": {
+      "removeDc": false,
+      "smoothFrames": false,
+      "reduction": "blend"
+    }
+  },
+  {
+    "id": "factory:crushgtr",
+    "name": "CrushGtr",
+    "group": "MP Presets",
+    "crc": 2684355579,
+    "file": "crushgtr",
+    "source": "web/public/advanced-wavetables/crushgtr.wav",
+    "sourceSha256": "033872744dc678d07fa3e1a811ecd998c850501c053ae9d3461522978978a314",
+    "sourcePrecision": "original WAV",
+    "sourceFrames": 256,
+    "sourceFrameSize": 2048,
+    "options": {
+      "reduction": "nearest"
+    }
+  },
+  {
+    "id": "factory:cruzty-saw-lead",
+    "name": "Cruzty Saw Lead",
+    "group": "MP Presets",
+    "crc": 2525755759,
+    "file": "cruzty-saw-lead",
+    "source": "web/public/advanced-wavetables/cruzty-saw-lead.wav",
+    "sourceSha256": "5be27ea1cc5632436a7a1adff2619ab662b917c71fddb0adf8e18deaf115c963",
+    "sourcePrecision": "original WAV",
+    "sourceFrames": 1,
+    "sourceFrameSize": 2048,
+    "options": {
+      "removeDc": false,
+      "normalization": "preserve",
+      "reduction": "blend"
+    }
+  },
+  {
+    "id": "factory:idiomas",
+    "name": "Idiomas",
+    "group": "MP Presets",
+    "crc": 2377229488,
+    "file": "idiomas",
+    "source": "web/public/advanced-wavetables/idiomas.wav",
+    "sourceSha256": "df813d53b93dbd9b04a2c72f9eba35f34725e82436456b3451b1a71502c35823",
+    "sourcePrecision": "original WAV",
+    "sourceFrames": 255,
+    "sourceFrameSize": 2048,
+    "options": {
+      "reduction": "nearest"
+    }
+  },
+  {
+    "id": "factory:objektbell",
+    "name": "ObjektBell",
+    "group": "MP Presets",
+    "crc": 3552165136,
+    "file": "objektbell",
+    "source": "web/public/advanced-wavetables/objektbell.wav",
+    "sourceSha256": "396b35846bd02b351fc45343da09573ece407499ee8cf67c5636bd767e440f12",
+    "sourcePrecision": "original WAV",
+    "sourceFrames": 255,
+    "sourceFrameSize": 2048,
+    "options": {}
+  },
+  {
+    "id": "factory:pwm-squine",
+    "name": "PWM Squine",
+    "group": "MP Presets",
+    "crc": 1987238192,
+    "file": "pwm-squine",
+    "source": "web/public/advanced-wavetables/pwm-squine.wav",
+    "sourceSha256": "d97afe2a6458f9c7fb2ae417cb50df8c1daeeaf1788dbe5892d441cf34d5958c",
+    "sourcePrecision": "original WAV",
+    "sourceFrames": 248,
+    "sourceFrameSize": 2048,
+    "options": {
+      "normalization": "preserve",
+      "removeDc": false,
+      "channel": "left",
+      "reduction": "blend",
+      "smoothFrames": false
+    }
   }
 ]

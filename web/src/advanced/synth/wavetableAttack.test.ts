@@ -46,9 +46,11 @@ it('generates the built-in attacks for the browser audition as the board does',(
  // The puff ends silent after 40 ms.
  expect(puff[1791]).toBe(0);
 });
-it('bounds short samples and keeps contrasting deterministic textures',()=>{
- for(const sample of factoryAttackSamples){expect(validateAttack(sample)).toEqual(sample);expect(sample.frames.length).toBeLessThanOrEqual(maxAttackWords);expect(sample.frames[0]).toBe(0);expect(sample.frames.at(-1)).toBe(0);}
- expect(new Set(factoryAttackSamples.map(s=>sampleChecksum(s.frames))).size).toBe(9);
+it('bounds the default attack layers: stereo while they fit, mono when longer',()=>{
+ for(const sample of factoryAttackSamples){expect(validateAttack(sample)).toEqual(sample);expect(sample.frames.length).toBeLessThanOrEqual(maxAttackWords);expect(sample.frames.at(-1)).toBe(0);}
+ expect(new Set(factoryAttackSamples.map(s=>sampleChecksum(s.frames))).size).toBe(17);
+ expect(factoryAttackSamples.filter(s=>s.encoding===AttackEncoding.Stereo32).map(s=>s.name)).toEqual(['Bell','Mercury Leak','Micro Pipe','Micro Plastic','WNoise Pluck','Wood','Zap']);
+ expect(factoryAttackSamples.filter(s=>s.encoding!==AttackEncoding.Stereo32).every(s=>s.encoding===AttackEncoding.Mono32&&s.frames.length===8000)).toBe(true);
  expect(()=>validateAttack({name:'long',frames:Array(4097).fill(0)})).toThrow();expect(()=>validateAttack({name:'bad',frames:Array(100).fill(40000)})).toThrow();
 });
 it('reuses the import editor with short one-shot controls and preserves the string editor',()=>{

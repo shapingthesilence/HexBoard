@@ -3,7 +3,7 @@ import {validateMono, type MonoConfig} from './mono.ts';
 import {curveBend, curveWord, envelopeCurve, linearCurveWord} from './envelopeCurve.ts';
 import {defaultFx,validateFx,fxSharedRow,fxShared,type FxRack,modulationSeconds} from './schema.ts';
 import {validBypassed, type BypassedRoutes} from './schema.ts';
-import tableManifest from './wavetable/factory.json';
+import factoryPresets from './factory-wavetable-presets.json';
 import {fxRoutePatch} from './fxRouting.ts';
 import {signedCents} from './valueEntry.ts';
 // Wavetable patch: mirrors Advanced src/synth/wavetable_patch.h. Normalized U16
@@ -45,7 +45,9 @@ export const curveNodes = 8, curveWords = 1 + 3 * curveNodes;
 export const parameterCount = 152, modSettingCount = 18, legacyRouteCount = 16;
 export const wavetableCapacityUs = 2873, wavetableRouteUs = 8;
 export const wavetableFixedControlUs = 460;
-const routeCapacity = legacyRouteCount+Math.floor((wavetableCapacityUs-wavetableFixedControlUs)/wavetableRouteUs);
+// Route slots a sound can hold on the board (WavetableSynth::kRoutes). The DSP
+// estimate is what limits modulation in practice; this is storage.
+const routeCapacity = 64;
 /** Parameters a sound had before the drawn curves (v13 and earlier). */
 const curvelessCount = 102;
 export const isCurveWord = (id: number) => id >= P.WarpCurve && id < parameterCount;
@@ -441,47 +443,7 @@ export const wavetableParameters: ParameterInfo[] = [
 ];
 export function warpAmountDescription(mode: number, v: number) { return mode === Warp.Sync ? `×${(1 + 7 * v / 65535).toFixed(2)} sync` : pct(v); }
 
-// Factory sounds: each stays valid and within the measured combined workload.
-const preset = (name: string, values: Record<number, number>, routes: WavetableRoute[] = [], mod?: [Record<number, number>?, Record<number, number>?], effects: FxRack = wavetableDefaultFx()): WavetablePreset => {
-  const p: WavetablePatch & {effects: FxRack; table?: {id:string;name:string}} = {...initialWavetable(), effects};
-  for (const [id, v] of Object.entries(values)) p.parameters[Number(id)] = v;
-  p.routes = Array.from({length: legacyRouteCount}, (_, i) => routes[i] ? {...routes[i]} : unused());
-  mod?.forEach((m, bank) => { if (m) for (const [id, v] of Object.entries(m)) p.mod[bank][Number(id)] = v; });
-  return wavetablePreset(name, p);
-};
-const o = optionValue;
-// Ensemble rack: voices 0 Duo / 1 Quad, at the default mix and rate.
-const ensembleRack = (voices: number, width = 52000): FxRack => { const f = wavetableDefaultFx(); f.values[6] = [32768, width, voices, 32768]; return f; };
-const tableSound=(sound:WavetablePreset,file:string)=>{const table=tableManifest.find(t=>t.file===file)!;const parameters=[...sound.parameters];parameters[P.TableLow]=table.crc&65535;parameters[P.TableHigh]=table.crc>>>16;return {...sound,parameters,table:{id:table.id,name:table.name}};};
-const centsValue=(cents:number)=>Math.round(32768+Math.max(-1,Math.min(1,cents/2400))*32767);
-const partialRatios=(ratios:[number,number][])=>Object.fromEntries(ratios.flatMap(([n,d],j)=>[[P.Partial1Num+j*7,n],[P.Partial1Den+j*7,d]]));
-function attackSound(sound:WavetablePreset,attack:AttackSample):WavetablePreset{
- const parameters=[...sound.parameters],crc=sampleChecksum(attack.frames);parameters[P.AttackFrames]=attackDescriptor(attack);parameters[P.AttackCrcLow]=crc&65535;parameters[P.AttackCrcHigh]=crc>>>16;parameters[P.TransientShape]=optionValue(P.TransientShape,3);return {...sound,parameters,attack};
-}
-export const factoryWavetablePresets: WavetablePreset[] = [
-  wavetablePreset('Pressure Scan', initialWavetable()),
-  attackSound(preset('Grain Keys',{[P.Unison]:0,[P.Level]:38000,[P.Frame]:7000,[P.Transient]:27000,[P.AmpAttack]:0,[P.AmpDecay]:39000,[P.AmpSustain]:24000},[{source:S.Pressure,destination:P.Frame,depth:26000},{source:S.Velocity,destination:P.Transient,depth:14000}]),factoryAttackSamples[0]),
-  attackSound(preset('Digital Edge',{[P.Unison]:o(P.Unison,1),[P.Level]:37000,[P.Frame]:28000,[P.Transient]:32000,[P.Osc2RatioNum]:3,[P.Osc2RatioDen]:2,[P.PhaseMod]:3500,[P.AmpAttack]:0},[{source:S.Pressure,destination:P.Frame,depth:16000},{source:S.Pressure,destination:P.PhaseMod,depth:9000}]),factoryAttackSamples[1]),
-  attackSound(preset('Shimmer Bloom',{[P.Unison]:o(P.Unison,1),[P.Level]:36000,[P.Frame]:21000,[P.Transient]:34000,[P.Resonator]:o(P.Resonator,1),[P.BodyMotion]:o(P.BodyMotion,3),[P.ResonatorMix]:22000,[P.ResonatorTune]:20000,[P.AmpAttack]:27000},[{source:S.Pressure,destination:P.Frame,depth:24000},{source:S.Lfo1,destination:P.ResonatorTune,depth:10000}]),factoryAttackSamples[2]),
-  tableSound(preset('Pressure Prism',{[P.Level]:37000,[P.Unison]:o(P.Unison,1),[P.UnisonMode]:o(P.UnisonMode,1),[P.BeatRate]:14000,[P.Frame]:16000,[P.Brightness]:49000,[P.Osc2RatioNum]:2,[P.PhaseMod]:2500,[P.Resonator]:o(P.Resonator,1),[P.BodyMotion]:o(P.BodyMotion,3),[P.ResonatorTune]:20000,[P.ResonatorMix]:30000,[P.BodyLevel]:18000,[P.BodyAir]:36000,[P.NaturalTuned]:56000,[P.AmpAttack]:6500,[P.AmpDecay]:39000,[P.AmpSustain]:14000,[P.AmpRelease]:39000},
-    [{source:S.Pressure,destination:P.Frame,depth:16000},{source:S.Pressure,destination:P.ResonatorTune,depth:19000},{source:S.Pressure,destination:P.ResonatorDecay,depth:10000}]),'harshdigitalbois'),
-  tableSound(preset('Wood Circuit',{[P.Level]:38000,[P.Unison]:0,[P.Frame]:7000,[P.Brightness]:38000,[P.Resonator]:o(P.Resonator,2),[P.ResonatorMix]:36000,[P.BodyLevel]:11000,[P.BodyAir]:24000,[P.NaturalTuned]:56000,[P.ResonatorDecay]:38000,[P.AmpAttack]:0,[P.AmpDecay]:33000,[P.AmpSustain]:4000,[P.AmpRelease]:30000},
-    [{source:S.Pressure,destination:P.Frame,depth:14000},{source:S.Pressure,destination:P.ResonatorDecay,depth:12000},{source:S.Velocity,destination:P.ResonatorMix,depth:5000}],undefined,defaultFx()),'rustyblade'),
-  tableSound(preset('Liquid Intervals',{[P.Level]:34000,[P.Unison]:o(P.Unison,2),[P.UnisonMode]:o(P.UnisonMode,1),[P.BeatRate]:18000,[P.Frame]:7000,[P.Brightness]:53000,[P.Resonator]:o(P.Resonator,3),[P.BodyMotion]:o(P.BodyMotion,2),[P.ResonatorMix]:36000,[P.BodyLevel]:35000,[P.BodyAir]:29000,[P.NaturalTuned]:65535,[P.ResonatorTune]:6000,[P.ResonatorDecay]:51000,[P.AmpAttack]:36500,[P.AmpSustain]:53000,[P.AmpRelease]:46500,...partialRatios([[1,1],[159,100],[273,100],[463,100]])},
-    [{source:S.Pressure,destination:P.Frame,depth:30000},{source:S.Pressure,destination:P.ResonatorDecay,depth:7000},{source:S.Lfo1,destination:P.ResonatorTune,depth:3500}],[{8:18000}]),'vowels'),
-  preset('Ratio Cloud',{[P.Level]:36000,[P.Frame]:25000,[P.Unison]:o(P.Unison,2),[P.UnisonMode]:o(P.UnisonMode,1),[P.BeatRate]:22000,[P.Resonator]:o(P.Resonator,3),[P.BodyMotion]:o(P.BodyMotion,3),[P.ResonatorMix]:25000,[P.BodyLevel]:18000,[P.ResonatorTune]:16000,[P.NaturalTuned]:65535,...partialRatios([[1,1],[3,2],[3,1],[6,1]])},
-    [{source:S.Pressure,destination:P.Frame,depth:22000},{source:S.Lfo1,destination:P.ResonatorTune,depth:9000}],[{8:15000}]),
-  preset('Ratio FM Keys',{[P.Level]:37000,[P.Unison]:0,[P.Frame]:5000,[P.Osc2RatioNum]:3,[P.Osc2RatioDen]:2,[P.PhaseMod]:7000,[P.AmpAttack]:0,[P.AmpDecay]:40000,[P.AmpSustain]:10000,[P.AmpRelease]:34000},
-    [{source:S.Pressure,destination:P.PhaseMod,depth:13000},{source:S.Pressure,destination:P.Frame,depth:12000}],undefined,defaultFx()),
-  preset('Glass Pad', {[P.Frame]: 9000, [P.FrameSpread]: 26000, [P.Unison]: o(P.Unison, 4), [P.Detune]: 30000, [P.Brightness]: 52000, [P.Cutoff]: 52000, [P.Resonance]: resonanceFromLinear(9000), [P.AmpAttack]: 40000, [P.AmpRelease]: 48000},
-    [{source: S.Pressure, destination: P.Frame, depth: 30000}, {source: S.Lfo1, destination: P.FrameSpread, depth: 12000}], [{8: 15000}],
-    fxRoutePatch(ensembleRack(1, 62000), 25, 3, 20000)),
-  preset('Bend Lead', {[P.Frame]: 30000, [P.Unison]: o(P.Unison, 2), [P.Detune]: 14000, [P.WarpMode]: o(P.WarpMode, Warp.BendUp), [P.WarpAmount]: 22000, [P.Cutoff]: 47000, [P.Resonance]: resonanceFromLinear(22000), [P.AmpAttack]: 0, [P.AmpSustain]: 56000},
-    [{source: S.Pressure, destination: P.WarpAmount, depth: 38000}, {source: S.Lfo1, destination: P.WarpAmount, depth: 6000}, {source: S.Velocity, destination: P.Cutoff, depth: 9000}, {source: S.Env1, destination: P.Cutoff, depth: 22464}], [{0: 0, 1: 30000, 2: 0, 3: 26000, 8: 33000}]),
-  preset('Sync Bass', {[P.Frame]: 44000, [P.Unison]: 0, [P.WarpMode]: o(P.WarpMode, Warp.Sync), [P.WarpAmount]: 9000, [P.Sub]: 42000, [P.Cutoff]: 38000, [P.Resonance]: resonanceFromLinear(16000), [P.KeyTrack]: 30000, [P.AmpAttack]: 0, [P.AmpDecay]: 34000, [P.AmpSustain]: 46000, [P.AmpRelease]: 26000},
-    [{source: S.Pressure, destination: P.WarpAmount, depth: 36000}, {source: S.Env1, destination: P.WarpAmount, depth: 14000}, {source: S.Env1, destination: P.Cutoff, depth: 38464}], [{0: 0, 1: 31000, 2: 0, 3: 28000}], defaultFx()),
-  preset('Bell Keys', {[P.AmpDecayCurve]: curveWord(-.5), [P.AmpReleaseCurve]: curveWord(-.4), [P.Frame]: 6000, [P.Unison]: o(P.Unison, 1), [P.Detune]: 9000, [P.Transient]: 30000, [P.TransientShape]: o(P.TransientShape, 1), [P.Resonator]: o(P.Resonator, 1), [P.ResonatorMix]: 34000, [P.ResonatorDecay]: 42000, [P.AmpAttack]: 0, [P.AmpDecay]: 46000, [P.AmpSustain]: 12000, [P.AmpRelease]: 44000},
-    [{source: S.Velocity, destination: P.Transient, depth: 24000}, {source: S.Pressure, destination: P.ResonatorDecay, depth: 18000}, {source: S.Pressure, destination: P.Frame, depth: 16000}]),
-  preset('Breath Choir', {[P.Frame]: 3000, [P.FrameSpread]: 14000, [P.Unison]: o(P.Unison, 4), [P.Detune]: 20000, [P.Noise]: 15000, [P.Transient]: 20000, [P.TransientShape]: o(P.TransientShape, 2), [P.FilterMode]: o(P.FilterMode, 1), [P.Cutoff]: 41000, [P.Resonance]: resonanceFromLinear(26000), [P.AmpAttack]: 43000, [P.AmpRelease]: 46000},
-    [{source: S.Pressure, destination: P.Cutoff, depth: 14000}, {source: S.Lfo1, destination: P.Cutoff, depth: 3500}, {source: S.Pressure, destination: P.Noise, depth: 12000}], [{8: 31000}], ensembleRack(1)),
-];
+// Default sounds: the MP preset collection, in its author's order. Each sound
+// carries its own attack sample; tables are named by their factory id. The
+// file is read through the same validation and upgrades as any saved sound.
+export const factoryWavetablePresets: WavetablePreset[] = (factoryPresets as unknown[]).map(wavetableFromUnknown);
