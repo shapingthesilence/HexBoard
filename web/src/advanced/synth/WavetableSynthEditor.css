@@ -244,8 +244,6 @@
 /* The pencil that opens an editor over a picture: the accent colour, so it reads as the way in. */
 .wavetable-editor .wt-edit { color: var(--brand); border: 1px solid var(--brand); box-shadow: 0 1px 4px rgb(0 0 0 / .35); }
 .wavetable-editor .wt-edit:hover:not(:disabled), .wavetable-editor .wt-edit:focus-visible { background: var(--brand); color: var(--surface-raised); }
-/* Six knobs and the Movement menu on one row: the menu's column is wide enough to read. */
-.wavetable-editor .wt-stage .knob-bank.wt-resonator-bank { grid-template-columns: repeat(6, minmax(0, 1fr)) minmax(112px, 1.8fr); }
-.wavetable-editor .wt-resonator-bank .wt-body-movement { justify-self: stretch; }
-.wavetable-editor .wt-body-movement { display: grid; align-content: center; gap: 3px; min-width: 0; font-size: 11px; }
+/* The Movement menu takes the blank cells after Air; the knobs keep the bank's own layout. */
+.wavetable-editor .wt-stage .knob-bank .wt-body-movement { grid-column: span 2; justify-self: stretch; align-self: center; display: grid; gap: 3px; min-width: 0; padding: 0 4px; font-size: 11px; }
 .wavetable-editor .wt-body-movement select { width: 100%; min-width: 0; font-size: 11px; }
