@@ -45,3 +45,11 @@ export function usePerformance(){return useSyncExternalStore(subscribePerformanc
 
 export function publishPerformanceState(state:PerformanceState){updatePerformance(state.config,state.bpm10);}
 export function usePerformanceTempo(){return useSyncExternalStore(subscribePerformance,()=>actualTempo10,()=>actualTempo10);}
+
+let velocityEngine:0|1|2|3|4=0;
+export function publishPerformanceVelocity(value:typeof velocityEngine){
+ if(velocityEngine===value)return;
+ velocityEngine=value;
+ listeners.forEach(listener=>listener());
+}
+export function usePerformanceVelocity(){return useSyncExternalStore(subscribePerformance,()=>velocityEngine,()=>velocityEngine);}

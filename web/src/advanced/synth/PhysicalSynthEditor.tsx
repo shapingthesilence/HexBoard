@@ -53,12 +53,12 @@ function PadLabels({corners,x,y}:{corners:[string,string,string,string];x:string
  return <><span className="pad-corner top-left">{corners[0]}</span><span className="pad-corner top-right">{corners[1]}</span><span className="pad-corner bottom-left">{corners[2]}</span><span className="pad-corner bottom-right">{corners[3]}</span><span className="pad-axis-x">{x}</span><span className="pad-axis-y">{y}</span></>;
 }
 export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoaded,away,incoming }: { transport?: MidiTransport;advanced?:boolean;onDeviceEngineLoaded?:(engine:2|4|5|7)=>void;away?:string;incoming?:SoundPreset }) {
-  const routeBypass=useBypassedRoutes();
   const performance=usePerformance(),performanceTempo=usePerformanceTempo();
   const [client, setClient] = useState<PhysicalSynthClient>();
   const [connectionAttempt, setConnectionAttempt] = useState(0);
   const retainedDraft = useRef(false);
   const {value:preset,set:setPreset,reset:resetPreset,replace:replacePreset,undo,redo,canUndo,canRedo,begin:beginEdit,end:endEdit} = useEditHistory<PhysicalPreset>(() => {const draft=incoming&&isPhysicalPreset(incoming)?incoming:readDraft();retainedDraft.current=!!draft;return draft??physicalPresetFromUnknown(initialPreset);},samePhysicalSound);
+  const routeBypass=useBypassedRoutes(`strings:${preset.name}`);
   const root = useRef<HTMLElement>(null);
   const [visual] = useState(() => new PhysicalPreview(preset));
   const name=preset.name;
@@ -142,14 +142,14 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   const queue = (key: string, update: () => Promise<PhysicalState>) => { if (client && ready) edits.current.set(key, update); };
   const operation = async (run: () => Promise<PhysicalState>,label="Updating synth…") => {
     setOperationLabel(label);setFailed(false);setLoading(true);
-    try { const state = await run(); if (alive.current) { setDevice(state); setFailed(false); setMessage(state.state === "loading" ? "Preparing the instrument…" : "Sound updated in instrument RAM."); } }
-    catch (error) { fail(error); } finally { if (alive.current) setLoading(false); }
+    try { const state = await run(); if (alive.current) { setDevice(state); setFailed(false); setMessage(state.state === "loading" ? "Preparing the instrument…" : "Sound updated in instrument RAM."); } return true; }
+    catch (error) { fail(error); return false; } finally { if (alive.current) setLoading(false); }
   };
   const apply = async (value: PhysicalPreset) => {
     retainedDraft.current = true; edits.current.clear(); clearTimeout(fxTimer.current);setFxWaiting(false); setRouteMenu(undefined);
     while(flushing.current&&alive.current)await new Promise(r=>setTimeout(r,10));
+    if(client&&ready&&!(await operation(()=>client.load(value,false))))throw Error('The HexBoard could not load this sound.');
     resetPreset(storedPreset(value) as PhysicalPreset);
-    if (client && ready) await operation(() => client.load(value));
   };
   const restoreHistory=(direction:"undo"|"redo")=>{
     if(busy||sampleEditor)return;
@@ -173,7 +173,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   const admit=(next:PhysicalPreset)=>{if(dspAllows(preset,next))return true;setMessage("DSP budget full · reduce an effect, Drive, Pin or modulation first.");setFailed(true);return false;};
   const setMono=(mono:MonoConfig)=>{
     const next={...preset,mono};if(!admit(next))return;
-    if((mono.flags&3)!==((preset.mono?.flags??0)&3)){void apply(next);return;}
+    if((mono.flags&3)!==((preset.mono?.flags??0)&3)){void apply(next).catch(fail);return;}
     retainedDraft.current=true;setPreset(p=>({...p,mono}));queue('mono',()=>client!.monoSettings(mono).then(()=>client!.status()));
   };
   const setEffects=(effects:FxRack)=>{
@@ -379,8 +379,8 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     <SynthHeader name={engineNames[2]} detail="Stereo" activity={activity} message={message} failed={failed}
       away={away} busy={busy||!client} storage={advanced?<AssetStorageSelector client={client??undefined} disabled={busy}/>:undefined}
       state={boardState({connected:!!transport,away,ready,deviceState:device?.state})}
-      onStart={() => { edits.current.clear(); void operation(async () => { await client!.load({ ...preset, name }); return client!.start(); },"Starting synth…"); }} onStop={() => void operation(() => client!.stop())}>
-      {client && <SoundSyncButtons unsaved={unsaved} disabled={!ready || busy} onSend={() => void apply({ ...preset, name })}
+      onStart={() => { edits.current.clear(); void operation(async () => { await client!.load({ ...preset, name },false); return client!.start(); },"Starting synth…"); }} onStop={() => void operation(() => client!.stop())}>
+      {client && <SoundSyncButtons unsaved={unsaved} disabled={!ready || busy} onSend={() => void apply({ ...preset, name }).catch(fail)}
         onLoad={() => void operation(async () => { edits.current.clear(); const state = await client.read(); retainedDraft.current = true; setPreset({ ...state.preset, name }); return state; }, "Reading the HexBoard’s sound…")}/>}
       {transport && failed && <button onClick={() => setConnectionAttempt(value => value + 1)}>Retry synth connection</button>}
     </SynthHeader>
@@ -469,7 +469,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
         {<label className="physical-control">Global bend: {bend.toFixed(2)} semitones<Knob label="Global pitch bend" min={-2} max={2} value={bend} disabled={!ready || busy || device?.state !== "playing"} onChange={changeBend} onRelease={() => changeBend(0)} /><button onClick={() => changeBend(0)} disabled={!ready || device?.state !== "playing"}>Center bend</button></label>}
       </fieldset>}
     </div>
-    </div><div className="engine-side"><FxRackEditor before={bodyPanel} rack={preset.effects} canApply={rack=>dspAllows(preset,{...preset,effects:rack})} onPreview={rack=>{setFxPreview(rack);setBudgetSource(undefined);}} targeting={{tool,source,values:[],drag,highlight,finish:()=>{if(!locked)setTool("value");},focus:()=>setSourceEditor(undefined)}} busy={busy} waiting={fxWaiting} onChange={(rack,reorder)=>reorder?setEffects(rack):setRackControls(rack)}/></div></div>
+    </div><div className="engine-side"><FxRackEditor bypassScope={`strings:${preset.name}`} before={bodyPanel} rack={preset.effects} canApply={rack=>dspAllows(preset,{...preset,effects:rack})} onPreview={rack=>{setFxPreview(rack);setBudgetSource(undefined);}} targeting={{tool,source,values:[],drag,highlight,finish:()=>{if(!locked)setTool("value");},focus:()=>setSourceEditor(undefined)}} busy={busy} waiting={fxWaiting} onChange={(rack,reorder)=>reorder?setEffects(rack):setRackControls(rack)}/></div></div>
     {sampleEditor&&<SampleEditor progress={progress} sample={preset.sample} onApply={sample=>applySample(sample)} onPreview={sample=>applySample(sample,true)} onClose={()=>setSampleEditor(false)}/>}
       </section></PreviewContext.Provider>;
 }

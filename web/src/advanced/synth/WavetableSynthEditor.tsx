@@ -1,3 +1,4 @@
+import {fxBypassed,fxBypassCell} from './schema.ts';
 import {rackDragOffset,rackDrop,rackRouteCount} from './fxRouting.ts';
 import type {SoundPreset} from './presetLibrary.ts';
 import {springPatch, springSettings} from './modSpring.ts';
@@ -95,7 +96,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
   const [attackOpen,setAttackOpen]=useState(false),[curveOpen,setCurveOpen]=useState<'warp'|'drive'>();
   const [partsOpen,setPartsOpen]=useState(false),[activePart,setActivePart]=useState<number>(),[tuning,setTuning]=useState<TuningGrid>(defaultTuning);
   const p = preset.parameters;
-  const routeBypass=useBypassedRoutes();
+  const routeBypass=useBypassedRoutes(`wavetable:${preset.name}`);
   const toRackSource=(i:number)=>i===S.Joystick?7:i===S.Pedal?8:i===S.Spring?9:i===S.TiltX||i===S.TiltY||i===S.Lfo1?i:-1;
   const bypassedChoices = useRef<Record<number, number>>({});
   const root = useRef<HTMLElement>(null);
@@ -198,7 +199,11 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
     await client.effects(next.effects);
     return (start||restart||attackRestart||(tableChanged&&state.state==='playing')) && (await client.status()).state !== 'playing' ? client.start(wavetableEngine, undefined, attack ? 'Starting the synth with the new attack…' : undefined) : client.status();
   }, attack ? 'Loading the attack sample…' : start ? 'Starting wavetable…' : 'Loading sound…') : Promise.resolve();
-  const apply = async (next: WavetablePreset) => { retainedDraft.current = true; resetPreset(next); setTool('value'); setLocked(false); setRouteMenu(undefined); setTables(await listTables().catch(()=>[])); if (onDevice) await loadOnDevice(next, false); };
+  const apply = async (next: WavetablePreset) => {
+    if(onDevice&&await loadOnDevice(next,false)===false)throw Error('The HexBoard could not load this sound.');
+    retainedDraft.current=true;resetPreset(next);setTool('value');setLocked(false);setRouteMenu(undefined);
+    setTables(await listTables().catch(()=>[]));
+  };
   const restore = (direction: 'undo' | 'redo') => { setRouteMenu(undefined); const next = direction === 'undo' ? undo() : redo(); if (next && onDevice) void loadOnDevice(next, false); };
 
   const chooseTable=(asset?:TableAsset)=>{const crc=asset?.crc??0,parameters=[...preset.parameters];parameters[P.TableLow]=crc&65535;parameters[P.TableHigh]=crc>>>16;const next={...preset,parameters,table:asset?{id:asset.id,name:asset.name}:undefined};retainedDraft.current=true;setSelectedTable(asset);setPreset(next);setTool('value');setLocked(false);setRouteMenu(undefined);return onDevice?loadOnDevice(next,false):Promise.resolve(true);};
@@ -354,12 +359,21 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
       setParameter(id, on ? optionValue(id, off) : bypassedChoices.current[id] ?? optionValue(id, fallback));
     }};
   };
+  const rackBypassMask=useRef(0);
+  const rackActive=preset.effects.order.some(id=>!fxBypassed(preset.effects,id));
+  const toggleRack=()=>{
+    const values=preset.effects.values.map(row=>[...row]);
+    if(rackActive)rackBypassMask.current=values[fxBypassCell[0]][fxBypassCell[1]];
+    values[fxBypassCell[0]][fxBypassCell[1]]=rackActive?rackBypassMask.current|preset.effects.order.reduce((mask,id)=>mask|(1<<(id-1)),0):rackBypassMask.current;
+    setEffects({...preset.effects,values});
+  };
   const switches: Partial<Record<WavetableStage, ReturnType<typeof stagePower>>> = {
     warp: stagePower(P.WarpMode, 0, Warp.BendUp), unison: stagePower(P.Unison, 0, 1),
-    resonator: stagePower(P.Resonator, 0, 1), drive: stagePower(P.DriveMode, 0, 1), filter: stagePower(P.FilterBypass, 1, 0)
+    resonator: stagePower(P.Resonator, 0, 1), drive: stagePower(P.DriveMode, 0, 1), filter: stagePower(P.FilterBypass, 1, 0),
+    fx: preset.effects.order.length?{on:rackActive,toggle:toggleRack}:undefined
   };
   const flow = stageOrder.map(s => ({...s, cost: pct(cost.stages[s.id]), power: switches[s.id],
-    active: s.id === 'filter' ? !filterBypassed : s.id === 'fx' ? preset.effects.order.length > 0 : switches[s.id]?.on ?? true}));
+    active: s.id === 'filter' ? !filterBypassed : s.id === 'fx' ? rackActive : switches[s.id]?.on ?? true}));
   const select = (id: string) => { setFocused(id); document.getElementById(`wt-stage-${id}`)?.scrollIntoView({behavior: 'smooth', block: 'nearest'}); window.setTimeout(() => setFocused(f => f === id ? undefined : f), 1200); };
   const editorBank = sourceEditor === undefined ? 0 : sourceEditor === S.Env1 || sourceEditor === S.Lfo1 ? 0 : 1;
   const hint = tool === 'modulate' ? `${wavetableSources[source]}${locked ? ' locked' : ''} → drag knobs · ${locked ? 'click it again or Esc to finish' : 'Shift-click to lock'}` : `Drag knobs or pictures · drag a source onto a knob · ⌥/Alt-drag adds ${wavetableSourceShort[source]} · drag a route ring or chip for depth`;
@@ -518,7 +532,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
       </div>
       <aside className="wt-side">
         <div id="wt-stage-fx" className="wt-stage-fx" data-focused={focused === 'fx' || focused === 'output' || undefined}>
-        <FxRackEditor rack={preset.effects} busy={busy} onChange={setEffects} canApply={rack => { const next = wavetableCost({...preset, effects: rack}); return next.fits || next.us <= cost.us; }}
+        <FxRackEditor bypassScope={`wavetable:${preset.name}`} rack={preset.effects} busy={busy} onChange={setEffects} canApply={rack => { const next = wavetableCost({...preset, effects: rack}); return next.fits || next.us <= cost.us; }}
           outputId="wt-stage-output"
           targeting={{tool,source:toRackSource(source),values:[],highlight:highlight===undefined?undefined:toRackSource(highlight),
             drag:drag?{...drag,source:toRackSource(drag.source)}:undefined,

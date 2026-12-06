@@ -5,7 +5,7 @@ import type {SynthProgress as Progress} from './progress.ts';
 import {editorDraft, engineDraftKey, wavetableDraft} from './editorDraft.ts';
 import {PhysicalSynthClient} from './client.ts';
 import {engineNames} from './SynthShell.tsx';
-import {publishPerformanceState} from './performanceSchema.ts';
+import {publishPerformanceState,validatePerformance} from './performanceSchema.ts';
 import {isPhysicalPreset,isWavetablePreset,type SoundPreset} from './presetLibrary.ts';
 import './ClassicSynthEditor.css';
 import './SynthIdentity.css';
@@ -19,6 +19,14 @@ const tabs = [[2, 'strings'], [7, 'wavetable'], [4, 'juno'], [5, 'dx7'], [6, 'sa
 const editorEngine = (id:number, sampler:boolean):Engine => id===7||id===4||id===5||(id===6&&sampler) ? id : 2;
 const draft = (engine:Exclude<Engine,6>) => engine===7 ? wavetableDraft() : editorDraft(engine);
 
+async function rememberPerformance(client:PhysicalSynthClient, engine:Engine) {
+  if(engine===6)return;
+  const state=await client.status(),performance=await client.performance();
+  try{localStorage.setItem(`${engineDraftKey(engine)}.performance`,JSON.stringify({
+    config:performance.config,velocityEngine:state.preset.velocityEngine
+  }));}catch{/* Browser storage can be disabled. */}
+}
+
 async function playDraft(client:PhysicalSynthClient, engine:Engine) {
   await client.stopAndWait();
   if (engine!==6) {
@@ -26,6 +34,12 @@ async function playDraft(client:PhysicalSynthClient, engine:Engine) {
     if(isWavetablePreset(sound)) await client.loadWavetableSound(sound);
     else if(isPhysicalPreset(sound)) await client.load(sound,false);
     else await client.loadClassic(sound,false);
+    let saved:Pick<SoundPreset,'performance'|'velocityEngine'>|undefined;
+    try{
+      const text=localStorage.getItem(`${engineDraftKey(engine)}.performance`);
+      if(text){const {config,velocityEngine}=JSON.parse(text);saved={performance:validatePerformance(config),velocityEngine};}
+    }catch{/* An old or inaccessible draft falls back to the board settings. */}
+    if(saved)await client.recallPerformance({...sound,...saved});
   }
   await client.start(engine);
 }
@@ -35,7 +49,7 @@ export function AdvancedSynthEditor({transport, engines=false, sampler=false}: {
   const [connection,setConnection]=useState<{transport:MidiTransport;ready:boolean}>();
   const [changing,setChanging]=useState(false),[error,setError]=useState(''),[progress,setProgress]=useState<Progress>();
   const [incoming,setIncoming]=useState<{sound:SoundPreset;revision:number}>();
-  const active=useRef(false);
+  const active=useRef(false),selectedTab=useRef<Engine|undefined>(undefined);
   const checking=!!transport&&engines&&connection?.transport!==transport;
   const away=transport&&engines&&board!==undefined&&board!==engine?engineNames[board]:undefined;
   const editorTransport=changing||away||(engines&&!connection?.ready)?undefined:transport;
@@ -59,9 +73,9 @@ export function AdvancedSynthEditor({transport, engines=false, sampler=false}: {
           if(disposed||active.current)return;
           setIncoming({sound,revision:load.revision});
         }else setIncoming(undefined);
-        setEngine(next);setBoard(next);
-        publishPerformanceState(await client.performance());
+        selectedTab.current=next;setEngine(next);setBoard(next);
         revision=load.revision;
+        publishPerformanceState(await client.performance());
       }catch{/* Retry the notification or readback on the next poll. */}
       finally{polling=false;}
     };
@@ -69,7 +83,7 @@ export function AdvancedSynthEditor({transport, engines=false, sampler=false}: {
       try{
         setError('');setIncoming(undefined);
         const state=await client.status();
-        const current=editorEngine(state.instrument,sampler);
+        const current=selectedTab.current!==undefined?editorEngine(selectedTab.current,sampler):editorEngine(state.instrument,sampler);
         if(current!==state.instrument&&state.instrument!==3)await playDraft(client,current);
         else if(current!==6&&localStorage.getItem(engineDraftKey(current)))await playDraft(client,current);
         else if(state.state==='stopped')await client.start(state.instrument);
@@ -84,12 +98,13 @@ export function AdvancedSynthEditor({transport, engines=false, sampler=false}: {
 
   const choose=async(next:Engine)=>{
     if(changing||(next===engine&&next===board))return;
-    setError('');setIncoming(undefined);setEngine(next);
+    selectedTab.current=next;setError('');setIncoming(undefined);setEngine(next);
     if(!transport||!engines||!connection?.ready||next===board)return;
     active.current=true;setChanging(true);
     const client=new PhysicalSynthClient(transport,setProgress,true);
     try{
       setProgress({label:`Loading ${engineNames[next]}…`});
+      if(board!==undefined)await rememberPerformance(client,board);
       await playDraft(client,next);setBoard(next);
     }catch(e){
       setError(e instanceof Error?e.message:String(e));

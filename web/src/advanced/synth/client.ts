@@ -9,7 +9,7 @@ import {SynthRequestCancelledError} from "./requestError.ts";
 import {defaultMono,validateMono,type MonoConfig} from './mono.ts';
 import {dspUsage} from "./dspBudget.ts";
 import {modulationUsage} from "./modulationBudget.ts";
-import {defaultPerformance,publishPerformanceState,performanceWords,performanceFromWords,type PerformanceConfig,type PerformanceState} from './performanceSchema.ts';
+import {defaultPerformance,publishPerformanceState,publishPerformanceVelocity,performanceWords,performanceFromWords,type PerformanceConfig,type PerformanceState} from './performanceSchema.ts';
 import {prepareEstimate,engineNames} from "./loadTiming.ts";
 import {attachVoiceBudget,validVoiceBudget,type VoiceBudgetProfile,type VoiceBudgetState} from "./voiceBudget.ts";
 import {advancedWords,advancedFromWords,validateAdvanced,initialAdvanced,advancedWordCount,type AdvancedPatch,type AdvancedEngine} from './advancedSchema.ts';
@@ -63,7 +63,7 @@ export function decodePhysicalState(payload: number[]): PhysicalState {
 export interface ControllerState {play:boolean;pedal:number;invert:boolean;minimum:number;maximum:number;tip:number;ring:number;valid:boolean;sustain:boolean;armed:boolean;expression:number;modulation:number}
 export interface MotionState {detected:boolean;valid:boolean;tiltX:number;tiltY:number;tiltRoutes:number[];rock:number}
 export function decodeMotion(p:number[]):MotionState {if(p.length!==210||p[0]!==17||p[1]>1||p[2]>1)throw Error("Unsupported motion response. Update Advanced firmware.");const x=decodeU21(p.slice(3,6)),y=decodeU21(p.slice(6,9)),routes=Array.from({length:66},(_,i)=>decodeU21(p.slice(9+i*3,12+i*3))-65536),rock=decodeU21(p.slice(207,210));if(x>65534||y>65534||rock>65534||routes.some(v=>v<-65536||v>65536)||[7,8,21,27,31].some(id=>routes.slice(id*2,id*2+2).some(Boolean)))throw Error("Invalid motion state.");return {detected:!!p[1],valid:!!p[2],tiltX:(x-32767)/32767,tiltY:(y-32767)/32767,tiltRoutes:routes,rock:(rock-32767)/32767};}
-export interface PhysicalExpression { /** Output meter: loudest output and lowest limiter gain since the previous read, 0…1. */peak?:number;limiter?:number; tiltX?:number;tiltY?:number;/** Largest Mod Spring motion (Rock, or Shake when the sound's spring follows it) since the previous read, −1…1. */rock?:number;motionValid?:boolean;motionDetected?:boolean; key: number | null; held: boolean; velocity: number; pressure: number; release: number }
+export interface PhysicalExpression { /** Output meter: loudest output and lowest limiter gain since the previous read, 0…1. */peak?:number;limiter?:number; tiltX?:number;tiltY?:number;/** Largest Mod Spring motion (Rock, or Shake when the sound's spring follows it) since the previous read, −1…1. */rock?:number;keyTracking?:number;motionValid?:boolean;motionDetected?:boolean; key: number | null; held: boolean; velocity: number; pressure: number; release: number }
 /** The board sends each meter value as the top half of a non-negative float
  * (sign, exponent and seven bits of mantissa), which it can keep and compare
  * without converting. Steps are under 0.1 dB. */
@@ -72,11 +72,13 @@ export function meterValue(half: number) {
   return Number.isFinite(value) && value > 0 ? value : 0;
 }
 export function decodePhysicalExpression(p: number[]): PhysicalExpression {
-  if (p.length !== 15 || p[0] !== 17) throw Error("Invalid expression response. Update Advanced firmware for the output meter.");
+  if ((p.length!==15&&p.length!==18) || p[0] !== 17) throw Error("Invalid expression response. Update Advanced firmware for the output meter.");
   const key = decodeU14(p.slice(1, 3)), pressure = decodeU21(p.slice(5, 8)), peak = decodeU21(p.slice(9, 12)), limiter = decodeU21(p.slice(12, 15));
   if ((key > 132 && key !== 16383) || p[3] > 1 || p[4] > 127 || p[8] > 127 || pressure > 65535 || peak > 65535 || limiter > 65535)
     throw Error("Invalid expression response.");
-  return { key: key === 16383 ? null : key, held: Boolean(p[3]), velocity: p[4], pressure, release: p[8], peak: Math.min(4, meterValue(peak)), limiter: Math.min(1, meterValue(limiter)) };
+  const rawTrack=p.length===18?decodeU21(p.slice(15,18)):32767;
+  if(rawTrack>65534)throw Error('Invalid key tracking response.');
+  return { ...(p.length===18?{keyTracking:(rawTrack-32767)/32767}:{}),key: key === 16383 ? null : key, held: Boolean(p[3]), velocity: p[4], pressure, release: p[8], peak: Math.min(4, meterValue(peak)), limiter: Math.min(1, meterValue(limiter)) };
 }
 // Order bytes, then values, volume steps and global routes as 3-byte U21.
 const fxValuesAt=1+fxSlotCount,fxStepsAt=fxValuesAt+fxRowCount*4*3,fxRoutesAt=fxStepsAt+16*3,fxBytes=fxRoutesAt+fxRouteCount*3;
@@ -132,6 +134,7 @@ export class PhysicalSynthClient {
   async recallPerformance(sound:SoundPreset){
     const config=sound.performance??defaultPerformance();
     await this.velocityEngine(sound.velocityEngine??0);
+    publishPerformanceVelocity(sound.velocityEngine??0);
     publishPerformanceState(await this.performance(config));
   }
   async readSound(name:string){const state=await this.status();const performance=(await this.performance()).config;if(state.instrument===wavetableEngine){

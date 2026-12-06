@@ -175,9 +175,8 @@ material row sits below the other Contact controls and is independent of the mai
 approximate the latest reported key; replay is visual only.
 
 The **Performance** row places Velocity, Arp, Hold, BPM and Tap above the
-modulation tools. Threshold Strike is the fresh-session default. Sound loads
-preserve your playing response unless you enable **Follow preset velocity** in
-Arp → Behavior; Pressure Bow's saved choice is Fixed Velocity. Changing detector
+modulation tools. Threshold Strike is the fresh-session default. Advanced synth sounds recall
+their saved velocity engine and arpeggiator. Pressure Bow uses Fixed Velocity. Changing detector
 still requires released keys and uses its remembered thresholds. Calibration
 keeps its separate explicit save workflow; full-travel pressure reaches 100%
 at each calibrated firm endpoint.
@@ -186,13 +185,13 @@ Click **Arp** to enable it, and the adjacent direction/rate control to edit it.
 **Play** chooses direction, division, range, gate and swing. **Pattern** edits
 up to 32 steps with rests, ties, accents, chance, repeats and Euclidean rhythm
 fills. **Behavior** selects source-key or fixed expression, MIDI/synth routing,
-internal or USB MIDI clock, tempo sync and preset velocity behavior. Hold keeps
+internal or USB MIDI clock, and tempo sync. **Sync LFO rate** uses the Performance BPM and division for the active synth, including both Wavetable LFOs. Hold keeps
 the released chord; Clear held notes forgets it. The next chord replaces a held
 chord after all previous keys have been released. Settings apply immediately;
 Escape/Done closes the popup. Arrow keys move between tabs and steps.
 
-Arp and tempo belong to the instrument and survive engine switches. Playback
-runs on Advanced without the browser. **Save to instrument** explicitly stores
+Each Advanced synth draft keeps its performance settings across engine switches.
+A sound with no saved arpeggiator opens with Arp off. Playback runs on Advanced without the browser. **Save to instrument** explicitly stores
 performance settings and velocity selection while synthesis is stopped; Export
 and Import transfer them independently of sound presets. Extremely fast chord
 patterns/repeats are bounded by the instrument's note budget. These controls
@@ -200,8 +199,7 @@ are not a promise that every patch has passed a maximum-rate hardware test.
 
 A gain sits on each side of the FX rack card, from silence through 0 dB to
 +12 dB. **Input gain**, above the card, sets the level into the first effect:
-how hard the rack is driven. It is a modulation target for the rack's sources
-(tilt, LFO, joystick, expression, Mod Spring). **Output gain**, below the card, follows the
+how hard each voice drives the rack. Drag a source to Input gain, or right-click it to assign one. LFO and a Pressure-driven Mod Spring can give each voice a different input level. Other available sources include tilt, joystick and expression. **Output gain**, below the card, follows the
 last effect and is followed only by the linked output limiter, so turning a
 sound down there never changes how hard its effects are driven; it is a plain
 setting and cannot be modulated. Physical Strings, Juno and DX7 keep their own
@@ -1204,8 +1202,7 @@ or right) or by **Shake** (how hard it is shaken up and down). Open its arrow
 to choose the input, which side of rest it may reach, and its **Return**,
 **Weight** and **Bounce**; the picture shows its answer to a standard gesture
 and a meter beside it follows the displayed note. Those settings belong to the
-sound. Assign it like any other source; in the FX rack it works with Rock or
-Shake (a Pressure spring is per note, and the rack has no notes). It replaces
+sound. Assign it like any other source. Pressure can drive Input gain per voice. Rock and Shake drive the shared effects. It replaces
 Physical Strings' Pitch Spring panel: Physical Strings now has a **Pitch** knob
 in String response (±200 cents) that every source can move, so Mod Spring on
 Pitch is the old pitch spring and the LFO on Pitch is vibrato. Sounds that
@@ -1213,9 +1210,19 @@ used the Pitch Spring open with that route already made.
 
 In Wavetable, **Frame spread** now sits with the other Unison controls.
 
-Choosing an engine tab only changes the editor on screen; the board keeps playing. The tab for the engine on the board is marked *on board*. While another engine is open, its edits stay in the browser and a bar offers **Switch board to …**, which stops the current engine, loads the open engine's draft and starts it again if it was playing. Switching shows measured loading progress and waits for actual device readiness before completing.
+Connection starts the selected synth. Choosing another engine tab loads that
+engine's draft onto the HexBoard and starts playback. Each engine keeps its
+edits when you switch away. The header button stops the current synth and
+starts it again. Loading a sound from the HexBoard's own preset menu updates
+Sync after you confirm on the board. Flick right a second time when the OLED
+asks to replace the Sync sound.
 
-With no board connected, a browser that has previously had an Advanced board connected shows **Editing sounds for: HexBoard / HexBoard Advanced** above the Synth Editor, so Advanced sounds can be edited offline as browser drafts. Connecting a board makes the editor follow that board. Typical eight-voice switches take about 3.2 seconds into Juno, 3.4 into DX7 and 3.5 into Physical Strings.
+Right-click an assignment to bypass it, enable it again, or change its source
+while keeping the depth. In Wavetable, the pencil opens the saved custom
+resonator partials. Its Movement menu is beside Air. The resonator uses the
+played pitch, and Key tracking is bipolar around middle C over two octaves in
+each direction. Osc 2 joins after Osc 1's warp and unison.
+
 
 **Library** opens the sound library with Browser, HexBoard and Factory columns.
 Search sounds, organize folders and favorites, rename/move entries, and import or

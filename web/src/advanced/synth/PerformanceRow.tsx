@@ -4,11 +4,11 @@ import type {MidiTransport} from '../../midi/types.ts';
 import {PhysicalSynthClient} from './client.ts';
 import {velocityEngines,type PhysicalVelocityEngine} from './schema.ts';
 import {ArpeggiatorEditor} from './ArpeggiatorEditor.tsx';
-import {S,arpModes,arpRates,publishPerformance,publishPerformanceState,usePerformance,type PerformanceConfig,type PerformanceState} from './performanceSchema.ts';
+import {S,arpModes,arpRates,publishPerformance,publishPerformanceState,publishPerformanceVelocity,usePerformance,usePerformanceVelocity,type PerformanceConfig,type PerformanceState} from './performanceSchema.ts';
 import './PerformanceRow.css';
 export function PerformanceRow({transport,disabled=false,voiceControls}:{voiceControls?:ReactNode;transport?:MidiTransport;disabled?:boolean;}){
- const config=usePerformance(),v=config.values;
- const [open,setOpen]=useState(false),[velocity,setVelocity]=useState<PhysicalVelocityEngine>(0),[state,setState]=useState<PerformanceState>(),[error,setError]=useState(''),[ready,setReady]=useState(!transport),[pending,setPending]=useState(false),[saved,setSaved]=useState(false);
+ const config=usePerformance(),v=config.values,velocity=usePerformanceVelocity();
+ const [open,setOpen]=useState(false),[state,setState]=useState<PerformanceState>(),[error,setError]=useState(''),[ready,setReady]=useState(!transport),[pending,setPending]=useState(false),[saved,setSaved]=useState(false);
  const client=useRef<PhysicalSynthClient|undefined>(undefined),latest=useRef(config),queued=useRef<PerformanceConfig|undefined>(undefined),sending=useRef(false),mounted=useRef(true),epoch=useRef(0),taps=useRef<number[]>([]);
  const blocked=disabled||!!transport&&!ready;
  const [tempoText,setTempoText]=useState(String(v[S.bpm10]/10)),tempoEditing=useRef(false),busyRef=useRef(disabled);busyRef.current=disabled;
@@ -16,7 +16,7 @@ export function PerformanceRow({transport,disabled=false,voiceControls}:{voiceCo
  const fail=(e:unknown)=>{const message=synthErrorMessage(e);if(mounted.current&&message!==undefined)setError(message);};
  useEffect(()=>{let disposed=false,polling=false;++epoch.current;mounted.current=true;setReady(!transport);setError('');const c=transport?new PhysicalSynthClient(transport):undefined;client.current=c;
   if(c)void c.performance().then(r=>{if(!disposed){latest.current=r.config;publishPerformanceState(r);setState(r);setReady(true);}}).catch(e=>{if(!disposed)fail(e);});
-  const poll=setInterval(()=>{if(!c||disposed||polling||document.hidden||sending.current||busyRef.current)return;polling=true;void Promise.all([c.performance(),c.status()]).then(([r,s])=>{if(!disposed){setState(r);setVelocity(s.preset.velocityEngine);if(!queued.current&&!sending.current){latest.current=r.config;publishPerformanceState(r);}setReady(true);}}).catch(e=>{if(!disposed)fail(e);}).finally(()=>polling=false);},250);
+  const poll=setInterval(()=>{if(!c||disposed||polling||document.hidden||sending.current||busyRef.current)return;polling=true;void Promise.all([c.performance(),c.status()]).then(([r,s])=>{if(!disposed){setState(r);publishPerformanceVelocity(s.preset.velocityEngine);if(!queued.current&&!sending.current){latest.current=r.config;publishPerformanceState(r);}setReady(true);}}).catch(e=>{if(!disposed)fail(e);}).finally(()=>polling=false);},250);
   return()=>{disposed=true;mounted.current=false;clearInterval(poll);c?.close();client.current=undefined;queued.current=undefined;sending.current=false;};
  },[transport]);
  const change=(next:PerformanceConfig)=>{latest.current=next;publishPerformance(next);setSaved(false);setError('');if(!client.current)return;queued.current=next;
@@ -29,7 +29,7 @@ export function PerformanceRow({transport,disabled=false,voiceControls}:{voiceCo
  return <div className="performance-area">
   <div className="performance-row" role="group" aria-label="Performance">
    <span className="performance-caption">Performance</span>
-   <label className="performance-velocity"><span>Velocity</span><select aria-label="Velocity engine" value={velocity} disabled={blocked||pending} onChange={e=>{const kind=Number(e.target.value) as PhysicalVelocityEngine;if(client.current)void client.current.velocityEngine(kind).then(()=>setVelocity(kind)).catch(fail);else setVelocity(kind);}}>{velocityEngines.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
+   <label className="performance-velocity"><span>Velocity</span><select aria-label="Velocity engine" value={velocity} disabled={blocked||pending} onChange={e=>{const kind=Number(e.target.value) as PhysicalVelocityEngine;if(client.current)void client.current.velocityEngine(kind).then(()=>publishPerformanceVelocity(kind)).catch(fail);else publishPerformanceVelocity(kind);}}>{velocityEngines.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
    <div className={`arp-access${v[S.enabled]?' enabled':''}`}><button type="button" className="arp-power" aria-label="Enable arpeggiator" aria-pressed={!!v[S.enabled]} disabled={blocked||pending} onClick={()=>set(S.enabled,1-v[S.enabled])}><span className="arp-led"/>Arp</button><button type="button" className="arp-open" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={()=>setOpen(true)}><span>{arpModes[v[S.mode]]}</span><small>{arpRates[v[S.division]]}{v[S.timing]===1?' · dotted':v[S.timing]===2?' · triplet':''}</small><span aria-hidden="true">⌄</span></button></div>
    <button className="arp-hold" type="button" aria-pressed={!!v[S.latch]} disabled={blocked} onClick={()=>set(S.latch,1-v[S.latch])} title="Keep the chord playing after you release the keys">Hold</button>
    {voiceControls}

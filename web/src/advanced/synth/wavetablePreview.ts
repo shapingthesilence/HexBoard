@@ -13,7 +13,7 @@ export class WavetablePreview extends VisualPreview {
   protected sample(now: number) {
     this.sampleSources(this.preset.mod, now, 0);
     const s = this.sources;
-    s[S.KeyTracking] = 0; // The preview note is middle C.
+    s[S.KeyTracking] = this.expression?.keyTracking ?? 0;
     const p = this.parameters;
     for (let i = 0; i < p.length; ++i) p[i] = this.preset.parameters[i] / 65535;
     for (const r of this.preset.routes) if (activeSource(r.source) && r.destination < p.length) p[r.destination] += s[r.source] * r.depth / 65536;

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import {useAutosave} from "../../editor/useAutosave.ts";
 import { clampDepth, routeDepthStep } from "./SynthControls.tsx";
 
 /** Depth given to a route created by dropping a source on a knob. */
@@ -41,8 +42,17 @@ export function useSourceDrag(onDrop: (target: number, source: number) => void) 
 }
 
 /** A bypassed route keeps its depth in the editor while the board receives zero. */
-export function useBypassedRoutes(){
-  const [routes,setRoutes]=useState<Record<string,number>>({});
+export function useBypassedRoutes(storageKey?:string){
+  const stored=storageKey ? `hexboard.modulation.bypass.${storageKey}` : undefined;
+  const [routes,setRoutes]=useState<Record<string,number>>(()=>{
+    if(stored)try{
+      const data=JSON.parse(localStorage.getItem(stored)??'{}');
+      return Object.fromEntries(Object.entries(data).filter(([,depth])=>typeof depth==='number'&&Math.abs(depth)<=65536)) as Record<string,number>;
+    }catch{/* An unavailable draft starts with no bypasses. */}
+    return {};
+  });
+  useAutosave(()=>{if(stored)localStorage.setItem(stored,JSON.stringify(routes));},[stored,routes]);
+
   const key=(target:number,source:number)=>`${target}:${source}`;
   return {
     depth:(target:number,source:number)=>routes[key(target,source)]??0,

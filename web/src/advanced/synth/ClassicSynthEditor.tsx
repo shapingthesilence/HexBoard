@@ -62,7 +62,7 @@ export function ClassicSynthEditor({ engine, transport,onDeviceEngineLoaded,away
     const [client, setClient] = useState<PhysicalSynthClient>(), [ready, setReady] = useState(false), [state, setState] = useState(0), [loading, setLoading] = useState(false), [progress, setProgress] = useState<Progress>(), [retry, setRetry] = useState(0);
     const [message, setMessage] = useState(''), [failed, setFailed] = useState(false), [pressure, setPressure] = useState(0), [bend, setBend] = useState(0);
     const [sourceMenu, setSourceMenu] = useState<{ target: number; x: number; y: number }>();
-    const routeBypass=useBypassedRoutes();
+    const routeBypass=useBypassedRoutes(`${engine}:${preset.name}`);
     const [routeMenu,setRouteMenu]=useState<{target:number;source:number;x:number;y:number}>();
     const [hoverSource,setHoverSource]=useState<number>();
     const toRackSource=(id:number)=>id===springSource?9:id===3||id===4||id===6?id:-1;
@@ -186,10 +186,10 @@ export function ClassicSynthEditor({ engine, transport,onDeviceEngineLoaded,away
         setWaiting(false);
         setFailed(false);
         try {
-            await run();
+            await run();return true;
         }
         catch (e) {
-            fail(e);
+            fail(e);return false;
         }
         finally {
             busyRef.current = false;
@@ -200,17 +200,13 @@ export function ClassicSynthEditor({ engine, transport,onDeviceEngineLoaded,away
     const apply = async (value: ClassicPreset) => {
         edits.current.clear();clearTimeout(fxTimer.current);
         while(flushing.current&&alive.current)await new Promise(r=>setTimeout(r,10));
-        const p = classicFromUnknown(value);
-        retained.current = true;
-        resetPreset(p);
-        if (client && ready)
-            await operation(async () => {
-                const r = await client.loadClassic(p);
-                if (!r.budget.qualified)
-                    setPreset(v => ({ ...v, voiceBudget: undefined }));
-                setState(r.state);
-                setMessage('Preset loaded. Play the keys.');
-            });
+        let p = classicFromUnknown(value);
+        if(client&&ready&&!(await operation(async()=>{
+            const r=await client.loadClassic(p,false);
+            if(!r.budget.qualified)p={...p,voiceBudget:undefined};
+            setState(r.state);setMessage('Preset loaded. Play the keys.');
+        })))throw Error('The HexBoard could not load this sound.');
+        retained.current=true;resetPreset(p);
     };
     const edit = (index: number, value: number) => { const field = index < 148 ? 'parameters' : 'settings', at = index < 148 ? index : index - 148; retained.current = true; setPreset(p => ({ ...p, patch: { ...p.patch, [field]: p.patch[field].map((v, i) => i === at ? value : v) } })); queue(`p${index}`, () => client!.editAdvanced(index, value)); };
     const route = (destination: number, depth: number, from = source) => {
@@ -309,11 +305,11 @@ export function ClassicSynthEditor({ engine, transport,onDeviceEngineLoaded,away
  </div>}</ModulationToolbar>
  <SynthHeader name={engineNames[engine]} detail={engine === 4 ? 'Analog color, shaped by touch.' : 'Six operators, played with expression.'} activity={progress ?? (loading ? { label: "Updating synth…" } : undefined)} message={message} failed={failed}
    away={away} busy={busy} state={boardState({ connected: !!transport, away, ready, deviceState: state ? 'playing' : 'stopped' })}
-   onStart={() => void operation(async () => { await client!.loadClassic(preset); await client!.start(engine); setState(1); })} onStop={() => void operation(async () => { await client!.stop(); setState(0); })}>
-   {client && <SoundSyncButtons unsaved={unsaved} disabled={!ready || busy} onSend={() => void apply(preset)}
+   onStart={() => void operation(async () => { await client!.loadClassic(preset,false); await client!.start(engine); setState(1); })} onStop={() => void operation(async () => { await client!.stop(); setState(0); })}>
+   {client && <SoundSyncButtons unsaved={unsaved} disabled={!ready || busy} onSend={() => void apply(preset).catch(fail)}
      onLoad={() => void operation(async () => { edits.current.clear(); const r = await client.readAdvanced(); if (r.patch.engine !== engine) throw Error(`Select ${engineNames[engine]} on the board first.`); retained.current = true; setPreset(p => ({ ...p, voiceBudget: undefined, patch: r.patch, effects: r.effects })); setMessage('Loaded the HexBoard’s sound.'); })}/>}
    {failed && transport && <button onClick={() => setRetry(v => v + 1)}>Retry connection</button>}
-   {engine===5&&<button disabled={busy} onClick={()=>void apply(addExpression(preset))}>Add Advanced expression</button>}
+   {engine===5&&<button disabled={busy} onClick={()=>void apply(addExpression(preset)).catch(fail)}>Add Advanced expression</button>}
  </SynthHeader>
  {preset.conversionNotes?.length ? <details className="preset-conversion"><summary>AMY conversion notes</summary>{preset.conversionNotes.map(note => <p key={note}>{note}</p>)}</details> : null}
  {sourceMenu && <SourceMenu title={parameterName(engine, sourceMenu.target)} x={sourceMenu.x} y={sourceMenu.y} onClose={() => setSourceMenu(undefined)}
@@ -342,7 +338,7 @@ export function ClassicSynthEditor({ engine, transport,onDeviceEngineLoaded,away
  })()}
  <div className="physical-workspace"><div className="instrument-workspace">
  {engine === 4 ? <>{group('Oscillator', [0, 1, 2, 3, 4, 5, 24, 25])}{group('Filter', [6, 8, 9, 10, 11, 27])}{group('Amplitude envelope', [12, 13, 14, 15, 26])}{group('Filter envelope', [16, 17, 18, 19])}{group('Voice', [23, 7])}</> : <><fieldset><legend>Algorithm {preset.patch.parameters[134] + 1}</legend><AlgorithmDiagram algorithm={preset.patch.parameters[134] + 1} selected={operator} onSelect={setOperator}/><div className="knob-bank">{[134, 135, 136].map(control)}</div></fieldset><fieldset disabled={busy}><legend>Operators</legend><div className="source-tabs">{[0, 1, 2, 3, 4, 5].map(i => <button key={i} aria-pressed={operator === i} onClick={() => setOperator(i)}>OP{6 - i}</button>)}</div><div className="knob-bank">{Array.from({ length: 21 }, (_, i) => control(operator * 21 + i))}</div></fieldset>{group('Pitch envelope', Array.from({ length: 8 }, (_, i) => 126 + i))}{group('Voice', [144, 145, 146, 147])}</>}
- <fieldset disabled={busy}><legend>Expression</legend>{sourceLabels.map((label, i) => <div className="source-meter" key={label}><span>{label}{i >= 5 ? ' · preview' : ''}</span><PreviewSource id={shown(i)}>{value => <><meter min={i === 3 || i === 4 || i === 6 || i === springSource ? -1 : 0} max={1} value={value}/><output aria-live="off">{i === 3 || i === 4 ? tiltDegrees(value) : `${Math.round(value * 100)}%`}</output></>}</PreviewSource></div>)}{!client && <label className="physical-control">Pressure preview<Knob label="Pressure preview" value={pressure} onChange={v => setPressure(Math.round(v))}/></label>}{client && <><PreviewExpression>{live => <button disabled={!live?.motionValid} onClick={() => void client.zeroMotion().catch(fail)}>Set tilt neutral</button>}</PreviewExpression><label className="physical-control">Global pitch bend<Knob label="Global pitch bend" min={-2} max={2} value={bend} onChange={v => { setBend(v); queue('bend', () => client.bend(v)); }} onRelease={() => { setBend(0); queue('bend', () => client.bend(0)); }}/></label></>}</fieldset></div><div className="engine-side"><FxRackEditor available={classicEffects(engine)} rack={preset.effects} busy={busy} waiting={waiting} onChange={setEffects}
+ <fieldset disabled={busy}><legend>Expression</legend>{sourceLabels.map((label, i) => <div className="source-meter" key={label}><span>{label}{i >= 5 ? ' · preview' : ''}</span><PreviewSource id={shown(i)}>{value => <><meter min={i === 3 || i === 4 || i === 6 || i === springSource ? -1 : 0} max={1} value={value}/><output aria-live="off">{i === 3 || i === 4 ? tiltDegrees(value) : `${Math.round(value * 100)}%`}</output></>}</PreviewSource></div>)}{!client && <label className="physical-control">Pressure preview<Knob label="Pressure preview" value={pressure} onChange={v => setPressure(Math.round(v))}/></label>}{client && <><PreviewExpression>{live => <button disabled={!live?.motionValid} onClick={() => void client.zeroMotion().catch(fail)}>Set tilt neutral</button>}</PreviewExpression><label className="physical-control">Global pitch bend<Knob label="Global pitch bend" min={-2} max={2} value={bend} onChange={v => { setBend(v); queue('bend', () => client.bend(v)); }} onRelease={() => { setBend(0); queue('bend', () => client.bend(0)); }}/></label></>}</fieldset></div><div className="engine-side"><FxRackEditor bypassScope={`${engine}:${preset.name}`} available={classicEffects(engine)} rack={preset.effects} busy={busy} waiting={waiting} onChange={setEffects}
    targeting={{tool:tool==='modulate'?'modulate':'value',source:toRackSource(source),values:[],previewSource:i=>i===9?shown(springSource):i,
      highlight:drag||hoverSource!==undefined?toRackSource(drag?.source??hoverSource!):undefined,
      drag:drag?{...drag,source:toRackSource(drag.source)}:undefined,finish:()=>setTool('value')}}/></div></div>
