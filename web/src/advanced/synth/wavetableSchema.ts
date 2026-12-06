@@ -397,7 +397,7 @@ export const wavetableParameters: ParameterInfo[] = [
   {name: 'Release', describe: seconds},
   {name: 'Resonator', describe: v => resonatorNames[option(P.Resonator, v)]},
   {name: 'Resonator mix', describe: pct},
-  {name: 'Tune', describe: v => `×${(2 ** (3 * v / 65535)).toFixed(2)}`},
+  {name: 'Pitch', describe: v => `×${(2 ** (3 * v / 65535)).toFixed(2)}`},
   {name: 'Ring', describe: v => `${(.12 * 2 ** (5 * v / 65535)).toFixed(2)} s`},
   {name: 'Level', describe: v => { const g = (v / 65535) ** 2; return g <= 0 ? '−∞ dB' : `${(20 * Math.log10(g)).toFixed(1)} dB`; }},
   {name: 'Osc 2 position', describe: v => `${(1+15*v/65535).toFixed(1)} / 16`},
@@ -419,7 +419,7 @@ export const wavetableParameters: ParameterInfo[] = [
   ...Array.from({length:3},()=>({name:'Reserved',describe:(v:number)=>String(v)})),
   {name:'Body level',describe:v=>`+${(v/65535*18).toFixed(1)} dB`},
   {name:'Natural → Tuned',describe:pct},
-  {name:'Body movement',describe:v=>bodyMotionNames[option(P.BodyMotion,v)]},
+  {name:'Pitch movement',describe:v=>bodyMotionNames[option(P.BodyMotion,v)]},
   {name:'Excitation air',describe:pct},
   ...Array.from({length:4},(_,j)=>[
     {name:'Reserved',describe:(v:number)=>String(v)},

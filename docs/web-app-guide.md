@@ -1230,7 +1230,7 @@ Performance, applies to every LFO in the sound and is saved with it.
 
 In Wavetable, the pencil on the resonator picture opens the saved custom
 partials; **Bell** and **Wood** there copy those partials in as a starting
-point. Its Movement menu is beside Air. The signal flow has an on/off switch
+point. Its **Pitch movement** menu is beside Air, and the knob that moves the partials is **Pitch**. The signal flow has an on/off switch
 on each stage, and on Osc 2, Attack & noise and Sub for comparing a sound with
 and without a layer: off sends that layer's levels and their modulation as
 zero and keeps both with the sound. The resonator uses the
