@@ -281,6 +281,9 @@
 .mod-graph-wave { stroke:var(--synth-1,#9edacd); stroke-width:2; fill:none; }
 .mod-graph-handle { stroke:#14212b; stroke-width:2; fill:#f3cf6e; cursor:grab; }
 .mod-source-knobs { display:flex; justify-content:space-around; gap:6px; }
+.mod-sync { display:flex; flex-wrap:wrap; align-items:center; gap:6px 10px; font-size:11px; }
+.mod-sync label { display:inline-flex; align-items:center; gap:5px; }
+.mod-sync small { color:var(--text-soft); }
 .mod-source-control { display:grid; justify-items:center; gap:2px; font-size:.78rem; }
 .mod-source-control .physical-knob { width:52px; height:52px; margin:4px 0; }
 .mod-source-control .knob-face { width:38px; height:38px; }

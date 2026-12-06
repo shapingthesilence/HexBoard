@@ -1220,8 +1220,20 @@ Sync after you confirm on the board. Flick right a second time when the OLED
 asks to replace the Sync sound.
 
 Right-click an assignment to bypass it, enable it again, or change its source
-while keeping the depth. In Wavetable, the pencil opens the saved custom
-resonator partials. Its Movement menu is beside Air. The resonator uses the
+while keeping the depth. A bypassed assignment keeps its depth with the sound:
+it survives a rename, Undo, saving in the browser and exported files. The
+HexBoard stores only what plays, so a sound read back from the board returns
+without its bypassed assignments. Each LFO's editor has **Free / Sync to
+tempo**; synced, its Rate knob steps through note divisions (1/4 to 1/128)
+instead of hertz. It is the same setting as **Sync LFO rate** under
+Performance, applies to every LFO in the sound and is saved with it.
+
+In Wavetable, the pencil on the resonator picture opens the saved custom
+partials; **Bell** and **Wood** there copy those partials in as a starting
+point. Its Movement menu is beside Air. The signal flow has an on/off switch
+on each stage, and on Osc 2, Attack & noise and Sub for comparing a sound with
+and without a layer: off sends that layer's levels and their modulation as
+zero and keeps both with the sound. The resonator uses the
 played pitch, and Key tracking is bipolar around middle C over two octaves in
 each direction. Osc 2 joins after Osc 1's warp and unison.
 

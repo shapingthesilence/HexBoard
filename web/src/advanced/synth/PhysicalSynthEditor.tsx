@@ -35,7 +35,7 @@ import { modulationSeconds, modulationRate, fxSharedRow, fxShared, type FxRack, 
 import "./PhysicalSynthEditor.css";
 import "./SynthIdentity.css";
 import {targetingEscape, sourceClickTool} from "./modulationTargeting.ts";
-import {KnobRoutes,RouteMenu,SourceMenu,dropDepth,useSourceDrag,useBypassedRoutes} from "./modulationGestures.tsx";
+import {KnobRoutes,RouteMenu,SourceMenu,dropDepth,useSourceDrag,bypassStore,withBypassed,type BypassEdit} from "./modulationGestures.tsx";
 import {Knob,KnobValue,ModSourceButton,sourceColors,sourceShortNames,modulationCursor} from "./SynthControls.tsx";
 import {depthParser,depthPercent,readoutParser} from "./valueEntry.ts";
 import {FxRackEditor} from "./FxRackEditor.tsx";
@@ -57,7 +57,8 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   const [connectionAttempt, setConnectionAttempt] = useState(0);
   const retainedDraft = useRef(false);
   const {value:preset,set:setPreset,reset:resetPreset,replace:replacePreset,undo,redo,canUndo,canRedo,begin:beginEdit,end:endEdit} = useEditHistory<PhysicalPreset>(() => {const draft=incoming&&isPhysicalPreset(incoming)?incoming:readDraft();retainedDraft.current=!!draft;return draft??physicalPresetFromUnknown(initialPreset);},samePhysicalSound);
-  const routeBypass=useBypassedRoutes(`strings:${preset.name}`);
+  const bypassEdit:BypassEdit={routes:preset.bypassed,update:change=>setPreset(x=>withBypassed(x,change))};
+  const routeBypass=bypassStore(bypassEdit);
   const root = useRef<HTMLElement>(null);
   const [visual] = useState(() => new PhysicalPreview(preset));
   const name=preset.name;
@@ -474,7 +475,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
         {<label className="physical-control">Global bend: {bend.toFixed(2)} semitones<Knob label="Global pitch bend" min={-2} max={2} value={bend} disabled={!ready || busy || device?.state !== "playing"} onChange={changeBend} onRelease={() => changeBend(0)} /><button onClick={() => changeBend(0)} disabled={!ready || device?.state !== "playing"}>Center bend</button></label>}
       </fieldset>}
     </div>
-    </div><div className="engine-side"><FxRackEditor bypassScope={`strings:${preset.name}`} before={bodyPanel} rack={preset.effects} canApply={rack=>dspAllows(preset,{...preset,effects:rack})} onPreview={rack=>{setFxPreview(rack);setBudgetSource(undefined);}} targeting={{tool,source,values:[],drag,highlight,finish:()=>{if(!locked)setTool("value");},focus:()=>setSourceEditor(undefined)}} busy={busy} waiting={fxWaiting} onChange={(rack,reorder)=>reorder?setEffects(rack):setRackControls(rack)}/></div></div>
+    </div><div className="engine-side"><FxRackEditor bypass={bypassEdit} before={bodyPanel} rack={preset.effects} canApply={rack=>dspAllows(preset,{...preset,effects:rack})} onPreview={rack=>{setFxPreview(rack);setBudgetSource(undefined);}} targeting={{tool,source,values:[],drag,highlight,finish:()=>{if(!locked)setTool("value");},focus:()=>setSourceEditor(undefined)}} busy={busy} waiting={fxWaiting} onChange={(rack,reorder)=>reorder?setEffects(rack):setRackControls(rack)}/></div></div>
     {sampleEditor&&<SampleEditor progress={progress} sample={preset.sample} onApply={sample=>applySample(sample)} onPreview={sample=>applySample(sample,true)} onClose={()=>setSampleEditor(false)}/>}
       </section></PreviewContext.Provider>;
 }

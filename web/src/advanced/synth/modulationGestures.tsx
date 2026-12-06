@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import {useAutosave} from "../../editor/useAutosave.ts";
+import type {BypassedRoutes} from "./schema.ts";
 import { clampDepth, routeDepthStep } from "./SynthControls.tsx";
 
 /** Depth given to a route created by dropping a source on a knob. */
@@ -41,24 +41,23 @@ export function useSourceDrag(onDrop: (target: number, source: number) => void) 
   return { drag, bind, dragged };
 }
 
-/** A bypassed route keeps its depth in the editor while the board receives zero. */
-export function useBypassedRoutes(storageKey?:string){
-  const stored=storageKey ? `hexboard.modulation.bypass.${storageKey}` : undefined;
-  const [routes,setRoutes]=useState<Record<string,number>>(()=>{
-    if(stored)try{
-      const data=JSON.parse(localStorage.getItem(stored)??'{}');
-      return Object.fromEntries(Object.entries(data).filter(([,depth])=>typeof depth==='number'&&Math.abs(depth)<=65536)) as Record<string,number>;
-    }catch{/* An unavailable draft starts with no bypasses. */}
-    return {};
-  });
-  useAutosave(()=>{if(stored)localStorage.setItem(stored,JSON.stringify(routes));},[stored,routes]);
-
-  const key=(target:number,source:number)=>`${target}:${source}`;
+/** Where an editor keeps its sound's bypassed depths: the record and a way to change it. */
+export interface BypassEdit {routes?:BypassedRoutes;update:(change:(old:BypassedRoutes)=>BypassedRoutes)=>void}
+const without=(old:BypassedRoutes,key:string)=>{const next={...old};delete next[key];return next;};
+/** A bypassed route keeps its depth with the sound while the board receives zero. */
+export function bypassStore(edit:BypassEdit|undefined,prefix=''){
+  const key=(target:number,source:number)=>`${prefix}${target}:${source}`;
+  const put=(old:BypassedRoutes,k:string,depth:number|undefined)=>depth?{...old,[k]:depth}:without(old,k);
   return {
-    depth:(target:number,source:number)=>routes[key(target,source)]??0,
-    set:(target:number,source:number,depth:number)=>setRoutes(old=>({...old,[key(target,source)]:depth})),
-    move:(target:number,from:number,to:number)=>setRoutes(old=>({...old,[key(target,from)]:0,[key(target,to)]:old[key(target,from)]})),
+    depth:(target:number,source:number)=>edit?.routes?.[key(target,source)]??0,
+    set:(target:number,source:number,depth:number)=>edit?.update(old=>put(old,key(target,source),depth)),
+    move:(target:number,from:number,to:number)=>edit?.update(old=>put(without(old,key(target,from)),key(target,to),old[key(target,from)])),
   };
+}
+/** The change a preset setter applies for a BypassEdit: an empty record is dropped. */
+export function withBypassed<T extends {bypassed?:BypassedRoutes}>(preset:T,change:(old:BypassedRoutes)=>BypassedRoutes):T{
+  const next=change(preset.bypassed??{});
+  return {...preset,bypassed:Object.keys(next).length?next:undefined};
 }
 
 /** One route under a knob: drag vertically for depth, click for the route menu, arrows/Delete from the keyboard. */

@@ -192,8 +192,7 @@ describe('pitch, mono and second oscillator', () => {
         draft = wavetablePreset('Zero base', current);
         const html = renderToStaticMarkup(createElement(WavetableSynthEditor, {}));
         const fieldset = html.match(new RegExp(`<fieldset id="wt-stage-${stage}"[^>]*>`))?.[0];
-        const flowNode = flow === 'Sub' ? html.match(/<div class="wt-flow-sub"[^>]*>/)?.[0] :
-          html.match(new RegExp(`<button[^>]*>${flow} ↗</button>`))?.[0];
+        const flowNode = html.match(new RegExp(`<div class="wt-flow-box wt-flow-source" data-source="${flow}"[^>]*>`))?.[0];
         expect(fieldset?.includes('data-active="true"')).toBe(active);
         expect(flowNode?.includes('data-active="true"')).toBe(active);
       }

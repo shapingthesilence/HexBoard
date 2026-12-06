@@ -2,6 +2,7 @@ import {validateAttack,validAttackDescriptor,attackDescriptor,sampleChecksum,fac
 import {validateMono, type MonoConfig} from './mono.ts';
 import {curveBend, curveWord, envelopeCurve, linearCurveWord} from './envelopeCurve.ts';
 import {defaultFx,validateFx,fxSharedRow,fxShared,type FxRack,modulationSeconds} from './schema.ts';
+import {validBypassed, type BypassedRoutes} from './schema.ts';
 import tableManifest from './wavetable/factory.json';
 import {fxRoutePatch} from './fxRouting.ts';
 import {signedCents} from './valueEntry.ts';
@@ -189,7 +190,7 @@ const offsetFormats: (string | undefined)[] = [wavetableFormat, foldPolyFormat, 
 const amountFormats: (string | undefined)[] = [wavetableFormat, foldPolyFormat];
 const defaultOsc1Level = 65535, defaultAmpVelocity = 65535;
 /** mono: Physical Strings' shared voice mode, priority and glide. */
-export interface WavetablePreset extends WavetablePatch {format: typeof wavetableFormat; name: string; effects: FxRack; table?: {id:string;name:string}; mono?: MonoConfig; attack?:AttackSample}
+export interface WavetablePreset extends WavetablePatch {bypassed?: BypassedRoutes; format: typeof wavetableFormat; name: string; effects: FxRack; table?: {id:string;name:string}; mono?: MonoConfig; attack?:AttackSample}
 /** New wavetable sounds start with the two-voice Ensemble in the shared FX rack. */
 export const wavetableDefaultFx = (): FxRack => ({...defaultFx(), order: [6]});
 const unused = (): WavetableRoute => ({source: sourceCount, destination: 0, depth: 0});
@@ -307,10 +308,11 @@ export function wavetableFromUnknown(value: unknown): WavetablePreset {
   const attack=validateAttack(p.attack);
   if(!ratioFormats.includes(p.format)&&p.format!==previousWavetableFormat&&attack?.encoding)throw Error('Use the current format for 32 kHz attacks.');
   if(attackDescriptor(attack)!==patch.parameters[P.AttackFrames]||(attack?sampleChecksum(attack.frames):0)!==attackCrc(patch))throw Error('The attack sample does not match this sound.');
-  return {format: wavetableFormat, attack, name: p.name.trim(), table:validTableRef(p.table), effects:validateFx(p.effects ?? wavetableDefaultFx()), mono: validateMono(p.mono), ...patch};
+  const bypassed = validBypassed(p.bypassed);
+  return {format: wavetableFormat, attack, name: p.name.trim(), table:validTableRef(p.table), effects:validateFx(p.effects ?? wavetableDefaultFx()), mono: validateMono(p.mono), ...patch, ...(bypassed ? {bypassed} : {})};
 }
 export const wavetablePreset = (name: string, patch: WavetablePatch & Partial<Pick<WavetablePreset,'attack'|'table'|'effects'|'mono'>>): WavetablePreset => ({format: wavetableFormat, attack:validateAttack('attack' in patch?patch.attack:undefined), name, table:validTableRef('table' in patch ? patch.table : undefined), effects:validateFx('effects' in patch ? patch.effects : wavetableDefaultFx()), mono: validateMono('mono' in patch ? patch.mono : undefined), parameters: [...patch.parameters], mod: [[...patch.mod[0]], [...patch.mod[1]]], routes: patch.routes.map(r => ({...r}))});
-export const sameWavetable = (a: WavetablePreset, b: WavetablePreset) => a.name === b.name && JSON.stringify([a.parameters, a.mod, a.routes,a.effects,a.table,a.mono,a.attack]) === JSON.stringify([b.parameters, b.mod, b.routes,b.effects,b.table,b.mono,b.attack]);
+export const sameWavetable = (a: WavetablePreset, b: WavetablePreset) => a.name === b.name && JSON.stringify([a.parameters, a.mod, a.routes,a.effects,a.table,a.mono,a.attack,a.bypassed??{}]) === JSON.stringify([b.parameters, b.mod, b.routes,b.effects,b.table,b.mono,b.attack,b.bypassed??{}]);
 
 // Word layout: parameters, Mod 1, Mod 2, then per route source << 8 | destination
 // and depth + 65536.

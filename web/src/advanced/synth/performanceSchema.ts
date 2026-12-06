@@ -41,6 +41,13 @@ function updatePerformance(p:PerformanceConfig, tempo=actualTempo10){
  listeners.forEach(f=>f());
 }
 export function publishPerformance(p:PerformanceConfig){updatePerformance(p);}
+// The Performance row owns sending these settings to the board. Another panel
+// that edits one of them (the LFO editor's tempo sync) goes through it.
+let performanceEditor:((next:PerformanceConfig)=>void)|undefined;
+export function setPerformanceEditor(handler?:(next:PerformanceConfig)=>void){performanceEditor=handler;}
+export function editPerformance(next:PerformanceConfig){if(performanceEditor)performanceEditor(next);else publishPerformance(next);}
+/** LFO rate while synced: one cycle per beat at 1/4, doubling per division, up to 50 Hz. */
+export const syncedLfoHz=(bpm10:number,division:number)=>Math.min(50,bpm10/600*2**Math.min(division,5));
 export function usePerformance(){return useSyncExternalStore(subscribePerformance,()=>snapshot,()=>snapshot);}
 
 export function publishPerformanceState(state:PerformanceState){updatePerformance(state.config,state.bpm10);}

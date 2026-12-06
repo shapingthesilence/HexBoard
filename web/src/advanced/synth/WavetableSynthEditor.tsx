@@ -10,7 +10,7 @@ import {defaultSample,type SampleExciter} from './schema.ts';
 import {AssetStorageSelector} from "./AssetStorageSelector.tsx";
 import {LayersPicture,SubWave,WaveIcon,IntervalControls,PartialsDialog,PartialsPicture,ratioChoices} from './WavetableIntervalControls.tsx';
 import {CurveEditor,type CurvePreset} from './CurveEditor.tsx';
-import {bipolar,unisonPitches,customBody,defaultTuning,type TuningGrid} from './wavetableIntervals.ts';
+import {bipolar,bodyPartials,unisonPitches,customBody,defaultTuning,type TuningGrid} from './wavetableIntervals.ts';
 import {MonoControls} from './MonoControls.tsx';
 import {PresetLibrary} from './PresetLibrary.tsx';
 import {isWavetablePreset,presetDraftKey} from './presetLibrary.ts';
@@ -40,7 +40,7 @@ import type {SynthProgress as Progress} from './progress.ts';
 import {Knob, KnobValue, ModSourceButton, modulationCursor} from './SynthControls.tsx';
 import {depthParser, depthPercent, eitherParser, readoutParser, signedCents} from './valueEntry.ts';
 import {targetingEscape, sourceClickTool} from './modulationTargeting.ts';
-import {KnobRoutes, RouteMenu, SourceMenu, dropDepth, useSourceDrag, useBypassedRoutes} from './modulationGestures.tsx';
+import {KnobRoutes, RouteMenu, SourceMenu, dropDepth, useSourceDrag, bypassStore, withBypassed, type BypassEdit} from './modulationGestures.tsx';
 import {type FxRack,fxSharedRow,fxShared,modulationRate, modulationSeconds} from './schema.ts';
 import {
   P, S, Warp, curveWords, driveCustom, subNames, driveNames, unisonNames,bodyMotionNames,partialBase,partialField,modSettingCount, osc2Names, osc2IndependentTable, osc2LinkedTable, filterNames, filterHasAmount, filterGain, modulatable, option, optionValue, parameterCount,
@@ -96,7 +96,8 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
   const [attackOpen,setAttackOpen]=useState(false),[curveOpen,setCurveOpen]=useState<'warp'|'drive'>();
   const [partsOpen,setPartsOpen]=useState(false),[activePart,setActivePart]=useState<number>(),[tuning,setTuning]=useState<TuningGrid>(defaultTuning);
   const p = preset.parameters;
-  const routeBypass=useBypassedRoutes(`wavetable:${preset.name}`);
+  const bypassEdit:BypassEdit={routes:preset.bypassed,update:change=>{retainedDraft.current=true;setPreset(x=>withBypassed(x,change));}};
+  const routeBypass=bypassStore(bypassEdit);
   const toRackSource=(i:number)=>i===S.Joystick?7:i===S.Pedal?8:i===S.Spring?9:i===S.TiltX||i===S.TiltY||i===S.Lfo1?i:-1;
   const bypassedChoices = useRef<Record<number, number>>({});
   const root = useRef<HTMLElement>(null);
@@ -229,6 +230,39 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
     const custom=Object.keys(fields).some(id=>partialField(Number(id))>=0)||(fields[P.Resonator]!==undefined&&option(P.Resonator,fields[P.Resonator])===3);
     const base=custom?customBody(preset):preset,parameters=[...base.parameters];for(const [id,value] of Object.entries(fields))parameters[Number(id)]=value;
     const next={...base,parameters};if(!canUse(next))return;retainedDraft.current=true;setPreset(next);edits.current.clear();queue('whole-patch',()=>client!.applyWavetable(next));
+  };
+  /** Customize partials: copy a built-in body's partials in as the custom ones, to edit from there. */
+  const startPartials=(mode:number)=>{
+    const parameters=[...preset.parameters];parameters[P.Resonator]=optionValue(P.Resonator,mode);
+    const values:Record<number,number>={};
+    bodyPartials({...preset,parameters}).forEach((part,j)=>part.forEach((value,field)=>{values[partialBase(j)+field]=value;}));
+    setFields(values);
+  };
+  /** A/B switch for a layer that has no mode of its own: off sends its levels and
+   * the modulation on them as zero and keeps both with the sound; on puts them back. */
+  const layerPower=(ids:number[],active:boolean)=>{
+    const kept=preset.bypassed??{};
+    const muted=Object.keys(kept).some(key=>ids.some(id=>key===`p:${id}`||key.startsWith(`m:${id}:`)));
+    // A layer that is already silent has nothing to switch: it shows off and waits for a level.
+    return {on:!muted&&active,disabled:!muted&&!active,toggle:()=>{
+      const bypassed={...kept};let work:WavetablePreset={...preset,parameters:[...preset.parameters]};
+      if(!muted){
+        for(const id of ids)if(work.parameters[id]){bypassed[`p:${id}`]=work.parameters[id];work.parameters[id]=0;}
+        work.routes=work.routes.map(r=>{
+          if(!ids.includes(r.destination)||!activeSource(r.source)||!r.depth)return r;
+          bypassed[`m:${r.destination}:${r.source}`]=r.depth;return {source:sourceCount,destination:0,depth:0};
+        });
+      }else for(const key of Object.keys(bypassed)){
+        const [kind,id,source]=key.split(':'),target=Number(id);
+        if(!ids.includes(target)||(kind!=='p'&&kind!=='m'))continue;
+        if(kind==='p'){if(!work.parameters[target])work.parameters[target]=bypassed[key];}
+        else{const routed=withRoute(work,target,Number(source),bypassed[key]);if(routed)work={...work,...routed.patch};}
+        delete bypassed[key];
+      }
+      const next={...work,bypassed:Object.keys(bypassed).length?bypassed:undefined};
+      if(!canUse(next))return;
+      retainedDraft.current=true;setPreset(next);edits.current.clear();queue('whole-patch',()=>client!.applyWavetable(next));
+    }};
   };
   const setParameter = (id:number,input:number)=>{
     if(partialField(id)>=0||(id===P.Resonator&&option(P.Resonator,input)===3)){setFields({[id]:input});return;}
@@ -431,7 +465,8 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
         {transport && failed && <button onClick={() => setAttempt(v => v + 1)}>Retry synth connection</button>}
     </SynthHeader>
 
-    <PreviewNote>{(_key, held) => <SignalFlow stages={flow} subActive={subActive} osc2Active={osc2Active} layersActive={attackAndNoiseActive} disabled={busy} playing={held} onSelect={select}/>}</PreviewNote>
+    <PreviewNote>{(_key, held) => <SignalFlow stages={flow} subActive={subActive} osc2Active={osc2Active} layersActive={attackAndNoiseActive} disabled={busy}
+      osc2Power={layerPower([P.Osc2Level,P.PhaseMod],osc2Active)} layersPower={layerPower([P.Noise,P.Transient],attackAndNoiseActive)} subPower={layerPower([P.Sub],subActive)} playing={held} onSelect={select}/>}</PreviewNote>
 
     <datalist id="wt-ratio-choices">{ratioChoices.map(([v,name])=><option key={v} value={v} label={name}/>)}</datalist>
     {attackOpen&&<SampleEditor progress={progress} options={{maxWords:maxAttackWords,rate:attackRate,stereo:true,looping:false,title:'Wavetable attack',previewLabel:'Preview in synth',gain:false,fadeIn:0,hint:'Choose a pluck, breath, key click or any short hit'}} sample={{...defaultSample(),name:preset.attack?.name??'',frames:preset.attack?.frames??[],channels:attackChannels(preset.attack?.encoding??0),rate:attackSampleRate(preset.attack?.encoding??0),gain:p[P.Transient]||30000}} onApply={sample=>useAttack(sample)} onPreview={sample=>useAttack(sample,true)} onClose={()=>setAttackOpen(false)}/>}
@@ -439,7 +474,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
       note="A straight line plays the cycle as it is. Where the curve is steep the wave is squeezed (brighter); where it is flat the wave is held." onChange={words=>setCurve(P.WarpCurve,words)} onClose={()=>setCurveOpen(undefined)}/>}
     {curveOpen==='drive'&&<CurveEditor title="Drive curve" words={driveCurve} presets={driveCurvePresets} disabled={busy} across="Level in" up="Level out"
       note="A straight line leaves the sound clean. The curve is mirrored for the negative half of the wave, and Drive pushes the signal further along it." onChange={words=>setCurve(P.DriveCurve,words)} onClose={()=>setCurveOpen(undefined)}/>}
-    {partsOpen&&<PartialsDialog onClose={()=>{setPartsOpen(false);setActivePart(undefined);}} actions={<div className="wt-partial-presets"><button onClick={()=>setParameter(P.Resonator,optionValue(P.Resonator,1))}>Bell</button><button onClick={()=>setParameter(P.Resonator,optionValue(P.Resonator,2))}>Wood</button><button onClick={()=>{const values:Record<number,number>={};[1,2,3,4].forEach((n,j)=>{values[P.Partial1Interval+j*7]=32768;values[P.Partial1Num+j*7]=n;values[P.Partial1Den+j*7]=1;});setFields(values);}}>Harmonic</button><button onClick={()=>{const values:Record<number,number>={};[1,3,3,6].forEach((n,j)=>{values[P.Partial1Interval+j*7]=32768;values[P.Partial1Num+j*7]=n;values[P.Partial1Den+j*7]=j===1?2:1;});setFields(values);}}>Open fifths</button></div>}>
+    {partsOpen&&<PartialsDialog onClose={()=>{setPartsOpen(false);setActivePart(undefined);}} actions={<div className="wt-partial-presets"><button title="Start from the Bell partials" onClick={()=>startPartials(1)}>Bell</button><button title="Start from the Wood partials" onClick={()=>startPartials(2)}>Wood</button><button onClick={()=>{const values:Record<number,number>={};[1,2,3,4].forEach((n,j)=>{values[P.Partial1Interval+j*7]=32768;values[P.Partial1Num+j*7]=n;values[P.Partial1Den+j*7]=1;});setFields(values);}}>Harmonic</button><button onClick={()=>{const values:Record<number,number>={};[1,3,3,6].forEach((n,j)=>{values[P.Partial1Interval+j*7]=32768;values[P.Partial1Num+j*7]=n;values[P.Partial1Den+j*7]=j===1?2:1;});setFields(values);}}>Open fifths</button></div>}>
       <PartialsPicture parts={Array.from({length:4},(_,j)=>p.slice(partialBase(j),partialBase(j)+7))} active={activePart} disabled={busy} onActive={setActivePart} onFields={setFields}/>
       <p className="panel-note">The played note excites four resonances. Across is pitch, height is level, and the trail shows how long each keeps ringing. Drag a number to retune it or change its level; drag a dot under stereo to pan. Each partial is a ratio of the played note plus an offset in cents, so it keeps its relationship in every tuning. Editing a partial creates a Custom body.</p>
       <div className="wt-partial-controls">{Array.from({length:4},(_,j)=>{const at=partialBase(j);return <fieldset key={j} data-part={j+1} data-on={activePart===j||undefined} onPointerEnter={()=>setActivePart(j)} onPointerLeave={()=>setActivePart(undefined)} onFocus={()=>setActivePart(j)}><legend><span>{j+1}</span>Partial {j+1}</legend><IntervalControls label={`Partial ${j+1}`} parameters={p} spec={{amount:at+1,num:at+2,den:at+3}} disabled={busy} onFields={setFields} control={control}/><div className="knob-bank">{control(at+4,'Level')}{control(at+5,'Decay')}{control(at+6,'Pan')}</div></fieldset>;})}</div>
@@ -491,10 +526,10 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
         {stage('resonator', 'Resonator', resonator > 0, <>
           {choice(P.Resonator, resonatorNames, 'Resonator')}
           <div className="wt-partials-visual"><PreviewValues ids={[P.ResonatorTune, P.ResonatorDecay, P.ResonatorMix]}>{([tune, decay, mix]) => <ResonatorPartials mode={resonator} tune={tune} decay={decay} mix={mix} patch={preset} grid={tuning}/>}</PreviewValues>
-            <button type="button" className="wt-audition" disabled={busy} aria-label="Customize partials" title="Customize partials" onClick={()=>setPartsOpen(true)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4-.8L20 7l-3-3L5 16zM14 7l3 3"/></svg></button>
+            <button type="button" className="wt-audition wt-edit" disabled={busy} aria-label="Customize partials" title="Customize partials" onClick={()=>setPartsOpen(true)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 20 4-.8L20 7l-3-3L5 16zM14 7l3 3"/></svg></button>
           </div>
-          <div className="knob-bank">{control(P.ResonatorMix, 'Mix')}{control(P.BodyLevel)}{control(P.ResonatorTune,option(P.BodyMotion,p[P.BodyMotion])===3?'Partial focus':'Tune',v=>option(P.BodyMotion,p[P.BodyMotion])===3?`${(1+3*v/65535).toFixed(2)}`:`${(3*v/65535).toFixed(2)} periods`)}{control(P.NaturalTuned,'Tuned')}{control(P.ResonatorDecay)}{control(P.BodyAir,'Air')}
-            <label className="wt-body-movement">Movement<select value={option(P.BodyMotion,p[P.BodyMotion])} onChange={e=>setParameter(P.BodyMotion,optionValue(P.BodyMotion,Number(e.target.value)))}>{bodyMotionNames.map((name,index)=><option key={name} value={index}>{name}</option>)}</select></label>
+          <div className="knob-bank wt-resonator-bank">{control(P.ResonatorMix, 'Mix')}{control(P.BodyLevel)}{control(P.ResonatorTune,option(P.BodyMotion,p[P.BodyMotion])===3?'Partial focus':'Tune',v=>option(P.BodyMotion,p[P.BodyMotion])===3?`${(1+3*v/65535).toFixed(2)}`:`${(3*v/65535).toFixed(2)} periods`)}{control(P.NaturalTuned,'Tuned')}{control(P.ResonatorDecay)}{control(P.BodyAir,'Air')}
+            <label className="wt-body-movement">Movement<select aria-label="Body movement" title={bodyMotionNames[option(P.BodyMotion,p[P.BodyMotion])]} disabled={busy} value={option(P.BodyMotion,p[P.BodyMotion])} onChange={e=>setParameter(P.BodyMotion,optionValue(P.BodyMotion,Number(e.target.value)))}>{bodyMotionNames.map((name,index)=><option key={name} value={index}>{name}</option>)}</select></label>
           </div><p className="panel-note">Follows the board’s current tuning · {tuning.count} steps · period ×{(2**tuning.period).toFixed(3)}. Ratios and cents stay the same when the tuning changes.</p>
         </>, resonator ? 'Body level balances wet and dry. Continuous sweep can leave the tuning; snapped/crossfaded pitches and partial-level movement follow it at 100% Tuned.' : undefined)}
         <div className="wt-column">
@@ -537,7 +572,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
       </div>
       <aside className="wt-side">
         <div id="wt-stage-fx" className="wt-stage-fx" data-focused={focused === 'fx' || focused === 'output' || undefined}>
-        <FxRackEditor bypassScope={`wavetable:${preset.name}`} rack={preset.effects} busy={busy} onChange={setEffects} canApply={rack => { const next = wavetableCost({...preset, effects: rack}); return next.fits || next.us <= cost.us; }}
+        <FxRackEditor bypass={bypassEdit} rack={preset.effects} busy={busy} onChange={setEffects} canApply={rack => { const next = wavetableCost({...preset, effects: rack}); return next.fits || next.us <= cost.us; }}
           outputId="wt-stage-output"
           targeting={{tool,source:toRackSource(source),values:[],highlight:highlight===undefined?undefined:toRackSource(highlight),
             drag:drag?{...drag,source:toRackSource(drag.source)}:undefined,

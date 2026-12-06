@@ -252,7 +252,16 @@ export function validateSample(value:unknown):SampleExciter{
  if(![0,1,2].includes(loop.mode)||![loop.start,loop.end,loop.crossfade].every(Number.isInteger)||loop.start<0||loop.end>s.frames.length||loop.crossfade<0||loop.crossfade>3200||loop.crossfade===1||(loop.mode===0?(loop.start!==0||loop.end!==0||loop.crossfade!==0):(loop.end-loop.start<160||loop.crossfade*2>loop.end-loop.start)))throw Error("Use a loop of at least 10 ms, with a crossfade up to half its length (maximum 200 ms).");
  return {enabled:s.enabled,gain:s.gain,direct,loop:{...loop},name:s.name.slice(0,80),frames:[...s.frames]};
 }
-export interface PhysicalPreset { mono?:MonoConfig; voiceBudget?:VoiceBudgetProfile; controllerRoutes?:number[]; format: "hexboard.physical.v26"; modulation:ModulationSources; tiltRoutes: number[]; effects: FxRack; sample:SampleExciter; name: string; parameters: number[]; routes: number[]; velocityEngine: PhysicalVelocityEngine }
+/** Depths and values the player has switched off but not discarded, kept with
+ * the sound: a bypassed modulation ("target:source", "fx:target:source") or a
+ * muted layer ("p:parameter", "m:target:source"). The board is sent zero. */
+export type BypassedRoutes=Record<string,number>;
+export function validBypassed(value:unknown):BypassedRoutes|undefined{
+  if(!value||typeof value!=='object'||Array.isArray(value))return undefined;
+  const entries=Object.entries(value).filter(([key,depth])=>key.length<=24&&/^[a-z0-9:]+$/.test(key)&&typeof depth==='number'&&Number.isFinite(depth)&&depth!==0&&Math.abs(depth)<=65536).slice(0,512);
+  return entries.length?Object.fromEntries(entries) as BypassedRoutes:undefined;
+}
+export interface PhysicalPreset { bypassed?:BypassedRoutes; mono?:MonoConfig; voiceBudget?:VoiceBudgetProfile; controllerRoutes?:number[]; format: "hexboard.physical.v26"; modulation:ModulationSources; tiltRoutes: number[]; effects: FxRack; sample:SampleExciter; name: string; parameters: number[]; routes: number[]; velocityEngine: PhysicalVelocityEngine }
 export const initialPreset: PhysicalPreset = {
   mono:{flags:0,glideMs:0},format: "hexboard.physical.v26", modulation:defaultModulation(), tiltRoutes: Array(66).fill(0), controllerRoutes:Array(66).fill(0), effects: defaultFx(), sample:defaultSample(), name: "Pressure Sweep", velocityEngine: 0,
   parameters: [56000, 9000, 36000, 30000, 24000, 12000, 14000, 43690, 0, 65535, 30000, 18000, 10000, 18000, 50000, 32768, 32768, 0, 32768, 22000, 16000],
@@ -325,6 +334,7 @@ export function physicalPresetFromUnknown(value: unknown): PhysicalPreset {
   if(!Array.isArray((p.effects as FxRack)?.steps)||((p.effects as FxRack).values[2][3]>127||(p.effects as FxRack).values[0][2]>4))throw Error("Invalid volume step configuration.");
   if(p.controllerRoutes!==undefined&&(!valid(p.controllerRoutes,66,-65536,65536)||[8,21,27,31].some(id=>(p.controllerRoutes as number[]).slice(id*2,id*2+2).some(Boolean))))throw Error("Invalid controller modulation routes.");
   const result:PhysicalPreset={mono:validateMono(p.mono),controllerRoutes:[...((p.controllerRoutes as number[]|undefined)??Array(66).fill(0))],format:"hexboard.physical.v26",sample:validateSample({...validateSample(p.sample),direct:p.parameters[32]}),modulation:validateModulation(modulation),tiltRoutes:[...(p.tiltRoutes as number[])],effects:validateFx(effects),name:p.name.trim(),parameters:[...p.parameters],routes:[...p.routes],velocityEngine:p.velocityEngine as PhysicalVelocityEngine};
+  const bypassed=validBypassed((p as {bypassed?:unknown}).bypassed);if(bypassed)result.bypassed=bypassed;
   const voiceBudget=validVoiceBudget(result,p.voiceBudget);return voiceBudget?{...result,voiceBudget}:result;
 }
 

@@ -1,9 +1,10 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { modulationSeconds, modulationRate, physicalSources, tiltPolarities } from "./schema.ts";
 import { CurvedEnvelope } from "./CurvedEnvelope.tsx";
 import { curveBend, curveWord, linearCurveWord } from "./envelopeCurve.ts";
 import { Knob, KnobValue } from "./SynthControls.tsx";
 import { readoutParser } from "./valueEntry.ts";
+import { S as PS, arpRates, editPerformance, syncedLfoHz, usePerformance, usePerformanceTempo } from "./performanceSchema.ts";
 import { ModSpringView, directionGlyphs, springInputGlyphs, springInputHelp } from "./ModSpringView.tsx";
 import { springDirectionNames, springHolds, springInputNames, springReturn, springRise, springRowDefaults, type SpringSettings } from "./modSpring.ts";
 /** Mod Spring's settings (stored with the sound's rack) and the preview source that shows its live value. */
@@ -71,6 +72,15 @@ export function ModSourceEditor({source,title:givenTitle,settings:s,onChange,onC
   const root=useRef<HTMLDivElement>(null);const close=useRef(onClose);close.current=onClose;
   useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.key==="Escape")close.current();};const outside=(e:PointerEvent)=>{if(e.target instanceof Element&&!root.current?.contains(e.target)&&!e.target.closest(".modulation-toolbar"))close.current();};document.addEventListener("keydown",key);document.addEventListener("pointerdown",outside);root.current?.focus();return()=>{document.removeEventListener("keydown",key);document.removeEventListener("pointerdown",outside);};},[source]);
   const points=envelopePoints(s),shape=Math.round(s[9]/13107);
+  // Tempo sync is one Performance setting for every LFO in the sound, saved with it.
+  const performance=usePerformance(),tempo10=usePerformanceTempo(),synced=!!performance.values[PS.lfoSync],division=performance.values[PS.lfoDivision];
+  const setPerformance=(index:number,value:number)=>editPerformance({...performance,values:performance.values.map((v,i)=>i===index?value:v)});
+  const syncedHz=syncedLfoHz(tempo10,division);
+  // While synced the Rate knob steps through note divisions; rateTurn holds the turn between steps.
+  const [rateTurn,setRateTurn]=useState<number>();
+  const divisionText=`${arpRates[division]??arpRates[0]} note`;
+  const divisionKnob=<div className="physical-control" title="One LFO cycle per this note at the Performance tempo. Applies to every LFO in the sound."><strong>Rate</strong><div className="knob-wrap"><Knob label="LFO rate, tempo division" value={rateTurn!==undefined&&Math.round(rateTurn)===division?rateTurn:division} min={0} max={arpRates.length-1} keyStep={1} valueText={divisionText} disabled={disabled}
+    onChange={v=>{setRateTurn(v);const next=Math.max(0,Math.min(arpRates.length-1,Math.round(v)));if(next!==division)setPerformance(PS.lfoDivision,next);}} onRelease={()=>setRateTurn(undefined)}/></div><KnobValue label="LFO rate, tempo division" text={divisionText} disabled={disabled}/></div>;
   const envelope=!spring&&source===5,lfo=!spring&&source===6,curved=s.length>=18;
   const straight={6:linearCurveWord,16:linearCurveWord,17:linearCurveWord};
   const quick=(values:Record<number,number|undefined>)=>Object.entries(values).forEach(([id,v])=>{if(v!==undefined)onChange(Number(id),v);});
@@ -114,12 +124,16 @@ export function ModSourceEditor({source,title:givenTitle,settings:s,onChange,onC
         <small>Per note · releases from its current value. Voice level +100% applies the envelope; other controls add its value.</small>
       </>:<>
         <div className="source-tabs mod-shapes" aria-label="LFO waveform">{shapes.map((name,i)=><button disabled={disabled} key={name} aria-pressed={shape===i} onClick={()=>onChange(9,i*13107)}>{name}</button>)}</div>
-        <div className="mod-source-knobs">{renderControl(8,"Rate")}{renderControl(11,"Phase")}{renderControl(12,"Delay")}{renderControl(13,"Fade in")}{renderControl(15,"Smoothing")}</div>
+        <div className="mod-source-knobs">{synced?divisionKnob:renderControl(8,"Rate")}{renderControl(11,"Phase")}{renderControl(12,"Delay")}{renderControl(13,"Fade in")}{renderControl(15,"Smoothing")}</div>
+        <div className="mod-sync" data-on={synced||undefined}>
+          <div className="source-tabs" role="group" aria-label="LFO rate source"><button disabled={disabled} aria-pressed={!synced} title="The Rate knob sets the speed." onClick={()=>setPerformance(PS.lfoSync,0)}>Free</button><button disabled={disabled} aria-pressed={synced} title="The Performance tempo sets the speed of every LFO in this sound. Saved with the sound." onClick={()=>setPerformance(PS.lfoSync,1)}>Sync to tempo</button></div>
+          {synced&&<small>{(tempo10/10).toFixed(tempo10%10?1:0)} BPM · Rate steps through note divisions · applies to every LFO</small>}
+        </div>
         <div className="mod-source-options">
           <div className="source-tabs" role="group" aria-label="LFO timing"><button disabled={disabled} aria-pressed={!!s[10]} title="Every note starts the LFO from its Phase setting." onClick={()=>onChange(10,65535)}>Restart each note</button><button disabled={disabled} aria-pressed={!s[10]} title="One LFO keeps running; every note joins it where it is." onClick={()=>onChange(10,0)}>Free running</button></div>
           <div className="source-tabs" role="group" aria-label="LFO polarity"><button disabled={disabled} aria-pressed={!s[14]} title="Swings both ways around the knob’s setting, −1 to +1." onClick={()=>onChange(14,0)}>Bipolar</button><button disabled={disabled} aria-pressed={!!s[14]} title="Only rises above the knob’s setting, 0 to +1." onClick={()=>onChange(14,65535)}>Unipolar</button></div>
         </div>
-        <small>{modulationRate(s[8]).toFixed(2)} Hz · {s[14]?"0 to +1":"−1 to +1"} · generated on the board at block rate.</small>
+        <small>{(synced?syncedHz:modulationRate(s[8])).toFixed(2)} Hz{synced?" from the tempo":""} · {s[14]?"0 to +1":"−1 to +1"} · generated on the board at block rate.</small>
       </>}
     </>:tilt&&(source===3||source===4)?<>
       <div className="mod-source-options">

@@ -4,7 +4,7 @@ import type {MidiTransport} from '../../midi/types.ts';
 import {PhysicalSynthClient} from './client.ts';
 import {velocityEngines,type PhysicalVelocityEngine} from './schema.ts';
 import {ArpeggiatorEditor} from './ArpeggiatorEditor.tsx';
-import {S,arpModes,arpRates,publishPerformance,publishPerformanceState,publishPerformanceVelocity,usePerformance,usePerformanceVelocity,type PerformanceConfig,type PerformanceState} from './performanceSchema.ts';
+import {S,arpModes,arpRates,publishPerformance,publishPerformanceState,publishPerformanceVelocity,setPerformanceEditor,usePerformance,usePerformanceVelocity,type PerformanceConfig,type PerformanceState} from './performanceSchema.ts';
 import './PerformanceRow.css';
 export function PerformanceRow({transport,disabled=false,voiceControls}:{voiceControls?:ReactNode;transport?:MidiTransport;disabled?:boolean;}){
  const config=usePerformance(),v=config.values,velocity=usePerformanceVelocity();
@@ -23,6 +23,8 @@ export function PerformanceRow({transport,disabled=false,voiceControls}:{voiceCo
   if(sending.current)return;const current=client.current,generation=epoch.current;sending.current=true;setPending(true);
   void(async()=>{try{while(queued.current&&epoch.current===generation){const p=queued.current;queued.current=undefined;const r=await current.performance(p);if(mounted.current&&epoch.current===generation){setState(r);if(!queued.current){latest.current=r.config;publishPerformanceState(r);}}}}catch(e){if(epoch.current!==generation)return;queued.current=undefined;fail(e);try{const r=await current.performance();if(r&&mounted.current&&epoch.current===generation){latest.current=r.config;publishPerformanceState(r);}}catch{/* Connection error already visible. */}}finally{if(epoch.current===generation){sending.current=false;if(mounted.current)setPending(false);}}})();
  };
+ const changeRef=useRef(change);changeRef.current=change;
+ useEffect(()=>{setPerformanceEditor(next=>changeRef.current(next));return()=>setPerformanceEditor(undefined);},[]);
  const set=(index:number,value:number)=>{const p=latest.current;change({...p,values:p.values.map((v,i)=>i===index?value:v)});};
  const tap=()=>{const now=performance.now();taps.current=taps.current.filter(t=>now-t<3000).slice(-4);taps.current.push(now);if(taps.current.length>=2)set(S.bpm10,Math.max(400,Math.min(2400,Math.round(600000*(taps.current.length-1)/(now-taps.current[0])))));};
  const clear=()=>{if(client.current)void client.current.clearArpeggio().then(setState).catch(fail);};

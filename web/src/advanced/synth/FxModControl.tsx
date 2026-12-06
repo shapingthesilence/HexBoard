@@ -3,20 +3,20 @@ import {Knob,KnobValue,sourceColors,sourceShortNames} from './SynthControls.tsx'
 import {depthParser,depthPercent,readoutParser} from './valueEntry.ts';
 import {effectDescription,effectName,physicalSources,fxRow,fxSourceIds,fxTargetIds,fxKnobValue,fxStoredValue,fxNeutral,sharedFx,type FxRack} from './schema.ts';
 import {fxRouteDepth,fxRoutePatch,rackDragOffset,rackDrop} from './fxRouting.ts';
-import {KnobRoutes,RouteMenu,SourceMenu,dropDepth,useBypassedRoutes,type SourceDrag} from './modulationGestures.tsx';
+import {KnobRoutes,RouteMenu,SourceMenu,dropDepth,bypassStore,type BypassEdit,type SourceDrag} from './modulationGestures.tsx';
 import {PreviewSelect} from './SynthVisualPreview.tsx';
 export interface FxTargeting {tool:'value'|'modulate';source:number;values:number[];finish:()=>void;focus?:()=>void;previewSource?:(source:number)=>number;highlight?:number;drag?:SourceDrag}
 /** One rack knob. `id` is the effect whose card shows it; `shared` says its value
  * lives in the rack's shared row instead of that effect's own (Room size on
  * the reverb, and the input gain, which has no card: `id` sharedFx). */
-export function FxModControl({rack,id:card,param,label,shared=card===sharedFx,busy,onChange,targeting,canApply,onPreview,bypassScope}:{rack:FxRack;id:number;param:number;label:string;shared?:boolean;busy:boolean;onChange:(rack:FxRack)=>void;targeting?:FxTargeting;canApply:(rack:FxRack)=>boolean;onPreview?:(rack?:FxRack)=>void;bypassScope?:string}){
+export function FxModControl({rack,id:card,param,label,shared=card===sharedFx,busy,onChange,targeting,canApply,onPreview,bypass:bypassEdit}:{rack:FxRack;id:number;param:number;label:string;shared?:boolean;busy:boolean;onChange:(rack:FxRack)=>void;targeting?:FxTargeting;canApply:(rack:FxRack)=>boolean;onPreview?:(rack?:FxRack)=>void;bypass?:BypassEdit}){
  const [menu,setMenu]=useState<{source:number;x:number;y:number}>(),[sourceMenu,setSourceMenu]=useState<{x:number;y:number}>();
  const id=shared?sharedFx:card,row=fxRow(id),destination=row*4+param;
  const fullLabel=card===sharedFx?label:`${effectName(card)} ${label}`;
  const source=targeting?.source??-1,assigning=targeting?.tool==='modulate',modulatable=fxSourceIds.includes(source)&&fxTargetIds.includes(destination);
  const depth=fxRouteDepth(rack,destination,source),base=fxKnobValue(id,param,rack.values[row][param]);
  const routes=fxSourceIds.map(i=>({i,label:physicalSources[i],depth:fxRouteDepth(rack,destination,i),bipolar:[3,4,6,7].includes(i)})).filter(r=>r.depth);
- const bypass=useBypassedRoutes(bypassScope?`${bypassScope}:fx:${destination}`:undefined);
+ const bypass=bypassStore(bypassEdit,"fx:");
  const shownRoutes=fxSourceIds.flatMap(i=>{
   const active=routes.find(r=>r.i===i),depth=bypass.depth(destination,i);
   return active?[active]:depth?[{i,label:physicalSources[i],depth,bipolar:false}]:[];
@@ -57,7 +57,7 @@ export function FxModControl({rack,id:card,param,label,shared=card===sharedFx,bu
   {!busy&&menu&&menuRoute&&<RouteMenu key={menuRoute.i} title={`${menuRoute.label} → ${fullLabel}`} color={sourceColors[menuRoute.i]}
     depth={menuRoute.depth} x={menu.x} y={menu.y}
     bypassed={!!bypass.depth(destination,menuRoute.i)}
-    onBypass={()=>{if(bypass.depth(destination,menuRoute.i)){if(setRouteDepth(menuRoute.i,menuRoute.depth))bypass.set(destination,menuRoute.i,0);}else if(setRouteDepth(menuRoute.i,0))bypass.set(destination,menuRoute.i,menuRoute.depth);}}
+    onBypass={!bypassEdit?undefined:()=>{if(bypass.depth(destination,menuRoute.i)){if(setRouteDepth(menuRoute.i,menuRoute.depth))bypass.set(destination,menuRoute.i,0);}else if(setRouteDepth(menuRoute.i,0))bypass.set(destination,menuRoute.i,menuRoute.depth);}}
     replacements={fxSourceIds.filter(i=>!shownRoutes.some(r=>r.i===i)).map(i=>({id:i,label:String(physicalSources[i])}))}
     onReplace={i=>{
       if(bypass.depth(destination,menuRoute.i))bypass.move(destination,menuRoute.i,i);
