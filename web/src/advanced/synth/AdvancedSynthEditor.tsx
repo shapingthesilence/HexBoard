@@ -38,8 +38,8 @@ async function playDraft(client:PhysicalSynthClient, engine:Engine) {
     try{
       const text=localStorage.getItem(`${engineDraftKey(engine)}.performance`);
       if(text){const {config,velocityEngine}=JSON.parse(text);saved={performance:validatePerformance(config),velocityEngine};}
-    }catch{/* An old or inaccessible draft falls back to the board settings. */}
-    if(saved)await client.recallPerformance({...sound,...saved});
+    }catch{/* An old or inaccessible draft falls back to the preset settings. */}
+    await client.recallPerformance({...sound,...saved});
   }
   await client.start(engine);
 }
