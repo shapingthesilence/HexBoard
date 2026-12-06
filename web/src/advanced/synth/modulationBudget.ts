@@ -12,11 +12,11 @@ const inSettings=(id:number,source:number)=>id===pitchTarget||source===springSou
 export function routeDepth(p:Routing,id:number,source:number){if(inSettings(id,source))return Math.round(springSigned(p.modulation.settings?.[settingsRouteWord(id,source)]??32768)*65536);return source<3?p.routes[id*3+source]:source<5?p.tiltRoutes[id*2+source-3]:source<7?p.modulation.routes[id*2+source-5]:(p.controllerRoutes?.[id*2+source-7]??0);}
 export function modulationUsage(p:Routing,edit?:{id:number;source:number;value:number}){
  let units=0,connections=0,sources=0,targetsValid=true;
- for(let id=0;id<physicalTargetCount;++id){let bits=0,count=0;for(let source=0;source<physicalSourceCount;++source){const value=edit?.id===id&&edit.source===source?edit.value:routeDepth(p,id,source);if(value){bits|=1<<source;++count;++connections;++units;}}if(count>4)targetsValid=false;
+ for(let id=0;id<physicalTargetCount;++id){let bits=0,count=0;for(let source=0;source<physicalSourceCount;++source){const value=edit?.id===id&&edit.source===source?edit.value:routeDepth(p,id,source);if(value){bits|=1<<source;++count;++connections;++units;}}
   // Velocity- and release-only routes do not keep rebuilding a parameter; any route moves Pitch.
   if(id===pitchTarget?count:bits&0x3fa)units+=destinationCost(id);sources|=bits;}
  for(let source=1;source<physicalSourceCount;++source)if(source!==2&&(sources&(1<<source)))units+=source===5||source===6?2:1;
- return {units,connections,targetsValid,fits:connections<=modulationConnections&&targetsValid};
+ return {units,connections,targetsValid,fits:targetsValid};
 }
 export function budgetAllows(p:Routing,id:number,source:number,value=1){const before=modulationUsage(p),after=modulationUsage(p,{id,source,value});return after.fits||(after.targetsValid&&after.units<=before.units&&after.connections<=before.connections);}
 export function sourceContribution(p:Routing,source:number){const copy={routes:[...p.routes],tiltRoutes:[...p.tiltRoutes],modulation:{routes:[...p.modulation.routes],settings:p.modulation.settings?[...p.modulation.settings]:undefined},controllerRoutes:[...(p.controllerRoutes??Array(66).fill(0))]};for(let id=0;id<physicalTargetCount;++id){if(inSettings(id,source)){if(copy.modulation.settings)copy.modulation.settings[settingsRouteWord(id,source)]=32768;}else if(source<3)copy.routes[id*3+source]=0;else if(source<5)copy.tiltRoutes[id*2+source-3]=0;else if(source<7)copy.modulation.routes[id*2+source-5]=0;else copy.controllerRoutes[id*2+source-7]=0;}return modulationUsage(p).units-modulationUsage(copy).units;}

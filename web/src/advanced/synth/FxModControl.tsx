@@ -2,10 +2,10 @@ import {useState} from 'react';
 import {Knob,KnobValue,sourceColors,sourceShortNames} from './SynthControls.tsx';
 import {depthParser,depthPercent,readoutParser} from './valueEntry.ts';
 import {effectDescription,effectName,physicalSources,fxRow,fxSourceIds,fxTargetIds,fxKnobValue,fxStoredValue,fxNeutral,sharedFx,type FxRack} from './schema.ts';
-import {fxRouteDepth,fxRoutePatch} from './fxRouting.ts';
-import {KnobRoutes,RouteMenu,SourceMenu,dropDepth} from './modulationGestures.tsx';
+import {fxRouteDepth,fxRoutePatch,rackDragOffset,rackDrop} from './fxRouting.ts';
+import {KnobRoutes,RouteMenu,SourceMenu,dropDepth,useBypassedRoutes,type SourceDrag} from './modulationGestures.tsx';
 import {PreviewSelect} from './SynthVisualPreview.tsx';
-export interface FxTargeting {tool:'value'|'modulate';source:number;values:number[];finish:()=>void;focus?:()=>void;previewSource?:(source:number)=>number}
+export interface FxTargeting {tool:'value'|'modulate';source:number;values:number[];finish:()=>void;focus?:()=>void;previewSource?:(source:number)=>number;highlight?:number;drag?:SourceDrag}
 /** One rack knob. `id` is the effect whose card shows it; `shared` says its value
  * lives in the rack's shared row instead of that effect's own (Room size on
  * the reverb, and the input gain, which has no card: `id` sharedFx). */
@@ -16,18 +16,27 @@ export function FxModControl({rack,id:card,param,label,shared=card===sharedFx,bu
  const source=targeting?.source??-1,assigning=targeting?.tool==='modulate',modulatable=fxSourceIds.includes(source)&&fxTargetIds.includes(destination);
  const depth=fxRouteDepth(rack,destination,source),base=fxKnobValue(id,param,rack.values[row][param]);
  const routes=fxSourceIds.map(i=>({i,label:physicalSources[i],depth:fxRouteDepth(rack,destination,i),bipolar:[3,4,6,7].includes(i)})).filter(r=>r.depth);
- const menuRoute=routes.find(r=>r.i===menu?.source);
+ const bypass=useBypassedRoutes();
+ const shownRoutes=fxSourceIds.flatMap(i=>{
+  const active=routes.find(r=>r.i===i),depth=bypass.depth(destination,i);
+  return active?[active]:depth?[{i,label:physicalSources[i],depth,bipolar:false}]:[];
+ });
+ const menuRoute=shownRoutes.find(r=>r.i===menu?.source);
  const setRouteDepth=(source:number,depth:number)=>{
   if(busy)return;
   const next=fxRoutePatch(rack,destination,source,depth);
-  if(depth===0||canApply(next))onChange(next);
+  if(depth===0||canApply(next)){onChange(next);return true;}
+  return false;
  };
- const candidate=fxRoutePatch(rack,destination,source,depth||1),full=routes.length>=4&&!depth;
- const blocked=assigning&&(!modulatable||full||!canApply(candidate));
- const hint=assigning&&!modulatable?'FX use global sources: tilt, LFO, joystick or expression':full?'4 sources on this target · remove one to add another':blocked?'DSP budget full · reduce another feature':undefined;
+ const candidate=fxRoutePatch(rack,destination,source,depth||1);
+ const blocked=assigning&&(!modulatable||!canApply(candidate));
+ const hint=assigning&&!modulatable?'FX use global sources: tilt, LFO, joystick or expression':blocked?'DSP budget full · reduce another feature':undefined;
+ const drag=targeting?.drag,highlight=targeting?.highlight,droppable=fxTargetIds.includes(destination),dragId=rackDragOffset+destination;
+ const dropPatch=drag&&rackDrop(rack,dragId,drag.source,dropDepth);
+ const canDrop=!!drag&&(!!fxRouteDepth(rack,destination,drag.source)||(dropPatch!==rack&&!!dropPatch&&canApply(dropPatch)));
  const preview=()=>{targeting?.focus?.();if(assigning&&modulatable)onPreview?.(candidate);};
  let effective=base/65535;for(const route of routes)effective+=route.depth/65536*(targeting?.values[route.i]??0);effective=Math.max(0,Math.min(1,effective));
- return <div className="physical-control" data-modulatable={modulatable||undefined} data-route-full={blocked||undefined} data-unavailable={assigning&&!modulatable||undefined} title={hint} onPointerEnter={preview} onFocusCapture={preview} onPointerLeave={()=>onPreview?.()} onBlurCapture={()=>onPreview?.()}>
+ return <div className="physical-control" data-mod-target={droppable?dragId:undefined} data-drop={drag&&droppable?(canDrop?"ok":"blocked"):undefined} data-drop-hover={drag?.target===dragId||undefined} data-source-route={highlight===undefined||!droppable?undefined:shownRoutes.some(r=>r.i===highlight)?"yes":"no"} data-modulatable={modulatable||undefined} data-route-full={blocked||undefined} data-unavailable={assigning&&!modulatable||undefined} title={hint} onPointerEnter={preview} onFocusCapture={preview} onPointerLeave={()=>onPreview?.()} onBlurCapture={()=>onPreview?.()}>
   <strong>{label}</strong><div className="knob-wrap">
   <PreviewSelect fallback={effective} select={sources => Math.max(0, Math.min(1, base/65535 + routes.reduce((sum, r) => sum + r.depth/65536 * (sources[targeting?.previewSource?.(r.i)??r.i] ?? 0), 0)))}>{value => <Knob key={assigning?`route-${source}`:'value'} label={assigning&&modulatable?`${physicalSources[source]} to ${fullLabel}`:fullLabel} value={assigning&&modulatable?depth:base} min={assigning&&modulatable?-65536:0} max={assigning&&modulatable?65536:65535} baseValue={base} effectiveValue={value} routes={routes} neutral={assigning&&modulatable?undefined:fxNeutral(id,param)} disabled={busy||blocked} onSourceMenu={!assigning&&fxTargetIds.includes(destination)?(x,y)=>{setMenu(undefined);setSourceMenu({x,y});}:undefined} onChange={value=>{
    if(assigning)setRouteDepth(source,Math.round(value));
@@ -40,12 +49,21 @@ export function FxModControl({rack,id:card,param,label,shared=card===sharedFx,bu
     if(assigning){setRouteDepth(source,value);targeting?.finish();onPreview?.();return;}
     const values=rack.values.map(row=>[...row]);values[row][param]=fxStoredValue(id,param,value);onChange({...rack,values});
    }}/>
-  <KnobRoutes routes={routes.map(r=>({i:r.i,short:sourceShortNames[r.i],label:String(r.label),color:sourceColors[r.i],depth:r.depth}))} target={fullLabel} prefer={source}
-    disabled={busy} onDepth={setRouteDepth} onMenu={(source,x,y)=>setMenu({source,x,y})}/>
+  <KnobRoutes routes={shownRoutes.map(r=>({i:r.i,short:sourceShortNames[r.i],label:String(r.label),color:sourceColors[r.i],depth:r.depth,bypassed:!fxRouteDepth(rack,destination,r.i)}))} target={fullLabel} prefer={source}
+    disabled={busy} onDepth={(i,d)=>{if(bypass.depth(destination,i))bypass.set(destination,i,d);else setRouteDepth(i,d);}} onMenu={(source,x,y)=>setMenu({source,x,y})}/>
   {!busy&&sourceMenu&&<SourceMenu title={fullLabel} x={sourceMenu.x} y={sourceMenu.y} onClose={()=>setSourceMenu(undefined)}
-    choices={fxSourceIds.map(i=>{const d=fxRouteDepth(rack,destination,i);return {id:i,label:String(physicalSources[i]),color:sourceColors[i],depth:d,blocked:d?undefined:routes.length>=4?'4 sources on this control already':!canApply(fxRoutePatch(rack,destination,i,dropDepth))?'DSP budget full':undefined};})}
-    onPick={i=>{const {x,y}=sourceMenu;setSourceMenu(undefined);if(!fxRouteDepth(rack,destination,i))setRouteDepth(i,dropDepth);setMenu({source:i,x,y});}}/>}
+    choices={fxSourceIds.map(i=>{const d=fxRouteDepth(rack,destination,i)||bypass.depth(destination,i);return {id:i,label:String(physicalSources[i]),color:sourceColors[i],depth:d,blocked:d?undefined:!canApply(fxRoutePatch(rack,destination,i,dropDepth))?'DSP budget full':undefined};})}
+    onPick={i=>{const {x,y}=sourceMenu;setSourceMenu(undefined);if(!fxRouteDepth(rack,destination,i)&&!bypass.depth(destination,i))setRouteDepth(i,dropDepth);setMenu({source:i,x,y});}}/>}
   {!busy&&menu&&menuRoute&&<RouteMenu key={menuRoute.i} title={`${menuRoute.label} → ${fullLabel}`} color={sourceColors[menuRoute.i]}
-    depth={menuRoute.depth} x={menu.x} y={menu.y} onDepth={depth=>setRouteDepth(menuRoute.i,depth)} onClose={()=>setMenu(undefined)}/>}
+    depth={menuRoute.depth} x={menu.x} y={menu.y}
+    bypassed={!!bypass.depth(destination,menuRoute.i)}
+    onBypass={()=>{if(bypass.depth(destination,menuRoute.i)){if(setRouteDepth(menuRoute.i,menuRoute.depth))bypass.set(destination,menuRoute.i,0);}else if(setRouteDepth(menuRoute.i,0))bypass.set(destination,menuRoute.i,menuRoute.depth);}}
+    replacements={fxSourceIds.filter(i=>!shownRoutes.some(r=>r.i===i)).map(i=>({id:i,label:String(physicalSources[i])}))}
+    onReplace={i=>{
+      if(bypass.depth(destination,menuRoute.i))bypass.move(destination,menuRoute.i,i);
+      else{const next=fxRoutePatch(fxRoutePatch(rack,destination,menuRoute.i,0),destination,i,menuRoute.depth);if(!canApply(next))return;onChange(next);}
+      setMenu({...menu,source:i});
+    }}
+    onDepth={depth=>{if(bypass.depth(destination,menuRoute.i))bypass.set(destination,menuRoute.i,depth);else setRouteDepth(menuRoute.i,depth);}} onClose={()=>setMenu(undefined)}/>}
  </div>;
 }

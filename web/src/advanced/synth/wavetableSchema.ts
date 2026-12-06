@@ -46,19 +46,19 @@ export const parameterCount = 152, modSettingCount = 18, routeCount = 16;
 const curvelessCount = 102;
 export const isCurveWord = (id: number) => id >= P.WarpCurve && id < parameterCount;
 export const editCount = parameterCount + 2 * modSettingCount, wordCount = editCount + 2 * routeCount;
-export const S = {Velocity: 0, Pressure: 1, Release: 2, TiltX: 3, TiltY: 4, Env1: 5, Lfo1: 6, Env2: 7, Lfo2: 8, Joystick: 9, Pedal: 10, Spring: 12} as const;
+export const S = {Velocity: 0, Pressure: 1, Release: 2, TiltX: 3, TiltY: 4, Env1: 5, Lfo1: 6, Env2: 7, Lfo2: 8, Joystick: 9, Pedal: 10, Spring: 12, KeyTracking: 13} as const;
 // 11 marks an unused route, as it has in every stored sound; Mod Spring was
 // numbered after it. The lists below keep an empty entry at 11 so a source's
 // id is its index.
-export const sourceCount = 11, sourceEnd = 13;
+export const sourceCount = 11, sourceEnd = 14;
 /** A source a route can use (not the unused marker). */
 export const activeSource = (source: number) => source >= 0 && source < sourceEnd && source !== sourceCount;
-export const wavetableSources = ['Velocity', 'Pressure', 'Release', 'X tilt', 'Y tilt', 'Env 1', 'LFO 1', 'Env 2', 'LFO 2', 'Joystick', 'Expression', '', 'Mod Spring'] as const;
+export const wavetableSources = ['Velocity', 'Pressure', 'Release', 'X tilt', 'Y tilt', 'Env 1', 'LFO 1', 'Env 2', 'LFO 2', 'Joystick', 'Expression', '', 'Mod Spring', 'Key tracking'] as const;
 export const wavetableSourceShort: readonly string[] = wavetableSources.map(name => name === 'Mod Spring' ? 'Spring' : name);
 /** Source ids in the order the editor lists them. */
 export const wavetableSourceIds = wavetableSources.flatMap((name, i) => name ? [i] : []);
 // Shared sources keep Physical Strings colors; the second envelope/LFO get their own.
-export const wavetableSourceColors = ['#efb86b', '#5cdac6', '#b29aff', '#70b8ff', '#ef8eb8', '#f3cf6e', '#91aaff', '#ff9f73', '#62d6ec', '#f39cce', '#a7dc82', '', '#e9e2a6'];
+export const wavetableSourceColors = ['#efb86b', '#5cdac6', '#b29aff', '#70b8ff', '#ef8eb8', '#f3cf6e', '#91aaff', '#ff9f73', '#62d6ec', '#f39cce', '#a7dc82', '', '#e9e2a6', '#f3aba1'];
 // Bend, Mirror and Custom remap the phase through a curve by Warp amount; PWM
 // and Sync have their own kernels. v13 had Off, Fold, Poly, Duty and Sync.
 export const warpNames = ['Off', 'Bend +', 'Bend −', 'Bend ±', 'Mirror', 'PWM', 'Sync', 'Custom'] as const;
@@ -122,7 +122,7 @@ export const osc2Names = ['Sine', 'Triangle', 'Saw', 'Square', 'Noise', 'Current
 export const validModSetting = (id: number, v: number) => Number.isInteger(v) && v >= 0 && v <= 65535 && ((id !== 7 && id !== 10 && id !== 14) || v === 0 || v === 65535) && (id !== 9 || v % 13107 === 0);
 /** Bipolar: signed sources move the target both ways around its base value. */
 /** A tilt source swings both ways unless the sound's rack makes it unipolar. */
-export const bipolarSource = (source: number, p?: WavetablePatch & {effects?: FxRack}) => ((source === S.TiltX || source === S.TiltY) && !p?.effects?.values[fxSharedRow]?.[source === S.TiltX ? fxShared.tiltX : fxShared.tiltY]) || source === S.Joystick || source === S.Spring || ((source === S.Lfo1 || source === S.Lfo2) && !p?.mod[source === S.Lfo1 ? 0 : 1][14]);
+export const bipolarSource = (source: number, p?: WavetablePatch & {effects?: FxRack}) => ((source === S.TiltX || source === S.TiltY) && !p?.effects?.values[fxSharedRow]?.[source === S.TiltX ? fxShared.tiltX : fxShared.tiltY]) || source === S.Joystick || source === S.Spring || source === S.KeyTracking || ((source === S.Lfo1 || source === S.Lfo2) && !p?.mod[source === S.Lfo1 ? 0 : 1][14]);
 
 /** Resonance: Q 0.3 to 8 on an exponential knob (linear from Q 0.5 before v14).
  * An open low-pass at or below Q 0.5 is bypassed. */

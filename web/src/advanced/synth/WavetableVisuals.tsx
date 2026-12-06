@@ -1,3 +1,4 @@
+import {EffectPower} from './FxRackEditor.tsx';
 import {bodyLines,defaultTuning,type TuningGrid} from './wavetableIntervals.ts';
 import type {WavetablePatch} from './wavetableSchema.ts';
 import {useLayoutEffect, useMemo, useRef, type KeyboardEvent, type PointerEvent, type ReactNode} from 'react';
@@ -260,9 +261,9 @@ export function FilterCurve({cutoff, resonance, mode, gain = 1, live, stereo = 0
     }}/>;
 }
 
-export interface FlowStage {id: string; label: string; active: boolean; cost: number; note?: string}
-/** Order of operations: each stage feeds the next; the sub skips straight to the output. */
-export function SignalFlow({stages, subActive, playing, onSelect}: {stages: FlowStage[]; subActive: boolean; playing: boolean; onSelect: (id: string) => void}): ReactNode {
+export interface FlowStage {id: string; label: string; active: boolean; cost: number; note?: string; power?: {on:boolean; toggle:()=>void}}
+/** Osc 2 and the attack layers join after Osc 1's warp and unison. */
+export function SignalFlow({stages, subActive, osc2Active, layersActive, playing, disabled, onSelect}: {stages: FlowStage[]; subActive: boolean; osc2Active: boolean; layersActive: boolean; playing: boolean; disabled?: boolean; onSelect: (id: string) => void}): ReactNode {
   const root = useRef<HTMLElement>(null);
   usePreviewAnimation(root, (node, elapsed, reduced) => {
     if (!playing) return;
@@ -270,7 +271,12 @@ export function SignalFlow({stages, subActive, playing, onSelect}: {stages: Flow
   });
   return <nav ref={root} className="wt-flow" aria-label="Signal flow" data-playing={playing || undefined}>
     <ol>{stages.map(s => <li key={s.id} data-active={s.active || undefined}>
-      <button type="button" onClick={() => onSelect(s.id)} title={s.note}><span className="wt-flow-name">{s.label}</span>{s.cost > 0 && <span className="wt-flow-cost" title={`${s.label} uses ${s.cost}% of the DSP budget`}>{s.cost}% DSP</span>}</button>
+      <button className="wt-flow-select" type="button" onClick={() => onSelect(s.id)} title={s.note}><span className="wt-flow-name">{s.label}</span>{s.cost > 0 && <span className="wt-flow-cost" title={`${s.label} uses ${s.cost}% of the DSP budget`}>{s.cost}% DSP</span>}</button>
+      {s.power && <EffectPower name={s.label} on={s.power.on} disabled={disabled} onToggle={s.power.toggle}/>}
+      {s.id === 'unison' && <div className="wt-flow-inputs" aria-label="Sources that join after unison">
+        <button type="button" data-active={osc2Active || undefined} onClick={()=>onSelect('osc2')}>Osc 2 ↗</button>
+        <button type="button" data-active={layersActive || undefined} onClick={()=>onSelect('layers')}>Attack &amp; noise ↗</button>
+      </div>}
     </li>)}</ol>
     <div className="wt-flow-sub" data-active={subActive || undefined} title="Clean sub: skips the resonator, filter and FX rack"><span>Sub · clean bypass</span></div>
   </nav>;

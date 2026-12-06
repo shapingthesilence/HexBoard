@@ -1,7 +1,6 @@
+import {modulationUsage,routeDepth} from './modulationBudget.ts';
 import {pitchSettingDefaults,pitchSpringUpgrade,pitchWords,springLegacyDirection,springRowDefaults,springUpgrade} from './modSpring.ts';
 import {type MonoConfig,validateMono} from "./mono.ts";
-import {modulationUsage,routeDepth} from "./modulationBudget.ts";
-import {targetDepths, targetSourceLimit} from "./targetModulation.ts";
 import {validVoiceBudget,type VoiceBudgetProfile} from "./voiceBudget.ts";
 export function releaseSeconds(value:number) { const v=value/65535; return v<=.8 ? .03+.7125*v : .6*Math.exp(14.978661*(v-.8)); }
 export function releaseDescription(value:number) { const t=releaseSeconds(value); return t<1 ? `${Math.round(t*1000)} ms` : `${t.toFixed(2)} s`; }
@@ -162,7 +161,7 @@ export function validateFx(value: unknown): FxRack {
   // Racks before schema 21 had five sources a target (70, 80 or 100 routes):
   // each target gains an unrouted Mod Spring, and new targets are appended.
   const given=f.routes??[];const widened=Array.isArray(given)&&[70,80,100].includes(given.length)?Array.from({length:given.length/5},(_,t)=>[...given.slice(t*5,t*5+5),0]).flat():undefined;
-  const routes=widened?[...widened,...Array(fxRouteCount-widened.length).fill(0)]:f.routes??Array(fxRouteCount).fill(0);if(!Array.isArray(routes)||routes.length!==fxRouteCount||routes.some(v=>!Number.isInteger(v)||v<-65536||v>65536)||fxTargetIds.some((_,t)=>routes.slice(t*fxSourceCount,(t+1)*fxSourceCount).filter(Boolean).length>4))throw Error("Invalid global FX modulation.");
+  const routes=widened?[...widened,...Array(fxRouteCount-widened.length).fill(0)]:f.routes??Array(fxRouteCount).fill(0);if(!Array.isArray(routes)||routes.length!==fxRouteCount||routes.some(v=>!Number.isInteger(v)||v<-65536||v>65536))throw Error("Invalid global FX modulation.");
   const convertedRoutes = [...routes];
   if (f.room !== undefined && f.room !== true) throw Error("Invalid reverb settings.");
   if (!f.room) {
@@ -223,7 +222,6 @@ export function modulationRate(v:number){return .05*Math.exp(5.991465*v/65535);}
 export function validateModulation(value:unknown):ModulationSources {
   const m=value as ModulationSources;
   if(!m||!Array.isArray(m.settings)||m.settings.length!==modulationSettingCount||[7,8,21,27,31].some(id=>m.settings[pitchWords.spring+id]!==32768)||m.settings.some(v=>!Number.isInteger(v)||v<0||v>65535)||[7,10,14].some(i=>m.settings[i]!==0&&m.settings[i]!==65535)||m.settings[9]%13107!==0||!Array.isArray(m.routes)||m.routes.length!==66||m.routes.some(v=>!Number.isInteger(v)||v<-65536||v>65536)||[8,21,27,31].some(id=>m.routes.slice(id*2,id*2+2).some(Boolean)))throw Error("Invalid envelope / LFO modulation.");
-  if(!modulationUsage({routes:Array(99).fill(0),tiltRoutes:Array(66).fill(0),modulation:m}).fits)throw Error("Modulation capacity full. Remove a destination before adding another.");
   return {settings:[...m.settings],routes:[...m.routes]};
 }
 export interface SampleLoop {mode:0|1|2;start:number;end:number;crossfade:number}
@@ -317,8 +315,6 @@ export function physicalPresetFromUnknown(value: unknown): PhysicalPreset {
   if(!Array.isArray((p.effects as FxRack)?.steps)||((p.effects as FxRack).values[2][3]>127||(p.effects as FxRack).values[0][2]>4))throw Error("Invalid volume step configuration.");
   if(p.controllerRoutes!==undefined&&(!valid(p.controllerRoutes,66,-65536,65536)||[8,21,27,31].some(id=>(p.controllerRoutes as number[]).slice(id*2,id*2+2).some(Boolean))))throw Error("Invalid controller modulation routes.");
   const result:PhysicalPreset={mono:validateMono(p.mono),controllerRoutes:[...((p.controllerRoutes as number[]|undefined)??Array(66).fill(0))],format:"hexboard.physical.v26",sample:validateSample({...validateSample(p.sample),direct:p.parameters[32]}),modulation:validateModulation(modulation),tiltRoutes:[...(p.tiltRoutes as number[])],effects:validateFx(effects),name:p.name.trim(),parameters:[...p.parameters],routes:[...p.routes],velocityEngine:p.velocityEngine as PhysicalVelocityEngine};
-  if(result.parameters.some((_,id)=>targetDepths(result,id).filter(Boolean).length>targetSourceLimit))throw Error("Each target allows four modulation sources. Remove an assignment before adding another.");
-  if(!modulationUsage(result).fits||modulationUsage(result).connections+(result.effects.routes??[]).filter(Boolean).length>32)throw Error("Modulation capacity full. Remove a destination before adding another.");
   const voiceBudget=validVoiceBudget(result,p.voiceBudget);return voiceBudget?{...result,voiceBudget}:result;
 }
 

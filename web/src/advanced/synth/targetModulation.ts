@@ -7,6 +7,5 @@ export function targetDepths(preset: PhysicalPreset, id: number): number[] {
   return Array.from({length:physicalSourceCount},(_,s)=>routeDepth(preset,id,s));
 }
 export function canAssignTarget(preset: PhysicalPreset, id: number, source: number): boolean {
-  const depths = targetDepths(preset, id);
-  return depths[source] !== 0 || depths.filter(Boolean).length < targetSourceLimit;
+  return Number.isInteger(id)&&id>=0&&id<=preset.parameters.length&&Number.isInteger(source)&&source>=0&&source<physicalSourceCount;
 }

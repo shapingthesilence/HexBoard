@@ -15,6 +15,11 @@ interface FxDrag {id:number;slot?:number}
 /** The rack card between its two gains: input gain (a modulation target) into
  * the first effect, and output gain after the last one, ahead of the limiter.
  * `outputId` names the output gain's element for the editor's signal flow. */
+export function EffectPower({name, on, disabled, onToggle}: {name:string; on:boolean; disabled?:boolean; onToggle:()=>void}) {
+  return <button type="button" className="fx-power" role="switch" aria-checked={on}
+    aria-label={`${name} on`} title={on?`Bypass ${name}`:`Switch on ${name}`} disabled={disabled} onClick={onToggle}/>;
+}
+
 export function FxRackEditor({rack,busy=false,waiting=false,onChange,before,outputId,available=[1,2,3,4,5,6,7,8],canApply=()=>true,onPreview,targeting}:{rack:FxRack;busy?:boolean;waiting?:boolean;onChange:(rack:FxRack,reorder?:boolean)=>void;before?:ReactNode;outputId?:string;available?:number[];canApply?:(rack:FxRack)=>boolean;onPreview?:(rack?:FxRack)=>void;targeting?:FxTargeting}){
  const [localSource,setLocalSource]=useState(-1);
  const editTarget=targeting??{tool:localSource<0?'value' as const:'modulate' as const,source:localSource,values:[],finish:()=>setLocalSource(-1)};
@@ -58,7 +63,7 @@ export function FxRackEditor({rack,busy=false,waiting=false,onChange,before,outp
       {!rack.order.length && <li className="fx-empty panel-note">Add an effect to shape your sound.</li>}
       {rack.order.map((id,index)=>{const f=effectTypes[id-1],off=fxBypassed(rack,id);return <li className={`fx-card${drag?.id===id?" dragging":""}`} key={id} data-effect={id} data-bypassed={off||undefined} data-drop={dropMark(id)}>
         <header onPointerDown={e=>{if(busy||e.button!==0||(e.target as HTMLElement).closest("button"))return;e.preventDefault();setDrag({id});}} title="Drag to reorder">
-          <span className="fx-grip" aria-hidden="true">⠿</span><button type="button" className="fx-power" role="switch" aria-checked={!off} aria-label={`${f.name} on`} title={off?`${f.name} is bypassed · click to switch it on`:`${f.name} is on · click to bypass it`} disabled={busy} onClick={()=>setRackControls(fxBypassPatch(rack,id,!off))}/><span className="fx-index" aria-hidden="true">{index+1}</span><strong>{f.name}</strong>
+          <span className="fx-grip" aria-hidden="true">⠿</span><EffectPower name={f.name} on={!off} disabled={busy} onToggle={()=>setRackControls(fxBypassPatch(rack,id,!off))}/><span className="fx-index" aria-hidden="true">{index+1}</span><strong>{f.name}</strong>
           <button aria-label={`Move ${f.name} up`} disabled={busy||index===0} onClick={()=>moveTo(id,index-1)}>↑</button>
           <button aria-label={`Move ${f.name} down`} disabled={busy||index===rack.order.length-1} onClick={()=>moveTo(id,index+1)}>↓</button>
           <button className="fx-remove" aria-label={`Remove ${f.name}`} disabled={busy} onClick={()=>setEffects(removeFx(rack,id))}>×</button>

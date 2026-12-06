@@ -136,11 +136,11 @@
 .physical-editor .fx-card > header .fx-remove:hover:not(:disabled) {color:var(--danger);}
 .physical-editor .fx-card > header button:disabled {opacity:.25;}
 /* Bypass: a switch that reads on or off at a glance, and a dimmed card when off. */
-.physical-editor .fx-card > header .fx-power {position:relative;flex:none;width:26px;min-height:14px;height:14px;margin-right:3px;border:1px solid var(--border);border-radius:999px;background:var(--surface-raised);}
-.physical-editor .fx-card > header .fx-power::after {content:"";position:absolute;top:1px;left:1px;width:10px;height:10px;border-radius:50%;background:var(--text-soft);transition:transform 120ms ease,background 120ms ease;}
-.physical-editor .fx-card > header .fx-power[aria-checked="true"] {border-color:var(--brand);background:color-mix(in srgb,var(--brand) 30%,var(--surface-raised));}
-.physical-editor .fx-card > header .fx-power[aria-checked="true"]::after {transform:translateX(12px);background:var(--brand);}
-.physical-editor .fx-card > header .fx-power:disabled {opacity:.6;}
+.physical-editor .fx-power {position:relative;flex:none;width:26px;min-height:14px;height:14px;margin-right:3px;border:1px solid var(--border);border-radius:999px;background:var(--surface-raised);}
+.physical-editor .fx-power::after {content:"";position:absolute;top:1px;left:1px;width:10px;height:10px;border-radius:50%;background:var(--text-soft);transition:transform 120ms ease,background 120ms ease;}
+.physical-editor .fx-power[aria-checked="true"] {border-color:var(--brand);background:color-mix(in srgb,var(--brand) 30%,var(--surface-raised));}
+.physical-editor .fx-power[aria-checked="true"]::after {transform:translateX(12px);background:var(--brand);}
+.physical-editor .fx-power:disabled {opacity:.6;}
 .fx-card[data-bypassed] > :not(header), .fx-card[data-bypassed] > header strong {opacity:.45;}
 .fx-card.dragging {opacity:.45;border-style:dashed;border-color:var(--brand);}
 /* The drop line marks where the dragged effect will land. */

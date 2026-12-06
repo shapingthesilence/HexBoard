@@ -83,6 +83,7 @@ export class SpringState {
    gesture=this.input-this.center;
    if(!holds)this.center+=gesture*release;
    if(Math.abs(gesture)<1e-6){gesture=0;if(!holds)this.center=this.input;}
+   gesture*=5;
   }else{
    // Kick: follow a movement outward at once, then ease back over Return.
    if(this.input>=0?this.input>=this.center:this.input<=this.center)this.center=this.input;else if(!holds)this.center+=(this.input-this.center)*release;

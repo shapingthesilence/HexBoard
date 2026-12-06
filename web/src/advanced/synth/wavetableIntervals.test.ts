@@ -18,10 +18,11 @@ describe('portable musical intervals',()=>{
   g.period=Math.log2(3);g.pitches=[0,g.period/3,2*g.period/3];
   expect(2**gridPosition(g,Math.log2(700)).low).toBeCloseTo(660,8);
  });
- it('opens a built-in body for editing without changing its voicing',()=>{
+ it('restores the saved custom partials when leaving a built-in body',()=>{
   const p=initialWavetable();p.parameters[P.Resonator]=optionValue(P.Resonator,2);
-  const parts=bodyPartials(p),custom=customBody(p);expect(bodyPartials(custom)).toEqual(parts);expect(validWavetable(custom)).toBe(true);
-  expect(p.parameters[P.Resonator]).toBe(optionValue(P.Resonator,2));expect(custom.parameters[P.Partial4Num]).toBe(20);
+  p.parameters[P.Partial4Num]=17;
+  const custom=customBody(p);expect(bodyPartials(custom)[3][2]).toBe(17);expect(validWavetable(custom)).toBe(true);
+  expect(p.parameters[P.Resonator]).toBe(optionValue(P.Resonator,2));expect(custom.parameters[P.Partial4Num]).toBe(17);
  });
  it('keeps crossfade endpoints on the selected scale and level motion pitch-stable',()=>{
   const p=initialWavetable();p.parameters[P.Resonator]=optionValue(P.Resonator,1);p.parameters[P.NaturalTuned]=65535;

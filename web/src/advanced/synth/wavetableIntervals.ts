@@ -32,13 +32,12 @@ export function bodyPartials(p:WavetablePatch):number[][]{
  return nums.map((n,j)=>[0,32768,n,dens[j],Math.round(levels[j]*65535),Math.round(decays[j]*65535),Math.round((pans[j]+1)*.5*65535)]);
 }
 export function customBody<T extends WavetablePatch>(p:T):T{
- const parameters=[...p.parameters];bodyPartials(p).forEach((part,j)=>parameters.splice(partialBase(j),7,...part));parameters[P.Resonator]=optionValue(P.Resonator,3);return {...p,parameters};
+ const parameters=[...p.parameters];parameters[P.Resonator]=optionValue(P.Resonator,3);return {...p,parameters};
 }
 export function bodyLines(p:WavetablePatch,grid:TuningGrid){
  const amount=p.parameters[P.NaturalTuned]/65535,position=3*p.parameters[P.ResonatorTune]/65535,movement=option(P.BodyMotion,p.parameters[P.BodyMotion]);
- const carrier=intervalPitch(grid.root,p.parameters[P.Coarse],p.parameters[P.CarrierRatioNum],p.parameters[P.CarrierRatioDen])+bipolar(p.parameters[P.Fine])/12;
  return bodyPartials(p).flatMap((part,j)=>{
-  const base=intervalPitch(carrier,part[1],part[2],part[3]),near=gridPosition(grid,base),aligned=base+amount*((near.fraction<.5?near.low:near.high)-base);
+  const base=intervalPitch(grid.root,part[1],part[2],part[3]),near=gridPosition(grid,base),aligned=base+amount*((near.fraction<.5?near.low:near.high)-base);
   let pitch=(movement===0||movement===3?aligned:base)+(movement===3?0:position*grid.period),level=part[4]/65535;
   if(movement===3)level*=.12+1.4*Math.exp(-.8*(j-position)**2);
   const point=gridPosition(grid,pitch);
