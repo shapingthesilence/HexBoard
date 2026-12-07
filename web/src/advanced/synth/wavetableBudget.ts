@@ -2,7 +2,7 @@ import {attackEncoding,AttackEncoding} from './wavetableAttack.ts';
 import {effectDspCost} from './dspBudget.ts';
 import {fxRoutingUsage} from './fxRouting.ts';
 import {fxBypassed, type FxRack} from './schema.ts';
-import {P, S, Warp, openResonance, option, legacyRouteCount, routesUsed, wavetableCapacityUs, wavetableFixedControlUs, wavetableRouteUs, sourceCount, type WavetablePatch} from './wavetableSchema.ts';
+import {P, S, Warp, openResonance, option, legacyRouteCount, routesUsed, modifiersCharged, unusedModifier, wavetableCapacityUs, wavetableFixedControlUs, wavetableRouteUs, sourceCount, type WavetablePatch} from './wavetableSchema.ts';
 // DSP estimate for eight held voices plus two tails. Advanced enforces the
 // same model in src/synth/wavetable_budget.h; both suites pin common fixtures.
 // Stereo bodies measured 212.5 / 359 added cycles per voice-sample (four modes /
@@ -48,14 +48,14 @@ export function wavetableCost(p: WavetablePatch & {effects?: FxRack}): Wavetable
   const stages: Record<WavetableStage, number> = {
     oscillator: Math.round(cycles.oscillator * usPerCycle + wavetableFixedControlUs), osc2: Math.round(cycles.osc2 * usPerCycle), warp: Math.round(cycles.warp * usPerCycle)+Math.round(cycles.warpControl*usPerCycle), unison: Math.round(cycles.unison * usPerCycle)+Math.round(cycles.intervals*usPerCycle),
     layers: Math.round(cycles.layers * usPerCycle), resonator: Math.round(cycles.resonator * usPerCycle), drive: Math.round(cycles.drive * usPerCycle), filter: Math.round(cycles.filter * usPerCycle),
-    amp: Math.max(0,routesUsed(p)-legacyRouteCount)*wavetableRouteUs, fx: (p.effects ? p.effects.order.reduce((sum,id)=>sum+(id&&fxBypassed(p.effects!,id)?0:effectDspCost(id)),fxRoutingUsage(p.effects).cost) : 0), output: 0
+    amp: (Math.max(0,routesUsed(p)-legacyRouteCount)+modifiersCharged(p))*wavetableRouteUs, fx: (p.effects ? p.effects.order.reduce((sum,id)=>sum+(id&&fxBypassed(p.effects!,id)?0:effectDspCost(id)),fxRoutingUsage(p.effects).cost) : 0), output: 0
   };
   const us = Object.values(stages).reduce((a, b) => a + b, 0);
   return {us, stages, fits: us <= wavetableCapacityUs};
 }
 /** Share of the estimate attributable to one modulation source's routes. */
 export function wavetableSourceCost(p: WavetablePatch, source: number) {
-  const without = {...p, routes: p.routes.map(r => r.source === source ? {source: sourceCount, destination: 0, depth: 0} : r)};
+  const without = {...p, routes: p.routes.map(r => r.source === source ? {source: sourceCount, destination: 0, depth: 0} : r), modifiers: p.modifiers.map(m => m.source === source ? unusedModifier() : m)};
   return wavetableCost(p).us - wavetableCost(without).us;
 }
 export const generatedSources = [S.Env1, S.Lfo1, S.Env2, S.Lfo2];
