@@ -2,7 +2,7 @@ import {pitchTarget,pitchWords,routeInSettings,settingsRouteWord,springWord} fro
 import {fxRoutingUsage} from './fxRouting.ts';
 import {monoEnabled} from './mono.ts';
 import {modulationUsage,physicalSourceCount,physicalTargetCount,routeDepth} from './modulationBudget.ts';
-import {fxRouteCount,fxSourceCount,fxSourceIds,type PhysicalPreset,type FxRack} from './schema.ts';
+import {fxBypassed,fxRouteCount,fxSourceCount,fxSourceIds,type PhysicalPreset,type FxRack} from './schema.ts';
 export const dspCapacity=2873,dspDeadline=2902;
 export const effectDspCost=(id:number)=>id===1?60:id===2?220:id===3?40:id===4?200:id===5?200:id===6?86:id===7?70:id===8?60:0;
 export function dspUsage(p:PhysicalPreset){
@@ -10,7 +10,8 @@ export function dspUsage(p:PhysicalPreset){
  const enabled=(id:number)=>p.parameters[id]>0||Array.from({length:physicalSourceCount},(_,s)=>routeDepth(p,id,s)).some(Boolean);
  // A source moving Pitch retunes the string as it plays.
  const pitchRouted=[...p.modulation.settings.slice(pitchWords.routes,pitchWords.spring),...p.modulation.settings.slice(pitchWords.secondPitch)].some(v=>v!==32768);
- const rack=p.effects.order.reduce((sum,id)=>sum+effectDspCost(id),(p.effects.values[4][0]>0?80:0)+fx.cost);
+ // Effects switched off (their bypass bit) run nothing.
+ const rack=p.effects.order.reduce((sum,id)=>sum+(id&&fxBypassed(p.effects,id)?0:effectDspCost(id)),(p.effects.values[4][0]>0?80:0)+fx.cost);
  const units=(pitchRouted?(mono?65:200):0)+(mono?650:1250)+rack+(mono?1:3)*routing.units+(bow?(mono?100:350):p.sample.enabled&&p.sample.frames.length?(mono?200:730)+(p.sample.loop?.mode?40:0):0)+(enabled(26)?(mono?40:150):0)+(!bow&&enabled(29)?(mono?55:200):0)+(enabled(28)?(mono?20:60):0)+(p.parameters[8]>0?(mono?25:70):0);
  return {...routing,connections:routing.connections+fx.connections,targetsValid:routing.targetsValid&&fx.valid,units,modulationUnits:routing.units,fits:units<=dspCapacity&&routing.targetsValid&&fx.valid};
 }

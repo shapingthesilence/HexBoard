@@ -1,7 +1,7 @@
 import {attackEncoding,AttackEncoding} from './wavetableAttack.ts';
 import {effectDspCost} from './dspBudget.ts';
 import {fxRoutingUsage} from './fxRouting.ts';
-import type {FxRack} from './schema.ts';
+import {fxBypassed, type FxRack} from './schema.ts';
 import {P, S, Warp, openResonance, option, legacyRouteCount, routesUsed, wavetableCapacityUs, wavetableFixedControlUs, wavetableRouteUs, sourceCount, type WavetablePatch} from './wavetableSchema.ts';
 // DSP estimate for eight held voices plus two tails. Advanced enforces the
 // same model in src/synth/wavetable_budget.h; both suites pin common fixtures.
@@ -22,7 +22,8 @@ export function wavetableCost(p: WavetablePatch & {effects?: FxRack}): Wavetable
   const copies = option(P.Unison, p.parameters[P.Unison]) + 1, warp = option(P.WarpMode, p.parameters[P.WarpMode]);
   // Warp sweeps cross spectral levels at full Brightness too, including live knob edits.
   const blend = p.parameters[P.Brightness] < 65470 || routed(p, P.Brightness) || warp !== 0;
-  const resonator = option(P.Resonator, p.parameters[P.Resonator]);
+  // A body at Mix 0 is skipped unless something moves its Mix.
+  const resonator = wavetableAmountActive(p, P.ResonatorMix) ? option(P.Resonator, p.parameters[P.Resonator]) : 0;
   const stereoAttack=option(P.TransientShape,p.parameters[P.TransientShape])===3&&attackEncoding(p.parameters[P.AttackFrames])===AttackEncoding.Stereo32;
   const cycles = {
     oscillator: 20 + (blend ? 82 : 52),  // Copy cost includes the per-sample pitch ramp.
@@ -43,7 +44,7 @@ export function wavetableCost(p: WavetablePatch & {effects?: FxRack}): Wavetable
   const stages: Record<WavetableStage, number> = {
     oscillator: Math.round(cycles.oscillator * usPerCycle + wavetableFixedControlUs), osc2: Math.round(cycles.osc2 * usPerCycle), warp: Math.round(cycles.warp * usPerCycle)+Math.round(cycles.warpControl*usPerCycle), unison: Math.round(cycles.unison * usPerCycle)+Math.round(cycles.intervals*usPerCycle),
     layers: Math.round(cycles.layers * usPerCycle), resonator: Math.round(cycles.resonator * usPerCycle), drive: Math.round(cycles.drive * usPerCycle), filter: Math.round(cycles.filter * usPerCycle),
-    amp: Math.max(0,routesUsed(p)-legacyRouteCount)*wavetableRouteUs, fx: (p.effects ? p.effects.order.reduce((sum,id)=>sum+effectDspCost(id),fxRoutingUsage(p.effects).cost) : 0), output: 0
+    amp: Math.max(0,routesUsed(p)-legacyRouteCount)*wavetableRouteUs, fx: (p.effects ? p.effects.order.reduce((sum,id)=>sum+(id&&fxBypassed(p.effects!,id)?0:effectDspCost(id)),fxRoutingUsage(p.effects).cost) : 0), output: 0
   };
   const us = Object.values(stages).reduce((a, b) => a + b, 0);
   return {us, stages, fits: us <= wavetableCapacityUs};

@@ -53,6 +53,16 @@ describe('wavetable patch', () => {
 });
 
 describe('wavetable DSP estimate', () => {
+  it('charges a body only while its Mix can be heard, and no switched-off effect', () => {
+    const body = initialWavetable(); body.parameters[P.Resonator] = optionValue(P.Resonator, 3); body.parameters[P.ResonatorMix] = 20000;
+    const base = wavetableCost(initialWavetable()).us, withBody = wavetableCost(body).us;
+    expect(withBody).toBeGreaterThan(base + 600);
+    body.parameters[P.ResonatorMix] = 0; expect(wavetableCost(body).us).toBe(base);
+    expect(wavetableCost(withRoute(body, P.ResonatorMix, S.Env1, 30000)!.patch).us).toBe(withBody);
+    const effects = {...defaultFx(), order: [6, 2, 0, 0, 0, 0, 0, 0]}, on = wavetableCost({...initialWavetable(), effects}).us;
+    const values = effects.values.map(row => [...row]); values[12][2] = 1 << (2 - 1);
+    expect(wavetableCost({...initialWavetable(), effects: {...effects, values}}).us).toBe(on - 220);
+  });
   it('reserves capacity for the default and combined workloads', () => {
     // November 4 hardware, 200 Hz expression with full bend: default 981 µs, combined 2,674 µs.
     expect(wavetableCost(initialWavetable()).us).toBeGreaterThan(975);
