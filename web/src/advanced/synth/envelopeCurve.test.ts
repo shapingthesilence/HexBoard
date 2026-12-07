@@ -1,10 +1,10 @@
 import {describe, expect, it} from 'vitest';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {bendThrough, curveBend, curveWord, envelopeCurve, envelopeLevel, linearCurveWord} from './envelopeCurve.ts';
+import {bendAtHandle, bendHandle, bendThrough, curveBend, curveWord, envelopeCurve, envelopeLevel, linearCurveWord} from './envelopeCurve.ts';
 import {CurvedEnvelope} from './CurvedEnvelope.tsx';
 import {defaultModulation, validateModulation} from './schema.ts';
-import {P, editCount, initialWavetable, wavetableFromUnknown, wavetableFromWords, wavetableWords, wordCount} from './wavetableSchema.ts';
+import {P, curveAt, curveWordsOf, editCount, initialWavetable, wavetableFromUnknown, wavetableFromWords, wavetableWords, wordCount} from './wavetableSchema.ts';
 import {preparePatch} from './sampler/prepare.mjs';
 import {readBank} from './sampler/bank.mjs';
 
@@ -21,6 +21,21 @@ describe('shared envelope curves', () => {
     expect(curveBend(linearCurveWord)).toBe(0);
     for (const b of [-1, -.4, 0, .25, 1]) expect(curveBend(curveWord(b))).toBeCloseTo(b, 4);
     for (const f of [.1, .3, .5, .8]) expect(envelopeCurve(.5, bendThrough(f))).toBeCloseTo(f, 6);
+  });
+  it('keeps a drawn stretch\'s bend handle on the middle of its curve', () => {
+    expect(bendHandle(0)).toEqual({x: .5, y: .5});
+    for (let b = -1; b <= 1.0001; b += .1) {
+      const h = bendHandle(b);
+      expect(envelopeCurve(h.x, b)).toBeCloseTo(h.y, 6);
+      expect(h.x + h.y).toBeCloseTo(1, 9);
+      expect(bendAtHandle(h.x, h.y)).toBeCloseTo(b, 6);
+      // Dragging off the diagonal keeps the bend of the nearest handle.
+      expect(bendAtHandle(h.x + .05, h.y + .05)).toBeCloseTo(b, 6);
+    }
+    // A falling stretch: the handle lies on the drawn curve too.
+    const words = curveWordsOf([{x: .3, y: .9, bend: .4}, {x: 1, y: .2, bend: -.7}]);
+    const h = bendHandle(curveBend(words[6]));
+    expect(curveAt(words, .3 + h.x * .7)).toBeCloseTo(.9 + h.y * (.2 - .9), 4);
   });
   it('evaluates held levels per segment', () => {
     const e = {attack: .1, decay: .1, sustain: .5, release: .1, attackBend: -1, decayBend: 1};

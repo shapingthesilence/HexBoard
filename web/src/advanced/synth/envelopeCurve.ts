@@ -9,6 +9,20 @@ export function envelopeCurve(x: number, bend: number) {
   const k = Math.exp(4 * bend);
   return x / (x + k * (1 - x));
 }
+/** A stretch's bend handle, as fractions of the box between its two points:
+ * where the curve crosses the box's anti-diagonal. Every bend is symmetric
+ * about that diagonal, so this is the middle of the visible curve. */
+export function bendHandle(bend: number) {
+  const s = Math.exp(2 * bend);
+  return {x: s / (1 + s), y: 1 / (1 + s)};
+}
+/** The bend whose handle lies nearest a point given as box fractions: the
+ * point is projected onto the anti-diagonal, so a dragged handle stays under
+ * the pointer. */
+export function bendAtHandle(x: number, y: number) {
+  const u = Math.max(.01, Math.min(.99, (x - y + 1) / 2));
+  return Math.max(-1, Math.min(1, Math.log(u / (1 - u)) / 2));
+}
 /** The bend whose curve passes through `fraction` of the segment at its midpoint. */
 export function bendThrough(fraction: number) {
   const f = Math.max(.02, Math.min(.98, fraction));
