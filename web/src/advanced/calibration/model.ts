@@ -17,6 +17,8 @@ export interface Capture {
 export interface LabConfig {
   capabilities: string[]; thresholds: number[]; engine: number[];
   minimum: number; maximum: number; pressure: number[]; pressureCurve: number[];
+  /** Sensor smoothing time constant (µs) and change threshold (0–65535 of linear pressure). */
+  pressureSmoothing: number[];
   curves: Record<"on" | "off", CurvePoint[]>;
   customCurves: Record<"on" | "off", boolean>;
 }
@@ -24,7 +26,7 @@ export const defaultConfig = (): LabConfig => ({
   capabilities: [], thresholds: [7864, 45875, 3277],
   engine: [0, 3, 64, 0, 492, 8028, 328, 16384, 1638, 49151, 3277, 30000],
   minimum: 1, maximum: 127, pressure: [2, 55705, 65535, 65535],
-  pressureCurve: [16384, 32768, 49151],
+  pressureCurve: [16384, 32768, 49151], pressureSmoothing: [12000, 192],
   curves: { on: [], off: [] }, customCurves: { on: false, off: false }
 });
 export function fields(line: string): Record<string, string> {
@@ -82,6 +84,7 @@ export function parseConfig(lines: string[]): LabConfig {
       case "engine": result.engine = n; break;
       case "pressure": result.pressure = n; break;
       case "pressure_curve": result.pressureCurve = n; break;
+      case "pressure_smoothing": result.pressureSmoothing = n.slice(0, 2); break;
       case "v": manual[n[0]] = n[1]; break;
       case "curve": if (p[2] === "on" || p[2] === "off") { result.curves[p[2]] = []; result.customCurves[p[2]] = Number(p[3]) > 0; } break;
       case "xy": if (p[2] === "on" || p[2] === "off") result.curves[p[2]][Number(p[3])] = { speed: Number(p[4]), velocity: Number(p[5]) }; break;
@@ -89,8 +92,8 @@ export function parseConfig(lines: string[]): LabConfig {
     }
   }
   if (!completed || !threshold || !settings || result.thresholds.length !== 3 ||
-      result.engine.length !== 12 || result.pressure.length !== 4 || result.pressureCurve.length !== 3 ||
-      [...result.thresholds, ...result.engine, ...result.pressure, ...result.pressureCurve, result.minimum, result.maximum].some(n => !Number.isInteger(n) || n < 0))
+      result.engine.length !== 12 || result.pressure.length !== 4 || result.pressureCurve.length !== 3 || result.pressureSmoothing.length !== 2 ||
+      [...result.thresholds, ...result.engine, ...result.pressure, ...result.pressureCurve, ...result.pressureSmoothing, result.minimum, result.maximum].some(n => !Number.isInteger(n) || n < 0))
     throw Error("The board returned incomplete calibration settings. Refresh or reconnect.");
   if (!result.capabilities.includes("curve_speed"))
     throw Error("Update the board firmware to use speed-based velocity curves.");

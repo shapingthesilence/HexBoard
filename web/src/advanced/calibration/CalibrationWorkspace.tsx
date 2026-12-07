@@ -14,6 +14,8 @@ import { CurveChart, PressureCurveChart, Plot } from "./Charts.tsx";
 import { NumberField, VelocityControls } from "./VelocityControls.tsx";
 import { HallPeakMap, parseHallPeaks, parseHallRests, parseHallRaw, parseHallLimits } from "./HallPeakMap.tsx";
 import { CapStudyPanel } from "./CapStudyPanel.tsx";
+import { PressureSmoothingPanel } from "./PressureSmoothingPanel.tsx";
+import { appendTrace, parseTrace, SHOW_PRESSURE_SMOOTHING, type TraceFrame } from "./smoothing.ts";
 import "./calibration.css";
 
 type Step = "hall" | "velocity" | "pressure" | "diagnostics" | "caps";
@@ -45,14 +47,18 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
   const [strikes, setStrikes] = useState<Strike[]>([]), [paused, setPaused] = useState(false), [filter, setFilter] = useState("all");
   const [rawPressure, setRawPressure] = useState<Record<string, string>>({});
   const [pressure, setPressure] = useState<PressureSample | null>(null), [pressureHistory, setPressureHistory] = useState<Array<{ x: number; y: number }>>([]);
+  const sentBefore = useRef(0);
+  const [trace, setTrace] = useState<TraceFrame[]>([]), [traceDropped, setTraceDropped] = useState(0), [followKey, setFollowKey] = useState(true);
   const [curveKind, setCurveKind] = useState<"on" | "off">("on"), [windowSpeed, setWindowSpeed] = useState(1500);
   const [guided, setGuided] = useState(false), [guidedPoints, setGuidedPoints] = useState(4), [guidedSamples, setGuidedSamples] = useState(3);
   const [scan, setScan] = useState<Record<string, string>>({}), [monitorDropped, setMonitorDropped] = useState(0);
   const [ledResults, setLedResults] = useState<Array<Record<string, string>>>([]), [ledRunning, setLedRunning] = useState(false), [ledMax, setLedMax] = useState(4), [ledDuration, setLedDuration] = useState(2000), [ledSuite, setLedSuite] = useState("brightness");
   const [confirm, setConfirm] = useState<{ title: string; text: string; action: () => Promise<void> } | null>(null);
   const [ramStatus, setRamStatus] = useState<RamSyncStatus>("synced"), [ramDetail, setRamDetail] = useState("");
-  const operation = useRef(false), alive = useRef(false), ledAbort = useRef(false), selected = useRef({ key, paused, filter, step, guided, rawDamper: false, hallPeaks: false, hallLive: false });
-  selected.current = { key, paused, filter, step, guided, rawDamper: config.capabilities.includes("raw_damper"), hallPeaks: config.capabilities.includes("cal_peaks"), hallLive: config.capabilities.includes("cal_live") };
+  const operation = useRef(false), alive = useRef(false), ledAbort = useRef(false), selected = useRef({ key, paused, filter, step, guided, followKey, smoothing: false, rawDamper: false, hallPeaks: false, hallLive: false });
+  const showSmoothing = SHOW_PRESSURE_SMOOTHING && step === "pressure" && config.engine[0] !== 3 &&
+    config.capabilities.includes("pressure_smoothing") && config.pressure[0] > 0;
+  selected.current = { key, paused, filter, step, guided, followKey, smoothing: showSmoothing, rawDamper: config.capabilities.includes("raw_damper"), hallPeaks: config.capabilities.includes("cal_peaks"), hallLive: config.capabilities.includes("cal_live") };
   const supported = Boolean(hello.capabilityFlags & CapabilityFlag.AdvancedCalibrationLab);
   const hallActive = ["rest", "running"].includes(hall.status), locked = busy || ledRunning || hallActive || guided || capStudyActive;
   const dirty = JSON.stringify(config) !== JSON.stringify(applied);
@@ -105,6 +111,13 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
           setRawPressure(record(lines, "pressure_raw,"));
           const sample = lines.map(line => parsePressure(line, current.rawDamper)).find(Boolean);
           if (sample) { setPressure(sample); if (sample.valid) setPressureHistory(previous => [...previous, { x: performance.now() / 1000, y: sample.pressure / 65535 * 100 }].slice(-64)); }
+          if (current.smoothing) {
+            const played = incoming.filter(s => s.kind === "on").at(-1);
+            if (current.followKey && played && played.key !== current.key) { setKey(played.key); return; }
+            const traced = parseTrace(lines, current.key, sentBefore.current);
+            if (traced.frames.length) { sentBefore.current = traced.frames[traced.frames.length - 1].sent; setTrace(previous => appendTrace(previous, traced.frames)); }
+            if (traced.dropped !== null) setTraceDropped(traced.dropped);
+          }
           const dropped = record(lines, "lab,").dropped; if (dropped) setMonitorDropped(Number(dropped));
           if (current.step === "hall" && current.hallLive && performance.now() - lastMap > 200) {
             lastMap = performance.now();
@@ -148,8 +161,14 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
     };
   }, [client, supported]);
   useEffect(() => { ramSync.update(config); }, [ramSync, config]);
+  // The developer tuner's per-frame trace runs only while the tuner is shown.
+  useEffect(() => {
+    if (!showSmoothing || !ready) return;
+    client.command(`velocity pressure_trace ${key}`).catch(() => undefined);
+    return () => { client.command("velocity pressure_trace off").catch(() => undefined); };
+  }, [client, showSmoothing, ready, key]);
   useEffect(() => { ramSync.setPaused(!ready || locked); }, [ramSync, ready, locked]);
-  useEffect(() => { setPressure(null); setPressureHistory([]); if (filter === "selected") setStrikes([]); }, [key, filter]);
+  useEffect(() => { setPressure(null); setPressureHistory([]); setTrace([]); if (filter === "selected") setStrikes([]); }, [key, filter]);
   useEffect(() => { if (config.engine[0] > 0) setCurveKind("off"); }, [config.engine[0]]);
   const rawDamper = config.capabilities.includes("raw_damper");
   const measuredFirm = Number(rawPressure.key) === key ? Number(rawPressure.firm) : 0;
@@ -294,6 +313,9 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
       <div className="calFields">{config.pressureCurve.map((p, i) => <NumberField key={i} label={`${(i + 1) * 25}% range → output`} value={Number((p / 65535 * 100).toFixed(1))} min={0} max={100} step={.1} unit="%" disabled={!canEdit} onChange={n => setConfig({ ...config, pressureCurve: movePressurePoint(config.pressureCurve, i, n / 100 * 65535) })} />)}</div>
       <div className="calActions"><button type="button" disabled={!canEdit} onClick={() => setConfig({ ...config, pressureCurve: [16384, 32768, 49151] })}>Reset to linear</button></div>
     </section>}
+    {showSmoothing &&
+      <PressureSmoothingPanel settings={config.pressureSmoothing} onChange={next => setConfig({ ...config, pressureSmoothing: next })}
+        frames={trace} dropped={traceDropped} keyLabel={`key ${key}`} disabled={!canEdit} followKey={followKey} onFollowKey={setFollowKey} />}
     {step === "diagnostics" && <>
       <section className="calCard"><h3>Scanner timing</h3><p className="calHint">Normal-play targets: 30 µs settle, at most 893 µs period, 897 µs completed scan, and 0 µs measured jitter. Startup has a one-second warm-up.</p>
         <div className="calActions"><button type="button" disabled={!canEdit} onClick={run(async () => setScan(record(await client.command("scan status"), "scan,")))}>Read timing</button><button type="button" disabled={!canEdit} onClick={run(async () => { const reset = record(await client.command("scan reset"), "scan,"); notify(`Timing window ${reset.epoch} requested. Read timing after scanner acknowledgement; resetting is not evidence that jitter disappeared.`); })}>Start new timing window</button></div>
