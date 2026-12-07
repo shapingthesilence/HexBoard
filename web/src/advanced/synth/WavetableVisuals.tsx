@@ -263,33 +263,35 @@ export function FilterCurve({cutoff, resonance, mode, gain = 1, live, stereo = 0
 
 export interface FlowPower {on:boolean; toggle:()=>void; disabled?:boolean}
 export interface FlowStage {id: string; label: string; active: boolean; cost: number; note?: string; power?: FlowPower}
-/** Osc 2 and the attack layers join after Osc 1's warp and unison. */
+/** One row, in playing order. The layers that do not run through the whole chain sit where they are mixed in,
+ * as "+" chips in a dashed tray: Osc 2 and Attack & noise after Osc 1's warp and unison, the clean Sub after the FX rack. */
 export function SignalFlow({stages, subActive, osc2Active, layersActive, osc2Power, layersPower, subPower, playing, disabled, onSelect}: {stages: FlowStage[]; subActive: boolean; osc2Active: boolean; layersActive: boolean; osc2Power?: FlowPower; layersPower?: FlowPower; subPower?: FlowPower; playing: boolean; disabled?: boolean; onSelect: (id: string) => void}): ReactNode {
-  const column = (id: string) => stages.findIndex(s => s.id === id) + 1;
-  const source = (label: string, id: string, active: boolean, p: FlowPower | undefined, at: number, title: string) =>
-    <div className="wt-flow-box wt-flow-source" data-source={label} data-active={active || undefined} style={{gridColumn: at}} title={title}>
-      <button className="wt-flow-select" type="button" onClick={() => onSelect(id)}><span className="wt-flow-name">{label}</span></button>
-      {power(label, p)}
-    </div>;
   const power = (name: string, p?: FlowPower) => p && <EffectPower name={name} on={p.on} disabled={disabled || p.disabled} onToggle={p.toggle}/>;
+  const source = (label: string, id: string, active: boolean, p: FlowPower | undefined, title: string) =>
+    <div key={label} className="wt-flow-box wt-flow-source" data-source={label} data-active={active || undefined} title={title}>
+      {power(label, p)}
+      <button className="wt-flow-select" type="button" onClick={() => onSelect(id)}><span className="wt-flow-name">{label}</span></button>
+    </div>;
+  const mix = (key: string, label: string, active: boolean, chips: ReactNode[]) =>
+    <li key={key} className="wt-flow-mix" data-active={active || undefined} aria-label={label}>{chips}</li>;
   const root = useRef<HTMLElement>(null);
   usePreviewAnimation(root, (node, elapsed, reduced) => {
     if (!playing) return;
     (node as HTMLElement).style.setProperty('--wt-flow-position', `${reduced ? 100 : (100 - 200 * (elapsed % 900) / 900).toFixed(1)}%`);
   });
-  return <nav ref={root} className="wt-flow" aria-label="Signal flow" data-playing={playing || undefined}>
-    <ol>{stages.map(s => <li key={s.id} data-active={s.active || undefined}>
+  const items: ReactNode[] = [];
+  for (const s of stages) {
+    if (s.id === 'output') items.push(mix('mix-sub', 'Mixed in after the FX rack', subActive, [
+      source('Sub', 'layers', subActive, subPower, 'Clean sub: skips the resonator, filter and FX rack')]));
+    items.push(<li key={s.id} data-active={s.active || undefined}>
       <div className="wt-flow-box">
-        <button className="wt-flow-select" type="button" onClick={() => onSelect(s.id)} title={s.note}><span className="wt-flow-name">{s.label}</span>{s.cost > 0 && <span className="wt-flow-cost" title={`${s.label} uses ${s.cost}% of the DSP budget`}>{s.cost}% DSP</span>}</button>
         {power(s.label, s.power)}
+        <button className="wt-flow-select" type="button" onClick={() => onSelect(s.id)} title={s.note}><span className="wt-flow-name">{s.label}</span>{s.cost > 0 && <span className="wt-flow-cost" title={`${s.label} uses ${s.cost}% of the DSP budget`}>{s.cost}%</span>}</button>
       </div>
-    </li>)}</ol>
-    {/* The sources that do not run through the whole chain, under the place where each joins it. */}
-    <div className="wt-flow-sources" aria-label="Sources that join the chain">
-      <i className="wt-flow-join" aria-hidden="true" style={{gridColumn: `${column('unison')} / span 2`}}/>
-      {source('Osc 2', 'osc2', osc2Active, osc2Power, column('unison'), 'Osc 2 is mixed in after Osc 1\u2019s warp and unison')}
-      {source('Attack & noise', 'layers', layersActive, layersPower, column('unison') + 1, 'The attack and noise layers are mixed in after Osc 1\u2019s warp and unison')}
-      {source('Sub', 'layers', subActive, subPower, column('output'), 'Clean sub: skips the resonator, filter and FX rack')}
-    </div>
-  </nav>;
+    </li>);
+    if (s.id === 'unison') items.push(mix('mix-layers', 'Mixed in after Osc 1\u2019s warp and unison', osc2Active || layersActive, [
+      source('Osc 2', 'osc2', osc2Active, osc2Power, 'Osc 2 is mixed in after Osc 1\u2019s warp and unison'),
+      source('Attack & noise', 'layers', layersActive, layersPower, 'The attack and noise layers are mixed in after Osc 1\u2019s warp and unison')]));
+  }
+  return <nav ref={root} className="wt-flow" aria-label="Signal flow" data-playing={playing || undefined}><ol>{items}</ol></nav>;
 }

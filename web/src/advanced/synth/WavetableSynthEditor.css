@@ -9,22 +9,26 @@
 .wavetable-editor .wt-import { display: inline-flex; align-items: center; min-height: 28px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 5px; background: var(--surface-muted); cursor: pointer; font-size: 11px; }
 .wavetable-editor .wt-import input { display: none; }
 
-/* Signal flow rail */
-.wavetable-editor .wt-flow { position: relative; margin: 4px 0 10px; padding: 8px 8px 22px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-raised); }
-.wavetable-editor .wt-flow ol { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
-.wavetable-editor .wt-flow li { position: relative; }
-.wavetable-editor .wt-flow li + li::before { content: ""; position: absolute; left: -12px; top: 30px; width: 12px; height: 2px; background: var(--border-strong); }
-.wavetable-editor .wt-flow li + li::after { content: ""; position: absolute; left: -5px; top: 27px; border: 4px solid transparent; border-left-color: var(--border-strong); }
-.wavetable-editor .wt-flow[data-playing] li[data-active] + li[data-active]::before { background: linear-gradient(90deg, transparent, var(--wt-trace), transparent); background-size: 200% 100%; background-position:var(--wt-flow-position,100%) 0; }
-.wavetable-editor .wt-flow-select { width: 100%; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 5px 2px; min-height: 40px; justify-content: center; opacity: .55; }
-/* Each stage is one box: its name to jump to it and, where it can be switched, its switch inside. */
-.wavetable-editor .wt-flow-box { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 60px; padding-bottom: 6px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); }
-.wavetable-editor .wt-flow-box:not(:has(.fx-power)) { padding-bottom: 0; }
-.wavetable-editor .wt-flow-box .wt-flow-select { flex: 1 1 auto; width: 100%; min-width: 0; min-height: 36px; border: 0; background: none; box-shadow: none; }
-.wavetable-editor .wt-flow li[data-active] > .wt-flow-box { border-color: var(--brand); background: var(--surface-accent); }
-.wavetable-editor .wt-flow li[data-active] > .wt-flow-box .wt-flow-select { opacity: 1; }
-.wavetable-editor .wt-flow-name { font-size: 11px; font-weight: 600; }
-.wavetable-editor .wt-flow-cost { font-size: 9px; color: var(--text-soft); font-variant-numeric: tabular-nums; }
+/* Signal flow rail: one row of slim pills, each a switch, a name to jump to the stage and its DSP share. */
+.wavetable-editor .wt-flow { margin: 4px 0 10px; padding: 6px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-raised); }
+.wavetable-editor .wt-flow ol { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0; padding: 0; list-style: none; }
+.wavetable-editor .wt-flow li { position: relative; flex: 1 1 auto; display: flex; gap: 4px; min-width: 0; }
+/* The connector into each item; it carries the moving trace between live stages while a note plays. */
+.wavetable-editor .wt-flow li + li::before { content: ""; position: absolute; left: -11px; top: calc(50% - 1px); width: 9px; height: 2px; border-radius: 1px; background: var(--border-strong); }
+.wavetable-editor .wt-flow li + li::after { content: ""; position: absolute; left: -6px; top: calc(50% - 3.5px); width: 5px; height: 5px; border: solid var(--border-strong); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+.wavetable-editor .wt-flow[data-playing] li[data-active] + li[data-active]::before { background: linear-gradient(90deg, transparent, var(--wt-trace), transparent); background-size: 200% 100%; background-position: var(--wt-flow-position,100%) 0; }
+.wavetable-editor .wt-flow-box { flex: 1 1 auto; display: flex; align-items: center; gap: 2px; min-width: 0; height: 30px; padding: 0 4px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); transition: border-color 150ms ease, background 150ms ease; }
+.wavetable-editor .wt-flow-box:hover { border-color: color-mix(in srgb, var(--brand) 60%, var(--border-strong)); }
+.wavetable-editor .wt-flow-select { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; min-height: 0; height: 100%; padding: 0 3px; border: 0; background: none; box-shadow: none; opacity: .55; white-space: nowrap; }
+.wavetable-editor .wt-flow li[data-active] > .wt-flow-box, .wavetable-editor .wt-flow-source[data-active] { border-color: var(--brand); background: var(--surface-accent); }
+.wavetable-editor .wt-flow li[data-active] > .wt-flow-box .wt-flow-select, .wavetable-editor .wt-flow-source[data-active] .wt-flow-select { opacity: 1; }
+.wavetable-editor .wt-flow .fx-power { margin: 0; flex: none; }
+.wavetable-editor .wt-flow-name { overflow: hidden; line-height: 1; text-overflow: ellipsis; font-size: 11px; font-weight: 600; }
+.wavetable-editor .wt-flow-cost { line-height: 1; font-size: 10px; color: var(--text-soft); font-variant-numeric: tabular-nums; }
+/* Layers mixed in part-way: "+" chips in a dashed tray, so they read as joining rather than in series. */
+.wavetable-editor .wt-flow li.wt-flow-mix { flex-grow: 0; padding: 2px; border: 1px dashed var(--border-strong); border-radius: calc(var(--radius-sm) + 3px); }
+.wavetable-editor .wt-flow-mix .wt-flow-box { height: 24px; padding: 0 3px; }
+.wavetable-editor .wt-flow-mix .wt-flow-name::before { content: "+"; margin-right: 3px; color: var(--brand); font-weight: 700; }
 
 /* Workspace */
 .wavetable-editor .wt-workspace { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 10px; align-items: start; }
@@ -110,11 +114,6 @@
   .wavetable-editor .wt-stages { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 @media (max-width: 720px) {
-  .wavetable-editor .wt-flow ol { grid-template-columns: repeat(5, minmax(0, 1fr)); row-gap: 8px; }
-  .wavetable-editor .wt-flow li:nth-child(6)::before, .wavetable-editor .wt-flow li:nth-child(6)::after { display: none; }
-  .wavetable-editor .wt-flow-sources { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 10px; }
-  .wavetable-editor .wt-flow-source { flex: 0 1 30%; }
-  .wavetable-editor .wt-flow-join, .wavetable-editor .wt-flow-source[data-source="Sub"]::before, .wavetable-editor .wt-flow-source[data-source="Sub"]::after { display: none; }
   .wavetable-editor .wt-stages { grid-template-columns: minmax(0, 1fr); }
   .wavetable-editor .wt-stage, .wavetable-editor .wt-stage-oscillator { grid-column: auto; }
   .wavetable-editor .wt-side { grid-template-columns: 1fr; }
@@ -225,20 +224,6 @@
 /* Four unison knobs: two rows of two keep "Frame spread" inside its column. */
 .wavetable-editor .wt-stage-unison .knob-bank {grid-template-columns:repeat(2,minmax(0,1fr));}
 
-.wavetable-editor .wt-flow li { text-align: center; }
-.wavetable-editor .wt-flow .fx-power { margin: 0; flex: none; }
-/* Second row: the sources that join part-way, as boxes like the stages, each under its junction. */
-.wavetable-editor .wt-flow-sources { position: relative; display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 12px; margin-top: 18px; }
-.wavetable-editor .wt-flow-source { grid-row: 1; position: relative; align-self: start; min-height: 0; padding-bottom: 5px; }
-.wavetable-editor .wt-flow-source .wt-flow-select { min-height: 0; padding: 4px 2px 3px; }
-.wavetable-editor .wt-flow-source:not([data-active]) .wt-flow-select { opacity: .55; }
-.wavetable-editor .wt-flow-source[data-active] { border-color: var(--brand); background: var(--surface-accent); }
-.wavetable-editor .wt-flow-source[data-active] .wt-flow-select { opacity: 1; }
-.wavetable-editor .wt-flow-join { grid-row: 1; position: relative; pointer-events: none; }
-.wavetable-editor .wt-flow-join::before { content: ""; position: absolute; left: 25%; right: 25%; top: -9px; height: 9px; border: 2px solid var(--border-strong); border-bottom: 0; border-radius: 5px 5px 0 0; }
-.wavetable-editor .wt-flow-join::after { content: ""; position: absolute; left: calc(50% - 1px); top: -48px; width: 2px; height: 39px; background: var(--border-strong); }
-.wavetable-editor .wt-flow-source[data-source="Sub"]::before { content: ""; position: absolute; left: calc(50% - 1px); top: -14px; width: 2px; height: 13px; background: var(--border-strong); }
-.wavetable-editor .wt-flow-source[data-source="Sub"]::after { content: ""; position: absolute; left: calc(50% - 4px); top: -19px; border: 4px solid transparent; border-bottom-color: var(--border-strong); }
 .wavetable-editor .wt-partials-visual { position: relative; }
 .wavetable-editor .wt-partials-visual .wt-audition { position: absolute; top: 6px; right: 6px; background: var(--surface-raised); }
 /* The pencil that opens an editor over a picture: the accent colour, so it reads as the way in. */
