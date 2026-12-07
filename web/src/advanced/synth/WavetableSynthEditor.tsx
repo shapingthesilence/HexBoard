@@ -10,6 +10,7 @@ import {defaultSample,type SampleExciter} from './schema.ts';
 import {AssetStorageSelector} from "./AssetStorageSelector.tsx";
 import {LayersPicture,SubWave,WaveIcon,IntervalControls,PartialsDialog,PartialsPicture,ratioChoices} from './WavetableIntervalControls.tsx';
 import {CurveEditor,type CurvePreset} from './CurveEditor.tsx';
+import {ModulationMatrix} from './ModulationMatrix.tsx';
 import {bipolar,bodyPartials,unisonPitches,customBody,defaultTuning,type TuningGrid} from './wavetableIntervals.ts';
 import {MonoControls} from './MonoControls.tsx';
 import {PresetLibrary} from './PresetLibrary.tsx';
@@ -45,7 +46,7 @@ import {type FxRack,fxSharedRow,fxShared,modulationRate, modulationSeconds} from
 import {
   P, S, Warp, curveWords, driveCustom, subNames, driveNames, unisonNames,bodyMotionNames,partialBase,partialField,modSettingCount, osc2Names, osc2IndependentTable, osc2LinkedTable, filterNames, filterHasAmount, filterGain, modulatable, option, optionValue, parameterCount,
   resonatorNames, tableCrc, routeDepth, routesUsed, sameWavetable, activeSource, transientNames, warpAmountDescription, warpNames, wavetableEngine,
-  wavetableParameters, wavetablePreset, wavetableSourceColors, wavetableSourceShort, wavetableSourceIds, wavetableSources, withRoute, bipolarSource, pitchDepthSpan, sourceCount, type WavetablePreset,
+  wavetableParameters, wavetablePreset, wavetableSourceColors, matrixBase, curveBase, modifierKey, pruneModifiers, type WavetableModifier, wavetableSourceShort, wavetableSourceIds, wavetableSources, withRoute, bipolarSource, pitchDepthSpan, sourceCount, type WavetablePreset,
 } from './wavetableSchema.ts';
 import {filterOpen, wavetableAmountActive, wavetableCapacityUs, wavetableCost, wavetableSourceCost, type WavetableStage} from './wavetableBudget.ts';
 import {DriveScope, FilterCurve, ResonatorPartials, SignalFlow, TableTerrain, UnisonField, WarpScope} from './WavetableVisuals.tsx';
@@ -93,7 +94,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
   const [tables,setTables]=useState<TableRef[]>([]),[selectedTable,setSelectedTable]=useState<TableAsset>(),[importing,setImporting]=useState<'new'|'edit'|undefined>();
   useEffect(()=>{void listTables().then(setTables).catch(()=>undefined);},[]);
   useEffect(()=>{let disposed=false;setSelectedTable(undefined);if(preset.table)void getTable(preset.table.id).then(t=>{if(!disposed)setSelectedTable(t);}).catch(error=>{if(!disposed)fail(error);});return()=>{disposed=true;};},[preset.table?.id]);
-  const [attackOpen,setAttackOpen]=useState(false),[curveOpen,setCurveOpen]=useState<'warp'|'drive'>();
+  const [attackOpen,setAttackOpen]=useState(false),[curveOpen,setCurveOpen]=useState<'warp'|'drive'>(),[matrixOpen,setMatrixOpen]=useState(false);
   const [partsOpen,setPartsOpen]=useState(false),[activePart,setActivePart]=useState<number>(),[tuning,setTuning]=useState<TuningGrid>(defaultTuning);
   const p = preset.parameters;
   const bypassEdit:BypassEdit={routes:preset.bypassed,update:change=>{retainedDraft.current=true;setPreset(x=>withBypassed(x,change));}};
@@ -259,7 +260,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
         else{const routed=withRoute(work,target,Number(source),bypassed[key]);if(routed)work={...work,...routed.patch};}
         delete bypassed[key];
       }
-      const next={...work,bypassed:Object.keys(bypassed).length?bypassed:undefined};
+      const next={...pruneModifiers(work),bypassed:Object.keys(bypassed).length?bypassed:undefined};
       if(!canUse(next))return;
       retainedDraft.current=true;setPreset(next);edits.current.clear();queue('whole-patch',()=>client!.applyWavetable(next));
     }};
@@ -302,11 +303,31 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
     if (!result) { setFailed(true); setMessage("DSP budget full. Reduce modulation or another stage first."); return false; }
     if (result.index < 0) return true;
     if (!canUse({...preset,...result.patch})) return false;
-    retainedDraft.current = true; setPreset(x => ({...x,parameters:result.patch.parameters,routes: result.patch.routes}));
+    retainedDraft.current = true; setPreset(x => ({...x,parameters:result.patch.parameters,routes: result.patch.routes,modifiers: result.patch.modifiers}));
     const route = result.patch.routes[result.index] ?? {source:sourceCount,destination:0,depth:0};
     if(bodyEdit){edits.current.clear();queue('whole-patch',()=>client!.applyWavetable({...preset,...result.patch}));return true;}
     queue(`r${result.index}`, () => client!.routeWavetable(result.index, route.source, route.destination, route.depth));
     return true;
+  };
+
+  /** One matrix modifier: two words on the board. A modifier coming into use is
+   * named before its depth arrives; one being removed loses its depth first. */
+  const setModifier = (index: number, modifier: WavetableModifier) => {
+    const next = {...preset, modifiers: preset.modifiers.map((m, i) => i === index ? modifier : m)};
+    if (!canUse(next)) return false;
+    retainedDraft.current = true; setPreset(x => ({...x, modifiers: x.modifiers.map((m, i) => i === index ? modifier : m)}));
+    const at = matrixBase + 2 * index, key = modifierKey(modifier), depth = modifier.depth + 32768;
+    queue(`x${index}`, async () => {
+      if (modifier.source === sourceCount) { await client!.editWavetable(at + 1, depth); await client!.editWavetable(at, key); }
+      else { await client!.editWavetable(at, key); await client!.editWavetable(at + 1, depth); }
+    });
+    return true;
+  };
+  /** A modifier curve, a few words at a time like the warp and drive curves. */
+  const setMatrixCurve = (curve: number, words: number[]) => {
+    const changed = words.flatMap((w, i) => preset.curves[curve][i] === w ? [] : [[i, w]]); if (!changed.length) return;
+    retainedDraft.current = true; setPreset(x => ({...x, curves: x.curves.map((c, j) => j === curve ? [...words] : c)}));
+    for (const [i, w] of changed) queue(`c${curve}:${i}`, () => client!.editWavetable(curveBase + curve * curveWords + i, w));
   };
 
   /** A typed value is one undo step of its own, even when the click that applied it starts another gesture. */
@@ -444,6 +465,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
         title={i < S.Env1 ? modSourceHelp(i) : label} editorOpen={sourceEditor === i} count={routeCount(preset.routes.filter(r => r.source === i && r.depth).length+rackRouteCount(preset.effects,toRackSource(i)))} events={{...dragBind(i), onPointerEnter: () => setBudgetSource(i), onPointerLeave: () => setBudgetSource(undefined), onFocus: () => setBudgetSource(i), onBlur: () => setBudgetSource(undefined)}}
         onSelect={lock => { if (dragged()) return; if (sourceClickTool(tool === 'modulate' && source === i, lock) === 'value') { setTool('value'); setLocked(false); setSourceEditor(undefined); return; } setSource(i); setLocked(lock || (locked && tool === 'modulate')); setTool('modulate'); setSourceEditor(v => v === i ? v : undefined); }}
         onEditor={(i >= S.Env1 && i <= S.Lfo2) || i === S.TiltX || i === S.TiltY || i === S.Spring ? () => { setSourceEditor(v => v === i ? undefined : i); } : undefined}/>)}
+      tools={<button type="button" className="matrix-open" aria-pressed={matrixOpen} disabled={busy} title="Every connection in the sound, and other sources that scale them" onClick={() => setMatrixOpen(true)}>Matrix</button>}
       hint={hint}
       budget={<><ModulationBudget label="DSP budget" capacity={wavetableCapacityUs} used={cost.us} connections={routesUsed(preset)} projected={hoverCost}
         contribution={budgetSource !== undefined ? wavetableSourceCost(preset, budgetSource) : undefined} blocked={!cost.fits ? 'Over budget · may drop audio' : undefined}/>
@@ -470,6 +492,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
 
     <datalist id="wt-ratio-choices">{ratioChoices.map(([v,name])=><option key={v} value={v} label={name}/>)}</datalist>
     {attackOpen&&<SampleEditor progress={progress} options={{maxWords:maxAttackWords,rate:attackRate,stereo:true,looping:false,title:'Wavetable attack',previewLabel:'Preview in synth',gain:false,fadeIn:0,hint:'Choose a pluck, breath, key click or any short hit'}} sample={{...defaultSample(),name:preset.attack?.name??'',frames:preset.attack?.frames??[],channels:attackChannels(preset.attack?.encoding??0),rate:attackSampleRate(preset.attack?.encoding??0),gain:p[P.Transient]||30000}} onApply={sample=>useAttack(sample)} onPreview={sample=>useAttack(sample,true)} onClose={()=>setAttackOpen(false)}/>}
+    {matrixOpen&&<ModulationMatrix patch={preset} disabled={busy} routeText={depthText} onModifier={setModifier} onCurve={setMatrixCurve} onClose={()=>setMatrixOpen(false)}/>}
     {curveOpen==='warp'&&<CurveEditor title="Warp curve" words={warpCurve} presets={warpCurvePresets} disabled={busy} across="Position in the cycle" up="Part of the wave played"
       note="A straight line plays the cycle as it is. Where the curve is steep the wave is squeezed (brighter); where it is flat the wave is held." onChange={words=>setCurve(P.WarpCurve,words)} onClose={()=>setCurveOpen(undefined)}/>}
     {curveOpen==='drive'&&<CurveEditor title="Drive curve" words={driveCurve} presets={driveCurvePresets} disabled={busy} across="Level in" up="Level out"

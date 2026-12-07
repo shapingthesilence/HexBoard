@@ -183,6 +183,9 @@ export const unusedModifier = (): WavetableModifier => ({route: 0, source: sourc
 export const emptyMatrix = (): Pick<WavetablePatch, 'modifiers' | 'curves'> => ({modifiers: Array.from({length: modifierCount}, unusedModifier), curves: Array.from({length: matrixCurveCount}, straightCurve)});
 export const modifierKey = (m: WavetableModifier) => m.route | m.source << 6 | m.curve << 10;
 export const routeInUse = (r: WavetableRoute | undefined) => !!r && r.source !== sourceCount && r.depth !== 0;
+/** The patch with modifiers on routes no longer in use cleared, after an edit
+ * that changes routes without withRoute. */
+export const pruneModifiers = <T extends WavetablePatch>(p: T): T => ({...p, modifiers: p.modifiers.map(m => m.source !== sourceCount && !routeInUse(p.routes[m.route]) ? unusedModifier() : m)});
 /** Mirrors WavetableSynth::modifierScale: the factor a modifier applies to its
  * route's depth for a source value. */
 export function modifierScale(p: Pick<WavetablePatch, 'curves'>, m: WavetableModifier, source: number) {

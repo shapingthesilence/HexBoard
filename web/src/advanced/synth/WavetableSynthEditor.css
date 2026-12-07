@@ -247,3 +247,29 @@
 /* The Movement menu takes the blank cells after Air; the knobs keep the bank's own layout. */
 .wavetable-editor .wt-stage .knob-bank .wt-body-movement { grid-column: span 2; justify-self: stretch; align-self: center; display: grid; gap: 3px; min-width: 0; padding: 0 4px; font-size: 11px; }
 .wavetable-editor .wt-body-movement select { width: 100%; min-width: 0; font-size: 11px; }
+
+/* Modulation matrix window. */
+.physical-editor .synth-popover.matrix-popover {width:min(680px,100%);}
+.matrix-popover header .matrix-count {margin-left:auto;margin-right:10px;font-size:11px;color:var(--text-soft);}
+.matrix-empty {color:var(--text-soft);}
+.matrix-routes {list-style:none;margin:10px 0;padding:0;display:grid;gap:8px;}
+.matrix-route {border:1px solid var(--border);border-radius:8px;padding:8px 10px;background:var(--surface-raised);}
+.matrix-connection {display:flex;align-items:center;gap:8px;flex-wrap:wrap;}
+.matrix-source {font-weight:600;}
+.matrix-destination {font-weight:600;}
+.matrix-connection output {font-variant-numeric:tabular-nums;color:var(--text-soft);font-size:12px;}
+.physical-editor .matrix-connection button {margin-left:auto;min-height:24px;padding:2px 10px;font-size:11px;}
+.matrix-modifier {display:grid;grid-template-columns:auto minmax(96px,auto) minmax(90px,auto) minmax(100px,1fr) 3.4em auto;align-items:center;gap:8px;margin-top:6px;padding-left:14px;border-left:2px solid var(--border);}
+.matrix-by {font-size:11px;color:var(--text-soft);}
+.matrix-modifier select {font-size:12px;min-height:24px;}
+.matrix-modifier input[type=range] {width:100%;accent-color:var(--synth-1);}
+.matrix-depth {font-variant-numeric:tabular-nums;font-size:12px;text-align:right;}
+.physical-editor .matrix-remove {min-height:24px;padding:0 8px;font-size:1rem;line-height:1;}
+.matrix-curves {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid var(--border);}
+.matrix-curves strong {font-size:12px;margin-right:4px;}
+.physical-editor .matrix-curves button {display:flex;align-items:center;gap:6px;padding:3px 8px;font-size:11px;}
+.matrix-curves button small {min-width:1ch;color:var(--text-soft);}
+.matrix-curve-thumb {width:34px;height:27px;}
+.matrix-curve-thumb rect {fill:var(--synth-scope,var(--surface));stroke:var(--border);}
+.matrix-curve-thumb path {fill:none;stroke:var(--synth-1);stroke-width:2;stroke-linejoin:round;}
+@media(max-width:560px){.matrix-modifier{grid-template-columns:auto 1fr 1fr;}.matrix-modifier input[type=range]{grid-column:1/3;}}
