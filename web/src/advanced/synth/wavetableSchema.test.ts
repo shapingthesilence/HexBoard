@@ -56,7 +56,7 @@ describe('wavetable DSP estimate', () => {
   it('charges a body only while its Mix can be heard, and no switched-off effect', () => {
     const body = initialWavetable(); body.parameters[P.Resonator] = optionValue(P.Resonator, 3); body.parameters[P.ResonatorMix] = 20000;
     const base = wavetableCost(initialWavetable()).us, withBody = wavetableCost(body).us;
-    expect(withBody).toBeGreaterThan(base + 600);
+    expect(withBody).toBeGreaterThan(base + 500);
     body.parameters[P.ResonatorMix] = 0; expect(wavetableCost(body).us).toBe(base);
     expect(wavetableCost(withRoute(body, P.ResonatorMix, S.Env1, 30000)!.patch).us).toBe(withBody);
     const effects = {...defaultFx(), order: [6, 2, 0, 0, 0, 0, 0, 0]}, on = wavetableCost({...initialWavetable(), effects}).us;
@@ -65,8 +65,10 @@ describe('wavetable DSP estimate', () => {
   });
   it('reserves capacity for the default and combined workloads', () => {
     // November 4 hardware, 200 Hz expression with full bend: default 981 µs, combined 2,674 µs.
+    // The December 7 recalibration charges each further unison copy 25% more,
+    // so the three-copy default is reserved at 1,081 µs.
     expect(wavetableCost(initialWavetable()).us).toBeGreaterThan(975);
-    expect(wavetableCost(initialWavetable()).us).toBeLessThan(1060);
+    expect(wavetableCost(initialWavetable()).us).toBeLessThan(1090);
     const combined = initialWavetable(); const set = (id: number, v: number) => { combined.parameters[id] = v; };
     set(P.Unison, optionValue(P.Unison, 4)); set(P.FrameSpread, 65535); set(P.WarpMode, optionValue(P.WarpMode, 4)); set(P.Brightness, 40000);
     set(P.Noise, 20000); set(P.Transient, 20000); set(P.Sub, 20000); set(P.Resonator, optionValue(P.Resonator, 2));
@@ -153,10 +155,10 @@ it('pins the estimate the board enforces (Advanced wavetable_budget_test.cpp)',(
  const with_=(values:[number,number][])=>{const p=initialWavetable();for(const [id,v] of values)p.parameters[id]=v;return p;};
  const dense=with_([[P.Unison,optionValue(P.Unison,4)],[P.Brightness,34000],[P.WarpMode,optionValue(P.WarpMode,1)],[P.WarpAmount,24000],[P.Noise,12000],[P.Transient,12000],[P.Sub,24000],[P.Cutoff,45000],[P.Resonance,20000]]);
  const worst=with_([[P.Unison,optionValue(P.Unison,6)],[P.Brightness,40000],[P.WarpMode,optionValue(P.WarpMode,Warp.Sync)],[P.Noise,1],[P.Transient,1],[P.Sub,1],[P.Resonator,optionValue(P.Resonator,1)],[P.Resonance,1]]);
- expect([wavetableCost({...initialWavetable(),effects:defaultFx()}).us,wavetableCost({...initialWavetable(),effects:wavetableDefaultFx()}).us,wavetableCost({...initialWavetable(),effects:full()}).us,wavetableCost({...dense,effects:full()}).us,wavetableCost({...worst,effects:full()}).us]).toEqual([1012,1098,1833,2790,3974]);
+ expect([wavetableCost({...initialWavetable(),effects:defaultFx()}).us,wavetableCost({...initialWavetable(),effects:wavetableDefaultFx()}).us,wavetableCost({...initialWavetable(),effects:full()}).us,wavetableCost({...dense,effects:full()}).us,wavetableCost({...worst,effects:full()}).us]).toEqual([1081,1167,1902,3013,4201]);
  // Second oscillator: saw phase-modulating, and a heard sine.
  const pm={...dense,parameters:dense.parameters.map((v,i)=>i===P.Osc2Shape?optionValue(P.Osc2Shape,2):i===P.PhaseMod?30000:v)},heard={...dense,parameters:dense.parameters.map((v,i)=>i===P.Osc2Level?20000:v)};
- expect([wavetableCost({...pm,effects:full()}).us,wavetableCost({...heard,effects:full()}).us]).toEqual([2976,2870]);
+ expect([wavetableCost({...pm,effects:full()}).us,wavetableCost({...heard,effects:full()}).us]).toEqual([3199,3093]);
 });
 
 describe('pitch, mono and second oscillator', () => {
@@ -228,14 +230,14 @@ describe('pitch, mono and second oscillator', () => {
 
 it('reserves spectral crossfades for warp sweeps and manual edits at full brightness',()=>{
  const p=initialWavetable();p.parameters[P.WarpMode]=optionValue(P.WarpMode,Warp.Sync);
- expect(wavetableCost(p).us).toBe(1439);
- p.routes[2]={source:5,destination:P.WarpAmount,depth:65536};expect(wavetableCost(p).us).toBe(1439);
+ expect(wavetableCost(p).us).toBe(1550);
+ p.routes[2]={source:5,destination:P.WarpAmount,depth:65536};expect(wavetableCost(p).us).toBe(1550);
  // Every curve warp, the drawn one included, costs the same; a drawn drive costs what Fold does.
- for(const mode of [Warp.BendUp,Warp.BendDown,Warp.Squeeze,Warp.Mirror,Warp.Custom]){p.parameters[P.WarpMode]=optionValue(P.WarpMode,mode);expect(wavetableCost(p).us).toBe(1359);}
- const driven=initialWavetable();driven.parameters[P.DriveMode]=optionValue(P.DriveMode,driveCustom);expect(wavetableCost(driven).us).toBe(1012+292);
+ for(const mode of [Warp.BendUp,Warp.BendDown,Warp.Squeeze,Warp.Mirror,Warp.Custom]){p.parameters[P.WarpMode]=optionValue(P.WarpMode,mode);expect(wavetableCost(p).us).toBe(1470);}
+ const driven=initialWavetable();driven.parameters[P.DriveMode]=optionValue(P.DriveMode,driveCustom);expect(wavetableCost(driven).us).toBe(1081+292);
  // The sub is charged by shape: sine and triangle alike, the saw a little more, the square most.
  const bass=initialWavetable();bass.parameters[P.Sub]=30000;
- expect([0,1,3,2].map(shape=>{bass.parameters[P.SubShape]=optionValue(P.SubShape,shape);return wavetableCost(bass).us-1012;})).toEqual([27,27,42,80]);
+ expect([0,1,3,2].map(shape=>{bass.parameters[P.SubShape]=optionValue(P.SubShape,shape);return wavetableCost(bass).us-1081;})).toEqual([27,27,42,80]);
 });
 
 /** Formats before v11 stored a unit per pitched layer; Ratio was 21845. */

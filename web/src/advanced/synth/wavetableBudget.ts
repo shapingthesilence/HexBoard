@@ -6,7 +6,8 @@ import {P, S, Warp, openResonance, option, legacyRouteCount, routesUsed, wavetab
 // DSP estimate for eight held voices plus two tails. Advanced enforces the
 // same model in src/synth/wavetable_budget.h; both suites pin common fixtures.
 // Stereo bodies measured 212.5 / 359 added cycles per voice-sample (four modes /
-// dual-bank crossfade); reserve 240 / 400. Rack costs use the shared model.
+// dual-bank crossfade) before they cached their tuning; the December 7
+// recalibration reserves 200 / 335. Rack costs use the shared model.
 export {wavetableCapacityUs};
 const usPerCycle = 2.56 * 1.036;
 export type WavetableStage = 'oscillator' | 'osc2' | 'warp' | 'unison' | 'layers' | 'resonator' | 'drive' | 'filter' | 'amp' | 'fx' | 'output';
@@ -27,12 +28,15 @@ export function wavetableCost(p: WavetablePatch & {effects?: FxRack}): Wavetable
   const stereoAttack=option(P.TransientShape,p.parameters[P.TransientShape])===3&&attackEncoding(p.parameters[P.AttackFrames])===AttackEncoding.Stereo32;
   const cycles = {
     oscillator: 20 + (blend ? 82 : 52),  // Copy cost includes the per-sample pitch ramp.
-    unison: (copies - 1) * (blend ? 82 : 52),
+    // Each further copy: December 7 measurements of the default sounds ran 21-25%
+    // over the first copy's rate on the five- and seven-copy sounds.
+    unison: (copies - 1) * (blend ? 103 : 65),
     intervals: option(P.UnisonMode,p.parameters[P.UnisonMode]) ? copies*4 : 0,
     warp: warp === 0 ? 0 : copies * (warp === Warp.Sync ? 17 : 12),
     warpControl: warp === Warp.Sync ? 20 : warp === Warp.Pwm ? 40 : warp ? 5 : 0,
     layers: (wavetableAmountActive(p, P.Noise) ? 8 : 0) + (wavetableAmountActive(p, P.Transient) ? 24+(stereoAttack?24:0)+(option(P.AttackPlayback,p.parameters[P.AttackPlayback])?4:0) : 0) + (wavetableAmountActive(p, P.Sub) ? [10, 10, 30, 16][option(P.SubShape, p.parameters[P.SubShape])] : 0),  // Sine, triangle, square, saw.
-    resonator: resonator === 0 ? 0 : option(P.BodyMotion,p.parameters[P.BodyMotion])===2 ? 400 : 240,
+    // Bodies retune only when their pitch or settings move (December 7): 200 / 335.
+    resonator: resonator === 0 ? 0 : option(P.BodyMotion,p.parameters[P.BodyMotion])===2 ? 335 : 200,
     // Stereo offset: measured +16 to +23 µs peak at 8+2 voices (November 15).
     // Mixed filter responses add up to 124 µs in the matched full-rack bench.
     filter: filterOpen(p) ? 0 : 32 + (option(P.FilterMode, p.parameters[P.FilterMode]) >= 3 ? 48 : 0) + (p.parameters[P.FilterStereo] !== 32768 || routed(p, P.FilterStereo) ? 9 : 0),
