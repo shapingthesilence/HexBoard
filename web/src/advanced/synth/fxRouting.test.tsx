@@ -92,6 +92,12 @@ describe('FX filter and global routing',()=>{
   expect(html).toContain('aria-label="Expression +61%"');expect(html).toContain('aria-label="Modulations on Filter Cutoff"');
  });
  it('rejects a Classic voice LFO masquerading as a shared FX source',()=>{const p=initialClassic(4);p.effects=fxRoutePatch({...p.effects,order:[5]},20,6,20000);expect(()=>classicFromUnknown(p)).toThrow(/shared LFO/);});
+ it('a hovered source dims only the knobs it cannot reach',()=>{
+  const f=fxRoutePatch({...defaultFx(),order:[5]},20,8,40000);
+  const hover=(source:number)=>renderToStaticMarkup(<FxRackEditor rack={f} onChange={()=>{}} targeting={{tool:'value',source:8,values:[],finish:()=>{},highlight:source}}/>);
+  const expression=hover(8);expect(expression).toContain('data-source-route="yes"');expect(expression).toContain('data-source-route="no"');
+  const velocity=hover(0);expect(velocity).toContain('data-source-route="unavailable"');expect(velocity).not.toContain('data-source-route="no"');
+ });
  it('shows the filter modes, source rings and the same targeting affordance',()=>{const f=fxRoutePatch({...defaultFx(),order:[5]},20,8,40000);const html=renderToStaticMarkup(<FxRackEditor rack={f} onChange={()=>{}} targeting={{tool:'modulate',source:8,values:[],finish:()=>{}}}/>);expect(html).toContain('Filter mode');for(const mode of ['Low-pass','Band-pass','High-pass'])expect(html).toContain(mode);expect(html).toContain('Expression to Filter Cutoff');expect(html).toContain('data-modulatable="true"');expect(html).toContain('data-source="Expression"');});
  it('brings a schema 20 rack forward: every value kept, five sources widened to six, new rows at their defaults',()=>{
   const f=fxRoutePatch(fxRoutePatch({...defaultFx(),order:[7,8]},36,8,-4000),32,3,9000);

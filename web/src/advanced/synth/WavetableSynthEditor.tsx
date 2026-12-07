@@ -344,7 +344,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
     const why = tool === 'modulate' && !canRoute ? 'Not modulatable' : full ? "DSP budget full" : undefined;
     const alternate = tool === 'value' && canDrop(id, source) ? {value: routeDepth(preset, id, source), onChange: (d: number) => { setRoute(id, source, d); }} : undefined;
     return <div className="physical-control" key={id} data-mod-target={id} data-drop={drag ? canDrop(id, drag.source) ? 'ok' : 'blocked' : undefined} data-drop-hover={drag?.target === id || undefined}
-      data-source-route={highlight === undefined ? undefined : routes.some(r => r.i === highlight) ? 'yes' : 'no'} data-modulatable={canRoute} data-route-full={full || undefined} title={why}
+      data-source-route={highlight === undefined ? undefined : routes.some(r => r.i === highlight) ? 'yes' : modulatable(id, highlight) ? 'no' : 'unavailable'} data-modulatable={canRoute} data-route-full={full || undefined} title={why}
       onPointerEnter={() => setHoverTarget(id)} onPointerLeave={() => setHoverTarget(undefined)}>
       <strong>{label}</strong>
       <PreviewValues ids={[id]}>{([live]) => {const effective=partsOpen&&partialField(id)>=0&&option(P.Resonator,preset.parameters[P.Resonator])!==3?p[id]/65535:live;return <><div className="knob-wrap">
