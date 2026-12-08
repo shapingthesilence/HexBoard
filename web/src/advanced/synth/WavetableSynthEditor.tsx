@@ -98,7 +98,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
   const [partsOpen,setPartsOpen]=useState(false),[activePart,setActivePart]=useState<number>(),[tuning,setTuning]=useState<TuningGrid>(defaultTuning);
   const p = preset.parameters;
   const bypassEdit:BypassEdit={routes:preset.bypassed,update:change=>{retainedDraft.current=true;setPreset(x=>withBypassed(x,change));}};
-  const toRackSource=(i:number)=>i===S.Joystick?7:i===S.Pedal?8:i===S.Spring?9:i===S.TiltX||i===S.TiltY||i===S.Lfo1?i:-1;
+  const toRackSource=(i:number)=>i===S.Joystick?7:i===S.Pedal?8:i===S.Spring?9:i===S.Lfo2?11:i===S.TiltX||i===S.TiltY||i===S.Lfo1?i:-1;
   const bypassedChoices = useRef<Record<number, number>>({});
   const root = useRef<HTMLElement>(null);
   const [preview] = useState(() => new WavetablePreview(preset));
@@ -632,7 +632,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
           outputId="wt-stage-output"
           targeting={{tool,source:toRackSource(source),values:[],highlight:highlight===undefined?undefined:toRackSource(highlight),
             drag:drag?{...drag,source:toRackSource(drag.source)}:undefined,
-            previewSource:i=>i===7?S.Joystick:i===8?S.Pedal:i===9?S.Spring:i,
+            previewSource:i=>i===7?S.Joystick:i===8?S.Pedal:i===9?S.Spring:i===11?S.Lfo2:i,
             finish:()=>{if(!locked)setTool('value');},focus:()=>setSourceEditor(undefined)}}/>
         </div>
         <fieldset className="wt-expression"><legend>Expression</legend>

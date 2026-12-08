@@ -119,7 +119,7 @@ export function ModulationMatrix({patch, rack, fxHeld, disabled, routeText, onMo
       {!!voice.length && <ol className="matrix-routes" aria-label="Voice connections">{voice.map(row)}</ol>}
       {!!fx.length && <>
         <h3 className="matrix-heading">FX rack</h3>
-        <p className="panel-note">The rack runs once for all voices, so its modifiers read tilt, a global LFO 1, the joystick, the pedal and Mod Spring. Input gain is applied in each voice, so its modifiers can read any source.</p>
+        <p className="panel-note">The rack runs once for all voices, so its modifiers read tilt, global copies of LFO 1 and LFO 2, the joystick, the pedal and Mod Spring. Input gain is applied in each voice, so its modifiers can read any source.</p>
         <ol className="matrix-routes" aria-label="FX rack connections">{fx.map(row)}</ol>
       </>}
       <section className="matrix-curves" aria-label="Modifier curves">

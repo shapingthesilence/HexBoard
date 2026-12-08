@@ -93,8 +93,8 @@ describe('Wavetable modulation matrix', () => {
     expect(words[matrixBase + 6]).toBe(modifierKey(p.modifiers[3]));
     expect(words[matrixBase + 6]).toBe((cutoff & 63) | S.Pedal << 6 | 1 << 10 | (cutoff >> 6) << 13);
     expect(wavetableFromWords(words)).toEqual(p);
-    for (const source of [S.TiltX, S.TiltY, S.Lfo1, S.Joystick, S.Pedal, S.Spring]) expect(validWavetable({...p, modifiers: p.modifiers.map((m, i) => i === 3 ? {...m, source} : m)})).toBe(true);
-    for (const source of [S.Velocity, S.Pressure, S.Env1, S.Lfo2, S.KeyTracking]) expect(validWavetable({...p, modifiers: p.modifiers.map((m, i) => i === 3 ? {...m, source} : m)})).toBe(false);
+    for (const source of [S.TiltX, S.TiltY, S.Lfo1, S.Joystick, S.Pedal, S.Spring, S.Lfo2]) expect(validWavetable({...p, modifiers: p.modifiers.map((m, i) => i === 3 ? {...m, source} : m)})).toBe(true);
+    for (const source of [S.Velocity, S.Pressure, S.Env1, S.Env2, S.KeyTracking]) expect(validWavetable({...p, modifiers: p.modifiers.map((m, i) => i === 3 ? {...m, source} : m)})).toBe(false);
     // Input gain runs in each voice and takes any source, charged like a route.
     for (const source of [S.Velocity, S.Pressure, S.Env2, S.KeyTracking]) expect(validWavetable({...p, modifiers: p.modifiers.map((m, i) => i === 3 ? {...m, source, route: rackConnection + rackInputTarget * fxSourceCount + 2} : m)})).toBe(true);
     {const gained = fxRoutePatch(defaultFx(), 32, 6, 12000), g = {...initialWavetable()};

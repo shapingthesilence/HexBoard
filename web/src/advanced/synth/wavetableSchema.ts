@@ -199,10 +199,10 @@ export const modifierKey = (m: WavetableModifier) => (m.route & 63) | m.source <
 export const routeInUse = (r: WavetableRoute | undefined) => !!r && r.source !== sourceCount && r.depth !== 0;
 /** A route that moves its destination. */
 export const routeActive = (r: WavetableRoute | undefined) => routeInUse(r) && !r!.bypassed;
-/** The rack's index for a Wavetable source (tilt, LFO 1, joystick, pedal, Mod Spring), or -1. */
-export const wavetableRackSource = (source: number) => [S.TiltX, S.TiltY, S.Lfo1, S.Joystick, S.Pedal, S.Spring].indexOf(source as never);
+/** The rack's index for a Wavetable source (tilt, LFO 1, joystick, pedal, Mod Spring, LFO 2), or -1. */
+export const wavetableRackSource = (source: number) => [S.TiltX, S.TiltY, S.Lfo1, S.Joystick, S.Pedal, S.Spring, S.Lfo2].indexOf(source as never);
 /** The Wavetable source of a rack source index. */
-export const rackSourceOf = (index: number) => [S.TiltX, S.TiltY, S.Lfo1, S.Joystick, S.Pedal, S.Spring][index];
+export const rackSourceOf = (index: number) => [S.TiltX, S.TiltY, S.Lfo1, S.Joystick, S.Pedal, S.Spring, S.Lfo2][index];
 /** A rack connection's modifier index from its FX parameter and Physical-numbered source (fxSourceIds). */
 export const rackConnectionOf = (fxParameter: number, fxSource: number) => {
   const t = fxTargetIds.indexOf(fxParameter), s = fxSourceIds.indexOf(fxSource);

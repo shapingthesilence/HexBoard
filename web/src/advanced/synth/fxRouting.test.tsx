@@ -1,5 +1,5 @@
 import {springRowDefaults} from './modSpring.ts';
-import {eqDefaults4,eqShelfQ,fxBypassed,fxBypassPatch,type FxRack as FxRackType} from './schema.ts';
+import {fxSourceCount,roomFxSchema,eqDefaults4,eqShelfQ,fxBypassed,fxBypassPatch,type FxRack as FxRackType} from './schema.ts';
 import {EqEditor} from './EqEditor.tsx';
 import {describe,it,expect} from 'vitest';import {renderToStaticMarkup} from 'react-dom/server';
 import {defaultFx,validateFx,fxRow,fxSharedRow,fxShared,fxInputUnity,sharedFx,fxNeutral,effectDescription,roomDecaySeconds,roomScale,initialPreset,physicalPresetFromUnknown,eqBell,eqDefaults,crusherDefaults,eqDefaults2,eqDefaults3,filterQ,fxFilterDefaultResonance,fxOutputCell,gainWord,gainText,fxCrusher} from './schema.ts';
@@ -8,7 +8,7 @@ import {removeFx,moveFx,fxRoutePatch,fxRouteDepth,fxRoutingUsage} from './fxRout
 import {initialClassic,classicFromUnknown,classicEffects} from './classicSchema.ts';
 import {FxRackEditor} from './FxRackEditor.tsx';import {decodeFx} from './client.ts';import {encodeU21} from '../../protocol/index.ts';
 /** A rack's routes as they were stored with five sources a target (before Mod Spring). */
-const narrow=(routes:number[],targets:number)=>Array.from({length:targets},(_,t)=>routes.slice(t*6,t*6+5)).flat();
+const narrow=(routes:number[],targets:number,width=5)=>Array.from({length:targets},(_,t)=>routes.slice(t*fxSourceCount,t*fxSourceCount+width)).flat();
 describe('FX filter and global routing',()=>{
  it('moves one effect to a slot among the others, clamped to the chain',()=>{const order=[1,2,3,4];expect(moveFx(order,1,2)).toEqual([2,3,1,4]);expect(moveFx(order,4,0)).toEqual([4,1,2,3]);expect(moveFx(order,2,1)).toEqual(order);expect(moveFx(order,3,9)).toEqual([1,2,4,3]);expect(moveFx(order,3,-1)).toEqual([3,1,2,4]);});
  it('upgrades six-row, 70-route racks with a default ensemble and keeps their routes',()=>{const f=fxRoutePatch(defaultFx(),20,8,-4000);const old={...f,values:f.values.slice(0,6).map((row,i)=>i===1?[row[0],16413,row[2],row[3]]:i===5?[65535,0,65535,0]:row),routes:narrow(f.routes!,14)};expect(validateFx(old)).toEqual(f);});
@@ -77,7 +77,7 @@ describe('FX filter and global routing',()=>{
  it('charges shared routes once, includes them in DSP admission and source hover',()=>{let p=physicalPresetFromUnknown(initialPreset);p.routes.fill(0);p.effects={...p.effects,order:[5]};const base=dspUsage(p);p={...p,effects:fxRoutePatch(p.effects,20,8,1234)};expect(dspUsage(p).units-base.units).toBe(3);expect(dspSourceContribution(p,8)).toBe(3);for(let i=0;i<32;++i)p=routePatch(p,i,1,1);expect(dspUsage(p).connections).toBe(33);expect(dspUsage(p).fits).toBe(true);});
  it('returns removed FX routing capacity without changing other cards',()=>{const f=fxRoutePatch(fxRoutePatch({...defaultFx(),order:[5,2]},20,8,30000),4,3,10000);const next=removeFx(f,5);expect(next.order).toEqual([2]);expect(fxRouteDepth(next,20,8)).toBe(0);expect(fxRouteDepth(next,4,3)).toBe(10000);});
  it('preserves imported graphs with more than 32 voice and FX connections',()=>{let p=physicalPresetFromUnknown(initialPreset);p.routes.fill(0);for(const id of [0,1,2,3,4,5,6,9,10,11,12,13,14,15,16,17])for(const source of [0,1])p=routePatch(p,id,source,1);p.effects=fxRoutePatch({...p.effects,order:[5]},20,8,1);expect(physicalPresetFromUnknown(p).effects.routes).toEqual(p.effects.routes);});
- it('round-trips filter, body, steps and all FX routes through the extended wire layout',()=>{const f=fxRoutePatch({...defaultFx(),order:[5,2]},20,8,-65536);const bytes=[21,...f.order,...Array(8-f.order.length).fill(0),...f.values.flat().flatMap(encodeU21),...f.steps.flatMap(encodeU21),...f.routes!.flatMap(v=>encodeU21(v+65536))];expect(bytes.length).toBe(585);expect(()=>decodeFx([20,...bytes.slice(1)])).toThrow(/Update Advanced firmware/);expect(decodeFx(bytes)).toEqual(f);});
+ it('round-trips filter, body, steps and all FX routes through the extended wire layout',()=>{const f=fxRoutePatch({...defaultFx(),order:[5,2]},20,8,-65536);const bytes=[roomFxSchema,...f.order,...Array(8-f.order.length).fill(0),...f.values.flat().flatMap(encodeU21),...f.steps.flatMap(encodeU21),...f.routes!.flatMap(v=>encodeU21(v+65536))];expect(bytes.length).toBe(645);expect(()=>decodeFx([20,...bytes.slice(1)])).toThrow(/Update Advanced firmware/);expect(decodeFx(bytes)).toEqual(f);});
  it.each([
   ['Physical Strings',undefined,{tool:'value',source:-1,values:[],finish:()=>{}}],
   ['Wavetable',undefined,undefined],
@@ -96,9 +96,15 @@ describe('FX filter and global routing',()=>{
  it('brings a schema 20 rack forward: every value kept, five sources widened to six, new rows at their defaults',()=>{
   const f=fxRoutePatch(fxRoutePatch({...defaultFx(),order:[7,8]},36,8,-4000),32,3,9000);
   const old={...f,values:f.values.slice(0,12).map((row,i)=>i===9?[1000,2000,3000,0]:row),routes:narrow(f.routes!,20)};
-  const next=validateFx(old);expect(next.routes).toEqual(f.routes);expect(next.routes).toHaveLength(120);expect(next.values[9]).toEqual([1000,2000,3000,0]);
+  const next=validateFx(old);expect(next.routes).toEqual(f.routes);expect(next.routes).toHaveLength(140);expect(next.values[9]).toEqual([1000,2000,3000,0]);
   expect(next.values.slice(12)).toEqual([eqDefaults4(),springRowDefaults()]);expect(fxRouteDepth(next,36,8)).toBe(-4000);expect(fxRouteDepth(next,32,3)).toBe(9000);expect(fxRouteDepth(next,36,9)).toBe(0);});
- it('routes Mod Spring as the sixth rack source and counts it',()=>{const f=fxRoutePatch({...defaultFx(),order:[5]},20,9,30000);expect(f.routes![11*6+5]).toBe(30000);expect(fxRouteDepth(f,20,9)).toBe(30000);expect(fxRoutingUsage(f).connections).toBe(1);expect(validateFx(f).routes).toEqual(f.routes);});
+ it('routes LFO 2 as the seventh rack source and brings schema 21 racks forward',()=>{
+  const f=fxRoutePatch(fxRoutePatch({...defaultFx(),order:[5]},20,11,-12000),20,9,3000);expect(f.routes![11*fxSourceCount+6]).toBe(-12000);expect(fxRouteDepth(f,20,11)).toBe(-12000);
+  expect(fxRoutingUsage(f).connections).toBe(2);
+  const old={...f,routes:narrow(fxRoutePatch(f,20,11,0).routes!,20,6)};expect(old.routes).toHaveLength(120);
+  expect(validateFx(old).routes).toEqual(fxRoutePatch(f,20,11,0).routes);
+ });
+ it('routes Mod Spring as the sixth rack source and counts it',()=>{const f=fxRoutePatch({...defaultFx(),order:[5]},20,9,30000);expect(f.routes![11*fxSourceCount+5]).toBe(30000);expect(fxRouteDepth(f,20,9)).toBe(30000);expect(fxRoutingUsage(f).connections).toBe(1);expect(validateFx(f).routes).toEqual(f.routes);});
  it('bypasses effects one bit each and shows a switch that reads on or off',()=>{
   let f:FxRackType={...defaultFx(),order:[5,7]};expect(fxBypassed(f,5)).toBe(false);f=fxBypassPatch(f,7,true);expect(fxBypassed(f,7)).toBe(true);expect(fxBypassed(f,5)).toBe(false);expect(f.values[12][2]).toBe(64);
   expect(validateFx(f).values[12][2]).toBe(64);expect(()=>validateFx({...f,values:f.values.map((row,i)=>i===12?[row[0],row[1],256,row[3]]:row)})).toThrow(/bypass/);

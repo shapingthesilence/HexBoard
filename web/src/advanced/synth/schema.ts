@@ -49,7 +49,7 @@ export const velocityEngines = [
 ] as const;
 export type PhysicalVelocityEngine = typeof velocityEngines[number]["id"];
 /** The rack's sources, by their Physical Strings ids: tilt X/Y, LFO, joystick, expression and Mod Spring. */
-export const fxSourceIds=[3,4,6,7,8,9];
+export const fxSourceIds=[3,4,6,7,8,9,11];
 export const fxSourceCount=fxSourceIds.length;
 // Mirrors Advanced src/synth/fx_rack.h: effects 1-4 use rows 0-3, row 4 is
 // Body EQ, Filter (5) row 5, Ensemble (6) row 6, EQ (7) row 7 and Bitcrusher
@@ -70,7 +70,7 @@ export const fxRow=(id:number)=>id===sharedFx?fxSharedRow:id===fxCrusher?fxCrush
 // in the rack, input gain as a modulation target, and resonance from Q 0.3.
 // 21: a bypass switch on every effect, Q on both EQ shelves (second order),
 // and Mod Spring as the sixth source with its settings.
-export const roomFxSchema = 21;
+export const roomFxSchema = 22;
 export const fxInputUnity=41285;
 /** Where each EQ setting and the output gain live: [row, column]. */
 export const eqCells={lowGain:[7,0],bell1Gain:[7,1],bell1Hz:[7,2],highGain:[7,3],lowHz:[10,0],highHz:[10,1],bell1Q:[10,2],bell2Gain:[10,3],bell2Hz:[11,0],bell2Q:[11,1],lowQ:[12,0],highQ:[12,1]} as const;
@@ -158,9 +158,11 @@ export function validateFx(value: unknown): FxRack {
   // targets are appended, so earlier routes keep their positions.
   const values=f.values.map(row=>[...row]),stored=values.length;if(values.length===5)values.push([65535,0,65535,0]);if(values.length===6)values.push(ensembleDefaults());
   if(values[5][3]>2)throw Error("Invalid filter mode.");if(values[6][2]>1)throw Error("Invalid ensemble voices.");
-  // Racks before schema 21 had five sources a target (70, 80 or 100 routes):
-  // each target gains an unrouted Mod Spring, and new targets are appended.
-  const given=f.routes??[];const widened=Array.isArray(given)&&[70,80,100].includes(given.length)?Array.from({length:given.length/5},(_,t)=>[...given.slice(t*5,t*5+5),0]).flat():undefined;
+  // Racks before schema 21 had five sources a target (70, 80 or 100 routes)
+  // and schema 21 six (120 routes): each target gains an unrouted Mod Spring
+  // and LFO 2 as needed, and new targets are appended.
+  const given=f.routes??[],width=!Array.isArray(given)?0:[70,80,100].includes(given.length)?5:given.length===120?6:0;
+  const widened=width?Array.from({length:given.length/width},(_,t)=>[...given.slice(t*width,t*width+width),...Array(fxSourceCount-width).fill(0)]).flat():undefined;
   const routes=widened?[...widened,...Array(fxRouteCount-widened.length).fill(0)]:f.routes??Array(fxRouteCount).fill(0);if(!Array.isArray(routes)||routes.length!==fxRouteCount||routes.some(v=>!Number.isInteger(v)||v<-65536||v>65536))throw Error("Invalid global FX modulation.");
   const convertedRoutes = [...routes];
   if (f.room !== undefined && f.room !== true) throw Error("Invalid reverb settings.");
