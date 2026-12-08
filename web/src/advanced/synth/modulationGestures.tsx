@@ -182,7 +182,7 @@ export function RouteMenu({ title, color, depth, x, y, span = 100, unit = "%", b
     {replacements && onReplace && arrow >= 0
       ? <strong className="route-menu-title"><select className="connection-source" aria-label={`Source for ${target}`} value="" style={{ color }}
           title="Change the source: the connection keeps its depth and modifiers" onChange={e => { if (e.target.value !== "") onReplace(Number(e.target.value)); }}>
-          <option value="">✓ {sourceName}</option>
+          <option value="">{sourceName}</option>
           {replacements.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
         </select><span aria-hidden="true">→</span><span>{target}</span></strong>
       : <strong>{title}</strong>}
