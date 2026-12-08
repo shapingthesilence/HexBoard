@@ -45,6 +45,8 @@ interface LibraryDialogProps {
   title: string;
   /** Names the instrument or engine the library belongs to. */
   eyebrow?: string;
+  /** An engine identity class (wavetable-identity, strings-identity, sampler-identity) so the library wears that engine's colours. */
+  identity?: string;
   /** Section switcher shown beside the title. */
   tabs?: ReactNode;
   /** Library-wide actions: new, import, folders. */
@@ -63,7 +65,7 @@ interface LibraryDialogProps {
 }
 
 /** The one library window every editor opens from its Library button. */
-export function LibraryDialog({ title, eyebrow, tabs, actions, hint, status, columns = 2, busy = false, onClose, children, overlays, onFiles }: LibraryDialogProps) {
+export function LibraryDialog({ title, eyebrow, identity, tabs, actions, hint, status, columns = 2, busy = false, onClose, children, overlays, onFiles }: LibraryDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   const [dropping, setDropping] = useState(false);
   const carriesFiles = (event: DragEvent<HTMLDialogElement>) => !!onFiles && [...event.dataTransfer.types].includes("Files");
@@ -85,7 +87,7 @@ export function LibraryDialog({ title, eyebrow, tabs, actions, hint, status, col
   return createPortal(
     <dialog
       ref={ref}
-      className="libraryDialog"
+      className={identity ? `libraryDialog ${identity}` : "libraryDialog"}
       data-dropping={dropping || undefined}
       onDragOver={(event) => { if (carriesFiles(event)) { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; setDropping(true); } }}
       onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false); }}

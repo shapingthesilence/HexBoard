@@ -2922,6 +2922,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
         <LibraryDialog
           title="Sound library"
           eyebrow="HexBoard Classic"
+          identity="wavetable-identity"
           onClose={() => setLibraryOpen(false)}
           tabs={<LibraryTabs label="Sound library sections" value={libraryKind} options={[{ value: "presets", label: "Sounds" }, { value: "wavetables", label: "Wavetables" }]} onChange={setLibraryKind} />}
           actions={libraryKind === "presets" ? <>

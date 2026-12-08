@@ -205,7 +205,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
     <button type="button" disabled={disabled||working} onClick={()=>files.current?.click()}>Import files…</button>
    </>}/>
   {/* The library opens at page level so it looks the same from every editor. */}
-  {open&&<LibraryDialog title="Sound library" eyebrow={label} columns={3} busy={working} onClose={close}
+  {open&&<LibraryDialog title="Sound library" eyebrow={label} identity={engine===2?'strings-identity':engine===7?'wavetable-identity':undefined} columns={3} busy={working} onClose={close}
    actions={<button type="button" disabled={working} onClick={()=>files.current?.click()}>Import files</button>}
    hint="Click a sound to load it. The library stays open so you can audition. Drop sound files here to import them."
    onFiles={importFiles}

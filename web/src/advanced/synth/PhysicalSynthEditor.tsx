@@ -79,7 +79,6 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   const [motionReplay,setMotionReplay]=useState(0),[motionEnabled,setMotionEnabled]=useState(true);
   const [tool, setTool] = useState<"value" | "modulate">("value"), [locked, setLocked] = useState(false);
   const [routeMenu, setRouteMenu] = useState<{target:number;source:number;x:number;y:number}>(),[sourceMenu,setSourceMenu]=useState<{target:number;x:number;y:number}>();
-  const [previewPressure, setPreviewPressure] = useState(0);
   const edits = useRef(new Map<string, () => Promise<PhysicalState>>()), flushing = useRef(false), alive = useRef(true);
   const [sampleEditor,setSampleEditor]=useState(false);
   const [fxWaiting,setFxWaiting]=useState(false);
@@ -89,7 +88,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     if(tool==="value"||sampleEditor)return;
     return targetingEscape(document,()=>{setTool("value");setLocked(false);setSourceEditor(undefined);setBlockedTip(undefined);});
   },[tool,sampleEditor]);
-  useEffect(() => visual.configure(preset, !!client && ready, previewPressure), [visual, preset, client, ready, previewPressure]);
+  useEffect(() => visual.configure(preset, !!client && ready, 0), [visual, preset, client, ready]);
   useEffect(() => startVisibleAnimation(root.current!, visual.advance), [visual]);
   // Each refusal or error flashes the status line (and the meter for the DSP budget).
   const [alerts, setAlerts] = useState(0), [budgetAlerts, setBudgetAlerts] = useState(0);
@@ -470,8 +469,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     <fieldset className="expression-panel" disabled={busy}><legend>Expression</legend>
       <PreviewExpression>{live => <>{client&&ready&&<p className="panel-note">Tilt X ± {((live?.tiltX??0)*45).toFixed(1)}° · Y {((live?.tiltY??0)*45).toFixed(1)}° · {live?.motionValid?"Live":live?.motionDetected?"Waiting for valid gravity":"Connect for tilt"} {client&&ready&&<button disabled={busy||!live?.motionValid} onClick={()=>void operation(async()=>{await client.zeroMotion();return client.read();})}>Set tilt neutral</button>}</p>}
       <p className="panel-note">{client && ready ? live?.key === null || live?.key === undefined ? "Play a key to see its pressure." : `Key ${live.key} · ${live.held ? "held" : "released"}` : "Connect to see live key expression."}</p></>}</PreviewExpression>
-      {physicalSources.map((label, i) => <div className="source-meter" key={label}><span>{sourceShortNames[i]}{(i===5||i===6||i>=10)?" · preview":""}</span><PreviewSource id={i}>{value => <><meter aria-label={`${label}${i>=5?" preview":""} meter`} min={i<3||i===5||(i===6&&preset.modulation.settings[14])||i===8||i===10||(i===11&&preset.modulation.settings[pitchWords.secondMod+14])?0:-1} max={1} value={value} /><output aria-live="off">{i<3||i>=5?`${Math.round(value*100)}%`:tiltDegrees(value)}</output></>}</PreviewSource></div>)}
-      {!client && <label className="physical-control">Pressure preview<Knob label="Pressure preview" value={previewPressure} onChange={setPreviewPressure} /></label>}
+      {physicalSources.map((label, i) => <div className="source-meter" key={label} style={{"--meter-color":sourceColors[i]} as CSSProperties}><span>{sourceShortNames[i]}{(i===5||i===6||i>=10)?" · preview":""}</span><PreviewSource id={i}>{value => <><meter aria-label={`${label}${i>=5?" preview":""} meter`} min={i<3||i===5||(i===6&&preset.modulation.settings[14])||i===8||i===10||(i===11&&preset.modulation.settings[pitchWords.secondMod+14])?0:-1} max={1} value={value} /><output aria-live="off">{i<3||i>=5?`${Math.round(value*100)}%`:tiltDegrees(value)}</output></>}</PreviewSource></div>)}
     </fieldset>
     {client && <fieldset className="output-panel" disabled={busy}><legend>Pitch bend</legend>
         {<label className="physical-control">Global bend: {bend.toFixed(2)} semitones<Knob label="Global pitch bend" min={-2} max={2} value={bend} disabled={!ready || busy || device?.state !== "playing"} onChange={changeBend} onRelease={() => changeBend(0)} /><button onClick={() => changeBend(0)} disabled={!ready || device?.state !== "playing"}>Center bend</button></label>}

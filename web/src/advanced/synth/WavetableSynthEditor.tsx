@@ -109,7 +109,6 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
   const [client, setClient] = useState<PhysicalSynthClient>();
   const [device, setDevice] = useState<PhysicalState>(), [ready, setReady] = useState(false), [loading, setLoading] = useState(false), [attempt, setAttempt] = useState(0);
   const [message, setMessage] = useState(''), [failed, setFailed] = useState(false), [progress, setProgress] = useState<Progress>(), [operationLabel, setOperationLabel] = useState('Updating synth…');
-  const [previewPressure, setPreviewPressure] = useState(0);
   const [unsaved,setUnsaved]=useState(false);
   const [tool, setTool] = useState<'value' | 'modulate'>('value'), [locked, setLocked] = useState(false), [source, setSource] = useState<number>(S.Pressure);
   const [sourceMenu, setSourceMenu] = useState<{target: number; x: number; y: number}>();
@@ -133,7 +132,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
   const fail = (error: unknown) => { const text = synthErrorMessage(error); if (alive.current && text !== undefined) notify(text); };
 
   useAutosave(() => store(draftKey, preset), [preset]);
-  useEffect(() => preview.configure(preset, !!client && ready, previewPressure), [preview, preset, client, ready, previewPressure]);
+  useEffect(() => preview.configure(preset, !!client && ready, 0), [preview, preset, client, ready]);
   useEffect(() => startVisibleAnimation(root.current!, preview.advance), [preview]);
   useEffect(() => {
     let disposed = false, polling = false, statusPolling = true;
@@ -722,8 +721,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
         </div>
         <fieldset className="wt-expression"><legend>Expression</legend>
           <PreviewNote>{(key, held) => <p className="panel-note">{client && ready ? key == null ? 'Play a key to see its pressure.' : `Key ${key} · ${held ? 'held' : 'released'}` : 'Offline preview'}</p>}</PreviewNote>
-          {wavetableSources.map((label, i) => !label ? null : <div className="source-meter" key={label}><span className="wt-meter-label" style={{borderColor: wavetableSourceColors[i]}}>{wavetableSourceShort[i]}</span><PreviewSource id={i}>{value => <><meter aria-label={`${label} meter`} min={bipolarSource(i, preset) ? -1 : 0} max={1} value={value}/><output aria-live="off">{i === S.TiltX || i === S.TiltY ? tiltDegrees(value) : `${Math.round(value * 100)}%`}</output></>}</PreviewSource></div>)}
-          {!client && <div className="physical-control"><strong>Pressure preview</strong><Knob label="Pressure preview" value={previewPressure} onChange={setPreviewPressure}/></div>}
+          {wavetableSources.map((label, i) => !label ? null : <div className="source-meter" key={label} style={{'--meter-color': wavetableSourceColors[i]} as CSSProperties}><span className="wt-meter-label" style={{borderColor: wavetableSourceColors[i]}}>{wavetableSourceShort[i]}</span><PreviewSource id={i}>{value => <><meter aria-label={`${label} meter`} min={bipolarSource(i, preset) ? -1 : 0} max={1} value={value}/><output aria-live="off">{i === S.TiltX || i === S.TiltY ? tiltDegrees(value) : `${Math.round(value * 100)}%`}</output></>}</PreviewSource></div>)}
         </fieldset>
 
       </aside>
