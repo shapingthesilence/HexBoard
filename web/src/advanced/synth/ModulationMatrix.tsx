@@ -37,7 +37,7 @@ function CurveThumb({words}: {words: number[]}) {
 interface Connection {
   /** The modifier connection: a route index, or a rack connection. */
   connection: number; source: number; destination: string; depth: string; bypassed: boolean;
-  choices: {id: number; name: string}[]; refuse?: string; toggle: () => void;
+  choices: {id: number; name: string}[]; toggle: () => void;
 }
 
 /**
@@ -71,8 +71,8 @@ export function ModulationMatrix({patch, rack, fxHeld, disabled, routeText, onMo
     const depth = rack.routes?.[t * fxSourceCount + s] ?? 0, held = depth ? 0 : fxHeld(parameter, fxSource);
     if (!depth && !held) return [];
     return [{connection: rackConnection + t * fxSourceCount + s, source: rackSourceOf(s), destination: `FX · ${fxNames.get(parameter) ?? `parameter ${parameter}`}`,
-      depth: signed(Math.round((depth || held) / 65536 * 100)), bypassed: !depth, choices: rackChoices,
-      refuse: t === rackInputTarget ? 'Input gain is applied in each voice, so it takes no modifier' : undefined,
+      // Input gain is applied in each voice, so its modifiers may read any source.
+      depth: signed(Math.round((depth || held) / 65536 * 100)), bypassed: !depth, choices: t === rackInputTarget ? voiceChoices : rackChoices,
       toggle: () => onFxBypass(parameter, fxSource, !!depth)}];
   }));
   // A modifier whose connection is gone holds nothing and its slot is free.
@@ -96,7 +96,7 @@ export function ModulationMatrix({patch, rack, fxHeld, disabled, routeText, onMo
         <span aria-hidden="true">→</span>
         <span className="matrix-destination">{c.destination}</span>
         <output>{c.depth}{c.bypassed && ' · bypassed'}</output>
-        <button type="button" disabled={disabled || free < 0 || !!c.refuse} title={c.refuse ?? (free < 0 ? `All ${modifierCount} modifiers are in use` : `Let another source scale ${name}`)}
+        <button type="button" disabled={disabled || free < 0} title={free < 0 ? `All ${modifierCount} modifiers are in use` : `Let another source scale ${name}`}
           onClick={() => add(c)}>+ Modifier</button>
       </div>
       {modifiers.map(({m, i}) => {
@@ -126,7 +126,7 @@ export function ModulationMatrix({patch, rack, fxHeld, disabled, routeText, onMo
       {!!voice.length && <ol className="matrix-routes" aria-label="Voice connections">{voice.map(row)}</ol>}
       {!!fx.length && <>
         <h3 className="matrix-heading">FX rack</h3>
-        <p className="panel-note">The rack runs once for all voices, so its modifiers read tilt, LFO 1, the joystick, the pedal and Mod Spring.</p>
+        <p className="panel-note">The rack runs once for all voices, so its modifiers read tilt, a global LFO 1, the joystick, the pedal and Mod Spring. Input gain is applied in each voice, so its modifiers can read any source.</p>
         <ol className="matrix-routes" aria-label="FX rack connections">{fx.map(row)}</ol>
       </>}
       <section className="matrix-curves" aria-label="Modifier curves">

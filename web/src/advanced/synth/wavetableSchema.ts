@@ -57,7 +57,7 @@ export const isCurveWord = (id: number) => id >= P.WarpCurve && id < parameterCo
 export const modifierCount = 16, matrixCurveCount = 4, modifierUnity = 32767;
 /** A modifier's connection: a voice route (0..63), or rackConnection + target * 6 + rack source. */
 export const rackConnection = 64, connectionCount = rackConnection + fxTargetIds.length * fxSourceCount;
-/** FX input gain is applied in each voice, so its connections take no modifier. */
+/** FX input gain is applied in each voice, so its modifiers run there and take any source. */
 export const rackInputTarget = fxTargetIds.indexOf(32);
 export const matrixBase = parameterCount + 2 * modSettingCount, curveBase = matrixBase + 2 * modifierCount;
 export const editCount = curveBase + matrixCurveCount * curveWords, wordCount = editCount + 2 * legacyRouteCount, maxWordCount = editCount + 2 * routeCapacity;
@@ -221,7 +221,7 @@ function validModifier(m: WavetableModifier, routes: WavetableRoute[]) {
   if (!m || ![m.route, m.source, m.curve, m.depth].every(Number.isInteger)) return false;
   if (m.source === sourceCount) return m.route === 0 && m.curve === 0 && m.depth === 0;
   if (!(activeSource(m.source) && m.curve >= 0 && m.curve <= matrixCurveCount && m.depth >= -modifierUnity && m.depth <= modifierUnity && m.route >= 0 && m.route < connectionCount)) return false;
-  return m.route < rackConnection ? routeInUse(routes[m.route]) : wavetableRackSource(m.source) >= 0 && Math.floor((m.route - rackConnection) / fxSourceCount) !== rackInputTarget;
+  return m.route < rackConnection ? routeInUse(routes[m.route]) : Math.floor((m.route - rackConnection) / fxSourceCount) === rackInputTarget || wavetableRackSource(m.source) >= 0;
 }
 const legacyWavetableFormat = 'hexboard.wavetable.v8';
 const olderWavetableFormat = 'hexboard.wavetable.v9';
@@ -454,9 +454,14 @@ export const routesUsed = (p: WavetablePatch) => p.routes.filter(routeActive).le
 /** Route charges the matrix adds (WavetableBudget::cost): one per modifier on an
  * active route, two through a drawn curve. */
 export const modifiersCharged = (p: WavetablePatch) => p.modifiers.reduce((n, m) => n + (m.source !== sourceCount && m.depth !== 0 && m.route < rackConnection && routeActive(p.routes[m.route]) ? (m.curve ? 2 : 1) : 0), 0);
-/** Microseconds the rack's modifiers add: they run once a block, 1 µs each, 2
- * through a drawn curve, while their connection has a depth. */
-export const rackModifiersUs = (p: WavetablePatch, rack: FxRack | undefined) => p.modifiers.reduce((n, m) => n + (m.source !== sourceCount && m.depth !== 0 && m.route >= rackConnection && rack?.routes?.[m.route - rackConnection] ? (m.curve ? 2 : 1) : 0), 0);
+/** Microseconds the rack's modifiers add while their connection has a depth:
+ * once a block, 1 µs each (2 through a drawn curve), except input gain's,
+ * which each voice applies and are charged like a route. */
+export const rackModifiersUs = (p: WavetablePatch, rack: FxRack | undefined) => p.modifiers.reduce((n, m) => {
+  if (m.source === sourceCount || m.depth === 0 || m.route < rackConnection || !rack?.routes?.[m.route - rackConnection]) return n;
+  const charge = m.curve ? 2 : 1;
+  return n + (Math.floor((m.route - rackConnection) / fxSourceCount) === rackInputTarget ? charge * wavetableRouteUs : charge);
+}, 0);
 /** Values the board computes per voice: base + sum(source * depth), clamped. */
 export function effectiveWavetable(p: WavetablePatch, sources: number[]): number[] {
   const values = p.parameters.map(v => v / 65535);
