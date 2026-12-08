@@ -36,7 +36,7 @@ import {WavetablePreview} from './wavetablePreview.ts';
 import {PreviewNote, PreviewContext, PreviewSource, PreviewValues} from './SynthVisualPreview.tsx';
 import {PerformanceRow} from './PerformanceRow.tsx';
 import {ControllerControls} from './ControllerControls.tsx';
-import {ModulationBudget} from './ModulationBudget.tsx';
+import {ModulationBudget,useBudgetNoticeExpiry} from './ModulationBudget.tsx';
 import {ModSourceEditor, modSourceHelp, timeValue} from './ModSourceEditor.tsx';
 import type {SynthProgress as Progress} from './progress.ts';
 import {Knob, KnobValue, ModSourceButton, modulationCursor} from './SynthControls.tsx';
@@ -425,6 +425,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
   /** A typed value is one undo step of its own, even when the click that applied it starts another gesture. */
   const typedStep = (apply: () => void) => { endEdit(); apply(); beginEdit(); };
   const cost = useMemo(() => wavetableCost(preset), [preset]);
+  useBudgetNoticeExpiry(message,cost.us,budgetAlerts,()=>{setMessage('');setFailed(false);});
   const hoverCost = hoverTarget !== undefined && tool === 'modulate' ? wavetableCost(withRoute(preset, hoverTarget, source, 1)?.patch ?? preset).us : undefined;
   const busy = loading || Boolean(progress) || (!failed && device?.state === 'loading');
   const activity = failed ? undefined : progress ?? (loading ? {label: operationLabel} : undefined);
@@ -565,7 +566,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
         title={i < S.Env1 ? modSourceHelp(i) : label} editorOpen={sourceEditor === i} count={routeCount(preset.routes.filter(r => r.source === i && r.depth).length+rackRouteCount(preset.effects,toRackSource(i)))} events={{...dragBind(i), onPointerEnter: () => setBudgetSource(i), onPointerLeave: () => setBudgetSource(undefined), onFocus: () => setBudgetSource(i), onBlur: () => setBudgetSource(undefined)}}
         onSelect={lock => { if (dragged()) return; if (sourceClickTool(tool === 'modulate' && source === i, lock) === 'value') { setTool('value'); setLocked(false); setSourceEditor(undefined); return; } setSource(i); setLocked(lock || (locked && tool === 'modulate')); setTool('modulate'); setSourceEditor(v => v === i ? v : undefined); }}
         onEditor={(i >= S.Env1 && i <= S.Lfo2) || i === S.TiltX || i === S.TiltY || i === S.Spring ? () => { setSourceEditor(v => v === i ? undefined : i); } : undefined}/>)}
-      tools={<button type="button" className="matrix-open" aria-pressed={matrixOpen} disabled={busy} title="Every connection in the sound, and other sources that scale them" onClick={() => setMatrixOpen(true)}><svg viewBox="0 0 14 14" aria-hidden="true"><rect x="0" y="0" width="4" height="4" rx="1"/><rect x="5" y="0" width="4" height="4" rx="1"/><rect x="10" y="0" width="4" height="4" rx="1"/><rect x="0" y="5" width="4" height="4" rx="1"/><rect x="5" y="5" width="4" height="4" rx="1"/><rect x="10" y="5" width="4" height="4" rx="1"/><rect x="0" y="10" width="4" height="4" rx="1"/><rect x="5" y="10" width="4" height="4" rx="1"/><rect x="10" y="10" width="4" height="4" rx="1"/></svg>Matrix</button>}
+      tools={<><i className="matrix-spacer" aria-hidden="true"/><button type="button" className="matrix-open" aria-pressed={matrixOpen} disabled={busy} title="Every connection in the sound, and other sources that scale them" onClick={() => setMatrixOpen(true)}><svg className="matrix-chevron" viewBox="0 0 8 12" aria-hidden="true"><path d="M1.5 1.5 6 6l-4.5 4.5"/></svg><svg viewBox="0 0 14 14" aria-hidden="true"><rect x="0" y="0" width="4" height="4" rx="1"/><rect x="5" y="0" width="4" height="4" rx="1"/><rect x="10" y="0" width="4" height="4" rx="1"/><rect x="0" y="5" width="4" height="4" rx="1"/><rect x="5" y="5" width="4" height="4" rx="1"/><rect x="10" y="5" width="4" height="4" rx="1"/><rect x="0" y="10" width="4" height="4" rx="1"/><rect x="5" y="10" width="4" height="4" rx="1"/><rect x="10" y="10" width="4" height="4" rx="1"/></svg>Matrix<svg className="matrix-chevron" viewBox="0 0 8 12" aria-hidden="true"><path d="M6.5 1.5 2 6l4.5 4.5"/></svg></button></>}
       hint={hint}
       budget={<><ModulationBudget label="DSP budget" capacity={wavetableCapacityUs} used={cost.us} connections={routesUsed(preset)} projected={hoverCost}
         contribution={budgetSource !== undefined ? wavetableSourceCost(preset, budgetSource) : undefined} blocked={!cost.fits ? 'Over budget · may drop audio' : undefined} flash={budgetAlerts}/>

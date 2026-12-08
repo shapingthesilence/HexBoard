@@ -1,3 +1,4 @@
+import {useEffect,useRef} from 'react';
 import {modulationCapacity} from './modulationBudget.ts';
 /** How full the budget is. The bar itself is a fixed gradient, so this only tints the readout once the fill reaches the warm end. */
 export const budgetLevel=(used:number,capacity:number)=>{const f=used/capacity;return f>=.95?'full':f>=.85?'near':'ok';};
@@ -10,4 +11,17 @@ export function ModulationBudget({used,connections,projected,contribution,blocke
    <i className="budget-used" style={span(0,used)}/>{contribution!==undefined&&<i className="budget-source" style={span(used-contribution,used)}/>}{extra>0&&<i className="budget-preview" style={span(used,used+Math.min(extra,free))}/>}
   </div><output>{detail}</output>
  </div>;
+}
+
+/** A "DSP budget full" notice is true only at the level it was refused at. Given the level the notice was raised at (`at`) and the
+ *  refusal count it belongs to (`seen`), say whether to keep it and from what level. Each new refusal measures from its own level. */
+export function budgetNoticeStep(state:{at?:number;seen:number},message:string,used:number,alerts:number):{at?:number;seen:number;clear:boolean}{
+ if(!message.startsWith('DSP budget full'))return {seen:alerts,clear:false};
+ if(state.at===undefined||state.seen!==alerts)return {at:used,seen:alerts,clear:false};
+ return used<state.at?{seen:alerts,clear:true}:{...state,clear:false};
+}
+/** Withdraws a "DSP budget full" notice with `clear` once the budget comes back down below where it was refused. */
+export function useBudgetNoticeExpiry(message:string,used:number,alerts:number,clear:()=>void){
+ const state=useRef<{at?:number;seen:number}>({seen:alerts});
+ useEffect(()=>{const next=budgetNoticeStep(state.current,message,used,alerts);state.current={at:next.at,seen:next.seen};if(next.clear)clear();},[message,used,alerts]);
 }

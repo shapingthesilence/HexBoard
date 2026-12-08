@@ -10,25 +10,30 @@
 .wavetable-editor .wt-import input { display: none; }
 
 /* Signal flow rail: one row of slim pills, each a switch, a name to jump to the stage and its DSP share. */
-.wavetable-editor .wt-flow { margin: 4px 0 10px; padding: 6px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-raised); }
-.wavetable-editor .wt-flow ol { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0; padding: 0; list-style: none; }
+.wavetable-editor .wt-flow { margin: 4px 0 10px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-raised); }
+.wavetable-editor .wt-flow ol { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 9px; margin: 0; padding: 0; list-style: none; }
 .wavetable-editor .wt-flow li { position: relative; flex: 1 1 auto; display: flex; gap: 4px; min-width: 0; }
 /* The connector into each item; it carries the moving trace between live stages while a note plays. */
-.wavetable-editor .wt-flow li + li::before { content: ""; position: absolute; left: -11px; top: calc(50% - 1px); width: 9px; height: 2px; border-radius: 1px; background: var(--border-strong); }
-.wavetable-editor .wt-flow li + li::after { content: ""; position: absolute; left: -6px; top: calc(50% - 3.5px); width: 5px; height: 5px; border: solid var(--border-strong); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+.wavetable-editor .wt-flow li + li::before { content: ""; position: absolute; left: -8px; top: calc(50% - 1px); width: 7px; height: 2px; border-radius: 1px; background: var(--border-strong); }
+.wavetable-editor .wt-flow li + li::after { content: ""; position: absolute; left: -5px; top: calc(50% - 3.5px); width: 5px; height: 5px; border: solid var(--border-strong); border-width: 2px 2px 0 0; transform: rotate(45deg); }
 .wavetable-editor .wt-flow[data-playing] li[data-active] + li[data-active]::before { background: linear-gradient(90deg, transparent, var(--wt-trace), transparent); background-size: 200% 100%; background-position: var(--wt-flow-position,100%) 0; }
 .wavetable-editor .wt-flow-box { flex: 1 1 auto; display: flex; align-items: center; gap: 2px; min-width: 0; height: 30px; padding: 0 4px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); transition: border-color 150ms ease, background 150ms ease; }
 .wavetable-editor .wt-flow-box:hover { border-color: color-mix(in srgb, var(--brand) 60%, var(--border-strong)); }
-.wavetable-editor .wt-flow-select { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; min-height: 0; height: 100%; padding: 0 3px; border: 0; background: none; box-shadow: none; opacity: .55; white-space: nowrap; }
+.wavetable-editor .wt-flow-select { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; min-height: 0; height: 100%; padding: 0 2px; border: 0; background: none; box-shadow: none; opacity: .55; white-space: nowrap; }
 .wavetable-editor .wt-flow li[data-active] > .wt-flow-box, .wavetable-editor .wt-flow-source[data-active] { border-color: var(--brand); background: var(--surface-accent); }
 .wavetable-editor .wt-flow li[data-active] > .wt-flow-box .wt-flow-select, .wavetable-editor .wt-flow-source[data-active] .wt-flow-select { opacity: 1; }
 .wavetable-editor .wt-flow .fx-power { margin: 0; flex: none; }
+/* A stage with no DSP share shows no figure and keeps no room for one, so the whole chain fits on one line. */
+.wavetable-editor .wt-flow-cost:empty { display: none; }
 .wavetable-editor .wt-flow-name { overflow: hidden; line-height: 1; text-overflow: ellipsis; font-size: 11px; font-weight: 600; }
 .wavetable-editor .wt-flow-cost { min-width: 3.2ch; text-align: right; line-height: 1; font-size: 10px; color: var(--text-soft); font-variant-numeric: tabular-nums; }
 /* Layers mixed in part-way: "+" chips in a dashed tray, so they read as joining rather than in series. */
 .wavetable-editor .wt-flow li.wt-flow-mix { flex-grow: 0; padding: 2px; border: 1px dashed var(--border-strong); border-radius: calc(var(--radius-sm) + 3px); }
 .wavetable-editor .wt-flow-mix .wt-flow-box { height: 24px; padding: 0 3px; }
 .wavetable-editor .wt-flow-mix .wt-flow-name::before { content: "+"; margin-right: 3px; color: var(--brand); font-weight: 700; }
+/* On a desktop window the chain stays on one line rather than leaving Output on a row of its own. Only the "+" trays
+   (Osc 2 / Attack & noise, Sub) give way when a stage's DSP share appears, so stage names stay whole; narrower windows wrap instead. */
+@media (min-width: 1260px) { .wavetable-editor .wt-flow ol { flex-wrap: nowrap; } .wavetable-editor .wt-flow li { flex-shrink: 0; } .wavetable-editor .wt-flow li.wt-flow-mix { flex-shrink: 1; } }
 
 /* Workspace */
 .wavetable-editor .wt-workspace { display: grid; grid-template-columns: minmax(0, 1fr) 250px; gap: 10px; align-items: start; }
@@ -90,7 +95,7 @@
 .wavetable-editor .wt-keytrack[aria-pressed="true"] path:nth-child(3) { fill-opacity: .55; }
 .wavetable-editor .wt-keytrack[aria-pressed="true"] path:nth-child(4) { fill-opacity: .78; }
 .wavetable-editor .wt-keytrack[aria-pressed="true"] path:nth-child(5) { fill-opacity: 1; }
-.wavetable-editor .wt-keytrack .wt-keytrack-slash { fill: none; stroke: var(--danger, #d33); stroke-width: 1.6; }
+.wavetable-editor .wt-keytrack .wt-keytrack-slash { fill: none; stroke: var(--brand); stroke-width: 1.6; }
 .wavetable-editor .wt-keytrack[aria-pressed="true"] { border-color: var(--brand); color: var(--brand); }
 .wavetable-editor .wt-keytrack[aria-pressed="true"] .wt-keytrack-slash { display: none; }
 .wavetable-editor .wt-keytrack[aria-pressed="false"] { opacity: .7; }
@@ -287,11 +292,21 @@
 .route-menu .connection-modifiers {border-top:1px solid var(--border);padding-top:4px;}
 
 /* The Matrix opens every connection at once: set apart from the sources it lists. */
-.physical-editor .modulation-toolbar .matrix-open {display:inline-flex;align-items:center;gap:6px;margin-left:6px;padding:5px 11px;border:1px solid var(--brand);border-radius:7px;background:color-mix(in srgb,var(--brand) 12%,var(--surface));color:var(--text);font-weight:650;letter-spacing:.02em;position:relative;}
-.physical-editor .modulation-toolbar .matrix-open::before {content:"";position:absolute;left:-7px;top:4px;bottom:4px;border-left:1px solid var(--border-strong);}
-.physical-editor .modulation-toolbar .matrix-open svg {width:14px;height:14px;fill:var(--brand);}
+/* The Matrix sits centred in the room left after the source chips, wide, with chevrons pointing in: every source and target meets there. */
+.physical-editor .modulation-toolbar .matrix-open {display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:190px;margin:0;padding:5px 12px;border:1px solid var(--brand);border-radius:7px;background:color-mix(in srgb,var(--brand) 12%,var(--surface));color:var(--text);font-weight:650;letter-spacing:.02em;}
+/* Equal room either side: a spacer before the button and the hint after it share what is left on the line, so the button lands near the middle. */
+.physical-editor .modulation-toolbar .matrix-spacer {flex:1 1 0;}
+.physical-editor .modulation-toolbar .matrix-open + small {flex:1 1 0;min-width:240px;max-width:none;margin-left:0;justify-content:flex-end;text-align:right;text-wrap:balance;}
+.physical-editor .modulation-toolbar .matrix-open .matrix-chevron {width:7px;height:11px;fill:none;stroke:var(--brand);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:.75;transition:transform 150ms ease,opacity 150ms ease;}
+.physical-editor .modulation-toolbar .matrix-open .matrix-chevron:first-child {margin-right:auto;}
+.physical-editor .modulation-toolbar .matrix-open .matrix-chevron:last-child {margin-left:auto;}
+.physical-editor .modulation-toolbar .matrix-open:hover:not(:disabled) .matrix-chevron:first-child {transform:translateX(2px);opacity:1;}
+.physical-editor .modulation-toolbar .matrix-open:hover:not(:disabled) .matrix-chevron:last-child {transform:translateX(-2px);opacity:1;}
+@media(prefers-reduced-motion:reduce){.physical-editor .modulation-toolbar .matrix-open .matrix-chevron{transition:none}}
+.physical-editor .modulation-toolbar .matrix-open svg:not(.matrix-chevron) {width:14px;height:14px;fill:var(--brand);}
 .physical-editor .modulation-toolbar .matrix-open[aria-pressed="true"] {background:var(--brand);color:var(--on-brand,#17322d);}
-.physical-editor .modulation-toolbar .matrix-open[aria-pressed="true"] svg {fill:currentColor;}
+.physical-editor .modulation-toolbar .matrix-open[aria-pressed="true"] svg:not(.matrix-chevron) {fill:currentColor;}
+.physical-editor .modulation-toolbar .matrix-open[aria-pressed="true"] .matrix-chevron {stroke:currentColor;}
 
 /* A connection's curve: a small picture, the choice, and a pen to draw it. */
 .connection-curve {display:inline-flex;align-items:center;gap:5px;}

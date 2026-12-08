@@ -153,8 +153,8 @@ depth and modifiers. **Curve** reads the source through one of the sound's
 four curves instead of linearly (the pen draws that curve; a chip shows ∿ and
 the curve's number). **+ Modifier** lets another source scale the connection
 without opening the Matrix; each modifier has a source, a curve (Linear or
-Curve 1–4) and a depth knob, and starts at 100%. The **Matrix** button at the
-end of the toolbar lists every connection, with the same source menu, a depth
+Curve 1–4) and a depth knob, and starts at 100%. The **Matrix** button in the
+middle of the toolbar's last row lists every connection, with the same source menu, a depth
 slider, its curve and the modifiers for each.
 X/Y tilt is bidirectional around neutral by default. Click the arrow beside
 **X tilt** or **Y tilt** to change that for the sound: **Bipolar** swings both
@@ -169,7 +169,7 @@ Each target permits four sources, with 32 connections total. The small budget
 bar previews proposed additions. It fills along a fixed gradient: the engine's
 own colour for most of the bar, warming (toward the Strike handle's orange in
 Physical Strings, toward pink in Wavetable) and reaching red only at the very
-end, so a colour always marks the same share of the budget. It flashes with the status line when a change is refused. Reduce processing or remove an assignment when
+end, so a colour always marks the same share of the budget. It flashes with the status line when a change is refused; that notice clears once the budget comes back down. Reduce processing or remove an assignment when
 it is full. Its estimate describes render work; Test DSP budget measures the
 complete patch on the board while muted.
 

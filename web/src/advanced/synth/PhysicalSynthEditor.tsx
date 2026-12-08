@@ -10,7 +10,7 @@ import {storedPreset} from './presetLibrary.ts';
 import {synthErrorMessage} from "./requestError.ts";
 import {MonoControls} from './MonoControls.tsx';
 import {type MonoConfig} from './mono.ts';
-import {ModulationBudget} from "./ModulationBudget.tsx";
+import {ModulationBudget,useBudgetNoticeExpiry} from './ModulationBudget.tsx';
 import {dspUsage,dspAllows,dspRouteAllows,dspSourceContribution,dspCapacity,routePatch,parameterPatch} from "./dspBudget.ts";
 import {useEditHistory} from "./useEditHistory.ts";
 import {samePhysicalSound} from "./physicalHistory.ts";
@@ -277,6 +277,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     setParameter(25,Math.round((1-Math.max(0,Math.min(1,(e.clientY-rect.top)/rect.height)))*65535));
   };
   const budget=dspUsage(preset);
+  useBudgetNoticeExpiry(message,budget.units,budgetAlerts,()=>{setMessage('');setFailed(false);});
   const tested=validVoiceBudget(preset,preset.voiceBudget);
   const previewTarget=budgetTarget??budgetFocus;
   const budgetProjection=fxPreview?dspUsage({...preset,effects:fxPreview}):budgetSource===undefined&&previewTarget!==undefined?dspUsage(tool==="modulate"?routePatch(preset,previewTarget,source,1):parameterPatch(preset,previewTarget,preset.parameters[previewTarget]||65535)):undefined;
