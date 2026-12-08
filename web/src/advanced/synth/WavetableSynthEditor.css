@@ -9,30 +9,29 @@
 .wavetable-editor .wt-import { display: inline-flex; align-items: center; min-height: 28px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 5px; background: var(--surface-muted); cursor: pointer; font-size: 11px; }
 .wavetable-editor .wt-import input { display: none; }
 
-/* Signal flow rail: one row of slim pills, each a switch, a name to jump to the stage and its DSP share. */
+/* Signal flow rail: one row of slim pills, each a switch, a name to jump to the stage and its DSP share. Every stage keeps a
+   fixed slot for its share, shown or not, so nothing moves as shares change or stages switch on and off. */
 .wavetable-editor .wt-flow { margin: 4px 0 10px; padding: 6px 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-raised); }
-.wavetable-editor .wt-flow ol { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 9px; margin: 0; padding: 0; list-style: none; }
+.wavetable-editor .wt-flow ol { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 7px; margin: 0; padding: 0; list-style: none; }
 .wavetable-editor .wt-flow li { position: relative; flex: 1 1 auto; display: flex; gap: 4px; min-width: 0; }
 /* The connector into each item; it carries the moving trace between live stages while a note plays. */
-.wavetable-editor .wt-flow li + li::before { content: ""; position: absolute; left: -8px; top: calc(50% - 1px); width: 7px; height: 2px; border-radius: 1px; background: var(--border-strong); }
+.wavetable-editor .wt-flow li + li::before { content: ""; position: absolute; left: -7px; top: calc(50% - 1px); width: 6px; height: 2px; border-radius: 1px; background: var(--border-strong); }
 .wavetable-editor .wt-flow li + li::after { content: ""; position: absolute; left: -5px; top: calc(50% - 3.5px); width: 5px; height: 5px; border: solid var(--border-strong); border-width: 2px 2px 0 0; transform: rotate(45deg); }
 .wavetable-editor .wt-flow[data-playing] li[data-active] + li[data-active]::before { background: linear-gradient(90deg, transparent, var(--wt-trace), transparent); background-size: 200% 100%; background-position: var(--wt-flow-position,100%) 0; }
-.wavetable-editor .wt-flow-box { flex: 1 1 auto; display: flex; align-items: center; gap: 2px; min-width: 0; height: 30px; padding: 0 4px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); transition: border-color 150ms ease, background 150ms ease; }
+.wavetable-editor .wt-flow-box { flex: 1 1 auto; display: flex; align-items: center; gap: 0; min-width: 0; height: 30px; padding: 0 3px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); transition: border-color 150ms ease, background 150ms ease; }
 .wavetable-editor .wt-flow-box:hover { border-color: color-mix(in srgb, var(--brand) 60%, var(--border-strong)); }
-.wavetable-editor .wt-flow-select { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: 5px; min-width: 0; min-height: 0; height: 100%; padding: 0 2px; border: 0; background: none; box-shadow: none; opacity: .55; white-space: nowrap; }
+.wavetable-editor .wt-flow-select { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 0; height: 100%; padding: 0 1px; border: 0; background: none; box-shadow: none; opacity: .55; white-space: nowrap; }
 .wavetable-editor .wt-flow li[data-active] > .wt-flow-box, .wavetable-editor .wt-flow-source[data-active] { border-color: var(--brand); background: var(--surface-accent); }
 .wavetable-editor .wt-flow li[data-active] > .wt-flow-box .wt-flow-select, .wavetable-editor .wt-flow-source[data-active] .wt-flow-select { opacity: 1; }
 .wavetable-editor .wt-flow .fx-power { margin: 0; flex: none; }
-/* A stage with no DSP share shows no figure and keeps no room for one, so the whole chain fits on one line. */
-.wavetable-editor .wt-flow-cost:empty { display: none; }
 .wavetable-editor .wt-flow-name { overflow: hidden; line-height: 1; text-overflow: ellipsis; font-size: 11px; font-weight: 600; }
-.wavetable-editor .wt-flow-cost { min-width: 3.2ch; text-align: right; line-height: 1; font-size: 10px; color: var(--text-soft); font-variant-numeric: tabular-nums; }
+.wavetable-editor .wt-flow-cost { flex: none; width: 3.5ch; white-space: nowrap; text-align: right; line-height: 1; font-size: 10px; color: var(--text-soft); font-variant-numeric: tabular-nums; }
 /* Layers mixed in part-way: "+" chips in a dashed tray, so they read as joining rather than in series. */
-.wavetable-editor .wt-flow li.wt-flow-mix { flex-grow: 0; padding: 2px; border: 1px dashed var(--border-strong); border-radius: calc(var(--radius-sm) + 3px); }
-.wavetable-editor .wt-flow-mix .wt-flow-box { height: 24px; padding: 0 3px; }
+.wavetable-editor .wt-flow li.wt-flow-mix { flex-grow: 0; padding: 1px; border: 1px dashed var(--border-strong); border-radius: calc(var(--radius-sm) + 3px); }
+.wavetable-editor .wt-flow-mix .wt-flow-box { height: 26px; padding: 0 2px; }
 .wavetable-editor .wt-flow-mix .wt-flow-name::before { content: "+"; margin-right: 3px; color: var(--brand); font-weight: 700; }
-/* On a desktop window the chain stays on one line rather than leaving Output on a row of its own. Only the "+" trays
-   (Osc 2 / Attack & noise, Sub) give way when a stage's DSP share appears, so stage names stay whole; narrower windows wrap instead. */
+/* On a desktop window the chain stays on one line rather than leaving Output on a row of its own. It fits from 1280 px;
+   in a tighter window only the "+" trays (Osc 2 / Attack & noise, Sub) give way, and below 1260 px the chain wraps instead. */
 @media (min-width: 1260px) { .wavetable-editor .wt-flow ol { flex-wrap: nowrap; } .wavetable-editor .wt-flow li { flex-shrink: 0; } .wavetable-editor .wt-flow li.wt-flow-mix { flex-shrink: 1; } }
 
 /* Workspace */
