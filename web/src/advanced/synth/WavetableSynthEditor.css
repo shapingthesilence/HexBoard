@@ -65,7 +65,7 @@
 .wavetable-editor .wt-choice { display: flex; gap: 3px; margin: 0; }
 .wavetable-editor .wt-choice button { flex: 1; min-width: 0; padding: 3px 4px; min-height: 24px; }
 .wavetable-editor .wt-layer { display: flex; flex-direction: column; gap: 6px; }
-.wavetable-editor .wt-layer h4 { margin: 0; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-soft); }
+.wavetable-editor .wt-layer h4 { display: flex; align-items: center; gap: 6px; margin: 0; font-size: 10px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: var(--text-soft); }
 .wavetable-editor .wt-stage-osc2 .wt-interval .knob-bank { grid-template-columns: repeat(5, minmax(0, 1fr)); }
 .wavetable-editor .wt-stage-osc2 .wt-interval .knob-wrap { width: min(100%, 52px); }
 .wavetable-editor .wt-stage-osc2 .wt-interval .physical-knob { width: 100%; height: auto; aspect-ratio: 1; }

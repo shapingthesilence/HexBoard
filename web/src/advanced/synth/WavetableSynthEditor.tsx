@@ -49,7 +49,8 @@ import {
   wavetableParameters, wavetablePreset, wavetableSourceColors, matrixBase, curveBase, modifierKey, bakedWavetable, routeActive, routeInUse, withBypass, rackConnection, rackConnectionTarget, unusedModifier, type WavetableModifier, wavetableSourceShort, wavetableSourceIds, wavetableSources, withRoute, bipolarSource, pitchDepthSpan, sourceCount, type WavetablePreset,
 } from './wavetableSchema.ts';
 import {filterOpen, wavetableAmountActive, wavetableCapacityUs, wavetableCost, wavetableSourceCost, type WavetableStage} from './wavetableBudget.ts';
-import {DriveScope, FilterCurve, ResonatorPartials, SignalFlow, TableTerrain, UnisonField, WarpScope} from './WavetableVisuals.tsx';
+import {DriveScope, FilterCurve, ResonatorPartials, SignalFlow, TableTerrain, UnisonField, WarpScope, type FlowPower} from './WavetableVisuals.tsx';
+import {EffectPower} from './FxRackEditor.tsx';
 import './PhysicalSynthEditor.css';
 import './SynthIdentity.css';
 import './WavetableSynthEditor.css';
@@ -405,9 +406,11 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
   const choice = (id: number, names: readonly string[], label: string, values?: number[]) => <div className="source-tabs wt-choice" role="radiogroup" aria-label={label}>
     {names.map((name, i) => <button type="button" role="radio" key={name} aria-checked={option(id, p[id]) === i} aria-pressed={option(id, p[id]) === i} disabled={busy} onClick={() => setParameter(id, values?.[i] ?? optionValue(id, i))}>{name}</button>)}
   </div>;
-  const stage = (id: WavetableStage, title: string, active: boolean, children: ReactNode, note?: string, hint?: string) =>
+  /** The switch beside a section's title is the same one as its chip in the signal flow. */
+  const powerSwitch = (name: string, power?: FlowPower) => power && <EffectPower name={name} on={power.on} disabled={busy || power.disabled} onToggle={power.toggle}/>;
+  const stage = (id: WavetableStage, title: string, active: boolean, children: ReactNode, note?: string, hint?: string, power?: FlowPower) =>
     <fieldset id={`wt-stage-${id}`} className={`wt-stage wt-stage-${id}`} data-active={active || undefined} data-focused={focused === id || undefined} disabled={busy}>
-      <legend>{title}{cost.stages[id] > 0 && <span className="wt-cost" title="Share of the DSP estimate">{pct(cost.stages[id])}%</span>}{hint && <span className="wt-hint" role="note" tabIndex={0} aria-label={hint} title={hint}>?</span>}</legend>
+      <legend>{powerSwitch(title, power ?? switches[id])}{title}{cost.stages[id] > 0 && <span className="wt-cost" title="Share of the DSP estimate">{pct(cost.stages[id])}%</span>}{hint && <span className="wt-hint" role="note" tabIndex={0} aria-label={hint} title={hint}>?</span>}</legend>
       {note && <p className="panel-note wt-stage-note">{note}</p>}
       {children}
     </fieldset>;
@@ -430,7 +433,9 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
   const filterBypassed = filterOpen(preset), filterOff = option(P.FilterBypass, p[P.FilterBypass]) === 1, driveMode = option(P.DriveMode, p[P.DriveMode]);
   const osc2Active = wavetableAmountActive(preset, P.Osc2Level) || wavetableAmountActive(preset, P.PhaseMod);
   const attackAndNoiseActive = wavetableAmountActive(preset, P.Noise) || wavetableAmountActive(preset, P.Transient);
-  const subActive = wavetableAmountActive(preset, P.Sub);
+  const subActive = wavetableAmountActive(preset, P.Sub), osc1Active = wavetableAmountActive(preset, P.Osc1Level);
+  const osc1Power = layerPower([P.Osc1Level], osc1Active), osc2Power = layerPower([P.Osc2Level, P.PhaseMod], osc2Active);
+  const layersPower = layerPower([P.Noise, P.Transient], attackAndNoiseActive), subPower = layerPower([P.Sub], subActive);
   const stagePower = (id:number, off:number, fallback:number) => {
     const on = option(id, p[id]) !== off;
     return {on, toggle: () => {
@@ -447,7 +452,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
     setEffects({...preset.effects,values});
   };
   const switches: Partial<Record<WavetableStage, ReturnType<typeof stagePower>>> = {
-    warp: stagePower(P.WarpMode, 0, Warp.BendUp), unison: stagePower(P.Unison, 0, 1),
+    oscillator: osc1Power, warp: stagePower(P.WarpMode, 0, Warp.BendUp), unison: stagePower(P.Unison, 0, 1),
     resonator: stagePower(P.Resonator, 0, 1), drive: stagePower(P.DriveMode, 0, 1), filter: stagePower(P.FilterBypass, 1, 0),
     fx: preset.effects.order.length?{on:rackActive,toggle:toggleRack}:undefined
   };
@@ -512,7 +517,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
     </SynthHeader>
 
     <PreviewNote>{(_key, held) => <SignalFlow stages={flow} subActive={subActive} osc2Active={osc2Active} layersActive={attackAndNoiseActive} disabled={busy}
-      osc2Power={layerPower([P.Osc2Level,P.PhaseMod],osc2Active)} layersPower={layerPower([P.Noise,P.Transient],attackAndNoiseActive)} subPower={layerPower([P.Sub],subActive)} playing={held} onSelect={select}/>}</PreviewNote>
+      osc2Power={osc2Power} layersPower={layersPower} subPower={subPower} playing={held} onSelect={select}/>}</PreviewNote>
 
     <datalist id="wt-ratio-choices">{ratioChoices.map(([v,name])=><option key={v} value={v} label={name}/>)}</datalist>
     {attackOpen&&<SampleEditor progress={progress} options={{maxWords:maxAttackWords,rate:attackRate,stereo:true,looping:false,title:'Wavetable attack',previewLabel:'Preview in synth',gain:false,fadeIn:0,hint:'Choose a pluck, breath, key click or any short hit'}} sample={{...defaultSample(),name:preset.attack?.name??'',frames:preset.attack?.frames??[],channels:attackChannels(preset.attack?.encoding??0),rate:attackSampleRate(preset.attack?.encoding??0),gain:p[P.Transient]||30000}} onApply={sample=>useAttack(sample)} onPreview={sample=>useAttack(sample,true)} onClose={()=>setAttackOpen(false)}/>}
@@ -537,7 +542,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
     </PartialsDialog>}
     <div className="wt-workspace">
       <div className="wt-stages">
-        {stage('oscillator', 'Osc 1', true, <>
+        {stage('oscillator', 'Osc 1', osc1Power.on, <>
           <div className="wt-table-viewer" data-table-missing={!!tableCrc(preset)&&!selectedTable||undefined}><div className="wt-table-picker"><select aria-label="Wavetable table" disabled={busy} value={preset.table?.id??'basic'} onChange={e=>{const id=e.target.value;if(id==='import'){setImporting('new');return;}if(id==='edit'){setImporting('edit');return;}if(id==='export'){if(selectedTable)download(exportTable(selectedTable),`${selectedTable.name}.hexwav.json`);return;}if(id==='basic')void chooseTable();else void getTable(id).then(t=>{if(!t)throw Error('The table is no longer in this browser.');void chooseTable(t);}).catch(fail);}}><option value="basic">Basic Shapes</option><optgroup label="HexBoard Classic">{factoryTables.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>{tables.length>0&&<optgroup label="My tables">{tables.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>}{preset.table&&![...factoryTables,...tables].some(t=>t.id===preset.table?.id)&&<option value={preset.table.id}>{preset.table.name}</option>}<option value="import">Import WAV…</option>{selectedTable&&<><option value="edit">Edit import settings…</option><option value="export">Export table…</option></>}</select></div>{!!tableCrc(preset)&&!selectedTable&&<div className="wt-table-unavailable">This sound uses a custom table. Import its sound file or original WAV to preview it.</div>}
           <PreviewValues ids={p[P.Osc2Shape] === osc2IndependentTable ? [P.Frame, P.FrameSpread, P.WarpAmount, P.Brightness, P.Osc2Frame] : [P.Frame, P.FrameSpread, P.WarpAmount, P.Brightness]}>{([frame, spread, amount, brightness, osc2Position]) => <TableTerrain table={selectedTable?.prepared} frame={p[P.Frame] / 65535} live={frame} osc2Position={osc2Position} spread={spread} copies={copies} warpMode={warpMode} warpAmount={amount} warpCurve={warpCurve} reach={frameReach} brightness={brightness} disabled={busy || tool !== 'value'} onFrame={v => setParameter(P.Frame, v)}/>}</PreviewValues></div>
           <div className="knob-bank">{control(P.Frame,'Frame',tableCrc(preset)?v=>`${(v/65535*15+1).toFixed(1)} / 16`:undefined)}{control(P.Brightness)}{control(P.Osc1Level)}</div><IntervalControls label="Carrier" parameters={p} spec={{amount:P.Coarse,num:P.CarrierRatioNum,den:P.CarrierRatioDen,fine:P.Fine}} disabled={busy} onFields={setFields} control={control}/>
@@ -556,7 +561,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
             </select>
           </label>
           <IntervalControls label="Osc 2" parameters={p} spec={{amount:P.Osc2Coarse,num:P.Osc2RatioNum,den:P.Osc2RatioDen,fine:P.Osc2Fine}} disabled={busy} onFields={setFields} control={control} before={<>{control(P.Osc2Level, 'Level')}{control(P.PhaseMod)}{p[P.Osc2Shape]===osc2IndependentTable && control(P.Osc2Frame,'Position')}</>}/>
-        </>, undefined, 'Mixed in after Osc 1’s warp and unison. Phase mod also uses Osc 2 to bend Osc 1’s phase.')}
+        </>, undefined, 'Mixed in after Osc 1’s warp and unison. Phase mod also uses Osc 2 to bend Osc 1’s phase.', osc2Power)}
         {stage('warp', 'Warp', warpMode > 0, <>
           {choice(P.WarpMode, warpNames, 'Warp mode')}
           <PreviewValues ids={[P.WarpAmount, P.Frame, P.Brightness]}>{([amount, frame, brightness]) => <WarpScope table={selectedTable?.prepared} mode={warpMode} amount={amount} frame={frame} brightness={brightness} curve={warpCurve}/>}</PreviewValues>
@@ -570,14 +575,14 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
           {choice(P.UnisonMode,unisonNames,'Unison mode')}<div className="knob-bank">{option(P.UnisonMode,p[P.UnisonMode])===1?control(P.BeatRate):control(P.Detune)}{control(P.Width)}{control(P.FrameSpread)}{control(P.EdgeBlend)}</div>{choice(P.PhaseMode,['Random','Reset','Evenly spread'],'Start phase')}<p className="panel-note">Copies spread evenly around the played note; Frame spread fans them across neighbouring frames. Start phase applies to new notes. Reset strengthens the attack; evenly spread can thin the sound at very low detune.</p>
         </>)}
         {stage('layers', 'Layers', attackAndNoiseActive || subActive, <>
-          <div className="wt-layer"><h4>Attack &amp; noise</h4>
+          <div className="wt-layer"><h4>{powerSwitch('Attack & noise', layersPower)}Attack &amp; noise</h4>
             <div className="wt-layer-row"><select aria-label="Attack sample" disabled={busy} value={option(P.TransientShape,p[P.TransientShape])===3?'custom':String(option(P.TransientShape,p[P.TransientShape]))} onChange={e=>chooseAttack(e.target.value)}>{transientNames.slice(0,3).map((name,i)=><option key={name} value={i}>{name}</option>)}{preset.attack&&<option value="custom">{preset.attack.name}</option>}<optgroup label="Textures">{factoryAttackSamples.slice(0,3).map((sample,i)=><option key={sample.name} value={`sample:${i}`}>{sample.name}</option>)}</optgroup><optgroup label="Recordings · CC0">{factoryAttackSamples.slice(3).map((sample,i)=><option key={sample.name} value={`sample:${i+3}`}>{sample.name}</option>)}</optgroup><option value="import">Import audio…</option></select><button type="button" disabled={busy} onClick={()=>setAttackOpen(true)}>{preset.attack?'Edit…':'Import…'}</button></div>
             <div className="wt-layer-picture"><LayersPicture shape={option(P.TransientShape,p[P.TransientShape])} frames={option(P.TransientShape,p[P.TransientShape])===3?preset.attack?.frames:undefined} level={p[P.Transient]/65535} noise={p[P.Noise]/65535}/>
               <button type="button" className="wt-audition" aria-label="Hear the attack on its own" title={`Hear the attack on its own through this computer, ${attackFollows?'as it plays on middle C':'at its fixed pitch'}. Use it to tune Pitch by ear.`} onClick={auditionCurrentAttack}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4.5" height="6.5" rx="1.6"/><rect x="16.5" y="14" width="4.5" height="6.5" rx="1.6"/></svg></button></div>
             {choice(P.AttackPlayback,['Fixed pitch','Follow note'],'Attack playback')}
             <div className="knob-bank">{control(P.Transient,'Attack level')}{control(P.AttackPitch,'Pitch')}{control(P.Noise)}</div>
             <small>{attackFollows?(attackShape===3?'Follows the note you play, taking the sample as recorded at middle C. Pitch transposes it.':'Follows the note you play. Pitch transposes it.'):'Plays at the same pitch on every key. Pitch transposes it.'}</small></div>
-          <div className="wt-layer wt-sub"><h4>Sub</h4><div className="wt-layer-row"><div className="source-tabs wt-choice wt-wave-choice" role="radiogroup" aria-label="Sub shape">{subNames.map((name, i) => <button type="button" role="radio" key={name} aria-label={name} title={name} aria-checked={option(P.SubShape, p[P.SubShape]) === i} aria-pressed={option(P.SubShape, p[P.SubShape]) === i} disabled={busy} onClick={() => setParameter(P.SubShape, optionValue(P.SubShape, i))}><WaveIcon shape={i}/></button>)}</div><SubWave shape={option(P.SubShape,p[P.SubShape])} level={p[P.Sub]/65535}/></div><IntervalControls label="Sub" parameters={p} spec={{amount:P.SubCoarse,num:P.SubRatioNum,den:P.SubRatioDen,fine:P.SubFine}} disabled={busy} onFields={setFields} control={control} before={control(P.Sub,'Level')}/><small>The clean sub skips the resonator, filter and FX rack.</small></div>
+          <div className="wt-layer wt-sub"><h4>{powerSwitch('Sub', subPower)}Sub</h4><div className="wt-layer-row"><div className="source-tabs wt-choice wt-wave-choice" role="radiogroup" aria-label="Sub shape">{subNames.map((name, i) => <button type="button" role="radio" key={name} aria-label={name} title={name} aria-checked={option(P.SubShape, p[P.SubShape]) === i} aria-pressed={option(P.SubShape, p[P.SubShape]) === i} disabled={busy} onClick={() => setParameter(P.SubShape, optionValue(P.SubShape, i))}><WaveIcon shape={i}/></button>)}</div><SubWave shape={option(P.SubShape,p[P.SubShape])} level={p[P.Sub]/65535}/></div><IntervalControls label="Sub" parameters={p} spec={{amount:P.SubCoarse,num:P.SubRatioNum,den:P.SubRatioDen,fine:P.SubFine}} disabled={busy} onFields={setFields} control={control} before={control(P.Sub,'Level')}/><small>The clean sub skips the resonator, filter and FX rack.</small></div>
         </>)}
         {stage('resonator', 'Resonator', resonator > 0, <>
           {choice(P.Resonator, resonatorNames, 'Resonator')}
