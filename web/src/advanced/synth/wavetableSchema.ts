@@ -1,7 +1,7 @@
 import {validateAttack,validAttackDescriptor,attackDescriptor,sampleChecksum,factoryAttackSamples,attackPitchCents,attackPitchWord,attackPitchCentre,attackPitchRange,attackRootHz,builtInAttackRootHz,type AttackSample} from './wavetableAttack.ts';
 import {validateMono, type MonoConfig} from './mono.ts';
 import {curveBend, curveWord, envelopeCurve, linearCurveWord} from './envelopeCurve.ts';
-import {defaultFx,validateFx,fxSharedRow,fxShared,type FxRack,modulationSeconds} from './schema.ts';
+import {defaultFx,validateFx,fxSharedRow,fxShared,fxSourceCount,fxSourceIds,fxTargetIds,type FxRack,modulationSeconds} from './schema.ts';
 import {validBypassed, type BypassedRoutes} from './schema.ts';
 import factoryPresets from './factory-wavetable-presets.json';
 import {fxRoutePatch} from './fxRouting.ts';
@@ -55,6 +55,10 @@ export const isCurveWord = (id: number) => id >= P.WarpCurve && id < parameterCo
 // scales one route's depth by another source, straight or through one of the
 // sound's four drawn curves. Its words follow the Mod settings.
 export const modifierCount = 16, matrixCurveCount = 4, modifierUnity = 32767;
+/** A modifier's connection: a voice route (0..63), or rackConnection + target * 6 + rack source. */
+export const rackConnection = 64, connectionCount = rackConnection + fxTargetIds.length * fxSourceCount;
+/** FX input gain is applied in each voice, so its connections take no modifier. */
+export const rackInputTarget = fxTargetIds.indexOf(32);
 export const matrixBase = parameterCount + 2 * modSettingCount, curveBase = matrixBase + 2 * modifierCount;
 export const editCount = curveBase + matrixCurveCount * curveWords, wordCount = editCount + 2 * legacyRouteCount, maxWordCount = editCount + 2 * routeCapacity;
 export const S = {Velocity: 0, Pressure: 1, Release: 2, TiltX: 3, TiltY: 4, Env1: 5, Lfo1: 6, Env2: 7, Lfo2: 8, Joystick: 9, Pedal: 10, Spring: 12, KeyTracking: 13} as const;
@@ -174,18 +178,37 @@ export function warpShape(mode: number, x: number, drawn?: number[]): number {
     : mode === Warp.Mirror ? 1 - Math.abs(2 * x - 1) : mode === Warp.Custom && drawn ? curveAt(drawn, x) : x;
 }
 
-export interface WavetableRoute {source: number; destination: number; depth: number}
-/** route: index into routes; curve: 0 straight, else curves[curve - 1]; depth: -32767..32767. */
+/** bypassed: kept with its depth and modifiers, but moving nothing and costing nothing. */
+export interface WavetableRoute {source: number; destination: number; depth: number; bypassed?: boolean}
+/** route: the connection (an index into routes, or a rack connection); curve: 0 straight, else curves[curve - 1]; depth: -32767..32767. */
 export interface WavetableModifier {route: number; source: number; curve: number; depth: number}
 export interface WavetablePatch {parameters: number[]; mod: [number[], number[]]; routes: WavetableRoute[]; modifiers: WavetableModifier[]; curves: number[][]}
 export const unusedModifier = (): WavetableModifier => ({route: 0, source: sourceCount, curve: 0, depth: 0});
 /** A sound with no modifiers and four straight curves, as every sound before schema 17. */
 export const emptyMatrix = (): Pick<WavetablePatch, 'modifiers' | 'curves'> => ({modifiers: Array.from({length: modifierCount}, unusedModifier), curves: Array.from({length: matrixCurveCount}, straightCurve)});
-export const modifierKey = (m: WavetableModifier) => m.route | m.source << 6 | m.curve << 10;
+export const modifierKey = (m: WavetableModifier) => (m.route & 63) | m.source << 6 | m.curve << 10 | (m.route >> 6) << 13;
+/** A route holding a connection, bypassed or not. */
 export const routeInUse = (r: WavetableRoute | undefined) => !!r && r.source !== sourceCount && r.depth !== 0;
+/** A route that moves its destination. */
+export const routeActive = (r: WavetableRoute | undefined) => routeInUse(r) && !r!.bypassed;
+/** The rack's index for a Wavetable source (tilt, LFO 1, joystick, pedal, Mod Spring), or -1. */
+export const wavetableRackSource = (source: number) => [S.TiltX, S.TiltY, S.Lfo1, S.Joystick, S.Pedal, S.Spring].indexOf(source as never);
+/** The Wavetable source of a rack source index. */
+export const rackSourceOf = (index: number) => [S.TiltX, S.TiltY, S.Lfo1, S.Joystick, S.Pedal, S.Spring][index];
+/** A rack connection's modifier index from its FX parameter and Physical-numbered source (fxSourceIds). */
+export const rackConnectionOf = (fxParameter: number, fxSource: number) => {
+  const t = fxTargetIds.indexOf(fxParameter), s = fxSourceIds.indexOf(fxSource);
+  return t < 0 || s < 0 ? -1 : rackConnection + t * fxSourceCount + s;
+};
+/** The FX parameter and Physical-numbered source of a rack connection. */
+export const rackConnectionTarget = (connection: number) => ({parameter: fxTargetIds[Math.floor((connection - rackConnection) / fxSourceCount)], source: fxSourceIds[(connection - rackConnection) % fxSourceCount]});
 /** The patch with modifiers on routes no longer in use cleared, after an edit
- * that changes routes without withRoute. */
-export const pruneModifiers = <T extends WavetablePatch>(p: T): T => ({...p, modifiers: p.modifiers.map(m => m.source !== sourceCount && !routeInUse(p.routes[m.route]) ? unusedModifier() : m)});
+ * that changes routes without withRoute. Rack modifiers stay: see pruneRackModifiers. */
+export const pruneModifiers = <T extends WavetablePatch>(p: T): T => ({...p, modifiers: p.modifiers.map(m => m.source !== sourceCount && m.route < rackConnection && !routeInUse(p.routes[m.route]) ? unusedModifier() : m)});
+/** The patch with modifiers on rack connections that no longer exist cleared:
+ * kept is true for a connection held while bypassed. */
+export const pruneRackModifiers = <T extends WavetablePatch>(p: T, rack: FxRack, kept: (connection: number) => boolean = () => false): T =>
+  ({...p, modifiers: p.modifiers.map(m => m.source !== sourceCount && m.route >= rackConnection && !rack.routes?.[m.route - rackConnection] && !kept(m.route) ? unusedModifier() : m)});
 /** Mirrors WavetableSynth::modifierScale: the factor a modifier applies to its
  * route's depth for a source value. */
 export function modifierScale(p: Pick<WavetablePatch, 'curves'>, m: WavetableModifier, source: number) {
@@ -197,7 +220,8 @@ export function modifierScale(p: Pick<WavetablePatch, 'curves'>, m: WavetableMod
 function validModifier(m: WavetableModifier, routes: WavetableRoute[]) {
   if (!m || ![m.route, m.source, m.curve, m.depth].every(Number.isInteger)) return false;
   if (m.source === sourceCount) return m.route === 0 && m.curve === 0 && m.depth === 0;
-  return activeSource(m.source) && m.curve >= 0 && m.curve <= matrixCurveCount && m.depth >= -modifierUnity && m.depth <= modifierUnity && routeInUse(routes[m.route]);
+  if (!(activeSource(m.source) && m.curve >= 0 && m.curve <= matrixCurveCount && m.depth >= -modifierUnity && m.depth <= modifierUnity && m.route >= 0 && m.route < connectionCount)) return false;
+  return m.route < rackConnection ? routeInUse(routes[m.route]) : wavetableRackSource(m.source) >= 0 && Math.floor((m.route - rackConnection) / fxSourceCount) !== rackInputTarget;
 }
 const legacyWavetableFormat = 'hexboard.wavetable.v8';
 const olderWavetableFormat = 'hexboard.wavetable.v9';
@@ -239,7 +263,8 @@ export function validWavetable(p: WavetablePatch): boolean {
   if (!Array.isArray(p.routes) || p.routes.length < legacyRouteCount || p.routes.length > routeCapacity) return false;
   if (!Array.isArray(p.modifiers) || p.modifiers.length !== modifierCount || !p.modifiers.every(m => validModifier(m, p.routes))) return false;
   if (!Array.isArray(p.curves) || p.curves.length !== matrixCurveCount || !p.curves.every(c => Array.isArray(c) && c.length === curveWords && c.every(v => Number.isInteger(v) && v >= 0 && v <= 65535) && validCurve(c, 0))) return false;
-  return p.routes.every(r => Number.isInteger(r.source) && Number.isInteger(r.destination) && Number.isInteger(r.depth) && (r.source === sourceCount ? r.depth === 0 : activeSource(r.source) && modulatable(r.destination, r.source) && r.depth >= -65536 && r.depth <= 65536));
+  return p.routes.every(r => Number.isInteger(r.source) && Number.isInteger(r.destination) && Number.isInteger(r.depth) && (r.bypassed === undefined || typeof r.bypassed === 'boolean') &&
+    (r.source === sourceCount ? r.depth === 0 && !r.bypassed : activeSource(r.source) && modulatable(r.destination, r.source) && r.depth >= -65536 && r.depth <= 65536));
 }
 // Times use Modulators::seconds: 0 = instant, else 1 ms * e^(9.9 v).
 const defaultMod = [30000, 42000, 32768, 40000, 0, 0, 32768, 0, 26000, 0, 65535, 0, 0, 0, 0, 0, 32768, 32768];
@@ -321,6 +346,23 @@ export function retireFoldAndPoly(p: WavetablePatch) {
   w.splice(P.WarpCurve, 2 * curveWords, ...straightCurve(), ...straightCurve());
 }
 export const tableCrc=(p:WavetablePatch)=>(p.parameters[P.TableLow]|p.parameters[P.TableHigh]<<16)>>>0;
+/** Before v15 a bypassed route left the sound and its depth waited in the
+ * bypassed record ("m:destination:source"). It becomes a route with its bypass
+ * on; a muted layer's entries stay as its markers. */
+function keepBypassedRoutes(patch: WavetablePatch, bypassed: BypassedRoutes | undefined, current: boolean) {
+  if (!bypassed || current) return {patch, bypassed};
+  const kept = {...bypassed}; let next = patch;
+  for (const key of Object.keys(kept)) {
+    const [kind, id, from] = key.split(':'), target = Number(id), source = Number(from);
+    if (kind !== 'm' || !Number.isInteger(target) || !Number.isInteger(source)) continue;
+    if (!next.routes.some(r => r.source === source && r.destination === target && routeInUse(r))) {
+      const made = modulatable(target, source) ? withRoute(next, target, source, kept[key]) : undefined; if (!made) continue; next = made.patch;
+    }
+    next = withBypass(next, target, source, true)?.patch ?? next;
+    if (!(`p:${target}` in kept)) delete kept[key];
+  }
+  return {patch: next, bypassed: Object.keys(kept).length ? kept : undefined};
+}
 export function wavetableFromUnknown(value: unknown): WavetablePreset {
   const p = value as (Partial<Omit<WavetablePreset, 'format'>> & {format?: string}) | undefined;
   if (!p || typeof p !== 'object' || !readableFormats.includes(p.format)) throw Error('Unsupported wavetable preset format.');
@@ -346,26 +388,27 @@ export function wavetableFromUnknown(value: unknown): WavetablePreset {
   const attack=validateAttack(p.attack);
   if(!ratioFormats.includes(p.format)&&p.format!==previousWavetableFormat&&attack?.encoding)throw Error('Use the current format for 32 kHz attacks.');
   if(attackDescriptor(attack)!==patch.parameters[P.AttackFrames]||(attack?sampleChecksum(attack.frames):0)!==attackCrc(patch))throw Error('The attack sample does not match this sound.');
-  const bypassed = validBypassed(p.bypassed);
-  return {format: wavetableFormat, attack, name: p.name.trim(), table:validTableRef(p.table), effects:validateFx(p.effects ?? wavetableDefaultFx()), mono: validateMono(p.mono), ...patch, ...(bypassed ? {bypassed} : {})};
+  const {patch: routed, bypassed} = keepBypassedRoutes(patch, validBypassed(p.bypassed), p.format === wavetableFormat);
+  return {format: wavetableFormat, attack, name: p.name.trim(), table:validTableRef(p.table), effects:validateFx(p.effects ?? wavetableDefaultFx()), mono: validateMono(p.mono), ...routed, ...(bypassed ? {bypassed} : {})};
 }
 export const wavetablePreset = (name: string, patch: WavetablePatch & Partial<Pick<WavetablePreset,'attack'|'table'|'effects'|'mono'>>): WavetablePreset => ({format: wavetableFormat, attack:validateAttack('attack' in patch?patch.attack:undefined), name, table:validTableRef('table' in patch ? patch.table : undefined), effects:validateFx('effects' in patch ? patch.effects : wavetableDefaultFx()), mono: validateMono('mono' in patch ? patch.mono : undefined), parameters: [...patch.parameters], mod: [[...patch.mod[0]], [...patch.mod[1]]], routes: patch.routes.map(r => ({...r})), modifiers: patch.modifiers.map(m => ({...m})), curves: patch.curves.map(c => [...c])});
 export const sameWavetable = (a: WavetablePreset, b: WavetablePreset) => a.name === b.name && JSON.stringify([a.parameters, a.mod, a.routes,a.modifiers,a.curves,a.effects,a.table,a.mono,a.attack,a.bypassed??{}]) === JSON.stringify([b.parameters, b.mod, b.routes,b.modifiers,b.curves,b.effects,b.table,b.mono,b.attack,b.bypassed??{}]);
 
-// Word layout: parameters, Mod 1, Mod 2, the matrix (per modifier route |
-// source << 6 | curve << 10 and depth + 32768, then the four curves), then per
-// route source << 8 | destination and depth + 65536.
-export const routeKey = (source: number, destination: number) => source * 256 + destination;
+// Word layout: parameters, Mod 1, Mod 2, the matrix (per modifier
+// (connection & 63) | source << 6 | curve << 10 | (connection >> 6) << 13 and
+// depth + 32768, then the four curves), then per route source << 8 |
+// destination | bypassed << 12 and depth + 65536.
+export const routeKey = (source: number, destination: number, bypassed = false) => source * 256 + destination + (bypassed ? 4096 : 0);
 export function wavetableWords(p: WavetablePatch): number[] {
   return [...p.parameters, ...p.mod[0], ...p.mod[1], ...p.modifiers.flatMap(m => [modifierKey(m), m.depth + 32768]), ...p.curves.flat(),
-    ...p.routes.flatMap(r => [routeKey(r.source, r.destination), r.depth + 65536])];
+    ...p.routes.flatMap(r => [routeKey(r.source, r.destination, r.bypassed), r.depth + 65536])];
 }
 export function wavetableFromWords(words: number[]): WavetablePatch {
   if (words.length < wordCount || words.length > maxWordCount || (words.length-editCount)%2) throw Error('Incomplete wavetable patch.');
   const patch: WavetablePatch = {parameters: words.slice(0, parameterCount), mod: [words.slice(parameterCount, parameterCount + modSettingCount), words.slice(parameterCount + modSettingCount, matrixBase)],
-    modifiers: Array.from({length: modifierCount}, (_, i) => { const key = words[matrixBase + 2 * i]; return {route: key & 63, source: key >> 6 & 15, curve: key >> 10 & 7, depth: words[matrixBase + 2 * i + 1] - 32768}; }),
+    modifiers: Array.from({length: modifierCount}, (_, i) => { const key = words[matrixBase + 2 * i]; return {route: (key & 63) | (key >> 13 & 3) << 6, source: key >> 6 & 15, curve: key >> 10 & 7, depth: words[matrixBase + 2 * i + 1] - 32768}; }),
     curves: Array.from({length: matrixCurveCount}, (_, i) => words.slice(curveBase + i * curveWords, curveBase + (i + 1) * curveWords)),
-    routes: Array.from({length: (words.length-editCount)/2}, (_, i) => { const key = words[editCount + i * 2]; const r = {source: key >> 8, destination: key & 255, depth: words[editCount + 1 + i * 2] - 65536}; return activeSource(r.source) ? r : unused(); })};
+    routes: Array.from({length: (words.length-editCount)/2}, (_, i) => { const key = words[editCount + i * 2]; const r: WavetableRoute = {source: key >> 8 & 15, destination: key & 255, depth: words[editCount + 1 + i * 2] - 65536}; if (key & 4096) r.bypassed = true; return activeSource(r.source) ? r : unused(); })};
   if (!validWavetable(patch)) throw Error('Invalid wavetable patch from the board.');
   return patch;
 }
@@ -379,21 +422,34 @@ export function withRoute(p: WavetablePatch, destination: number, source: number
   if (index < 0) index = p.routes.findIndex(r => r.source === sourceCount || r.depth === 0);
   if (index < 0) index = p.routes.length;
   if (index >= routeCapacity) return undefined;
-  const routes = [...p.routes];
-  routes[index] = depth ? {source, destination, depth} : unused();
+  const routes = [...p.routes], was = p.routes[index];
+  // A bypassed route keeps its bypass while its depth changes.
+  routes[index] = depth ? {source, destination, depth, ...(was?.source === source && was.destination === destination && was.bypassed ? {bypassed: true} : {})} : unused();
   while(routes.length>legacyRouteCount && routes.at(-1)?.source===sourceCount) routes.pop();
   // A cleared route takes its modifiers with it (WavetableSynth::setRoute).
   const modifiers = depth ? p.modifiers : p.modifiers.map(m => m.source !== sourceCount && m.route === index ? unusedModifier() : m);
   return {patch: {...p, routes, modifiers}, index};
 }
-export const routesUsed = (p: WavetablePatch) => p.routes.filter(r => r.source !== sourceCount && r.depth !== 0).length;
-/** Route charges the matrix adds (WavetableBudget::cost): one per modifier on a
- * route in use, two through a drawn curve. */
-export const modifiersCharged = (p: WavetablePatch) => p.modifiers.reduce((n, m) => n + (m.source !== sourceCount && m.depth !== 0 && routeInUse(p.routes[m.route]) ? (m.curve ? 2 : 1) : 0), 0);
+/** Bypass a route, or bring it back; its depth and modifiers stay. */
+export function withBypass(p: WavetablePatch, destination: number, source: number, bypassed: boolean): {patch: WavetablePatch; index: number} | undefined {
+  const index = p.routes.findIndex(r => r.source === source && r.destination === destination && routeInUse(r));
+  if (index < 0) return undefined;
+  const routes = [...p.routes], {bypassed: _, ...route} = routes[index];
+  routes[index] = bypassed ? {...route, bypassed: true} : route;
+  return {patch: {...p, routes}, index};
+}
+/** Routes that move something: a bypassed route costs nothing. */
+export const routesUsed = (p: WavetablePatch) => p.routes.filter(routeActive).length;
+/** Route charges the matrix adds (WavetableBudget::cost): one per modifier on an
+ * active route, two through a drawn curve. */
+export const modifiersCharged = (p: WavetablePatch) => p.modifiers.reduce((n, m) => n + (m.source !== sourceCount && m.depth !== 0 && m.route < rackConnection && routeActive(p.routes[m.route]) ? (m.curve ? 2 : 1) : 0), 0);
+/** Microseconds the rack's modifiers add: they run once a block, 1 µs each, 2
+ * through a drawn curve, while their connection has a depth. */
+export const rackModifiersUs = (p: WavetablePatch, rack: FxRack | undefined) => p.modifiers.reduce((n, m) => n + (m.source !== sourceCount && m.depth !== 0 && m.route >= rackConnection && rack?.routes?.[m.route - rackConnection] ? (m.curve ? 2 : 1) : 0), 0);
 /** Values the board computes per voice: base + sum(source * depth), clamped. */
 export function effectiveWavetable(p: WavetablePatch, sources: number[]): number[] {
   const values = p.parameters.map(v => v / 65535);
-  for (const r of p.routes) if (activeSource(r.source) && r.destination < parameterCount) values[r.destination] += (sources[r.source] ?? 0) * r.depth / 65536;
+  for (const r of p.routes) if (activeSource(r.source) && !r.bypassed && r.destination < parameterCount) values[r.destination] += (sources[r.source] ?? 0) * r.depth / 65536;
   return values.map(v => Math.max(0, Math.min(1, v)));
 }
 

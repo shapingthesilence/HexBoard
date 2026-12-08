@@ -2,7 +2,7 @@ import {attackEncoding,AttackEncoding} from './wavetableAttack.ts';
 import {effectDspCost} from './dspBudget.ts';
 import {fxRoutingUsage} from './fxRouting.ts';
 import {fxBypassed, type FxRack} from './schema.ts';
-import {P, S, Warp, openResonance, option, legacyRouteCount, routesUsed, modifiersCharged, unusedModifier, wavetableCapacityUs, wavetableFixedControlUs, wavetableRouteUs, sourceCount, type WavetablePatch} from './wavetableSchema.ts';
+import {P, S, Warp, openResonance, option, legacyRouteCount, routesUsed, modifiersCharged, rackModifiersUs, routeActive, unusedModifier, wavetableCapacityUs, wavetableFixedControlUs, wavetableRouteUs, sourceCount, type WavetablePatch} from './wavetableSchema.ts';
 // DSP estimate for eight held voices plus two tails. Advanced enforces the
 // same model in src/synth/wavetable_budget.h; both suites pin common fixtures.
 // Stereo bodies measured 212.5 / 359 added cycles per voice-sample (four modes /
@@ -12,7 +12,7 @@ export {wavetableCapacityUs};
 const usPerCycle = 2.56 * 1.036;
 export type WavetableStage = 'oscillator' | 'osc2' | 'warp' | 'unison' | 'layers' | 'resonator' | 'drive' | 'filter' | 'amp' | 'fx' | 'output';
 export interface WavetableCost {us: number; stages: Record<WavetableStage, number>; fits: boolean}
-const routed = (p: WavetablePatch, id: number) => p.routes.some(r => r.source !== sourceCount && r.destination === id && r.depth !== 0);
+const routed = (p: WavetablePatch, id: number) => p.routes.some(r => routeActive(r) && r.destination === id);
 export const wavetableAmountActive = (p: WavetablePatch, id: number) => p.parameters[id] > 0 || routed(p, id);
 /** True when the filter is bypassed: switched off, or an open low-pass with no resonance or movement. */
 export function filterOpen(p: WavetablePatch) {
@@ -48,7 +48,7 @@ export function wavetableCost(p: WavetablePatch & {effects?: FxRack}): Wavetable
   const stages: Record<WavetableStage, number> = {
     oscillator: Math.round(cycles.oscillator * usPerCycle + wavetableFixedControlUs), osc2: Math.round(cycles.osc2 * usPerCycle), warp: Math.round(cycles.warp * usPerCycle)+Math.round(cycles.warpControl*usPerCycle), unison: Math.round(cycles.unison * usPerCycle)+Math.round(cycles.intervals*usPerCycle),
     layers: Math.round(cycles.layers * usPerCycle), resonator: Math.round(cycles.resonator * usPerCycle), drive: Math.round(cycles.drive * usPerCycle), filter: Math.round(cycles.filter * usPerCycle),
-    amp: (Math.max(0,routesUsed(p)-legacyRouteCount)+modifiersCharged(p))*wavetableRouteUs, fx: (p.effects ? p.effects.order.reduce((sum,id)=>sum+(id&&fxBypassed(p.effects!,id)?0:effectDspCost(id)),fxRoutingUsage(p.effects).cost) : 0), output: 0
+    amp: (Math.max(0,routesUsed(p)-legacyRouteCount)+modifiersCharged(p))*wavetableRouteUs, fx: (p.effects ? p.effects.order.reduce((sum,id)=>sum+(id&&fxBypassed(p.effects!,id)?0:effectDspCost(id)),fxRoutingUsage(p.effects).cost)+rackModifiersUs(p,p.effects) : 0), output: 0
   };
   const us = Object.values(stages).reduce((a, b) => a + b, 0);
   return {us, stages, fits: us <= wavetableCapacityUs};
