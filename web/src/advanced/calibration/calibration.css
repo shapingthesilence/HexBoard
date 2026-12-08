@@ -69,3 +69,8 @@
 .hallPeakMap .hallPeakValue { font-size: 12px; font-weight: 650; font-variant-numeric: tabular-nums; }
 .hallPeakMap g[data-editable=true] { cursor: ns-resize; touch-action: none; }
 .hallPeakMap g:focus-visible polygon, .hallPeakMap g[data-dragging=true] polygon { stroke: var(--text); stroke-width: 3; }
+.calSmoothing .calFields { grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.calSmoothing input[type=range] { min-height: 0; accent-color: var(--brand); }
+.calLegend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; color: var(--text-soft); font-size: .8rem; margin: 4px 0 12px; }
+.calSwatch { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: -8px; vertical-align: middle; }
+.calCheck { display: inline-flex; align-items: center; gap: 6px; font-size: .84rem; color: var(--text-soft); }

@@ -1,4 +1,5 @@
 import { engineCommand, validPoints, type LabConfig } from "./model.ts";
+import { SMOOTHING_MAX_US, THRESHOLD_MAX } from "./smoothing.ts";
 
 export const RAM_EDIT_DELAY_MS = 400;
 export type RamSyncStatus = "synced" | "pending" | "applying" | "held" | "invalid" | "error";
@@ -9,6 +10,15 @@ const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b
 // groups advance independently, so a later failure never conceals partial work.
 export function ramUpdates(draft: LabConfig, applied: LabConfig): RamUpdate[] {
   const updates: RamUpdate[] = [];
+  // First, so it still applies live when another group waits for released keys.
+  if (!equal(draft.pressureSmoothing, applied.pressureSmoothing)) {
+    const [time, threshold] = draft.pressureSmoothing;
+    if (!draft.capabilities.includes("pressure_smoothing") || ![time, threshold].every(Number.isInteger) ||
+        time < 0 || time > SMOOTHING_MAX_US || threshold < 0 || threshold > THRESHOLD_MAX)
+      throw Error("Use 0–100 ms of smoothing and a change threshold from 0% to 10%.");
+    updates.push({ command: `velocity pressure_smoothing ${time} ${threshold}`,
+      acknowledge: previous => ({ ...previous, pressureSmoothing: draft.pressureSmoothing }) });
+  }
   const model = (c: LabConfig) => [c.engine, c.thresholds, c.minimum, c.maximum];
   if (!equal(model(draft), model(applied))) updates.push({ command: engineCommand(draft), acknowledge: previous => ({
     ...previous, engine: draft.engine, thresholds: draft.thresholds, minimum: draft.minimum, maximum: draft.maximum
