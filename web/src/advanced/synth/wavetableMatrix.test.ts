@@ -1,10 +1,11 @@
 import {describe, expect, it} from 'vitest';
 import {P, S, curveAt, curveWordsOf, curveBase, editCount, emptyMatrix, initialWavetable, matrixBase, modifierKey, modifierScale, modifierUnity, pruneModifiers,
-  rackConnection, rackConnectionOf, rackConnectionTarget, rackInputTarget, routeActive, sourceCount, unusedModifier, validWavetable,
+  bakedWavetable, rackConnection, rackConnectionOf, rackConnectionTarget, rackInputTarget, routeActive, sourceCount, unusedModifier, validWavetable,
   wavetableFromUnknown, wavetableFromWords, wavetablePreset, wavetableWords, withBypass, withRoute, type WavetablePatch} from './wavetableSchema.ts';
 import {wavetableCost} from './wavetableBudget.ts';
 import {defaultFx, fxSourceCount} from './schema.ts';
 import {fxRoutePatch} from './fxRouting.ts';
+import {bakedSound} from './presetLibrary.ts';
 
 // Mirrors Advanced tests/advanced_patch_test.cpp wavetableMatrix() and the
 // matrix case in tests/wavetable_budget_test.cpp.
@@ -96,6 +97,23 @@ describe('Wavetable modulation matrix', () => {
     const routed = fxRoutePatch(defaultFx(), 20, 7, 12000);
     expect(wavetableCost({...modified, effects: defaultFx()}).us).toBe(wavetableCost({...base, effects: defaultFx()}).us);
     expect(wavetableCost({...modified, effects: routed}).us).toBe(wavetableCost({...base, effects: routed}).us + 3);
+  });
+  it('saves a sound as it plays: bypass is left out', () => {
+    const p = withMatrix(), cutoff = rackConnectionOf(20, 7), pedal = rackConnectionOf(24, 8);
+    p.modifiers[3] = {route: cutoff, source: S.Pedal, curve: 0, depth: 4000};
+    p.modifiers[4] = {route: pedal, source: S.TiltX, curve: 0, depth: 4000};
+    const preset = {...wavetablePreset('Baked', withBypass(p, P.Cutoff, S.Velocity, true)!.patch), effects: fxRoutePatch(defaultFx(), 24, 8, 9000),
+      bypassed: {'fx:20:7': 12000, [`p:${P.Sub}`]: 30000}};
+    const baked = bakedWavetable(preset);
+    expect(baked.routes.some(r => r.destination === P.Cutoff && r.source === S.Velocity)).toBe(false);
+    expect(baked.modifiers[1]).toEqual(unusedModifier());  // On the bypassed route.
+    expect(baked.modifiers[3]).toEqual(unusedModifier());  // On the bypassed FX connection.
+    expect(baked.modifiers[4].route).toBe(pedal);
+    expect(baked.modifiers[5].source).toBe(S.Lfo1);
+    expect('bypassed' in baked).toBe(false);
+    expect(validWavetable(baked)).toBe(true);
+    expect(bakedSound(preset)).toEqual(baked);
+    expect(bakedWavetable(baked)).toEqual(baked);
   });
   it('turns an earlier bypass record into bypassed routes', () => {
     const p = withMatrix(), old = {...JSON.parse(JSON.stringify(wavetablePreset('Old', {...p, modifiers: emptyMatrix().modifiers}))), format: 'hexboard.wavetable.v14',

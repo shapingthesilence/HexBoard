@@ -12,7 +12,7 @@ import {factoryWavetablePresets} from './wavetableSchema.ts';
 import {importDx7} from './dx7Import.ts';
 import {LibraryBulkActions} from '../../components/LibraryBulkActions.tsx';
 import {OrganizeLibraryItemDialog} from '../../components/OrganizeLibraryItemDialog.tsx';
-import {storedPreset,presetEngine,libraryFolder,readLibrary,putLibraryPreset,removeLibraryPreset,downloadPreset,downloadPresets,importPortablePreset,isPhysicalPreset,folderName,presetName,favoritesFilter,filterEntries,folderCounts,sameName,sameSoundName,browserSaveTarget,soundSignature,uniqueSoundName,type SoundPreset,type LibraryPreset} from './presetLibrary.ts';
+import {bakedSound,storedPreset,presetEngine,libraryFolder,readLibrary,putLibraryPreset,removeLibraryPreset,downloadPreset,downloadPresets,importPortablePreset,isPhysicalPreset,folderName,presetName,favoritesFilter,filterEntries,folderCounts,sameName,sameSoundName,browserSaveTarget,soundSignature,uniqueSoundName,type SoundPreset,type LibraryPreset} from './presetLibrary.ts';
 
 interface Link {browser?:string;device?:{slot:number;folder:string;medium:1|2}}
 /** `saved` is the fingerprint of the sound as it was last saved or loaded. */
@@ -34,8 +34,9 @@ function FolderChips({label,rows,folder,favorites,onFolder}:{label:string;rows:L
  </LibraryChips>;
 }
 
-/** `onUnsaved` reports whether the sound has changed since it was last saved or loaded, or never was. */
-export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy,onRename,onImportAsset,onUnsaved}:{onUnsaved?:(unsaved:boolean)=>void;preset:SoundPreset;client?:PhysicalSynthClient;disabled?:boolean;onLoad:(p:SoundPreset)=>Promise<void>;onDeviceLoad:(engine:number,name:string)=>Promise<void>;onBusy?:(v:boolean)=>void|Promise<void>;onRename:(name:string)=>void;onImportAsset?:(value:unknown)=>Promise<boolean>}){
+/** `onUnsaved` reports whether the sound has changed since it was last saved or loaded, or never was.
+ * `onSaved` runs after the editor's sound is saved: a save leaves out what is bypassed, and the editor drops it too. */
+export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy,onRename,onImportAsset,onUnsaved,onSaved}:{onUnsaved?:(unsaved:boolean)=>void;onSaved?:()=>void;preset:SoundPreset;client?:PhysicalSynthClient;disabled?:boolean;onLoad:(p:SoundPreset)=>Promise<void>;onDeviceLoad:(engine:number,name:string)=>Promise<void>;onBusy?:(v:boolean)=>void|Promise<void>;onRename:(name:string)=>void;onImportAsset?:(value:unknown)=>Promise<boolean>}){
  const engine=presetEngine(preset),label=engineName(engine),performance=usePerformance(),velocityEngine=usePerformanceVelocity();
  const [open,setOpen]=useState(false),[entries,setEntries]=useState<LibraryPreset[]>([]),[extra,setExtra]=useState<SoundPreset[]>([]),[identity,setIdentity]=useState(()=>readIdentity(engine)),[medium,setMedium]=useState<DeviceMedium>(0),[working,setWorking]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
  const [browserFolder,setBrowserFolder]=useState<string|null>(null),[browserQuery,setBrowserQuery]=useState(''),[factoryFolder,setFactoryFolder]=useState<string|null>(null),[factoryQuery,setFactoryQuery]=useState(''),[selected,setSelected]=useState<string[]>([]),[organizing,setOrganizing]=useState<LibraryPreset>(),[organizingDevice,setOrganizingDevice]=useState<DeviceRow>();
@@ -71,7 +72,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
  const run=(fn:()=>Promise<void>)=>void operation(fn);
  const mine=entries.filter(e=>presetEngine(e.preset)===engine),linked=mine.find(e=>e.id===link.browser);
  const factory:LibraryPreset[]=[...(engine===2?factoryPhysicalPresets:engine===7?factoryWavetablePresets:factoryClassicPresets.filter(p=>p.engine===engine)),...extra].map((p,i)=>({id:`factory-${i}`,preset:p,folder:'factoryBank' in p?p.factoryBank??'Factory':'Factory',favorite:false,updated:0}));
- const current=()=>storedPreset({...preset,performance,velocityEngine,name:presetName(preset.name)});
+ const current=()=>bakedSound(storedPreset({...preset,performance,velocityEngine,name:presetName(preset.name)}));
  // A device audition is only read back (with any PCM) when it is needed.
  const sound=async()=>pendingDevice.current&&client?storedPreset(await client.readSound(pendingDevice.current.name)):current();
  const refreshEntries=async()=>setEntries(await readLibrary());
@@ -97,7 +98,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
   const path=libraryFolder(folder),entry=await saveBrowser(p,path,asNew?undefined:link.browser);if(!entry)return;
   if(entry.preset.name!==p.name)onRename(entry.preset.name);
   updateIdentity({folder:path,link:{...link,browser:entry.id},saved:soundSignature(entry.preset)});
-  setNotice(`Saved “${entry.preset.name}” in this browser${isPhysicalPreset(p)&&p.sample.enabled?', including its sample':''}.`);saved('browser');
+  setNotice(`Saved “${entry.preset.name}” in this browser${isPhysicalPreset(p)&&p.sample.enabled?', including its sample':''}.`);saved('browser');onSaved?.();
  });
  const saveCurrentToHexBoard=()=>run(async()=>{
   if(!client)return;let p=current();
@@ -121,7 +122,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
   }
   const kept=replace,favorite=!!kept?.label.favorite;
   const r=await client.saveDevicePreset(p,kept?.id??base,{name:p.name,folder:path,favorite},storage,undefined,!kept);
-  updateIdentity({folder:path,link:{...link,device:{slot:r.slot,folder:path,medium:r.medium===2?2:1}},saved:soundSignature(p)});await library.refresh([folderOf(r.slot)]);setNotice(`Saved “${p.name}” to the HexBoard ${r.medium===2?'SD card':'internal flash'}.`);saved('device');
+  updateIdentity({folder:path,link:{...link,device:{slot:r.slot,folder:path,medium:r.medium===2?2:1}},saved:soundSignature(p)});await library.refresh([folderOf(r.slot)]);setNotice(`Saved “${p.name}” to the HexBoard ${r.medium===2?'SD card':'internal flash'}.`);saved('device');onSaved?.();
  });
  const loadLocal=async(p:SoundPreset)=>{await onLoad(p);if(client)await client.recallPerformance(p);else{publishPerformance(p.performance??defaultPerformance());publishPerformanceVelocity(p.velocityEngine??0);}};
  const loadBrowser=async(row:LibraryPreset)=>{pendingDevice.current=undefined;await loadLocal(storedPreset(row.preset));updateIdentity({folder:row.folder,link:{browser:row.id}});adoptLoaded();setNotice(`Loaded ${row.preset.name}.`);};
@@ -143,7 +144,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
  const replaceDevice=async(r:DeviceRow)=>{
   const p=await sound();if(!await askOverwrite(r.label.name,`HexBoard Library · ${folderName(r.label.folder)}`,p.name,false))return;
   await client!.saveDevicePreset(p,r.id,{name:p.name,folder:r.label.folder,favorite:r.label.favorite},r.medium,undefined,false);
-  updateIdentity({folder:r.label.folder,link:{...link,device:{slot:r.id,folder:r.label.folder,medium:r.medium}},...(pendingDevice.current?{}:{saved:soundSignature(p)})});await library.refresh([folderOf(r.id)]);setNotice(`Replaced ${r.label.name} on the HexBoard.`);saved('device');
+  updateIdentity({folder:r.label.folder,link:{...link,device:{slot:r.id,folder:r.label.folder,medium:r.medium}},...(pendingDevice.current?{}:{saved:soundSignature(p)})});await library.refresh([folderOf(r.id)]);setNotice(`Replaced ${r.label.name} on the HexBoard.`);saved('device');if(!pendingDevice.current)onSaved?.();
  };
  const favoriteDevice=async(r:DeviceRow)=>{
   const on=!r.label.favorite;if(on&&library.favorites.length>=deviceFavoriteLimit)throw Error(`The HexBoard already has ${deviceFavoriteLimit} favorites. Remove one before adding another.`);
@@ -200,7 +201,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
    saveHexBoard={{onClick:saveCurrentToHexBoard,disabled:disabled||working||!client,title:client?undefined:'Connect HexBoard Advanced to save on it'}}
    menu={<>
     <button type="button" disabled={disabled||working} onClick={()=>saveCurrentToBrowser(true)}>Save as new in Browser</button>
-    <button type="button" disabled={disabled||working} onClick={()=>run(()=>downloadPreset(current()))}>Export file</button>
+    <button type="button" disabled={disabled||working} onClick={()=>run(async()=>{await downloadPreset(current());onSaved?.();})}>Export file</button>
     <button type="button" disabled={disabled||working} onClick={()=>files.current?.click()}>Import files…</button>
    </>}/>
   {/* The library opens at page level so it looks the same from every editor. */}

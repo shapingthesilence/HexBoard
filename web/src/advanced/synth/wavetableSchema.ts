@@ -430,6 +430,17 @@ export function withRoute(p: WavetablePatch, destination: number, source: number
   const modifiers = depth ? p.modifiers : p.modifiers.map(m => m.source !== sourceCount && m.route === index ? unusedModifier() : m);
   return {patch: {...p, routes, modifiers}, index};
 }
+/** The sound as it plays, for saving (WavetableSynth::bakeBypass): bypass is a
+ * check while editing, so a bypassed route and its modifiers are left out, and
+ * so are modifiers on FX connections with no depth and the bypass record
+ * (muted layers keep their silent level). */
+export function bakedWavetable<T extends WavetablePatch & {bypassed?: BypassedRoutes; effects?: FxRack}>(p: T): T {
+  let next: WavetablePatch = p;
+  for (const r of p.routes) if (r.bypassed && routeInUse(r)) next = withRoute(next, r.destination, r.source, 0)!.patch;
+  if (p.effects) next = pruneRackModifiers(next, p.effects);
+  const {bypassed: _, ...baked} = {...p, routes: next.routes, modifiers: next.modifiers};
+  return baked as T;
+}
 /** Bypass a route, or bring it back; its depth and modifiers stay. */
 export function withBypass(p: WavetablePatch, destination: number, source: number, bypassed: boolean): {patch: WavetablePatch; index: number} | undefined {
   const index = p.routes.findIndex(r => r.source === source && r.destination === destination && routeInUse(r));

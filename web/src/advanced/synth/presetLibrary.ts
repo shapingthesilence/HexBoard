@@ -1,7 +1,7 @@
 import {validatePerformance,type PerformanceConfig} from './performanceSchema.ts';
 import {physicalPresetFromUnknown,defaultSample,type PhysicalPreset,type PhysicalVelocityEngine} from './schema.ts';
 import {classicFromUnknown,type ClassicPreset} from './classicSchema.ts';
-import {tableCrc,wavetableFromUnknown,wavetableFormat,type WavetablePreset} from './wavetableSchema.ts';
+import {bakedWavetable,tableCrc,wavetableFromUnknown,wavetableFormat,type WavetablePreset} from './wavetableSchema.ts';
 import {wavetableDraftKey} from './editorDraft.ts';
 import {exportTable,importTable,presetTable,putTable,tableReference} from './wavetable/library.ts';
 export type SoundPreset=(PhysicalPreset|ClassicPreset|WavetablePreset)&{performance?:PerformanceConfig;velocityEngine?:PhysicalVelocityEngine};
@@ -9,6 +9,13 @@ export const isWavetablePreset=(p:SoundPreset):p is WavetablePreset=>p.format===
 export const isPhysicalPreset=(p:SoundPreset):p is PhysicalPreset=>p.format==='hexboard.physical.v26';
 export const presetDraftKey=(engine:number)=>engine===7?wavetableDraftKey:engine<4?'hexboard.physical.draft.v1':`hexboard.advanced.${engine}.draft`;
 export interface LibraryPreset {id:string;folder:string;favorite:boolean;updated:number;preset:SoundPreset}
+/** A sound as it plays, for every save (browser, HexBoard, file): bypassed
+ * connections and muted layers are left out rather than saved bypassed. */
+export function bakedSound(p:SoundPreset):SoundPreset{
+ if(isWavetablePreset(p))return bakedWavetable(p);
+ if(isPhysicalPreset(p)&&p.bypassed){const {bypassed:_,...rest}=p;return rest;}
+ return p;
+}
 export const presetEngine=(p:SoundPreset):2|4|5|7=>isWavetablePreset(p)?7:p.format==='hexboard.advanced.v2'?p.engine:2;
 // Only the selected exciter owns a resident asset. Editing can retain an import
 // temporarily, but saving/loading a sound never carries an unused PCM buffer.
@@ -31,7 +38,7 @@ export function libraryEntry(value:unknown):LibraryPreset {
 const database='hexboard.advanced.presets.v1';
 function open():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{const r=indexedDB.open(database,1);r.onupgradeneeded=()=>{r.result.createObjectStore('presets',{keyPath:'id'});};r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(Error('Could not open the computer preset library.'));});}
 async function transaction<T>(store:'presets',mode:IDBTransactionMode,run:(s:IDBObjectStore)=>IDBRequest<T>):Promise<T>{const db=await open();try{return await new Promise<T>((resolve,reject)=>{const tx=db.transaction(store,mode),request=run(tx.objectStore(store));let value:T;request.onsuccess=()=>{value=request.result;};tx.oncomplete=()=>resolve(value);tx.onerror=tx.onabort=()=>reject(Error('Preset storage failed. Check available browser storage.'));});}finally{db.close();}}
-export const putLibraryPreset=(entry:LibraryPreset)=>transaction('presets','readwrite',s=>s.put(libraryEntry(entry)));
+export const putLibraryPreset=(entry:LibraryPreset)=>transaction('presets','readwrite',s=>s.put(libraryEntry({...entry,preset:bakedSound(entry.preset)})));
 export const removeLibraryPreset=(id:string)=>transaction('presets','readwrite',s=>s.delete(id));
 let legacyWavetables:Promise<void>|undefined;
 async function moveLegacyWavetables(){
@@ -53,7 +60,7 @@ export async function readLibrary():Promise<LibraryPreset[]>{
 }
 function download(data:unknown,name:string){const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=`${name.replace(/[^a-z0-9_-]/gi,'_')}.hexboard.json`;a.click();URL.revokeObjectURL(url);}
 async function portablePreset(value:unknown){
- const p=storedPreset(value);
+ const p=bakedSound(storedPreset(value));
  if(!isWavetablePreset(p)||!tableCrc(p))return p;
  const asset=await presetTable(tableCrc(p),p.table?.id);
  if(!asset)throw Error('Import the table into this browser before exporting a portable sound.');

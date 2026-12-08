@@ -46,7 +46,7 @@ import {type FxRack,fxSharedRow,fxShared,modulationRate, modulationSeconds} from
 import {
   P, S, Warp, curveWords, driveCustom, subNames, driveNames, unisonNames,bodyMotionNames,partialBase,partialField,modSettingCount, osc2Names, osc2IndependentTable, osc2LinkedTable, filterNames, filterHasAmount, filterGain, modulatable, option, optionValue, parameterCount,
   resonatorNames, tableCrc, routeDepth, routesUsed, sameWavetable, activeSource, transientNames, warpAmountDescription, warpNames, wavetableEngine,
-  wavetableParameters, wavetablePreset, wavetableSourceColors, matrixBase, curveBase, modifierKey, routeActive, routeInUse, withBypass, rackConnection, rackConnectionTarget, unusedModifier, type WavetableModifier, wavetableSourceShort, wavetableSourceIds, wavetableSources, withRoute, bipolarSource, pitchDepthSpan, sourceCount, type WavetablePreset,
+  wavetableParameters, wavetablePreset, wavetableSourceColors, matrixBase, curveBase, modifierKey, bakedWavetable, routeActive, routeInUse, withBypass, rackConnection, rackConnectionTarget, unusedModifier, type WavetableModifier, wavetableSourceShort, wavetableSourceIds, wavetableSources, withRoute, bipolarSource, pitchDepthSpan, sourceCount, type WavetablePreset,
 } from './wavetableSchema.ts';
 import {filterOpen, wavetableAmountActive, wavetableCapacityUs, wavetableCost, wavetableSourceCost, type WavetableStage} from './wavetableBudget.ts';
 import {DriveScope, FilterCurve, ResonatorPartials, SignalFlow, TableTerrain, UnisonField, WarpScope} from './WavetableVisuals.tsx';
@@ -468,6 +468,11 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
     }}>
     {importing&&<WavetableImporter initial={importing==='edit'?selectedTable:undefined} progress={activity} onClose={()=>setImporting(undefined)} onUse={useTable}/>}
     <PresetLibrary preset={preset} onUnsaved={setUnsaved} client={ready?client:undefined} disabled={busy}
+      onSaved={()=>{
+        // The save left out what is bypassed; the editor and the board drop it too.
+        const baked=bakedWavetable(preset);if(sameWavetable(baked,preset))return;
+        retainedDraft.current=true;setPreset(baked);edits.current.clear();queue('whole-patch',()=>client!.applyWavetable(baked));
+      }}
       onRename={name=>replacePreset(p=>({...p,name}))} onBusy={async busy=>{libraryBusy.current=busy;setLoading(busy);if(busy)await settle();}} onImportAsset={importPresetAsset}
       onLoad={async p=>{if(!isWavetablePreset(p))throw Error('Select the matching engine.');await apply(p);}}
       onDeviceLoad={async(engine,name)=>{

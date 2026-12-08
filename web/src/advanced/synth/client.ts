@@ -2,7 +2,7 @@ import { pagedLimits, residentLimits } from "./sampler/limits.mjs";
 import {type TuningGrid} from './wavetableIntervals.ts';
 import {SerialAudioUpload} from "./serialAudioUpload.ts";
 import {publishMeter} from './outputMeter.ts';
-import {isPhysicalPreset,isWavetablePreset,presetEngine,storedPreset,type SoundPreset} from './presetLibrary.ts';
+import {bakedSound,isPhysicalPreset,isWavetablePreset,presetEngine,storedPreset,type SoundPreset} from './presetLibrary.ts';
 import {presetTable,tableReference} from './wavetable/library.ts';
 import {samePhysicalSound} from './physicalHistory.ts';
 import {SynthRequestCancelledError} from "./requestError.ts";
@@ -170,7 +170,8 @@ export class PhysicalSynthClient {
   /** Save a sound to the HexBoard without loading it. The playing sound is saved
    * directly; any other sound goes through a staged save that restores the live sound. */
   async saveDevicePreset(preset:SoundPreset,slot:number,label:Omit<DevicePresetLabel,'engine'>,medium=0,progress?:(state:PresetCatalogState)=>void,create=false){
-    const p=storedPreset(preset),engine=presetEngine(p);
+    // Saved as it plays: the board leaves out what is bypassed too.
+    const p=bakedSound(storedPreset(preset)),engine=presetEngine(p);
     if(await this.devicePlays(p)&&(!p.performance||JSON.stringify((await this.performance()).config)===JSON.stringify(p.performance))&&
       (p.velocityEngine===undefined||p.velocityEngine===(await this.status()).preset.velocityEngine)){
       try{return await this.presetCatalog(create?4:1,slot,medium,progress,presetLabelBytes(engine,label));}
