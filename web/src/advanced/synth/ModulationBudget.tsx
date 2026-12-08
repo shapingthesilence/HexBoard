@@ -20,8 +20,13 @@ export function budgetNoticeStep(state:{at?:number;seen:number},message:string,u
  if(state.at===undefined||state.seen!==alerts)return {at:used,seen:alerts,clear:false};
  return used<state.at?{seen:alerts,clear:true}:{...state,clear:false};
 }
-/** Withdraws a "DSP budget full" notice with `clear` once the budget comes back down below where it was refused. */
+/** How long a "DSP budget full" notice stays: it speaks of the change just refused, not of later edits. */
+export const budgetNoticeMs=4500;
+/** Withdraws a "DSP budget full" notice with `clear` after `budgetNoticeMs`, or sooner once the budget comes back down
+ *  below where it was refused. Each new refusal shows it for the full time again. */
 export function useBudgetNoticeExpiry(message:string,used:number,alerts:number,clear:()=>void){
- const state=useRef<{at?:number;seen:number}>({seen:alerts});
+ const state=useRef<{at?:number;seen:number}>({seen:alerts}),latest=useRef(clear);latest.current=clear;
  useEffect(()=>{const next=budgetNoticeStep(state.current,message,used,alerts);state.current={at:next.at,seen:next.seen};if(next.clear)clear();},[message,used,alerts]);
+ const full=message.startsWith('DSP budget full');
+ useEffect(()=>{if(!full)return;const timer=setTimeout(()=>latest.current(),budgetNoticeMs);return()=>clearTimeout(timer);},[full,alerts,message]);
 }

@@ -171,7 +171,7 @@ Each target permits four sources, with 32 connections total. The small budget
 bar previews proposed additions. It fills along a fixed gradient: the engine's
 own colour for most of the bar, warming (toward the Strike handle's orange in
 Physical Strings, toward pink in Wavetable) and reaching red only at the very
-end, so a colour always marks the same share of the budget. It flashes with the status line when a change is refused; that notice clears once the budget comes back down. Reduce processing or remove an assignment when
+end, so a colour always marks the same share of the budget. It flashes with the status line when a change is refused; that notice clears after a few seconds, or sooner once the budget comes back down. Reduce processing or remove an assignment when
 it is full. Its estimate describes render work; Test DSP budget measures the
 complete patch on the board while muted.
 
