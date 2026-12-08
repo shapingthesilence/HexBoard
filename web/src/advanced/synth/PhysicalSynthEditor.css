@@ -487,15 +487,20 @@
 .physical-editor .modulation-budget{flex:0 0 100%;display:flex;align-items:center;gap:9px;font-size:10px;line-height:18px;min-width:0;border-top:1px solid var(--border);padding-top:3px;color:var(--text-soft)}
 .modulation-budget-track{position:relative;flex:1;height:5px;overflow:hidden;border-radius:4px;background:color-mix(in srgb,var(--text-soft) 18%,transparent);min-width:45px}
 /* One gradient spans the whole track and each layer reveals its own stretch of it, so a colour always means the same share of the budget:
-   the engine colour for most of the bar, warming through pink and reaching red only at the very end. The empty track carries a faint copy as a map. */
-.modulation-budget{--budget-hot:#d6409f;--budget-full:#d9334a;--budget-gradient:linear-gradient(90deg,var(--brand) 0%,var(--brand) 62%,color-mix(in oklch,var(--brand) 65%,var(--budget-hot)) 74%,color-mix(in oklch,var(--brand) 30%,var(--budget-hot)) 82%,var(--budget-hot) 89%,var(--budget-full) 100%)}
+   the engine colour for most of the bar, warming (pink by default) and reaching red only at the very end. The empty track carries a faint copy as a map. */
+.modulation-budget{--budget-hot:#d6409f;--budget-full:#d9334a;--budget-mid-1:color-mix(in oklch,var(--brand) 65%,var(--budget-hot));--budget-mid-2:color-mix(in oklch,var(--brand) 30%,var(--budget-hot));
+ --budget-gradient:linear-gradient(90deg,var(--brand) 0%,var(--brand) 62%,var(--budget-mid-1) 74%,var(--budget-mid-2) 82%,var(--budget-hot) 89%,var(--budget-full) 100%)}
 :root[data-theme="dark"] .modulation-budget{--budget-hot:#f067b8;--budget-full:#ff5a6a}
+/* Physical Strings warms toward the orange of its Strike handle. Blue and orange sit across the hue wheel, so the blue
+   brightens first and meets the orange in oklab rather than passing through green or olive. */
+.physical-editor.strings-editor .modulation-budget{--budget-hot:#d7ac68;--budget-full:#e0553a;--budget-lift:var(--brand);--budget-mid-1:var(--budget-lift);--budget-mid-2:color-mix(in oklab,var(--budget-lift) 40%,var(--budget-hot))}
+:root:not([data-theme="dark"]) .physical-editor.strings-editor .modulation-budget{--budget-lift:color-mix(in oklab,var(--brand) 60%,#fff)}
 .modulation-budget-track::before{content:"";position:absolute;inset:0;background:var(--budget-gradient);opacity:.16}
 .modulation-budget-track i{position:absolute;inset:0;background:var(--budget-gradient);transition:clip-path 100ms ease}
 .modulation-budget .budget-source{background:repeating-linear-gradient(120deg,color-mix(in srgb,var(--text) 55%,transparent) 0 2px,transparent 2px 4px),var(--budget-gradient)}
 .modulation-budget .budget-preview{opacity:.45}
 .modulation-budget[data-over] .budget-preview{background:var(--budget-full);opacity:.6}
-.modulation-budget[data-level=near] output{color:var(--budget-hot)}.modulation-budget[data-level=full] output,.modulation-budget[data-over] output{color:var(--budget-full)}
+.modulation-budget[data-level=near] output{color:color-mix(in oklab,var(--budget-hot) 75%,var(--text))}.modulation-budget[data-level=full] output,.modulation-budget[data-over] output{color:var(--budget-full)}
 .modulation-budget-track[data-flash]{animation:budget-flash .5s ease-in-out 4}
 @keyframes budget-flash{0%,100%{box-shadow:none;opacity:1}50%{box-shadow:0 0 0 3px color-mix(in srgb,var(--budget-full) 55%,transparent);opacity:.35}}
 .physical-editor .modulation-budget output{font-variant-numeric:tabular-nums;min-width:138px;text-align:right;white-space:nowrap}
