@@ -44,14 +44,19 @@ export function lfoPictureValues(shape:number,phase:number,unipolar:boolean,smoo
   let held=0;
   return Array.from({length:161},(_,i)=>{const at=i/160*cycles+start,w=shape===5?lfoRandomGlide(at,glide,Math.floor(start),unipolar?-1:0):lfoWave(shape,at),target=unipolar?.5+.5*w:w;held=i?held+(target-held)*alpha:alpha<1?0:target;return held;});
 }
-/** Random's Smoothing is glide: the part of each step spent easing from the
- * last value to the new one (Modulators::State::glided). The first step eases
- * in from `rest`. The picture's values are a fixed illustration; the board
- * draws new pseudo-random values for every note. */
+/** Random's Smoothing is glide (Modulators::RandomSteps::curve): it eases each
+ * step in from the last value over the first part of the step and blends
+ * toward a Catmull-Rom spline through the values, so at full Smoothing the
+ * curve keeps moving through each new value instead of pausing there like a
+ * wobbly sine. The first step starts from `rest`. The picture's values are a
+ * fixed illustration; the board draws new pseudo-random values for every note. */
 export function lfoRandomGlide(phase:number,glide:number,first=-Infinity,rest=0){
-  const n=Math.floor(phase),x=phase-n,to=lfoWave(5,n),from=n<=first?rest:lfoWave(5,n-1);
-  if(glide<=0||x>=glide)return to;
-  const t=x/glide;return from+(to-from)*t*t*(3-2*t);
+  const n=Math.floor(phase),x=phase-n,c=lfoWave(5,n),d=lfoWave(5,n+1);
+  const b=n<=first?rest:lfoWave(5,n-1),a=n-1<=first?rest:lfoWave(5,n-2);
+  if(glide<=0)return c;
+  const t=Math.min(1,x/glide),stepped=b+(c-b)*t*t*(3-2*t);
+  const spline=Math.max(-1,Math.min(1,b+.5*x*((c-a)+x*((2*a-5*b+4*c-d)+x*(3*(b-c)+d-a)))));
+  return stepped+(spline-stepped)*glide;
 }
 /** Random's glide as a fraction of each step. */
 export const lfoGlide=(word:number)=>word/65535;
