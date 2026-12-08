@@ -83,9 +83,14 @@
 .wavetable-editor .wt-sub-wave { flex: none; width: 56px; height: 24px; border-radius: 6px; background: var(--wt-scope); }
 .wavetable-editor .wt-sub-wave path { fill: none; stroke: var(--wt-trace); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
 .wavetable-editor .wt-keytrack { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; }
-.wavetable-editor .wt-keytrack svg { width: 22px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.3; }
-.wavetable-editor .wt-keytrack .wt-keytrack-black { fill: currentColor; stroke: none; }
-.wavetable-editor .wt-keytrack .wt-keytrack-slash { stroke: var(--danger, #d33); stroke-width: 2; }
+/* Five board keys. On, they fill from low to high like the pitch they follow; off, they stay empty and crossed out. */
+.wavetable-editor .wt-keytrack svg { width: 24px; height: 16px; overflow: visible; fill: currentColor; fill-opacity: 0; stroke: currentColor; stroke-width: 1; stroke-linejoin: round; }
+.wavetable-editor .wt-keytrack[aria-pressed="true"] path:nth-child(1) { fill-opacity: .15; }
+.wavetable-editor .wt-keytrack[aria-pressed="true"] path:nth-child(2) { fill-opacity: .35; }
+.wavetable-editor .wt-keytrack[aria-pressed="true"] path:nth-child(3) { fill-opacity: .55; }
+.wavetable-editor .wt-keytrack[aria-pressed="true"] path:nth-child(4) { fill-opacity: .78; }
+.wavetable-editor .wt-keytrack[aria-pressed="true"] path:nth-child(5) { fill-opacity: 1; }
+.wavetable-editor .wt-keytrack .wt-keytrack-slash { fill: none; stroke: var(--danger, #d33); stroke-width: 1.6; }
 .wavetable-editor .wt-keytrack[aria-pressed="true"] { border-color: var(--brand); color: var(--brand); }
 .wavetable-editor .wt-keytrack[aria-pressed="true"] .wt-keytrack-slash { display: none; }
 .wavetable-editor .wt-keytrack[aria-pressed="false"] { opacity: .7; }

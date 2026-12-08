@@ -166,8 +166,9 @@ routed to in the sound, including FX.
 Physical Strings shares a DSP budget across Velocity, Pressure, Release, tilt,
 Env, LFO, Joystick, Expression, sample loops and sound/FX processing.
 Each target permits four sources, with 32 connections total. The small budget
-bar previews proposed additions; it turns from green to yellow, orange and red
-as it fills, and flashes with the status line when a change is refused. Reduce processing or remove an assignment when
+bar previews proposed additions. It fills along a fixed gradient: the engine's
+own colour for most of the bar, warming through pink and reaching red only at
+the very end, so a colour always marks the same share of the budget. It flashes with the status line when a change is refused. Reduce processing or remove an assignment when
 it is full. Its estimate describes render work; Test DSP budget measures the
 complete patch on the board while muted.
 
