@@ -144,7 +144,9 @@ the knobs it already modulates and fades the rest.
 Source rings show depth and direction; a white dot shows the combined value.
 Drag a ring, or the source chip under the knob, to change that route's depth.
 Click a chip (or right-click/long-press a ring) for exact depth, **Invert** and
-**Remove**. With a chip focused, arrow keys adjust depth and Delete removes it.
+**Remove**. In that menu, drag the depth number up or down like a chip, click it
+to type, or use the chevrons beside it for one step (Shift for ten). With a chip
+focused, arrow keys adjust depth and Delete removes it.
 A knob with several modulations shows one chip at a time and a colored dot for
 each source above it: click a dot to choose which modulation the chip edits. A
 route you have just added is the one shown. In Wavetable the source at the top

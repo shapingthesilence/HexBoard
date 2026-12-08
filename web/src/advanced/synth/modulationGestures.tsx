@@ -117,6 +117,48 @@ export function KnobRoutes({ routes, target, prefer, selected, onSelect, format,
   </div>;
 }
 
+/** A connection's depth: drag it up or down like a route chip, click to type, arrow keys or the chevrons for one unit
+ * (Shift for ten). Nothing is selected when the menu opens. `span` units cover the whole range (100 for percent). */
+export function DepthField({ depth, span, unit, onDepth, onEnter }: { depth: number; span: number; unit: string; onDepth: (depth: number) => void; onEnter: () => void }) {
+  const shown = (d: number) => { const v = d / 65536 * span; return String(span === 100 ? Math.round(v) : Math.round(v * 10) / 10); };
+  const [text, setText] = useState(shown(depth));
+  useEffect(() => setText(shown(depth)), [depth, span]);
+  const input = useRef<HTMLInputElement>(null), drag = useRef<{ y: number; depth: number; moved: boolean } | undefined>(undefined);
+  const unitStep = 65536 / span, nudge = (sign: number, coarse: boolean) => onDepth(clampDepth(depth + sign * unitStep * (coarse ? 10 : 1)));
+  const commit = () => {
+    const n = Number(text.trim().replace(/^\+/, ""));
+    if (text.trim() !== "" && Number.isFinite(n) && String(n) !== shown(depth)) onDepth(clampDepth(n / span * 65536)); else setText(shown(depth));
+  };
+  return <div className="depth-field"><span aria-hidden="true">Depth</span>
+    <input ref={input} type="text" inputMode="decimal" aria-label={`Depth in ${unit === "%" ? "percent" : unit === "¢" ? "cents" : unit}`} value={text}
+      title="Drag up or down to change · click to type · Shift for finer steps"
+      onChange={e => setText(e.target.value)} onBlur={commit}
+      onKeyDown={e => {
+        if (e.key === "Enter") { commit(); onEnter(); }
+        else if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); nudge(e.key === "ArrowUp" ? 1 : -1, e.shiftKey); }
+      }}
+      onPointerDown={e => {
+        if (e.button !== 0 || document.activeElement === e.currentTarget) return;
+        e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); drag.current = { y: e.clientY, depth, moved: false };
+      }}
+      onPointerMove={e => {
+        const d = drag.current; if (!d) return;
+        const dy = d.y - e.clientY; if (!d.moved && Math.abs(dy) < 3) return;
+        d.moved = true; onDepth(clampDepth(d.depth + routeDepthStep(dy, e.shiftKey)));
+      }}
+      onPointerUp={e => {
+        const d = drag.current; drag.current = undefined; if (!d || d.moved) return;
+        const el = e.currentTarget; el.focus(); const end = el.value.length; el.setSelectionRange(end, end);
+      }}
+      onPointerCancel={() => { drag.current = undefined; }}/>
+    <span className="depth-field-unit">{unit}</span>
+    <span className="depth-field-steps">
+      <button type="button" aria-label="Increase depth" title="Up one · Shift for ten" onClick={e => nudge(1, e.shiftKey)}><svg viewBox="0 0 12 7" aria-hidden="true"><path d="M1.5 5.5 6 1.5l4.5 4"/></svg></button>
+      <button type="button" aria-label="Decrease depth" title="Down one · Shift for ten" onClick={e => nudge(-1, e.shiftKey)}><svg viewBox="0 0 12 7" aria-hidden="true"><path d="M1.5 1.5 6 5.5l4.5-4"/></svg></button>
+    </span>
+  </div>;
+}
+
 /** Small route options popover opened from a chip or ring. Depth is typed as
  * percent of the knob's range, or in the knob's own unit when `span` gives how
  * many of them the whole range covers (cents on a pitch knob). `title` reads
@@ -126,22 +168,14 @@ export function RouteMenu({ title, color, depth, x, y, span = 100, unit = "%", b
   title: string; color: string; depth: number; x: number; y: number; span?: number; unit?: string; bypassed?:boolean; onBypass?:()=>void; replacements?:{id:number;label:string}[]; onReplace?:(source:number)=>void; onDepth: (depth: number) => void; onClose: () => void; children?: ReactNode;
 }) {
   const root = useRef<HTMLDivElement>(null), close = useRef(onClose); close.current = onClose;
-  const shown = (d: number) => { const v = d / 65536 * span; return String(span === 100 ? Math.round(v) : Math.round(v * 10) / 10); };
-  const [text, setText] = useState(shown(depth));
   const [height, setHeight] = useState(210);
-  useEffect(() => setText(shown(depth)), [depth, span]);
   useLayoutEffect(() => { const h = root.current?.offsetHeight; if (h && h !== height) setHeight(h); });
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); close.current(); } };
     const outside = (e: PointerEvent) => { if (!(e.target instanceof Node && root.current?.contains(e.target))) close.current(); };
     document.addEventListener("keydown", key, true); document.addEventListener("pointerdown", outside, true);
-    root.current?.querySelector<HTMLInputElement>("input[type=number]")?.select();
     return () => { document.removeEventListener("keydown", key, true); document.removeEventListener("pointerdown", outside, true); };
   }, []);
-  const commit = () => {
-    const n = Number(text);
-    if (Number.isFinite(n) && String(n) !== shown(depth)) onDepth(clampDepth(n / span * 65536));
-  };
   const arrow = title.indexOf(" → "), sourceName = arrow < 0 ? title : title.slice(0, arrow), target = arrow < 0 ? "" : title.slice(arrow + 3);
   return <div ref={root} className="route-menu" role="dialog" aria-label={`${title} route`} data-wide={children ? true : undefined}
     style={{ left: Math.max(4, Math.min(x, window.innerWidth - (children ? 330 : 210))), top: Math.max(4, Math.min(y, window.innerHeight - height - 4)), borderColor: color }}>
@@ -152,7 +186,7 @@ export function RouteMenu({ title, color, depth, x, y, span = 100, unit = "%", b
           {replacements.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
         </select><span aria-hidden="true">→</span><span>{target}</span></strong>
       : <strong>{title}</strong>}
-    <label>Depth<input type="number" min={-span} max={span} step={span === 100 ? 1 : .1} value={text} onChange={e => setText(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === "Enter") { commit(); onClose(); } }}/>{unit}</label>
+    <DepthField depth={depth} span={span} unit={unit} onDepth={onDepth} onEnter={onClose}/>
     {children}
     <div className="route-menu-actions">{onBypass&&<button type="button" aria-pressed={!!bypassed} onClick={onBypass}>{bypassed?'Enable':'Bypass'}</button>}<button type="button" onClick={() => onDepth(-depth)}>Invert</button><button type="button" className="danger" onClick={() => { onDepth(0); onClose(); }}>Remove</button></div>
   </div>;

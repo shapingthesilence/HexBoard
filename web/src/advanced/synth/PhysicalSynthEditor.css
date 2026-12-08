@@ -540,6 +540,16 @@
 .route-menu { position:fixed; z-index:120; display:grid; gap:7px; width:190px; box-sizing:border-box; padding:9px; color:var(--text); background:var(--surface-raised); border:1px solid var(--border-strong); border-left-width:3px; border-radius:8px; box-shadow:0 8px 24px #0008; font-size:11px; }
 .route-menu label { display:flex; align-items:center; gap:6px; }
 .route-menu input { width:58px; }
+/* Depth: drag the number like a route chip, click to type. The chevrons are spaced apart with no button face, so each is easy to hit. */
+.route-menu .depth-field { display:flex; align-items:center; gap:6px; }
+.route-menu .depth-field input { width:52px; text-align:right; font-variant-numeric:tabular-nums; cursor:ns-resize; touch-action:none; }
+.route-menu .depth-field input:focus { cursor:text; }
+.route-menu .depth-field-unit { min-width:1ch; color:var(--text-soft); }
+.route-menu .depth-field-steps { display:flex; flex-direction:column; gap:6px; margin-left:2px; }
+.route-menu .depth-field-steps button { flex:none; display:grid; place-items:center; width:24px; height:13px; min-height:0; padding:0; border:0; background:none; box-shadow:none; color:var(--text-soft); cursor:pointer; }
+.route-menu .depth-field-steps button:hover { color:var(--text); background:none; }
+.route-menu .depth-field-steps button:active { color:var(--brand); }
+.route-menu .depth-field-steps svg { width:12px; height:7px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
 .route-menu .route-menu-actions { display:flex; gap:6px; }
 .route-menu[data-wide] { width:326px; }
 .route-menu .route-menu-title { display:flex; align-items:center; gap:6px; min-width:0; }
