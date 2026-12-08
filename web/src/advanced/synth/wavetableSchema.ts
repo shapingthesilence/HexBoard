@@ -184,6 +184,14 @@ export interface WavetableRoute {source: number; destination: number; depth: num
 export interface WavetableModifier {route: number; source: number; curve: number; depth: number}
 export interface WavetablePatch {parameters: number[]; mod: [number[], number[]]; routes: WavetableRoute[]; modifiers: WavetableModifier[]; curves: number[][]}
 export const unusedModifier = (): WavetableModifier => ({route: 0, source: sourceCount, curve: 0, depth: 0});
+/** Starting shapes for a modifier's curve (source in, share of the effect
+ * out), and a new sound's Curves 1-4 (WavetableSynth::initial). */
+export const matrixCurvePresets: {name: string; nodes: CurveNode[]}[] = [
+  {name: 'Late', nodes: [{x: 1, y: 1, bend: .7}]},
+  {name: 'Early', nodes: [{x: 1, y: 1, bend: -.7}]},
+  {name: 'S-curve', nodes: [{x: .5, y: .5, bend: .6}, {x: 1, y: 1, bend: -.6}]},
+  {name: 'Threshold', nodes: [{x: .45, y: 0, bend: 0}, {x: .55, y: 1, bend: 0}, {x: 1, y: 1, bend: 0}]},
+];
 /** A sound with no modifiers and four straight curves, as every sound before schema 17. */
 export const emptyMatrix = (): Pick<WavetablePatch, 'modifiers' | 'curves'> => ({modifiers: Array.from({length: modifierCount}, unusedModifier), curves: Array.from({length: matrixCurveCount}, straightCurve)});
 export const modifierKey = (m: WavetableModifier) => (m.route & 63) | m.source << 6 | m.curve << 10 | (m.route >> 6) << 13;
@@ -291,7 +299,8 @@ export function initialWavetable(): WavetablePatch {
   const nums=[1,689,1351,8933],dens=[1,250,250,1000],weights=[19661,22937,14418,8519],decays=[65535,45875,29491,18350],pans=[27852,42925,17367,53411];
   for(let j=0;j<4;++j)parameters.splice(partialBase(j),7,0,32768,nums[j],dens[j],weights[j],decays[j],pans[j]);
   parameters.splice(P.WarpCurve,2*curveWords,...straightCurve(),...straightCurve());
-  return {parameters,mod:[[...defaultMod],[...defaultMod]],routes,...emptyMatrix()};
+  // A new sound's curves start as the four presets; older sounds keep straight ones.
+  return {parameters,mod:[[...defaultMod],[...defaultMod]],routes,...emptyMatrix(),curves:matrixCurvePresets.map(c=>curveWordsOf(c.nodes))};
 }
 function validTableRef(value:unknown):{id:string;name:string}|undefined {if(value===undefined)return undefined;const v=value as {id?:unknown;name?:unknown};if(!v||typeof v.id!=='string'||!v.id||v.id.length>100||typeof v.name!=='string'||!v.name||v.name.length>80)throw Error('Invalid table reference.');return {id:v.id,name:v.name};}
 /** Mirrors WavetableSynth::retireIntervalUnits: v10 and earlier units and stacks

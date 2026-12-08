@@ -40,8 +40,14 @@ describe('Wavetable modulation matrix', () => {
     expect(validWavetable(cleared)).toBe(true);
     expect(withRoute(p, P.Cutoff, S.Velocity, -500)!.patch.modifiers[1].source).toBe(S.Pressure);
   });
+  it('starts a new sound with the four preset curves, like the firmware', () => {
+    const fresh = initialWavetable();
+    expect(fresh.curves.map(c => c.slice(0, 1 + 3 * c[0]))).toEqual([[1, 65535, 65535, 55705], [1, 65535, 65535, 9831],
+      [2, 32768, 32768, 52428, 65535, 65535, 13108], [3, 29491, 0, 32768, 36044, 65535, 32768, 65535, 65535, 32768]]);
+    expect(validWavetable(fresh)).toBe(true);
+  });
   it('scales a route like the firmware', () => {
-    const plain = initialWavetable();
+    const plain = {...initialWavetable(), ...emptyMatrix()};
     for (const x of [0, .3, 1, -.6]) {
       expect(modifierScale(plain, {route: 0, source: S.Velocity, curve: 0, depth: 0}, x)).toBe(1);
       expect(modifierScale(plain, {route: 0, source: S.Velocity, curve: 0, depth: modifierUnity}, x)).toBeCloseTo(x, 6);

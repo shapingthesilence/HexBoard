@@ -1,20 +1,13 @@
 import {useState} from 'react';
-import {CurveEditor, type CurvePreset} from './CurveEditor.tsx';
+import {CurveEditor} from './CurveEditor.tsx';
 import {SynthPopover} from './SynthPopover.tsx';
 import {effectTypes, fxRow, fxShared, fxSharedRow, fxSourceCount, fxSourceIds, fxTargetIds, type FxRack} from './schema.ts';
 import {
-  activeSource, curveAt, matrixCurveCount, modifierCount, modifierUnity, rackConnection, rackInputTarget, rackSourceOf, routeInUse, sourceCount,
+  activeSource, curveAt, matrixCurveCount, matrixCurvePresets, modifierCount, modifierUnity, rackConnection, rackInputTarget, rackSourceOf, routeInUse, sourceCount,
   unusedModifier, wavetableParameters, wavetableRackSource, wavetableSourceColors, wavetableSources,
   type WavetableModifier, type WavetablePatch,
 } from './wavetableSchema.ts';
 
-/** Starting shapes for a modifier's curve: source in, share of the effect out. */
-export const matrixCurvePresets: CurvePreset[] = [
-  {name: 'Late', nodes: [{x: 1, y: 1, bend: .7}]},
-  {name: 'Early', nodes: [{x: 1, y: 1, bend: -.7}]},
-  {name: 'S-curve', nodes: [{x: .5, y: .5, bend: .6}, {x: 1, y: 1, bend: -.6}]},
-  {name: 'Threshold', nodes: [{x: .45, y: 0, bend: 0}, {x: .55, y: 1, bend: 0}, {x: 1, y: 1, bend: 0}]},
-];
 const percent = (depth: number) => Math.round(depth / modifierUnity * 100);
 const signed = (value: number) => `${value > 0 ? '+' : ''}${value}%`;
 const voiceChoices = wavetableSources.flatMap((name, id) => activeSource(id) && name ? [{id, name}] : []);

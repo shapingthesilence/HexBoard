@@ -3,7 +3,7 @@ import {describe, expect, it, vi} from 'vitest';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {factoryAttackSamples, AttackEncoding} from './wavetableAttack.ts';
-import {P, S, partialBase, wavetableParameters, effectiveWavetable, factoryWavetablePresets, initialWavetable, option, optionValue, routeKey, routesUsed, sourceCount, validWavetable, wavetableFromUnknown, wavetableFromWords, wavetablePreset, wavetableWords, withRoute, wordCount, editCount, wavetableFormat, wavetableDefaultFx, defaultFilterGain, driveCurve, driveGain, driveMakeup, Warp, warpNames, subNames, driveNames, driveCustom, curveAt, curveNodesOf, curveWordsOf, straightCurve, curveWords, warpShape, resonanceQ, resonanceFromLinear, defaultResonance, openResonance, modulatable as canModulate, parameterCount} from './wavetableSchema.ts';
+import {P, S, emptyMatrix, partialBase, wavetableParameters, effectiveWavetable, factoryWavetablePresets, initialWavetable, option, optionValue, routeKey, routesUsed, sourceCount, validWavetable, wavetableFromUnknown, wavetableFromWords, wavetablePreset, wavetableWords, withRoute, wordCount, editCount, wavetableFormat, wavetableDefaultFx, defaultFilterGain, driveCurve, driveGain, driveMakeup, Warp, warpNames, subNames, driveNames, driveCustom, curveAt, curveNodesOf, curveWordsOf, straightCurve, curveWords, warpShape, resonanceQ, resonanceFromLinear, defaultResonance, openResonance, modulatable as canModulate, parameterCount} from './wavetableSchema.ts';
 import {wavetableCapacityUs, wavetableCost, filterOpen} from './wavetableBudget.ts';
 import {defaultFx} from './schema.ts';
 import {fxRoutePatch} from './fxRouting.ts';
@@ -268,7 +268,8 @@ it('recalls v10 interval units and stacks as ratio + cents', () => {
 
 it('upgrades v8 presets while preserving the sound and saves explicit zero controls', () => {
   // A plain sound with a mono default attack: what a v8 file could hold.
-  const plain = wavetableFromUnknown(JSON.parse(JSON.stringify(wavetablePreset('Grain Keys', initialWavetable()))));
+  // Sounds from before the matrix load with straight curves.
+  const plain = wavetableFromUnknown(JSON.parse(JSON.stringify(wavetablePreset('Grain Keys', {...initialWavetable(), ...emptyMatrix()}))));
   const factory = {...plain, attack: factoryAttackSamples.find(a => a.encoding === AttackEncoding.Mono32)!, parameters: plain.parameters.map((v, i) => i === P.TransientShape ? optionValue(P.TransientShape, 3) : v)};
   const attack = {name:factory.attack!.name,frames:factory.attack!.frames.filter((_,i)=>!(i&1))};
   const crc = sampleChecksum(attack.frames), parameters = [...factory.parameters];
