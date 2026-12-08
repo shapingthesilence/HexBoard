@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from "react";
+import { writeStoredText } from "../../editor/autosave.ts";
 import { HistoryIcon } from "./HistoryIcon";
 import { SynthProgress } from "./SynthProgress.tsx";
 import { OutputMeter } from "./OutputMeter.tsx";
@@ -115,4 +116,18 @@ export function SynthHeader({ name, detail, activity, message, failed, flash = 0
       {children}
     </div>
   </header>;
+}
+
+const expressionHiddenKey = "hexboard.advanced.expression.hidden";
+const readExpressionHidden = () => { try { return localStorage.getItem(expressionHiddenKey) === "1"; } catch { return false; } };
+/** The live Expression meters, which fold down to their title with the − button. The choice is kept in this browser
+ * for every engine, and folded meters stop following the preview. */
+export function ExpressionPanel({ className, disabled, children }: { className: string; disabled?: boolean; children: ReactNode }) {
+  const [hidden, setHidden] = useState(readExpressionHidden);
+  const toggle = () => setHidden(was => { const next = !was; try { writeStoredText(localStorage, expressionHiddenKey, next ? "1" : "0"); } catch { /* This visit still follows the choice. */ } return next; });
+  return <fieldset className={`${className} expression-fold`} disabled={disabled} data-folded={hidden || undefined}>
+    <legend><span>Expression</span><button type="button" className="panel-fold" aria-expanded={!hidden} aria-label={hidden ? "Show the expression meters" : "Hide the expression meters"} title={hidden ? "Show" : "Hide"} onClick={toggle}>
+      <svg viewBox="0 0 10 10" aria-hidden="true">{hidden ? <path d="M2 5h6M5 2v6"/> : <path d="M2 5h6"/>}</svg></button></legend>
+    {!hidden && children}
+  </fieldset>;
 }

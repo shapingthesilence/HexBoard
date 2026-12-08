@@ -116,7 +116,7 @@
 
 /* Side column */
 .wavetable-editor .wt-side { display: grid; gap: 8px; position: sticky; top: 56px; }
-.wavetable-editor .wt-expression { display: grid; gap: 3px; }
+.wavetable-editor .wt-expression { display: grid; gap: 3px; align-self: start; }
 .wavetable-editor .wt-expression .source-meter { grid-template-columns: 62px 1fr 34px; }
 .wavetable-editor .wt-meter-label { border-left: 3px solid; padding-left: 4px; color: var(--text-soft); }
 .wavetable-editor .wt-budget-note { margin: 0; }

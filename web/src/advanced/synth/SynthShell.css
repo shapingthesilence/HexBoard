@@ -50,3 +50,9 @@
   .physical-editor .synth-header p span[data-pulse], .physical-editor .synth-header p[data-waiting] { animation: none; }
   .physical-editor .synth-header button.synth-start[data-waiting] { animation: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 55%, transparent); }
 }
+/* Expression panel fold: a small − / + beside its title; folded, only the title row remains. */
+.physical-editor .expression-fold > legend { display: flex; align-items: center; gap: 6px; }
+.physical-editor .expression-fold .panel-fold { display: inline-grid; place-items: center; width: 18px; height: 18px; min-height: 0; padding: 0; border: 1px solid var(--border-strong); border-radius: 5px; background: transparent; color: var(--text-soft); cursor: pointer; }
+.physical-editor .expression-fold .panel-fold:hover { color: var(--text); border-color: var(--brand); }
+.physical-editor .expression-fold .panel-fold svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.physical-editor .expression-fold[data-folded] { padding-bottom: 2px; }

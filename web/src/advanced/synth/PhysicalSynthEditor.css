@@ -78,9 +78,8 @@
 .physical-editor .performance-grid { grid-template-columns: minmax(150px,.8fr) minmax(420px,2fr) minmax(180px,1fr); margin-top: 8px; }
 .physical-editor .knob-bank { display: flex; flex-wrap: wrap; justify-content: space-around; gap: 2px; }
 .physical-editor .monitor-grid { grid-template-columns: 2fr 1fr; margin-top: 8px; }
-.physical-editor .expression-panel { display: grid; grid-template-columns: repeat(3,minmax(100px,1fr)) 90px; align-items: center; gap: 4px 10px; }
-.physical-editor .expression-panel .panel-note { grid-column: 1 / 4; margin: 0; }
-.physical-editor .expression-panel > .physical-control { grid-column: 4; grid-row: 1 / 3; }
+.physical-editor .expression-panel { display: grid; grid-template-columns: repeat(4,minmax(100px,1fr)); align-items: center; gap: 4px 10px; }
+.physical-editor .expression-panel .panel-note { grid-column: 1 / -1; margin: 0; }
 .physical-editor .source-meter { display: grid; grid-template-columns: auto 1fr 24px; gap: 4px; align-items: center; font-size: 9px; }
 .physical-editor meter { width: 100%; height: 10px; accent-color: var(--brand); }
 /* Expression meters fill in their source's colour, matching its chip and routes. */

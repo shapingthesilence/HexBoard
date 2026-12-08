@@ -55,7 +55,7 @@ import {EffectPower} from './FxRackEditor.tsx';
 import './PhysicalSynthEditor.css';
 import './SynthIdentity.css';
 import './WavetableSynthEditor.css';
-import {SynthHeader, ModulationToolbar, SoundHistory, SoundSyncButtons, boardState, engineNames, historyKey, routeCount, tiltDegrees} from './SynthShell.tsx';
+import {SynthHeader, ModulationToolbar, ExpressionPanel, SoundHistory, SoundSyncButtons, boardState, engineNames, historyKey, routeCount, tiltDegrees} from './SynthShell.tsx';
 
 // Browser storage can be unavailable (private windows, tests); nothing here depends on it.
 const stored = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -719,10 +719,10 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
             previewSource:i=>i===7?S.Joystick:i===8?S.Pedal:i===9?S.Spring:i===11?S.Lfo2:i,
             finish:()=>{if(!locked)setTool('value');},focus:()=>setSourceEditor(undefined)}}/>
         </div>
-        <fieldset className="wt-expression"><legend>Expression</legend>
+        <ExpressionPanel className="wt-expression">
           <PreviewNote>{(key, held) => <p className="panel-note">{client && ready ? key == null ? 'Play a key to see its pressure.' : `Key ${key} · ${held ? 'held' : 'released'}` : 'Offline preview'}</p>}</PreviewNote>
           {wavetableSources.map((label, i) => !label ? null : <div className="source-meter" key={label} style={{'--meter-color': wavetableSourceColors[i]} as CSSProperties}><span className="wt-meter-label" style={{borderColor: wavetableSourceColors[i]}}>{wavetableSourceShort[i]}</span><PreviewSource id={i}>{value => <><meter aria-label={`${label} meter`} min={bipolarSource(i, preset) ? -1 : 0} max={1} value={value}/><output aria-live="off">{i === S.TiltX || i === S.TiltY ? tiltDegrees(value) : `${Math.round(value * 100)}%`}</output></>}</PreviewSource></div>)}
-        </fieldset>
+        </ExpressionPanel>
 
       </aside>
     </div>

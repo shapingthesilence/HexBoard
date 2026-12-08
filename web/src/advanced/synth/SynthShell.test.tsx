@@ -1,6 +1,6 @@
 import {describe, expect, it} from 'vitest';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {SoundSyncButtons, SynthHeader} from './SynthShell.tsx';
+import {ExpressionPanel, SoundSyncButtons, SynthHeader} from './SynthShell.tsx';
 import {KnobRoutes} from './modulationGestures.tsx';
 
 describe('engine header', () => {
@@ -60,5 +60,12 @@ describe('loading the sound from the HexBoard', () => {
     expect(unsaved).toContain('⚠');expect(unsaved).toContain('aria-expanded="false"');expect(unsaved).toContain('it asks before replacing it');
     // The question itself opens on the click.
     expect(unsaved).not.toContain('role="alertdialog"');
+  });
+});
+
+describe('expression panel', () => {
+  it('shows its meters under a title with a button that folds them away', () => {
+    const html = renderToStaticMarkup(<ExpressionPanel className="wt-expression"><meter aria-label="Velocity meter"/></ExpressionPanel>);
+    expect(html).toContain('Expression');expect(html).toContain('aria-expanded="true"');expect(html).toContain('Hide the expression meters');expect(html).toContain('Velocity meter');
   });
 });
