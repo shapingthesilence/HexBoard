@@ -31,7 +31,7 @@ export function CurveEditor({title, words, presets = [], note, across, up, disab
   };
   const starts = nodes.map((_, i) => i ? nodes[i - 1] : {x: 0, y: 0, bend: 0});
   return <SynthPopover title={title} className="curve-popover" onClose={onClose}>
-    <div className="curve-presets"><button type="button" disabled={disabled} onClick={() => onChange(straightCurve())}>Straight</button>{presets.map(p => <button type="button" key={p.name} disabled={disabled} onClick={() => commit(p.nodes)}>{p.name}</button>)}<span>{nodes.length}/{curveNodes} points</span></div>
+    <div className="curve-presets"><button type="button" disabled={disabled} onClick={() => onChange(straightCurve())}>Linear</button>{presets.map(p => <button type="button" key={p.name} disabled={disabled} onClick={() => commit(p.nodes)}>{p.name}</button>)}<span>{nodes.length}/{curveNodes} points</span></div>
     <svg ref={svg} className="curve-plot" viewBox={`0 0 ${size} ${size}`} role="group" aria-label={`${title} · drag points and bends`}
       onDoubleClick={e => { if (disabled || (e.target as Element).closest('[data-node],[data-bend]')) return; const p = point(e); add(p.x, p.y); }}>
       <rect className="curve-frame" x={pad} y={pad} width={span} height={span} rx="4"/>

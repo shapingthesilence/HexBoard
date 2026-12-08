@@ -11,6 +11,7 @@ import {AssetStorageSelector} from "./AssetStorageSelector.tsx";
 import {LayersPicture,SubWave,WaveIcon,IntervalControls,PartialsDialog,PartialsPicture,ratioChoices} from './WavetableIntervalControls.tsx';
 import {CurveEditor,type CurvePreset} from './CurveEditor.tsx';
 import {ModulationMatrix} from './ModulationMatrix.tsx';
+import {CurveSelect, ModifierList, newModifier} from './ConnectionEditor.tsx';
 import {bipolar,bodyPartials,unisonPitches,customBody,defaultTuning,type TuningGrid} from './wavetableIntervals.ts';
 import {MonoControls} from './MonoControls.tsx';
 import {PresetLibrary} from './PresetLibrary.tsx';
@@ -46,7 +47,7 @@ import {type FxRack,fxSharedRow,fxShared,modulationRate, modulationSeconds} from
 import {
   P, S, Warp, curveWords, driveCustom, subNames, driveNames, unisonNames,bodyMotionNames,partialBase,partialField,modSettingCount, osc2Names, osc2IndependentTable, osc2LinkedTable, filterNames, filterHasAmount, filterGain, modulatable, option, optionValue, parameterCount,
   resonatorNames, tableCrc, routeDepth, routesUsed, sameWavetable, activeSource, transientNames, warpAmountDescription, warpNames, wavetableEngine,
-  wavetableParameters, wavetablePreset, wavetableSourceColors, matrixBase, curveBase, modifierKey, bakedWavetable, routeActive, routeInUse, withBypass, rackConnection, rackConnectionTarget, unusedModifier, type WavetableModifier, wavetableSourceShort, wavetableSourceIds, wavetableSources, withRoute, bipolarSource, pitchDepthSpan, sourceCount, type WavetablePreset,
+  wavetableParameters, wavetablePreset, wavetableSourceColors, matrixBase, curveBase, modifierKey, rackConnectionOf, matrixCurvePresets, bakedWavetable, routeActive, routeInUse, withBypass, rackConnection, rackConnectionTarget, unusedModifier, type WavetableModifier, wavetableSourceShort, wavetableSourceIds, wavetableSources, withRoute, bipolarSource, pitchDepthSpan, sourceCount, type WavetablePreset,
 } from './wavetableSchema.ts';
 import {filterOpen, wavetableAmountActive, wavetableCapacityUs, wavetableCost, wavetableSourceCost, type WavetableStage} from './wavetableBudget.ts';
 import {DriveScope, FilterCurve, ResonatorPartials, SignalFlow, TableTerrain, UnisonField, WarpScope, type FlowPower} from './WavetableVisuals.tsx';
@@ -96,6 +97,8 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
   useEffect(()=>{void listTables().then(setTables).catch(()=>undefined);},[]);
   useEffect(()=>{let disposed=false;setSelectedTable(undefined);if(preset.table)void getTable(preset.table.id).then(t=>{if(!disposed)setSelectedTable(t);}).catch(error=>{if(!disposed)fail(error);});return()=>{disposed=true;};},[preset.table?.id]);
   const [attackOpen,setAttackOpen]=useState(false),[curveOpen,setCurveOpen]=useState<'warp'|'drive'>(),[matrixOpen,setMatrixOpen]=useState(false);
+  // A matrix curve opened from a knob's route popup.
+  const [curveDrawing,setCurveDrawing]=useState<number>();
   const [partsOpen,setPartsOpen]=useState(false),[activePart,setActivePart]=useState<number>(),[tuning,setTuning]=useState<TuningGrid>(defaultTuning);
   const p = preset.parameters;
   const bypassEdit:BypassEdit={routes:preset.bypassed,update:change=>{retainedDraft.current=true;setPreset(x=>withBypassed(x,change));}};
@@ -124,7 +127,10 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
   /** Modulation depth on a pitch knob reads as the pitch it swings; elsewhere as percent of the range. */
   const depthText = (id: number, depth: number) => { const span = pitchDepthSpan(id); return span ? isPitchOffset(id) ? pitchOffsetText(depth / 65536 * span, semitones) : signedCents(depth / 65536 * span) : depthPercent(depth); };
   const depthEntry = (id: number) => pitchDepthSpan(id) ? eitherParser(readoutParser(d => depthText(id, d), -65536, 65536), depthParser) : depthParser;
-  const fail = (error: unknown) => { const text = synthErrorMessage(error); if (alive.current && text !== undefined) { setFailed(true); setMessage(text); } };
+  // Each refusal or error flashes the status line (and the meter for the DSP budget), so it is noticed.
+  const [alerts, setAlerts] = useState(0), [budgetAlerts, setBudgetAlerts] = useState(0);
+  const notify = (text: string) => { setFailed(true); setMessage(text); setAlerts(n => n + 1); if (text.startsWith('DSP budget full')) setBudgetAlerts(n => n + 1); };
+  const fail = (error: unknown) => { const text = synthErrorMessage(error); if (alive.current && text !== undefined) notify(text); };
 
   useAutosave(() => store(draftKey, preset), [preset]);
   useEffect(() => preview.configure(preset, !!client && ready, previewPressure), [preview, preset, client, ready, previewPressure]);
@@ -235,7 +241,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
     if (!onDevice) return;
     if (modeChanged) void loadOnDevice(next, false); else queue('mono', () => client!.monoSettings(mono));
   };
-  const canUse=(next:WavetablePreset)=>{const before=wavetableCost(preset).us,after=wavetableCost(next).us;if(after>wavetableCapacityUs&&after>before){setFailed(true);setMessage('DSP budget full. Reduce voices or effects before adding this feature.');return false;}return true;};
+  const canUse=(next:WavetablePreset)=>{const before=wavetableCost(preset).us,after=wavetableCost(next).us;if(after>wavetableCapacityUs&&after>before){notify('DSP budget full. Reduce voices or effects before adding this feature.');return false;}return true;};
   const setFields=(fields:Record<number,number>)=>{
     const custom=Object.keys(fields).some(id=>partialField(Number(id))>=0)||(fields[P.Resonator]!==undefined&&option(P.Resonator,fields[P.Resonator])===3);
     const base=custom?customBody(preset):preset,parameters=[...base.parameters];for(const [id,value] of Object.entries(fields))parameters[Number(id)]=value;
@@ -248,36 +254,54 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
     bodyPartials({...preset,parameters}).forEach((part,j)=>part.forEach((value,field)=>{values[partialBase(j)+field]=value;}));
     setFields(values);
   };
+  /** The layers with a switch and no mode of their own, and the level a silent one comes in at. */
+  const layerGroups:number[][]=[[P.Osc1Level],[P.Osc2Level,P.PhaseMod],[P.Noise,P.Transient],[P.Sub]];
+  const layerDefaults:Record<number,number>={[P.Osc1Level]:65535,[P.Osc2Level]:32768,[P.Transient]:30000,[P.Sub]:32768};
+  const layerMuted=(ids:number[])=>Object.keys(preset.bypassed??{}).some(key=>ids.some(id=>key===`p:${id}`||key.startsWith(`m:${id}:`)));
+  /** Bring a switched-off layer back: its levels and the modulation on them return. */
+  const unmuteLayer=(ids:number[],start:WavetablePreset)=>{
+    let work=start;const bypassed={...work.bypassed??{}};
+    for(const key of Object.keys(bypassed)){
+      const [kind,id,source]=key.split(':'),target=Number(id);
+      if(!ids.includes(target)||(kind!=='p'&&kind!=='m'))continue;
+      if(kind==='p'){if(!work.parameters[target])work.parameters[target]=bypassed[key];}
+      else{const routed=withBypass(work,target,Number(source),false);if(routed)work={...work,...routed.patch};}
+      delete bypassed[key];
+    }
+    return {...work,bypassed:Object.keys(bypassed).length?bypassed:undefined};
+  };
+  const commitWhole=(next:WavetablePreset)=>{
+    if(!canUse(next))return;
+    retainedDraft.current=true;setPreset(next);edits.current.clear();queue('whole-patch',()=>client!.applyWavetable(next));
+  };
   /** A/B switch for a layer that has no mode of its own: off sends its levels and
-   * the modulation on them as zero and keeps both with the sound; on puts them back. */
+   * the modulation on them as zero and keeps both with the sound; on puts them
+   * back. Switching on a silent layer brings it in at a useful level. */
   const layerPower=(ids:number[],active:boolean)=>{
-    const kept=preset.bypassed??{};
-    const muted=Object.keys(kept).some(key=>ids.some(id=>key===`p:${id}`||key.startsWith(`m:${id}:`)));
-    // A layer that is already silent has nothing to switch: it shows off and waits for a level.
-    return {on:!muted&&active,disabled:!muted&&!active,toggle:()=>{
-      const bypassed={...kept};let work:WavetablePreset={...preset,parameters:[...preset.parameters]};
-      // Its routes are bypassed, keeping their depths and modifiers; the
-      // record marks the ones the switch bypassed, so it brings back only those.
-      if(!muted){
+    const muted=layerMuted(ids);
+    return {on:!muted&&active,toggle:()=>{
+      let work:WavetablePreset={...preset,parameters:[...preset.parameters]};
+      if(muted)work=unmuteLayer(ids,work);
+      else if(!active){const id=ids.find(i=>layerDefaults[i]!==undefined)!;work.parameters[id]=layerDefaults[id];}
+      else{
+        // Its routes are bypassed, keeping their depths and modifiers; the
+        // record marks the ones the switch bypassed, so it brings back only those.
+        const bypassed={...preset.bypassed??{}};
         for(const id of ids)if(work.parameters[id]){bypassed[`p:${id}`]=work.parameters[id];work.parameters[id]=0;}
         work.routes=work.routes.map(r=>{
           if(!ids.includes(r.destination)||!routeActive(r))return r;
           bypassed[`m:${r.destination}:${r.source}`]=r.depth;return {...r,bypassed:true};
         });
-      }else for(const key of Object.keys(bypassed)){
-        const [kind,id,source]=key.split(':'),target=Number(id);
-        if(!ids.includes(target)||(kind!=='p'&&kind!=='m'))continue;
-        if(kind==='p'){if(!work.parameters[target])work.parameters[target]=bypassed[key];}
-        else{const routed=withBypass(work,target,Number(source),false);if(routed)work={...work,...routed.patch};}
-        delete bypassed[key];
+        work={...work,bypassed};
       }
-      const next={...work,bypassed:Object.keys(bypassed).length?bypassed:undefined};
-      if(!canUse(next))return;
-      retainedDraft.current=true;setPreset(next);edits.current.clear();queue('whole-patch',()=>client!.applyWavetable(next));
+      commitWhole(work);
     }};
   };
   const setParameter = (id:number,input:number)=>{
     if(partialField(id)>=0||(id===P.Resonator&&option(P.Resonator,input)===3)){setFields({[id]:input});return;}
+    // Turning up a level on a switched-off layer switches it back on, at the new level.
+    const layer=input>0?layerGroups.find(ids=>ids.includes(id)&&layerMuted(ids)):undefined;
+    if(layer){const work=unmuteLayer(layer,{...preset,parameters:[...preset.parameters]});work.parameters[id]=input;commitWhole(work);return;}
     const next={...preset,parameters:preset.parameters.map((v,i)=>i===id?input:v)};if(!canUse(next))return;
     retainedDraft.current=true;setPreset(next);queue(`p${id}`,()=>client!.editWavetable(id,input));
   };
@@ -311,13 +335,13 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
   const setRoute = (destination: number, from: number, depth: number) => {
     const bodyEdit=partialField(destination)>=0&&option(P.Resonator,preset.parameters[P.Resonator])!==3;
     const result = withRoute(bodyEdit?customBody(preset):preset, destination, from, depth);
-    if (!result) { setFailed(true); setMessage("DSP budget full. Reduce modulation or another stage first."); return false; }
+    if (!result) { notify("DSP budget full. Reduce modulation or another stage first."); return false; }
     if (result.index < 0) return true;
     if (!canUse({...preset,...result.patch})) return false;
     retainedDraft.current = true; setPreset(x => ({...x,parameters:result.patch.parameters,routes: result.patch.routes,modifiers: result.patch.modifiers}));
     const route = result.patch.routes[result.index] ?? {source:sourceCount,destination:0,depth:0};
     if(bodyEdit){edits.current.clear();queue('whole-patch',()=>client!.applyWavetable({...preset,...result.patch}));return true;}
-    queue(`r${result.index}`, () => client!.routeWavetable(result.index, route.source, route.destination, route.depth, route.bypassed));
+    queue(`r${result.index}`, () => client!.routeWavetable(result.index, route.source, route.destination, route.depth, route.bypassed, route.curve ?? 0));
     return true;
   };
   /** Bypass a route or bring it back: its depth and modifiers stay with it. */
@@ -326,7 +350,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
     if (!result || !canUse({...preset, ...result.patch})) return false;
     retainedDraft.current = true; setPreset(x => ({...x, routes: result.patch.routes}));
     const route = result.patch.routes[result.index];
-    queue(`r${result.index}`, () => client!.routeWavetable(result.index, route.source, route.destination, route.depth, route.bypassed));
+    queue(`r${result.index}`, () => client!.routeWavetable(result.index, route.source, route.destination, route.depth, route.bypassed, route.curve ?? 0));
     return true;
   };
 
@@ -336,12 +360,60 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
     const next = {...preset, modifiers: preset.modifiers.map((m, i) => i === index ? modifier : m)};
     if (!canUse(next)) return false;
     retainedDraft.current = true; setPreset(x => ({...x, modifiers: x.modifiers.map((m, i) => i === index ? modifier : m)}));
+    queueModifier(index, modifier);
+    return true;
+  };
+  const queueModifier = (index: number, modifier: WavetableModifier) => {
     const at = matrixBase + 2 * index, key = modifierKey(modifier), depth = modifier.depth + 32768;
     queue(`x${index}`, async () => {
       if (modifier.source === sourceCount) { await client!.editWavetable(at + 1, depth); await client!.editWavetable(at, key); }
       else { await client!.editWavetable(at, key); await client!.editWavetable(at + 1, depth); }
     });
+  };
+  /** Another source takes over a connection, with its depth, bypass and modifiers. */
+  const swapRouteSource = (target: number, from: number, to: number) => {
+    const index = preset.routes.findIndex(r => r.destination === target && r.source === from && routeInUse(r)), route = preset.routes[index];
+    if (!route || !modulatable(target, to)) return false;
+    const patch = {...preset, routes: preset.routes.map((r, i) => i === index ? {...r, source: to} : r)};
+    if (!canUse(patch)) return false;
+    retainedDraft.current = true; setPreset(patch);
+    queue(`r${index}`, () => client!.routeWavetable(index, to, target, route.depth, route.bypassed, route.curve ?? 0));
     return true;
+  };
+  /** How a connection reads its source: linearly (0) or through matrix curve n. */
+  const setRouteCurve = (target: number, source: number, curve: number) => {
+    const index = preset.routes.findIndex(r => r.destination === target && r.source === source && routeInUse(r)), route = preset.routes[index];
+    if (!route || (route.curve ?? 0) === curve) return;
+    const {curve: _, ...plain} = route, next = {...preset, routes: preset.routes.map((r, i) => i === index ? (curve ? {...plain, curve} : plain) : r)};
+    if (!canUse(next)) return;
+    retainedDraft.current = true; setPreset(next);
+    queue(`r${index}`, () => client!.routeWavetable(index, route.source, route.destination, route.depth, route.bypassed, curve));
+  };
+  /** The same for an FX connection: its depth (or its bypassed depth) and its modifiers move to the new source. */
+  const swapFxSource = (parameter: number, from: number, to: number) => {
+    const depth = fxRouteDepth(preset.effects, parameter, from), was = rackConnectionOf(parameter, from), now = rackConnectionOf(parameter, to);
+    if (was < 0 || now < 0) return;
+    const effects = depth ? fxRoutePatch(fxRoutePatch(preset.effects, parameter, from, 0), parameter, to, depth) : preset.effects;
+    const moved = preset.modifiers.flatMap((m, i) => m.source !== sourceCount && m.route === was ? [i] : []);
+    const modifiers = preset.modifiers.map((m, i) => moved.includes(i) ? {...m, route: now} : m), next = {...preset, effects, modifiers};
+    if (!canUse(next)) return;
+    retainedDraft.current = true; setPreset(next);
+    if (depth) queue('fx', () => client!.effects(effects)); else fxBypass.move(parameter, from, to);
+    for (const i of moved) queueModifier(i, modifiers[i]);
+  };
+  /** A connection's depth from the matrix; a bypassed FX connection keeps its new depth for when it comes back. */
+  const setFxDepth = (parameter: number, source: number, depth: number) => {
+    if (fxBypass.depth(parameter, source)) { fxBypass.set(parameter, source, depth); return; }
+    const effects = fxRoutePatch(preset.effects, parameter, source, depth), after = wavetableCost({...preset, effects});
+    if (!after.fits && after.us > cost.us) { notify('DSP budget full. Reduce modulation or another stage first.'); return; }
+    setEffects(effects);
+  };
+  /** Modifiers in use: their connection exists, active or bypassed. */
+  const modifierLive = (m: WavetableModifier) => {
+    if (m.source === sourceCount) return false;
+    if (m.route < rackConnection) return routeInUse(preset.routes[m.route]);
+    const {parameter, source} = rackConnectionTarget(m.route);
+    return !!(fxRouteDepth(preset.effects, parameter, source) || fxBypass.depth(parameter, source));
   };
   /** A modifier curve, a few words at a time like the warp and drive curves. */
   const setMatrixCurve = (curve: number, words: number[]) => {
@@ -378,7 +450,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
     const routes = preset.routes.filter(r => r.destination === id && routeActive(r)).map(r => ({label: wavetableSources[r.source], i: r.source, depth: r.depth, color: wavetableSourceColors[r.source], bipolar: bipolarSource(r.source, preset)}));
     const shownRoutes=wavetableSourceIds.flatMap(i=>{
       const route=preset.routes.find(r=>r.destination===id&&r.source===i&&routeInUse(r));
-      return route?[{i,label:wavetableSources[i],color:wavetableSourceColors[i],depth:route.depth,bypassed:!!route.bypassed}]:[];
+      return route?[{i,label:wavetableSources[i],color:wavetableSourceColors[i],depth:route.depth,bypassed:!!route.bypassed,curve:route.curve}]:[];
     });
     const full = modulating && !canDrop(id,source);
     const value = modulating ? routeDepth(preset, id, source) : p[id];
@@ -398,7 +470,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
         text={modulating ? depthText(id, value) : describe(value)} parse={modulating ? depthEntry(id) : readoutParser(describe)}
         disabled={busy || full || (tool === 'modulate' && !canRoute)}
         onCommit={v => typedStep(() => { if (!modulating) { setParameter(id, v); return; } setRoute(id, source, v); if (!locked) setTool('value'); })}/></>;}}</PreviewValues>
-      <KnobRoutes routes={shownRoutes.map(r => ({i: r.i, short: wavetableSourceShort[r.i], label: r.label, color: r.color, depth: r.depth,bypassed:r.bypassed}))} target={label} prefer={source}
+      <KnobRoutes routes={shownRoutes.map(r => ({i: r.i, short: wavetableSourceShort[r.i], label: r.label, color: r.color, depth: r.depth,bypassed:r.bypassed,curve:r.curve}))} target={label} prefer={source}
         selected={routeFocus[id]} onSelect={i => setRouteFocus(f => f[id] === i ? f : {...f, [id]: i})}
         format={pitchDepthSpan(id) ? d => depthText(id, d) : undefined} disabled={busy} onDepth={(i, d) => { setRoute(id, i, d); }} onMenu={menu}/>
     </div>;
@@ -418,9 +490,9 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
   const attackShape = option(P.TransientShape, p[P.TransientShape]), attackFollows = option(P.AttackPlayback, p[P.AttackPlayback]) === 1;
   const auditionCurrentAttack = () => {
     const custom = attackShape === 3 ? preset.attack : undefined, encoding = custom?.encoding ?? 0;
-    if (attackShape === 3 && !custom) { setFailed(true); setMessage('Import an attack sample to hear it.'); return; }
+    if (attackShape === 3 && !custom) { notify('Import an attack sample to hear it.'); return; }
     void auditionAttack(custom ? pcmChannels(custom.frames, attackChannels(encoding)) : [builtInAttack(attackShape)], custom ? attackSampleRate(encoding) : 44100, attackPlaybackRatio(p[P.AttackPitch], attackFollows, attackShape))
-      .catch(() => { setFailed(true); setMessage('This browser could not play the preview.'); });
+      .catch(() => notify('This browser could not play the preview.'));
   };
   const copies = option(P.Unison, p[P.Unison]) + 1, warpMode = option(P.WarpMode, p[P.WarpMode]), resonator = option(P.Resonator, p[P.Resonator]);
   const warpCurve = useMemo(() => p.slice(P.WarpCurve, P.WarpCurve + curveWords), [p.slice(P.WarpCurve, P.WarpCurve + curveWords).join()]);
@@ -489,15 +561,14 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
     <PerformanceRow transport={transport} disabled={busy} voiceControls={<MonoControls value={preset.mono ?? defaultMono()} disabled={busy} onChange={setMono}/>}/><ControllerControls transport={transport} disabled={busy} onState={preview.setController}/>
 
     <ModulationToolbar history={<SoundHistory canUndo={canUndo} canRedo={canRedo} disabled={busy} onUndo={() => restore('undo')} onRedo={() => restore('redo')}/>}
-      editingValues={tool === 'value'} onEditValues={() => { setTool('value'); setLocked(false); setSourceEditor(undefined); }}
       sources={wavetableSources.map((label, i) => !label ? null : <ModSourceButton key={label} label={label} color={wavetableSourceColors[i]} pressed={tool === 'modulate' && source === i} locked={locked && tool === 'modulate' && source === i}
         title={i < S.Env1 ? modSourceHelp(i) : label} editorOpen={sourceEditor === i} count={routeCount(preset.routes.filter(r => r.source === i && r.depth).length+rackRouteCount(preset.effects,toRackSource(i)))} events={{...dragBind(i), onPointerEnter: () => setBudgetSource(i), onPointerLeave: () => setBudgetSource(undefined), onFocus: () => setBudgetSource(i), onBlur: () => setBudgetSource(undefined)}}
         onSelect={lock => { if (dragged()) return; if (sourceClickTool(tool === 'modulate' && source === i, lock) === 'value') { setTool('value'); setLocked(false); setSourceEditor(undefined); return; } setSource(i); setLocked(lock || (locked && tool === 'modulate')); setTool('modulate'); setSourceEditor(v => v === i ? v : undefined); }}
         onEditor={(i >= S.Env1 && i <= S.Lfo2) || i === S.TiltX || i === S.TiltY || i === S.Spring ? () => { setSourceEditor(v => v === i ? undefined : i); } : undefined}/>)}
-      tools={<button type="button" className="matrix-open" aria-pressed={matrixOpen} disabled={busy} title="Every connection in the sound, and other sources that scale them" onClick={() => setMatrixOpen(true)}>Matrix</button>}
+      tools={<button type="button" className="matrix-open" aria-pressed={matrixOpen} disabled={busy} title="Every connection in the sound, and other sources that scale them" onClick={() => setMatrixOpen(true)}><svg viewBox="0 0 14 14" aria-hidden="true"><rect x="0" y="0" width="4" height="4" rx="1"/><rect x="5" y="0" width="4" height="4" rx="1"/><rect x="10" y="0" width="4" height="4" rx="1"/><rect x="0" y="5" width="4" height="4" rx="1"/><rect x="5" y="5" width="4" height="4" rx="1"/><rect x="10" y="5" width="4" height="4" rx="1"/><rect x="0" y="10" width="4" height="4" rx="1"/><rect x="5" y="10" width="4" height="4" rx="1"/><rect x="10" y="10" width="4" height="4" rx="1"/></svg>Matrix</button>}
       hint={hint}
       budget={<><ModulationBudget label="DSP budget" capacity={wavetableCapacityUs} used={cost.us} connections={routesUsed(preset)} projected={hoverCost}
-        contribution={budgetSource !== undefined ? wavetableSourceCost(preset, budgetSource) : undefined} blocked={!cost.fits ? 'Over budget · may drop audio' : undefined}/>
+        contribution={budgetSource !== undefined ? wavetableSourceCost(preset, budgetSource) : undefined} blocked={!cost.fits ? 'Over budget · may drop audio' : undefined} flash={budgetAlerts}/>
         <small title="Fitted to measured 8-voice workloads. The board refuses changes that exceed the budget.">8 voices + 2 tails · estimated</small></>}>
       {sourceEditor !== undefined && <ModSourceEditor source={sourceEditor === S.TiltX || sourceEditor === S.TiltY ? sourceEditor : sourceEditor === S.Env1 || sourceEditor === S.Env2 ? 5 : 6} title={wavetableSources[sourceEditor].replace('Env ', 'Envelope ')} settings={preset.mod[editorBank]}
         spring={sourceEditor === S.Spring ? {settings: springSettings(preset.effects), live: S.Spring, onChange: (setting, value) => setEffects(springPatch(preset.effects, setting, value))} : undefined}
@@ -506,7 +577,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
         renderControl={(id, label) => <div className="mod-source-control"><span>{label}</span><Knob label={label} value={preset.mod[editorBank][id]} disabled={busy} onChange={v => setModSetting(editorBank, id, Math.round(v))}/><KnobValue label={label} text={modText(id, preset.mod[editorBank][id], Math.round(preset.mod[editorBank][9] / 13107) === 5)} disabled={busy} parse={readoutParser(v => modText(id, v))} onCommit={v => typedStep(() => setModSetting(editorBank, id, v))}/></div>}/>}
     </ModulationToolbar>
 
-    <SynthHeader name={engineNames[wavetableEngine]} detail={`Stereo · ${preset.table?.name??(tableCrc(preset)?'Custom':'Basic Shapes')} table`} activity={activity} message={message} failed={failed}
+    <SynthHeader flash={alerts} name={engineNames[wavetableEngine]} detail={`Stereo · ${preset.table?.name??(tableCrc(preset)?'Custom':'Basic Shapes')} table`} activity={activity} message={message} failed={failed}
       away={away} busy={busy} storage={<AssetStorageSelector client={client??undefined} disabled={busy}/>}
       state={boardState({connected: !!transport, away, ready, deviceState: device?.state, playingThis: playing})}
       hint={playing ? 'Edits apply on the next audio block.' : undefined}
@@ -522,15 +593,19 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
     <datalist id="wt-ratio-choices">{ratioChoices.map(([v,name])=><option key={v} value={v} label={name}/>)}</datalist>
     {attackOpen&&<SampleEditor progress={progress} options={{maxWords:maxAttackWords,rate:attackRate,stereo:true,looping:false,title:'Wavetable attack',previewLabel:'Preview in synth',gain:false,fadeIn:0,hint:'Choose a pluck, breath, key click or any short hit'}} sample={{...defaultSample(),name:preset.attack?.name??'',frames:preset.attack?.frames??[],channels:attackChannels(preset.attack?.encoding??0),rate:attackSampleRate(preset.attack?.encoding??0),gain:p[P.Transient]||30000}} onApply={sample=>useAttack(sample)} onPreview={sample=>useAttack(sample,true)} onClose={()=>setAttackOpen(false)}/>}
     {matrixOpen&&<ModulationMatrix patch={preset} rack={preset.effects} fxHeld={fxBypass.depth} disabled={busy} routeText={depthText} onModifier={setModifier} onCurve={setMatrixCurve}
+      canRoute={modulatable} onRouteDepth={(target,from,d)=>{setRoute(target,from,d);}} onRouteSource={swapRouteSource} onRouteCurve={setRouteCurve} onFxDepth={setFxDepth} onFxSource={swapFxSource}
       onRouteBypass={setRouteBypass} onFxBypass={(parameter,source,bypassed)=>{
         // The rack is shared by every engine and keeps no bypass of its own:
         // the depth waits in the sound's record and the board gets zero. The
         // connection's modifiers stay on the board.
         const held=fxBypass.depth(parameter,source),depth=bypassed?fxRouteDepth(preset.effects,parameter,source):held;
         const next=fxRoutePatch(preset.effects,parameter,source,bypassed?0:held);
-        if(!bypassed){const after=wavetableCost({...preset,effects:next});if(!after.fits&&after.us>cost.us){setFailed(true);setMessage('DSP budget full. Reduce modulation or another stage first.');return;}}
+        if(!bypassed){const after=wavetableCost({...preset,effects:next});if(!after.fits&&after.us>cost.us){notify('DSP budget full. Reduce modulation or another stage first.');return;}}
         setEffects(next);fxBypass.set(parameter,source,bypassed?depth:0);
       }} onClose={()=>setMatrixOpen(false)}/>}
+    {curveDrawing!==undefined&&<CurveEditor title={`Curve ${curveDrawing+1}`} words={preset.curves[curveDrawing]} presets={matrixCurvePresets} disabled={busy} across="Source" up="Share of the effect"
+      note="Connections and modifiers set to this curve read their source through it. Linear reads the source as it is; a bipolar source (tilt, LFO, joystick) uses the same curve on either side."
+      onChange={words=>setMatrixCurve(curveDrawing,words)} onClose={()=>setCurveDrawing(undefined)}/>}
     {curveOpen==='warp'&&<CurveEditor title="Warp curve" words={warpCurve} presets={warpCurvePresets} disabled={busy} across="Position in the cycle" up="Part of the wave played"
       note="A straight line plays the cycle as it is. Where the curve is steep the wave is squeezed (brighter); where it is flat the wave is held." onChange={words=>setCurve(P.WarpCurve,words)} onClose={()=>setCurveOpen(undefined)}/>}
     {curveOpen==='drive'&&<CurveEditor title="Drive curve" words={driveCurve} presets={driveCurvePresets} disabled={busy} across="Level in" up="Level out"
@@ -574,16 +649,20 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
           <PreviewValues ids={[P.Detune,P.Width,P.FrameSpread,P.EdgeBlend,P.Coarse,P.Fine,P.BeatRate]}>{([detune,width,spread,blend,coarse,fine,beat]) => {const values=p.map(v=>v/65535);for(const [id,v] of [[P.Detune,detune],[P.Coarse,coarse],[P.Fine,fine],[P.BeatRate,beat]])values[id]=v;return <UnisonField blend={blend} copies={copies} width={width} spread={spread} pitches={unisonPitches(preset,tuning,values)}/>;}}</PreviewValues>
           {choice(P.UnisonMode,unisonNames,'Unison mode')}<div className="knob-bank">{option(P.UnisonMode,p[P.UnisonMode])===1?control(P.BeatRate):control(P.Detune)}{control(P.Width)}{control(P.FrameSpread)}{control(P.EdgeBlend)}</div>{choice(P.PhaseMode,['Random','Reset','Evenly spread'],'Start phase')}<p className="panel-note">Copies spread evenly around the played note; Frame spread fans them across neighbouring frames. Start phase applies to new notes. Reset strengthens the attack; evenly spread can thin the sound at very low detune.</p>
         </>)}
-        {stage('layers', 'Layers', attackAndNoiseActive || subActive, <>
-          <div className="wt-layer"><h4>{powerSwitch('Attack & noise', layersPower)}Attack &amp; noise</h4>
+        <div className="wt-column">
+        {stage('layers', 'Attack & noise', attackAndNoiseActive, <>
+          <div className="wt-layer">
             <div className="wt-layer-row"><select aria-label="Attack sample" disabled={busy} value={option(P.TransientShape,p[P.TransientShape])===3?'custom':String(option(P.TransientShape,p[P.TransientShape]))} onChange={e=>chooseAttack(e.target.value)}>{transientNames.slice(0,3).map((name,i)=><option key={name} value={i}>{name}</option>)}{preset.attack&&<option value="custom">{preset.attack.name}</option>}<optgroup label="Textures">{factoryAttackSamples.slice(0,3).map((sample,i)=><option key={sample.name} value={`sample:${i}`}>{sample.name}</option>)}</optgroup><optgroup label="Recordings · CC0">{factoryAttackSamples.slice(3).map((sample,i)=><option key={sample.name} value={`sample:${i+3}`}>{sample.name}</option>)}</optgroup><option value="import">Import audio…</option></select><button type="button" disabled={busy} onClick={()=>setAttackOpen(true)}>{preset.attack?'Edit…':'Import…'}</button></div>
             <div className="wt-layer-picture"><LayersPicture shape={option(P.TransientShape,p[P.TransientShape])} frames={option(P.TransientShape,p[P.TransientShape])===3?preset.attack?.frames:undefined} level={p[P.Transient]/65535} noise={p[P.Noise]/65535}/>
               <button type="button" className="wt-audition" aria-label="Hear the attack on its own" title={`Hear the attack on its own through this computer, ${attackFollows?'as it plays on middle C':'at its fixed pitch'}. Use it to tune Pitch by ear.`} onClick={auditionCurrentAttack}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4.5" height="6.5" rx="1.6"/><rect x="16.5" y="14" width="4.5" height="6.5" rx="1.6"/></svg></button></div>
-            {choice(P.AttackPlayback,['Fixed pitch','Follow note'],'Attack playback')}
+            <button type="button" className="wt-keytrack" aria-pressed={attackFollows} disabled={busy} title={attackFollows?'Key tracking on: the attack follows the note you play. Click to play it at one pitch on every key.':'Key tracking off: the attack plays at one pitch on every key. Click to follow the note you play.'} onClick={()=>setParameter(P.AttackPlayback,optionValue(P.AttackPlayback,attackFollows?0:1))}><svg viewBox="0 0 24 16" aria-hidden="true"><rect x="1" y="1" width="22" height="14" rx="2"/><path d="M7 1v14M12 1v14M17 1v14"/><path className="wt-keytrack-black" d="M5 1h4v8H5zM15 1h4v8h-4z"/><path className="wt-keytrack-slash" d="M2 15 22 1"/></svg>Key tracking</button>
             <div className="knob-bank">{control(P.Transient,'Attack level')}{control(P.AttackPitch,'Pitch')}{control(P.Noise)}</div>
-            <small>{attackFollows?(attackShape===3?'Follows the note you play, taking the sample as recorded at middle C. Pitch transposes it.':'Follows the note you play. Pitch transposes it.'):'Plays at the same pitch on every key. Pitch transposes it.'}</small></div>
-          <div className="wt-layer wt-sub"><h4>{powerSwitch('Sub', subPower)}Sub</h4><div className="wt-layer-row"><div className="source-tabs wt-choice wt-wave-choice" role="radiogroup" aria-label="Sub shape">{subNames.map((name, i) => <button type="button" role="radio" key={name} aria-label={name} title={name} aria-checked={option(P.SubShape, p[P.SubShape]) === i} aria-pressed={option(P.SubShape, p[P.SubShape]) === i} disabled={busy} onClick={() => setParameter(P.SubShape, optionValue(P.SubShape, i))}><WaveIcon shape={i}/></button>)}</div><SubWave shape={option(P.SubShape,p[P.SubShape])} level={p[P.Sub]/65535}/></div><IntervalControls label="Sub" parameters={p} spec={{amount:P.SubCoarse,num:P.SubRatioNum,den:P.SubRatioDen,fine:P.SubFine}} disabled={busy} onFields={setFields} control={control} before={control(P.Sub,'Level')}/><small>The clean sub skips the resonator, filter and FX rack.</small></div>
-        </>)}
+            <small>{attackFollows?(attackShape===3?'Key tracking: follows the note you play, taking the sample as recorded at middle C. Pitch transposes it.':'Key tracking: follows the note you play. Pitch transposes it.'):'Plays at the same pitch on every key. Pitch transposes it.'}</small></div>
+        </>, undefined, 'Mixed in after Osc 1’s warp and unison.', layersPower)}
+        {stage('sub', 'Sub', subActive, <>
+          <div className="wt-layer wt-sub"><div className="wt-layer-row"><div className="source-tabs wt-choice wt-wave-choice" role="radiogroup" aria-label="Sub shape">{subNames.map((name, i) => <button type="button" role="radio" key={name} aria-label={name} title={name} aria-checked={option(P.SubShape, p[P.SubShape]) === i} aria-pressed={option(P.SubShape, p[P.SubShape]) === i} disabled={busy} onClick={() => setParameter(P.SubShape, optionValue(P.SubShape, i))}><WaveIcon shape={i}/></button>)}</div><SubWave shape={option(P.SubShape,p[P.SubShape])} level={p[P.Sub]/65535}/></div><IntervalControls label="Sub" parameters={p} spec={{amount:P.SubCoarse,num:P.SubRatioNum,den:P.SubRatioDen,fine:P.SubFine}} disabled={busy} onFields={setFields} control={control} before={control(P.Sub,'Level')}/></div>
+        </>, undefined, 'The clean sub skips the resonator, filter and FX rack.', subPower)}
+        </div>
         {stage('resonator', 'Resonator', resonator > 0, <>
           {choice(P.Resonator, resonatorNames, 'Resonator')}
           <div className="wt-partials-visual"><PreviewValues ids={[P.ResonatorTune, P.ResonatorDecay, P.ResonatorMix]}>{([tune, decay, mix]) => <ResonatorPartials mode={resonator} tune={tune} decay={decay} mix={mix} patch={preset} grid={tuning}/>}</PreviewValues>
@@ -660,16 +739,17 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
       return <RouteMenu title={`${wavetableSources[source]} → ${wavetableParameters[target].name}`} color={wavetableSourceColors[source]}
         depth={route.depth} x={x} y={y} span={pitchDepthSpan(target)||undefined} unit={pitchDepthSpan(target)?'¢':undefined}
         bypassed={!!route.bypassed} onBypass={()=>{setRouteBypass(target,source,!route.bypassed);}}
-        replacements={wavetableSourceIds.filter(i=>i!==source&&!routeDepth(preset,target,i)).map(id=>({id,label:wavetableSources[id]}))}
-        onReplace={next=>{
-          // Another source takes over the connection, with its depth, bypass and modifiers.
-          const patch={...preset,routes:preset.routes.map((r,i)=>i===index?{...r,source:next}:r)};
-          if(!canUse(patch))return;
-          retainedDraft.current=true;setPreset(patch);
-          queue(`r${index}`,()=>client!.routeWavetable(index,next,target,route.depth,route.bypassed));
-          setRouteMenu({...routeMenu,source:next});
-        }}
-        onDepth={d=>{setRoute(target,source,d);}} onClose={()=>setRouteMenu(undefined)}/>;
+        replacements={wavetableSourceIds.filter(i=>i!==source&&modulatable(target,i)&&!routeDepth(preset,target,i)).map(id=>({id,label:wavetableSources[id]}))}
+        onReplace={next=>{if(swapRouteSource(target,source,next))setRouteMenu({...routeMenu,source:next});}}
+        onDepth={d=>{setRoute(target,source,d);}} onClose={()=>setRouteMenu(undefined)}>
+        <label className="route-menu-curve">Curve<CurveSelect label={`${wavetableSources[source]} → ${wavetableParameters[target].name}: curve`} curve={route.curve??0} curves={preset.curves} disabled={busy}
+          onChange={curve=>setRouteCurve(target,source,curve)} onEdit={k=>{setRouteMenu(undefined);setCurveDrawing(k-1);}}/></label>
+        <ModifierList name={`${wavetableSources[source]} → ${wavetableParameters[target].name}`} disabled={busy}
+          modifiers={preset.modifiers.flatMap((m,i)=>m.source!==sourceCount&&m.route===index?[{m,i}]:[])}
+          choices={wavetableSources.flatMap((label,id)=>label&&activeSource(id)?[{id,label}]:[])}
+          free={preset.modifiers.findIndex(m=>!modifierLive(m))} total={preset.modifiers.length} onModifier={setModifier}
+          onAdd={slot=>{setModifier(slot,newModifier(index,source,false));}}/>
+      </RouteMenu>;
     })()}
 
   </section></PreviewContext.Provider>;

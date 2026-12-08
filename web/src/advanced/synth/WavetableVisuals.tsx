@@ -282,11 +282,11 @@ export function SignalFlow({stages, subActive, osc2Active, layersActive, osc2Pow
   const items: ReactNode[] = [];
   for (const s of stages) {
     if (s.id === 'output') items.push(mix('mix-sub', 'Mixed in after the FX rack', subActive, [
-      source('Sub', 'layers', subActive, subPower, 'Clean sub: skips the resonator, filter and FX rack')]));
+      source('Sub', 'sub', subActive, subPower, 'Clean sub: skips the resonator, filter and FX rack')]));
     items.push(<li key={s.id} data-active={s.active || undefined}>
       <div className="wt-flow-box">
         {power(s.label, s.power)}
-        <button className="wt-flow-select" type="button" onClick={() => onSelect(s.id)} title={s.note}><span className="wt-flow-name">{s.label}</span>{s.cost > 0 && <span className="wt-flow-cost" title={`${s.label} uses ${s.cost}% of the DSP budget`}>{s.cost}%</span>}</button>
+        <button className="wt-flow-select" type="button" onClick={() => onSelect(s.id)} title={s.note}><span className="wt-flow-name">{s.label}</span><span className="wt-flow-cost" title={s.cost > 0 ? `${s.label} uses ${s.cost}% of the DSP budget` : undefined}>{s.cost > 0 ? `${s.cost}%` : ''}</span></button>
       </div>
     </li>);
     if (s.id === 'unison') items.push(mix('mix-layers', 'Mixed in after Osc 1\u2019s warp and unison', osc2Active || layersActive, [

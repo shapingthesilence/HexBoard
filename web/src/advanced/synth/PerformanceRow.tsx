@@ -2,7 +2,7 @@ import {synthErrorMessage} from "./requestError.ts";
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import type {MidiTransport} from '../../midi/types.ts';
 import {PhysicalSynthClient} from './client.ts';
-import {velocityEngines,type PhysicalVelocityEngine} from './schema.ts';
+import {VelocityPicker} from './VelocityPicker.tsx';
 import {ArpeggiatorEditor} from './ArpeggiatorEditor.tsx';
 import {S,arpModes,arpRates,publishPerformance,publishPerformanceState,publishPerformanceVelocity,setPerformanceEditor,usePerformance,usePerformanceVelocity,type PerformanceConfig,type PerformanceState} from './performanceSchema.ts';
 import './PerformanceRow.css';
@@ -31,7 +31,7 @@ export function PerformanceRow({transport,disabled=false,voiceControls}:{voiceCo
  return <div className="performance-area">
   <div className="performance-row" role="group" aria-label="Performance">
    <span className="performance-caption">Performance</span>
-   <label className="performance-velocity"><span>Velocity</span><select aria-label="Velocity engine" value={velocity} disabled={blocked||pending} onChange={e=>{const kind=Number(e.target.value) as PhysicalVelocityEngine;if(client.current)void client.current.velocityEngine(kind).then(()=>publishPerformanceVelocity(kind)).catch(fail);else publishPerformanceVelocity(kind);}}>{velocityEngines.map(e=><option key={e.id} value={e.id}>{e.name}</option>)}</select></label>
+   <VelocityPicker value={velocity} disabled={blocked||pending} onChange={kind=>{if(client.current)void client.current.velocityEngine(kind).then(()=>publishPerformanceVelocity(kind)).catch(fail);else publishPerformanceVelocity(kind);}}/>
    <div className={`arp-access${v[S.enabled]?' enabled':''}`}><button type="button" className="arp-power" aria-label="Enable arpeggiator" aria-pressed={!!v[S.enabled]} disabled={blocked||pending} onClick={()=>set(S.enabled,1-v[S.enabled])}><span className="arp-led"/>Arp</button><button type="button" className="arp-open" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={()=>setOpen(true)}><span>{arpModes[v[S.mode]]}</span><small>{arpRates[v[S.division]]}{v[S.timing]===1?' · dotted':v[S.timing]===2?' · triplet':''}</small><span aria-hidden="true">⌄</span></button></div>
    <button className="arp-hold" type="button" aria-pressed={!!v[S.latch]} disabled={blocked} onClick={()=>set(S.latch,1-v[S.latch])} title="Keep the chord playing after you release the keys">Hold</button>
    {voiceControls}

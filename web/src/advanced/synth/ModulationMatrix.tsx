@@ -1,16 +1,16 @@
 import {useState} from 'react';
 import {CurveEditor} from './CurveEditor.tsx';
 import {SynthPopover} from './SynthPopover.tsx';
+import {CurveSelect, CurveThumb, ModifierList, SourceSelect, newModifier, type SourceOption} from './ConnectionEditor.tsx';
 import {effectTypes, fxRow, fxShared, fxSharedRow, fxSourceCount, fxSourceIds, fxTargetIds, type FxRack} from './schema.ts';
 import {
-  activeSource, curveAt, matrixCurveCount, matrixCurvePresets, modifierCount, modifierUnity, rackConnection, rackInputTarget, rackSourceOf, routeInUse, sourceCount,
-  unusedModifier, wavetableParameters, wavetableRackSource, wavetableSourceColors, wavetableSources,
+  activeSource, matrixCurvePresets, modifierCount, rackConnection, rackInputTarget, rackSourceOf, routeInUse, sourceCount,
+  wavetableParameters, wavetableRackSource, wavetableSourceColors, wavetableSources,
   type WavetableModifier, type WavetablePatch,
 } from './wavetableSchema.ts';
 
-const percent = (depth: number) => Math.round(depth / modifierUnity * 100);
 const signed = (value: number) => `${value > 0 ? '+' : ''}${value}%`;
-const voiceChoices = wavetableSources.flatMap((name, id) => activeSource(id) && name ? [{id, name}] : []);
+const voiceChoices: SourceOption[] = wavetableSources.flatMap((name, id) => activeSource(id) && name ? [{id, label: name}] : []);
 /** The rack runs once a block, so its connections read only the global sources. */
 const rackChoices = voiceChoices.filter(c => wavetableRackSource(c.id) >= 0);
 
@@ -21,32 +21,42 @@ for (const f of effectTypes) f.controls.forEach((label, i) => {
   fxNames.set(row * 4 + (f.params?.[i] ?? i), `${f.name} ${label.toLowerCase()}`);
 });
 
-/** A small picture of a drawn curve, for the curve buttons. */
-function CurveThumb({words}: {words: number[]}) {
-  const d = `M${Array.from({length: 33}, (_, i) => `${(2 + i / 32 * 36).toFixed(1)} ${(30 - curveAt(words, i / 32) * 28).toFixed(1)}`).join('L')}`;
-  return <svg className="matrix-curve-thumb" viewBox="0 0 40 32" aria-hidden="true"><rect x="2" y="2" width="36" height="28" rx="3"/><path d={d}/></svg>;
-}
-
 interface Connection {
   /** The modifier connection: a route index, or a rack connection. */
-  connection: number; source: number; destination: string; depth: string; bypassed: boolean;
-  choices: {id: number; name: string}[]; toggle: () => void;
+  connection: number; source: number; destination: string; bypassed: boolean;
+  /** The depth (-65536..65536) and how it reads in its knob's own unit. */
+  depth: number; text: string;
+  /** Sources a modifier may read, and sources that could take the connection over. */
+  choices: SourceOption[]; swaps: SourceOption[];
+  toggle: () => void; setDepth: (depth: number) => void; setSource: (source: number) => void;
+  /** A voice route's curve and how to change it; FX connections read their source linearly. */
+  curve?: number; setCurve?: (curve: number) => void;
 }
 
 /**
- * Every connection in the sound, and the modifiers that scale them. A
- * modifier is another source, read straight or through a drawn curve, that
- * scales one connection's depth: at a positive depth the source opens the
- * connection as it rises, at a negative one it closes it. Removing a modifier
- * leaves the connection as it was. A connection's switch bypasses it and
- * brings it back with its depth and modifiers.
+ * Every connection in the sound, and the modifiers that scale them. Each
+ * connection's source is a menu that hands it to another source with its depth
+ * and modifiers, and its depth can be changed here. A modifier is another
+ * source, read linearly or through a drawn curve, that scales one connection's
+ * depth: at a positive depth the source opens the connection as it rises, at a
+ * negative one it closes it. Removing a modifier leaves the connection as it
+ * was. A connection's switch bypasses it and brings it back with its depth and
+ * modifiers.
  */
-export function ModulationMatrix({patch, rack, fxHeld, disabled, routeText, onModifier, onCurve, onRouteBypass, onFxBypass, onClose}: {
+export function ModulationMatrix({patch, rack, fxHeld, disabled, routeText, canRoute, onRouteDepth, onRouteSource, onRouteCurve, onFxDepth, onFxSource, onModifier, onCurve, onRouteBypass, onFxBypass, onClose}: {
   patch: WavetablePatch; rack: FxRack; disabled?: boolean;
   /** A bypassed FX connection's depth, kept with the sound (0 when it is not bypassed). */
   fxHeld: (parameter: number, source: number) => number;
   /** The route's depth in its knob's own unit. */
   routeText: (destination: number, depth: number) => string;
+  /** Whether a source can move a voice destination. */
+  canRoute: (destination: number, source: number) => boolean;
+  onRouteDepth: (destination: number, source: number, depth: number) => void;
+  onRouteSource: (destination: number, from: number, to: number) => void;
+  onRouteCurve: (destination: number, source: number, curve: number) => void;
+  onFxDepth: (parameter: number, source: number, depth: number) => void;
+  /** FX sources are Physical-numbered (fxSourceIds). */
+  onFxSource: (parameter: number, from: number, to: number) => void;
   /** Returns false when the board's DSP budget refuses the change. */
   onModifier: (index: number, modifier: WavetableModifier) => boolean;
   onCurve: (curve: number, words: number[]) => void;
@@ -57,64 +67,54 @@ export function ModulationMatrix({patch, rack, fxHeld, disabled, routeText, onMo
   const [editing, setEditing] = useState<number>();
   const voice: Connection[] = patch.routes.flatMap((route, index) => routeInUse(route) ? [{
     connection: index, source: route.source, destination: wavetableParameters[route.destination]?.name ?? `Parameter ${route.destination}`,
-    depth: routeText(route.destination, route.depth), bypassed: !!route.bypassed, choices: voiceChoices,
+    depth: route.depth, text: routeText(route.destination, route.depth), bypassed: !!route.bypassed, choices: voiceChoices,
+    swaps: voiceChoices.filter(c => c.id !== route.source && canRoute(route.destination, c.id) && !patch.routes.some(r => routeInUse(r) && r.destination === route.destination && r.source === c.id)),
     toggle: () => onRouteBypass(route.destination, route.source, !route.bypassed),
+    setDepth: d => onRouteDepth(route.destination, route.source, d), setSource: to => onRouteSource(route.destination, route.source, to),
+    curve: route.curve ?? 0, setCurve: curve => onRouteCurve(route.destination, route.source, curve),
   }] : []);
   const fx: Connection[] = fxTargetIds.flatMap((parameter, t) => fxSourceIds.flatMap((fxSource, s) => {
     const depth = rack.routes?.[t * fxSourceCount + s] ?? 0, held = depth ? 0 : fxHeld(parameter, fxSource);
     if (!depth && !held) return [];
+    const taken = (i: number) => !!(rack.routes?.[t * fxSourceCount + i] || fxHeld(parameter, fxSourceIds[i]));
     return [{connection: rackConnection + t * fxSourceCount + s, source: rackSourceOf(s), destination: `FX · ${fxNames.get(parameter) ?? `parameter ${parameter}`}`,
+      depth: depth || held, text: signed(Math.round((depth || held) / 65536 * 100)), bypassed: !depth,
       // Input gain is applied in each voice, so its modifiers may read any source.
-      depth: signed(Math.round((depth || held) / 65536 * 100)), bypassed: !depth, choices: t === rackInputTarget ? voiceChoices : rackChoices,
-      toggle: () => onFxBypass(parameter, fxSource, !!depth)}];
+      choices: t === rackInputTarget ? voiceChoices : rackChoices,
+      swaps: fxSourceIds.flatMap((other, i) => i !== s && !taken(i) ? [{id: other, label: wavetableSources[rackSourceOf(i)]}] : []),
+      toggle: () => onFxBypass(parameter, fxSource, !!depth),
+      setDepth: d => onFxDepth(parameter, fxSource, d), setSource: to => onFxSource(parameter, fxSource, to)}];
   }));
   // A modifier whose connection is gone holds nothing and its slot is free.
   const listed = new Set([...voice, ...fx].map(c => c.connection));
   const live = (m: WavetableModifier) => m.source !== sourceCount && listed.has(m.route);
   const used = patch.modifiers.filter(live).length, free = patch.modifiers.findIndex(m => !live(m));
-  const add = (c: Connection) => {
-    // Pressure on a voice route (Velocity on a Pressure one); the joystick (or
-    // the pedal) on an FX connection. Half open at rest.
-    const source = c.connection < rackConnection ? (c.source === 1 ? 0 : 1) : c.source === 9 ? 10 : 9;
-    if (free >= 0) onModifier(free, {route: c.connection, source, curve: 0, depth: Math.round(modifierUnity / 2)});
-  };
   const row = (c: Connection) => {
-    const name = `${wavetableSources[c.source]} → ${c.destination}`;
+    const name = `${wavetableSources[c.source]} → ${c.destination}`, rackRow = c.connection >= rackConnection;
     const modifiers = patch.modifiers.flatMap((m, i) => live(m) && m.route === c.connection ? [{m, i}] : []);
+    // A depth of zero would remove the connection: the slider stops one step short.
+    const depthInput = (v: number) => c.setDepth(v === 0 ? Math.sign(c.depth) || 1 : v);
     return <li key={c.connection} className="matrix-route" data-bypassed={c.bypassed || undefined}>
       <div className="matrix-connection">
         <button type="button" className="fx-power matrix-power" role="switch" aria-checked={!c.bypassed} aria-label={`${name} on`} disabled={disabled}
           title={c.bypassed ? `Bring back ${name}` : `Bypass ${name}: it keeps its depth and modifiers`} onClick={c.toggle}/>
-        <span className="matrix-source" style={{color: wavetableSourceColors[c.source]}}>{wavetableSources[c.source]}</span>
+        <SourceSelect label={`Source for ${c.destination}`} source={rackRow ? fxSourceIds[(c.connection - rackConnection) % fxSourceCount] : c.source}
+          current={wavetableSources[c.source]} options={c.swaps} color={wavetableSourceColors[c.source]} disabled={disabled} onChange={c.setSource}/>
         <span aria-hidden="true">→</span>
         <span className="matrix-destination">{c.destination}</span>
-        <output>{c.depth}{c.bypassed && ' · bypassed'}</output>
-        <button type="button" disabled={disabled || free < 0} title={free < 0 ? `All ${modifierCount} modifiers are in use` : `Let another source scale ${name}`}
-          onClick={() => add(c)}>+ Modifier</button>
+        <input type="range" className="matrix-route-depth" aria-label={`${name}: depth`} min={-65536} max={65536} step={rackRow ? 655.36 : 1} value={c.depth} disabled={disabled}
+          style={{accentColor: wavetableSourceColors[c.source]}} onChange={e => depthInput(Math.round(Number(e.target.value)))}/>
+        <output>{c.text}{c.bypassed && ' · bypassed'}</output>
+        {c.setCurve && <CurveSelect label={`${name}: curve`} curve={c.curve ?? 0} curves={patch.curves} disabled={disabled} onChange={c.setCurve} onEdit={k => setEditing(k - 1)}/>}
       </div>
-      {modifiers.map(({m, i}) => {
-        const label = `Modifier on ${name}`, set = (next: Partial<WavetableModifier>) => onModifier(i, {...m, ...next});
-        return <div key={i} className="matrix-modifier" role="group" aria-label={label}>
-          <span className="matrix-by">scaled by</span>
-          <select aria-label={`${label}: source`} value={m.source} disabled={disabled} style={{color: wavetableSourceColors[m.source]}} onChange={e => set({source: Number(e.target.value)})}>
-            {c.choices.map(choice => <option key={choice.id} value={choice.id}>{choice.name}</option>)}
-          </select>
-          <select aria-label={`${label}: curve`} value={m.curve} disabled={disabled} onChange={e => set({curve: Number(e.target.value)})}>
-            <option value={0}>Straight</option>
-            {Array.from({length: matrixCurveCount}, (_, k) => <option key={k} value={k + 1}>Curve {k + 1}</option>)}
-          </select>
-          <input type="range" aria-label={`${label}: depth`} min={-100} max={100} step={1} value={percent(m.depth)} disabled={disabled}
-            onChange={e => set({depth: Math.round(Number(e.target.value) / 100 * modifierUnity)})} onDoubleClick={() => set({depth: 0})}/>
-          <output className="matrix-depth">{signed(percent(m.depth))}</output>
-          <button type="button" className="matrix-remove" aria-label={`Remove ${label.toLowerCase()}`} disabled={disabled} onClick={() => onModifier(i, unusedModifier())}>×</button>
-        </div>;
-      })}
+      <ModifierList name={name} modifiers={modifiers} choices={c.choices} disabled={disabled} free={free} total={modifierCount} onModifier={onModifier}
+        onAdd={slot => onModifier(slot, newModifier(c.connection, c.source, rackRow))}/>
     </li>;
   };
   return <>
     <SynthPopover title="Modulation matrix" className="matrix-popover" onClose={onClose}
       actions={<small className="matrix-count">{used}/{modifierCount} modifiers</small>}>
-      <p className="panel-note">Every connection in this sound. The switch bypasses a connection and brings it back with its depth and modifiers. A modifier lets another source scale a connection’s depth: at + the source opens the connection as it rises, at − it closes it. A curve shapes how the source is read.</p>
+      <p className="panel-note">Every connection in this sound. Change a connection’s source from its menu, its depth with its slider, or read its source through a curve. The switch bypasses a connection and brings it back with its depth and modifiers. A modifier lets another source scale a connection’s depth: at + the source opens the connection as it rises, at − it closes it. A curve shapes how the source is read.</p>
       {!voice.length && !fx.length && <p className="matrix-empty">No connections yet. Drag a modulation source onto a knob to make one, then come back here to modify it.</p>}
       {!!voice.length && <ol className="matrix-routes" aria-label="Voice connections">{voice.map(row)}</ol>}
       {!!fx.length && <>
@@ -126,13 +126,13 @@ export function ModulationMatrix({patch, rack, fxHeld, disabled, routeText, onMo
         <strong>Curves</strong>
         {patch.curves.map((words, k) => <button key={k} type="button" disabled={disabled} onClick={() => setEditing(k)} aria-label={`Edit curve ${k + 1}`}>
           <CurveThumb words={words}/><span>Curve {k + 1}</span>
-          <small>{patch.modifiers.filter(m => live(m) && m.curve === k + 1).length || ''}</small>
+          <small>{(patch.modifiers.filter(m => live(m) && m.curve === k + 1).length + patch.routes.filter(r => routeInUse(r) && r.curve === k + 1).length) || ''}</small>
         </button>)}
       </section>
     </SynthPopover>
     {editing !== undefined && <CurveEditor title={`Curve ${editing + 1}`} words={patch.curves[editing]} presets={matrixCurvePresets} disabled={disabled}
       across="Source" up="Share of the effect"
-      note="Modifiers set to this curve read their source through it. A straight line reads the source as it is; a bipolar source (tilt, LFO, joystick) uses the same curve on either side."
+      note="Connections and modifiers set to this curve read their source through it. Linear reads the source as it is; a bipolar source (tilt, LFO, joystick) uses the same curve on either side."
       onChange={words => onCurve(editing, words)} onClose={() => setEditing(undefined)}/>}
   </>;
 }

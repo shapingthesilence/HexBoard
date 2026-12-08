@@ -190,7 +190,7 @@ describe('pitch, mono and second oscillator', () => {
     [P.PhaseMod, 'osc2', 'Osc 2', S.TiltX, -12000],
     [P.Noise, 'layers', 'Attack &amp; noise', S.Pressure, 12000],
     [P.Transient, 'layers', 'Attack &amp; noise', S.Velocity, 12000],
-    [P.Sub, 'layers', 'Sub', S.Pressure, 12000],
+    [P.Sub, 'sub', 'Sub', S.Pressure, 12000],
   ] as const)('keeps zero-base control %i visible when modulated', (id, stage, flow, source, depth) => {
     const patch = initialWavetable();
     for (const amount of [P.Osc2Level, P.PhaseMod, P.Noise, P.Transient, P.Sub]) patch.parameters[amount] = 0;

@@ -407,7 +407,7 @@ export class PhysicalSynthClient {
   }
   editWavetable(index:number,value:number){return this.retryAdvanced(34,[...encodeU21(index),...encodeU21(value),wavetableEngine]);}
   /** One route: a bypassed route keeps its depth (bit 12 of the key). */
-  routeWavetable(index:number,source:number,destination:number,depth:number,bypassed=false){return this.retryAdvanced(35,[...encodeU21(index),...encodeU21(source*256+destination+(bypassed?4096:0)),...encodeU21(depth+65536),wavetableEngine]);}
+  routeWavetable(index:number,source:number,destination:number,depth:number,bypassed=false,curve=0){return this.retryAdvanced(35,[...encodeU21(index),...encodeU21(source*256+destination+(bypassed?4096:0)+(curve&7)*8192),...encodeU21(depth+65536),wavetableEngine]);}
   async applyAdvanced(value:AdvancedPatch){const p=validateAdvanced(value),words=advancedWords(p);await this.request(30,[p.engine]);for(let at=0;at<words.length;at+=64)await this.request(31,[...encodeU21(at),Math.min(64,words.length-at),...words.slice(at,at+64).flatMap(encodeU21)]);await this.request(32);}
   private async retryAdvanced(operation:number,data:number[]){for(let attempt=0;;attempt++){try{return await this.request(operation,data);}catch(error){if(attempt>=30||!(error instanceof Error)||error.message!=="The board rejected this synth operation.")throw error;await new Promise(r=>setTimeout(r,30));}}}
   editAdvanced(index:number,value:number){return this.retryAdvanced(34,[...encodeU21(index),...encodeU21(value)]);}

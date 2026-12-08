@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {P, S, curveAt, curveWordsOf, curveBase, editCount, emptyMatrix, initialWavetable, matrixBase, modifierKey, modifierScale, modifierUnity, pruneModifiers,
   bakedWavetable, rackConnection, rackConnectionOf, rackConnectionTarget, rackInputTarget, routeActive, sourceCount, unusedModifier, validWavetable,
-  wavetableFromUnknown, wavetableFromWords, wavetablePreset, wavetableWords, withBypass, withRoute, type WavetablePatch} from './wavetableSchema.ts';
+  wavetableFromUnknown, wavetableFromWords, wavetablePreset, wavetableWords, withBypass, withRoute, routeKey, curvedSource, modifiersCharged, wavetableRouteUs, type WavetablePatch} from './wavetableSchema.ts';
 import {wavetableCost} from './wavetableBudget.ts';
 import {defaultFx, fxSourceCount} from './schema.ts';
 import {fxRoutePatch} from './fxRouting.ts';
@@ -19,6 +19,26 @@ const withMatrix = (): WavetablePatch => {
 };
 
 describe('Wavetable modulation matrix', () => {
+  // Mirrors advanced_patch_test.cpp and wavetable_budget_test.cpp (schema 18).
+  it('reads a route through a matrix curve, carried in its key', () => {
+    const p = withMatrix();p.routes[1] = {...p.routes[1], curve: 2};
+    const words = wavetableWords(p);
+    expect(words[editCount + 2]).toBe(routeKey(S.Velocity, P.Cutoff, false, 2));
+    expect(routeKey(S.Velocity, P.Cutoff, true, 2)).toBe(S.Velocity << 8 | P.Cutoff | 1 << 12 | 2 << 13);
+    expect(wavetableFromWords(words)).toEqual(p);
+    expect(validWavetable({...p, routes: p.routes.map((r, i) => i === 1 ? {...r, curve: 5} : r)})).toBe(false);
+    // A depth edit keeps the curve; removing the route clears it.
+    expect(withRoute(p, P.Cutoff, S.Velocity, 12000)!.patch.routes[1].curve).toBe(2);
+    expect(withRoute(p, P.Cutoff, S.Velocity, 0)!.patch.routes[1].curve).toBeUndefined();
+    // Charged one route more, and nothing while bypassed.
+    expect(modifiersCharged(p) - modifiersCharged(withMatrix())).toBe(1);
+    const bypass = (q: WavetablePatch) => ({...q, routes: q.routes.map((r, k) => k === 1 ? {...r, bypassed: true} : r)});
+    expect(wavetableCost(p).us - wavetableCost(withMatrix()).us).toBe(wavetableRouteUs);
+    expect(wavetableCost(bypass(p)).us).toBe(wavetableCost(bypass(withMatrix())).us);
+    // The curve keeps a bipolar source's sign.
+    expect(curvedSource(p, 0, -.4)).toBe(-.4);
+    expect(curvedSource(p, 1, -.5)).toBeCloseTo(-curveAt(p.curves[0], .5), 6);
+  });
   it('carries modifiers and curves as edit words after the Mod settings', () => {
     const p = withMatrix(), words = wavetableWords(p);
     expect(validWavetable(p)).toBe(true);

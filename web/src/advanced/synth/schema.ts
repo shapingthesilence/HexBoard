@@ -41,11 +41,16 @@ export const negativePhysicalBehaviors = ["Shorter ring", "Less damping", "Softe
 /** Modulation sources, named the same in every Advanced engine editor. */
 export const physicalSources = ["Velocity", "Pressure", "Release", "X tilt", "Y tilt", "Env 1", "LFO 1", "Joystick", "Expression", "Mod Spring", "Env 2", "LFO 2"] as const;
 export const velocityEngines = [
-  { id: 0, name: "Threshold Strike", hint: "Threshold timing · dynamic strikes" },
-  { id: 1, name: "Expressive Strike", hint: "Peak press speed · expressive attacks" },
-  { id: 2, name: "Distance Window", hint: "Travel over a short sample window" },
-  { id: 3, name: "Peak Gesture", hint: "Peak then retreat · timed note pulses" },
-  { id: 4, name: "Fixed Velocity", hint: "Constant attack and release · continuous pressure" }
+  { id: 0, name: "Threshold Strike", hint: "Threshold timing · dynamic strikes", standard: true,
+    about: "Measures how fast the key travels between two depths. Even, dependable dynamics for most playing." },
+  { id: 1, name: "Expressive Strike", hint: "Peak press speed · expressive attacks",
+    about: "Uses the fastest moment of each press, so quick light flicks can still play loud. More sensitive, less even." },
+  { id: 2, name: "Distance Window", hint: "Travel over a short sample window",
+    about: "Measures how far the key moves in the first instant of the press. Suits soft, controlled touch." },
+  { id: 3, name: "Peak Gesture", hint: "Peak then retreat · timed note pulses",
+    about: "Plays a short note when the key is pressed and starts to come back up, like tapping a drum pad. No pressure while held." },
+  { id: 4, name: "Fixed Velocity", hint: "Constant attack and release · continuous pressure",
+    about: "Every note starts at the same level. Shape the sound with pressure instead, as for bowed or blown sounds." }
 ] as const;
 export type PhysicalVelocityEngine = typeof velocityEngines[number]["id"];
 /** The rack's sources, by their Physical Strings ids: tilt X/Y, LFO, joystick, expression and Mod Spring. */

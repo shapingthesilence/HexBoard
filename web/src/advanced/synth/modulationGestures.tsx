@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type {BypassedRoutes} from "./schema.ts";
 import { clampDepth, routeDepthStep } from "./SynthControls.tsx";
 
@@ -62,14 +62,14 @@ export function withBypassed<T extends {bypassed?:BypassedRoutes}>(preset:T,chan
 
 /** One route under a knob: drag vertically for depth, click for the route menu, arrows/Delete from the keyboard. */
 /** `format` words the depth in the knob's own unit (cents on a pitch knob); percent of the range otherwise. */
-export function RouteChip({ short, label, color, depth, bypassed, disabled, format = pct, onDepth, onMenu }: {
-  short: string; label: string; color: string; depth: number; bypassed?:boolean; disabled?: boolean; format?: (depth: number) => string;
+export function RouteChip({ short, label, color, depth, bypassed, curve, disabled, format = pct, onDepth, onMenu }: {
+  short: string; label: string; color: string; depth: number; bypassed?:boolean; /** The matrix curve it reads its source through, if any. */ curve?: number; disabled?: boolean; format?: (depth: number) => string;
   onDepth: (depth: number) => void; onMenu: (x: number, y: number) => void;
 }) {
   const drag = useRef<{ y: number; depth: number; moved: boolean } | undefined>(undefined), dragged = useRef(false);
   return <button type="button" className="route-chip" data-bypassed={bypassed||undefined} style={{ color }} disabled={disabled}
     aria-label={`${label} ${format(depth)}. Drag or use arrow keys to change, Delete to remove, Enter for options`}
-    title={`${label}: ${format(depth)} · drag to change · click for options`}
+    title={`${label}: ${format(depth)}${curve ? ` · through curve ${curve}` : ""} · drag to change · click for options`}
     onPointerDown={e => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); drag.current = { y: e.clientY, depth, moved: false }; dragged.current = false; }}
     onPointerMove={e => {
       const d = drag.current; if (!d) return;
@@ -84,11 +84,11 @@ export function RouteChip({ short, label, color, depth, bypassed, disabled, form
     onKeyDown={e => {
       if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); onDepth(clampDepth(depth + (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 65.536 : 655.36))); }
       else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); onDepth(0); }
-    }}>{short} {format(depth)}{bypassed&&" · bypassed"}</button>;
+    }}>{short} {format(depth)}{curve ? <span className="route-chip-curve" aria-hidden="true"> ∿{curve}</span> : null}{bypassed&&" · bypassed"}</button>;
 }
 
 /** One modulation on a knob, as the route row shows it. */
-export interface RouteEntry { i: number; short: string; label: string; color: string; depth: number; bypassed?:boolean }
+export interface RouteEntry { i: number; short: string; label: string; color: string; depth: number; bypassed?:boolean; curve?: number }
 /** The modulations on one knob. One shows its chip; with several, a dot per
  * source picks which one that is, so every route stays reachable however
  * narrow the knob's column. A newly added route is picked. `selected` and
@@ -112,39 +112,49 @@ export function KnobRoutes({ routes, target, prefer, selected, onSelect, format,
       {routes.map(r => <button type="button" role="radio" key={r.i} className="route-pick" aria-checked={r === shown} disabled={disabled} style={{ color: r.color }}
         aria-label={`${r.label} ${(format ?? pct)(r.depth)}`} title={`${r.label}: ${(format ?? pct)(r.depth)} · click to edit this modulation`} onClick={() => pick(r.i)}/>)}
     </span>}
-    {shown && <RouteChip key={shown.i} short={shown.short} label={`${shown.label} → ${target}`} color={shown.color} depth={shown.depth} bypassed={shown.bypassed} format={format} disabled={disabled}
+    {shown && <RouteChip key={shown.i} short={shown.short} label={`${shown.label} → ${target}`} color={shown.color} depth={shown.depth} bypassed={shown.bypassed} curve={shown.curve} format={format} disabled={disabled}
       onDepth={depth => onDepth(shown.i, depth)} onMenu={(x, y) => onMenu(shown.i, x, y)}/>}
   </div>;
 }
 
 /** Small route options popover opened from a chip or ring. Depth is typed as
  * percent of the knob's range, or in the knob's own unit when `span` gives how
- * many of them the whole range covers (cents on a pitch knob). */
-export function RouteMenu({ title, color, depth, x, y, span = 100, unit = "%", bypassed, onBypass, replacements, onReplace, onDepth, onClose }: {
-  title: string; color: string; depth: number; x: number; y: number; span?: number; unit?: string; bypassed?:boolean; onBypass?:()=>void; replacements?:{id:number;label:string}[]; onReplace?:(source:number)=>void; onDepth: (depth: number) => void; onClose: () => void;
+ * many of them the whole range covers (cents on a pitch knob). `title` reads
+ * "Source → Target"; with `replacements` the source is a menu that hands the
+ * connection to another source. `children` adds the connection's modifiers. */
+export function RouteMenu({ title, color, depth, x, y, span = 100, unit = "%", bypassed, onBypass, replacements, onReplace, onDepth, onClose, children }: {
+  title: string; color: string; depth: number; x: number; y: number; span?: number; unit?: string; bypassed?:boolean; onBypass?:()=>void; replacements?:{id:number;label:string}[]; onReplace?:(source:number)=>void; onDepth: (depth: number) => void; onClose: () => void; children?: ReactNode;
 }) {
   const root = useRef<HTMLDivElement>(null), close = useRef(onClose); close.current = onClose;
   const shown = (d: number) => { const v = d / 65536 * span; return String(span === 100 ? Math.round(v) : Math.round(v * 10) / 10); };
   const [text, setText] = useState(shown(depth));
+  const [height, setHeight] = useState(210);
   useEffect(() => setText(shown(depth)), [depth, span]);
+  useLayoutEffect(() => { const h = root.current?.offsetHeight; if (h && h !== height) setHeight(h); });
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if (e.key === "Escape") { e.preventDefault(); close.current(); } };
     const outside = (e: PointerEvent) => { if (!(e.target instanceof Node && root.current?.contains(e.target))) close.current(); };
     document.addEventListener("keydown", key, true); document.addEventListener("pointerdown", outside, true);
-    root.current?.querySelector("input")?.select();
+    root.current?.querySelector<HTMLInputElement>("input[type=number]")?.select();
     return () => { document.removeEventListener("keydown", key, true); document.removeEventListener("pointerdown", outside, true); };
   }, []);
   const commit = () => {
     const n = Number(text);
     if (Number.isFinite(n) && String(n) !== shown(depth)) onDepth(clampDepth(n / span * 65536));
   };
-  return <div ref={root} className="route-menu" role="dialog" aria-label={`${title} route`} style={{ left: Math.min(x, window.innerWidth - 210), top: Math.min(y, window.innerHeight - 210), borderColor: color }}>
-    <strong>{title}</strong>
+  const arrow = title.indexOf(" → "), sourceName = arrow < 0 ? title : title.slice(0, arrow), target = arrow < 0 ? "" : title.slice(arrow + 3);
+  return <div ref={root} className="route-menu" role="dialog" aria-label={`${title} route`} data-wide={children ? true : undefined}
+    style={{ left: Math.max(4, Math.min(x, window.innerWidth - (children ? 330 : 210))), top: Math.max(4, Math.min(y, window.innerHeight - height - 4)), borderColor: color }}>
+    {replacements && onReplace && arrow >= 0
+      ? <strong className="route-menu-title"><select className="connection-source" aria-label={`Source for ${target}`} value="" style={{ color }}
+          title="Change the source: the connection keeps its depth and modifiers" onChange={e => { if (e.target.value !== "") onReplace(Number(e.target.value)); }}>
+          <option value="">✓ {sourceName}</option>
+          {replacements.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+        </select><span aria-hidden="true">→</span><span>{target}</span></strong>
+      : <strong>{title}</strong>}
     <label>Depth<input type="number" min={-span} max={span} step={span === 100 ? 1 : .1} value={text} onChange={e => setText(e.target.value)} onBlur={commit} onKeyDown={e => { if (e.key === "Enter") { commit(); onClose(); } }}/>{unit}</label>
-    {replacements?.length ? <label>Source<select value="" onChange={e=>onReplace?.(Number(e.target.value))}>
-      <option value="" disabled>Change source…</option>{replacements.map(item=><option key={item.id} value={item.id}>{item.label}</option>)}
-    </select></label> : null}
-    <div>{onBypass&&<button type="button" aria-pressed={!!bypassed} onClick={onBypass}>{bypassed?'Enable':'Bypass'}</button>}<button type="button" onClick={() => onDepth(-depth)}>Invert</button><button type="button" className="danger" onClick={() => { onDepth(0); onClose(); }}>Remove</button></div>
+    {children}
+    <div className="route-menu-actions">{onBypass&&<button type="button" aria-pressed={!!bypassed} onClick={onBypass}>{bypassed?'Enable':'Bypass'}</button>}<button type="button" onClick={() => onDepth(-depth)}>Invert</button><button type="button" className="danger" onClick={() => { onDepth(0); onClose(); }}>Remove</button></div>
   </div>;
 }
 

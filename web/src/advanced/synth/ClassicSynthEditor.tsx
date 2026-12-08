@@ -285,14 +285,13 @@ export function ClassicSynthEditor({ engine, transport,onDeviceEngineLoaded,away
  <PresetLibrary preset={preset} onUnsaved={setUnsaved} client={ready?client:undefined} disabled={busy} onRename={name=>setPreset(p=>({...p,name}))} onBusy={v=>{if(v){edits.current.clear();clearTimeout(fxTimer.current);}busyRef.current=v;setLoading(v);}} onLoad={async p=>{if(p.format!=='hexboard.advanced.v2'||p.engine!==engine)throw Error('Select the matching engine.');await apply(p);}} onDeviceLoad={async(next,name)=>{edits.current.clear();clearTimeout(fxTimer.current);retained.current=true;const value=await client!.readSound(name);if(next!==engine){writeStoredText(localStorage, presetDraftKey(next),JSON.stringify(value));onDeviceEngineLoaded?.((next===3?2:next) as 2|4|5|7);return;}if(value.format!=='hexboard.advanced.v2')return;setPreset(value);setState((await client!.status()).state==='playing'?1:0);}}/>
  <PerformanceRow transport={transport} disabled={busy}/>
  <ModulationToolbar history={<SoundHistory canUndo={canUndo} canRedo={canRedo} disabled={busy} onUndo={() => restore('undo')} onRedo={() => restore('redo')}/>}
-   editingValues={tool === 'value'} onEditValues={() => { setTool('value'); setSourceEditor(undefined); }}
    sources={sourceLabels.map((label, i) => <ModSourceButton key={label} label={label} color={sourceColors[shown(i)]} pressed={tool === 'modulate' && source === i} editorOpen={sourceEditor === i}
      count={routeCount(preset.patch.routes.slice(i * 4, i * 4 + 4).filter(r => r.destination !== 65535).length+rackRouteCount(preset.effects,toRackSource(i)))}
      events={{...dragBind(i),onPointerEnter:()=>setHoverSource(i),onPointerLeave:()=>setHoverSource(undefined),onFocus:()=>setHoverSource(i),onBlur:()=>setHoverSource(undefined)}}
      onSelect={() => { if(dragged())return; if (sourceClickTool(tool === 'modulate' && source === i) === 'value') { setTool('value'); setSourceEditor(undefined); return; } setSource(i); setTool('modulate'); setSourceEditor(v => v === i ? v : undefined); }}
      onEditor={() => { setSource(i); setSourceEditor(v => v === i ? undefined : i); }}/>)}
    tools={<button aria-pressed={tool === 'delete'} onClick={() => setTool('delete')}>Delete modulation</button>}
-   hint={tool === 'modulate' ? `${sourceLabels[source]} → drag a knob · release to return to Edit values` : tool === 'delete' ? 'Click a modulated knob to remove its routes' : 'Drag knobs · Shift for fine adjustment · pick a source, then drag a knob to modulate it'}
+   hint={tool === 'modulate' ? `${sourceLabels[source]} → drag a knob · release to return to editing` : tool === 'delete' ? 'Click a modulated knob to remove its routes' : 'Drag knobs · Shift for fine adjustment · pick a source, then drag a knob to modulate it'}
    budget={<VoiceBudgetEditor preset={preset} busy={busy} testing={!!progress && /voic/.test(progress.label)} connected={!!client && ready} onCancel={() => void client?.cancelVoiceTest().catch(fail)} onInvalidate={() => {
             setPreset(p => ({ ...p, voiceBudget: undefined }));
             if (client && ready)

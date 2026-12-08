@@ -33,16 +33,17 @@ export const tiltDegrees = (value: number) => `${Math.round(value * 45)}°`;
 /** A source chip's route count: hidden at zero, so a bare number never reads as part of the name. */
 export const routeCount = (count: number, limit?: number): ReactNode => count ? (limit ? `${count}/${limit}` : count) : undefined;
 
-/** History, Edit values, the source chips, a hint, then the budget and any open source editor. */
-export function ModulationToolbar({ history, editingValues, onEditValues, sources, tools, hint, budget, children }: {
-  history?: ReactNode; editingValues: boolean; onEditValues: () => void; sources: ReactNode; tools?: ReactNode; hint: ReactNode; budget?: ReactNode; children?: ReactNode;
+/** History, the source chips, a hint, any tools (the Matrix) at the end of the row, then the budget and any open source editor.
+ * Clicking the selected source again, Escape, or a press on anything the
+ * source cannot move returns to editing values. */
+export function ModulationToolbar({ history, sources, tools, hint, budget, children }: {
+  history?: ReactNode; sources: ReactNode; tools?: ReactNode; hint: ReactNode; budget?: ReactNode; children?: ReactNode;
 }) {
   return <div className="modulation-toolbar" role="toolbar" aria-label="Modulation tools">
     {history}
-    <button aria-pressed={editingValues} onClick={onEditValues}>Edit values</button>
     {sources}
-    {tools}
     <small>{hint}</small>
+    {tools}
     {budget && <div className="shell-budget">{budget}</div>}
     {children}
   </div>;
@@ -87,9 +88,11 @@ export function SoundSyncButtons({ disabled, onSend, onLoad, unsaved }: { disabl
 /** The engine's one header row: its name, one status line (or the progress of
  * what is running), then the output meter, the storage choice, start/stop and
  * whatever the editor adds (loading the sound either way, a retry). `detail`
- * describes the engine on hover. */
-export function SynthHeader({ name, detail, activity, message, failed, state, away, hint, storage, busy, onStart, onStop, children }: {
-  name: string; detail?: string; activity?: Progress; message?: ReactNode; failed?: boolean; state: BoardState; away?: string; hint?: string;
+ * describes the engine on hover. Each new `flash` count flashes the status
+ * line, so a refusal or error is seen. While the board waits to be started,
+ * Start synth pulses; while it is not connected, the status pulses gently. */
+export function SynthHeader({ name, detail, activity, message, failed, flash = 0, state, away, hint, storage, busy, onStart, onStop, children }: {
+  name: string; detail?: string; activity?: Progress; message?: ReactNode; failed?: boolean; flash?: number; state: BoardState; away?: string; hint?: string;
   storage?: ReactNode; busy?: boolean; onStart: () => void; onStop: () => void; children?: ReactNode;
 }) {
   const fallback = state === "offline" ? "Connect Advanced to play · edits stay in this browser"
@@ -103,11 +106,11 @@ export function SynthHeader({ name, detail, activity, message, failed, state, aw
   return <header className="synth-header" aria-label="Instrument playback" data-state={state}>
     <h2 title={detail}>{name}</h2>
     {activity ? <SynthProgress progress={activity}/>
-      : <p role="status" className={failed ? "error" : ""} title={hint}><i className="synth-state-dot" aria-hidden="true"/><span>{message || fallback}</span></p>}
+      : <p role="status" className={failed ? "error" : ""} title={hint} data-waiting={!failed && !message && state === "offline" || undefined}><i className="synth-state-dot" aria-hidden="true"/><span key={flash} data-pulse={failed && flash > 0 || undefined}>{message || fallback}</span></p>}
     <div className="synth-header-tools">
       {live && <OutputMeter/>}
       {storage}
-      <button type="button" className={running?undefined:"synth-start"} disabled={!live||busy||state==="starting"} onClick={running?onStop:onStart}>{running?"Stop synth":"Start synth"}</button>
+      <button type="button" className={running?undefined:"synth-start"} data-waiting={state === "stopped" && !busy || undefined} disabled={!live||busy||state==="starting"} onClick={running?onStop:onStart}>{running?"Stop synth":"Start synth"}</button>
       {children}
     </div>
   </header>;

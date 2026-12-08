@@ -30,3 +30,17 @@
 .sound-sync-confirm > span { flex: 1 1 100%; }
 .sound-sync-confirm .danger { border-color: var(--danger); color: var(--danger); }
 .sound-sync small { font-size: 9px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-soft); margin-right: 2px; }
+
+/* An important message fades out and in four times, like a save notice. */
+@keyframes synth-status-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+.physical-editor .synth-header p span[data-pulse] { animation: synth-status-pulse .5s ease-in-out 4; }
+/* Start synth when the board waits for it: three fades, then two seconds lit, repeating. */
+@keyframes synth-start-wait { 0%, 14%, 28%, 43%, 100% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 55%, transparent); opacity: 1; } 7%, 21%, 35% { box-shadow: none; opacity: .45; } }
+.physical-editor .synth-header button.synth-start[data-waiting] { animation: synth-start-wait 3.5s ease-in-out infinite; }
+/* Not connected: two gentle fades, then five seconds still. */
+@keyframes synth-connect-wait { 0%, 8%, 17%, 100% { opacity: 1; } 4%, 12% { opacity: .35; } }
+.physical-editor .synth-header p[data-waiting] { animation: synth-connect-wait 6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .physical-editor .synth-header p span[data-pulse], .physical-editor .synth-header p[data-waiting] { animation: none; }
+  .physical-editor .synth-header button.synth-start[data-waiting] { animation: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 55%, transparent); }
+}

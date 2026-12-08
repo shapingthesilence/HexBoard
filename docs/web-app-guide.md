@@ -108,9 +108,9 @@ mono and keep twice the length. Fade in starts at 0 ms so the first transient
 is kept. Preview in synth auditions the clip through the whole sound, and the
 headphone button beside the attack picture plays it on its own through the
 computer, at the pitch it has on middle C. The **Attack level** knob on the
-layer controls the blend and accepts modulation. **Fixed pitch** plays the clip
-at the same pitch on every key; **Follow note** tracks the played note and
-selected tuning, taking the clip as recorded at middle C (the built-in attacks
+layer controls the blend and accepts modulation. With **Key tracking** off the
+clip plays at the same pitch on every key; with it on the clip tracks the played
+note and selected tuning, taking the clip as recorded at middle C (the built-in attacks
 follow from their own pitch). **Pitch** transposes the clip by up to three
 octaves in either mode. Recording partials retain their internal relationships. Use
 the tuned body for independently tuned partials. Portable sounds include the
@@ -128,14 +128,14 @@ Depth box read in the same pitch units instead of percent. The sticky toolbar
 keeps sources visible in Physical Strings and Wavetable. Click a source to arm
 it: available destinations glow faintly in its color, and unavailable or
 full-route targets do not glow. Drag a destination knob for signed modulation
-depth, then release to return to **Edit values**. Double-click (or Shift-click)
-a source to lock it so you can assign several knobs in a row; click it again or
-press Escape to finish. Other ways to add a route:
+depth, then release to return to editing values. Double-click (or Shift-click)
+a source to lock it so you can assign several knobs in a row; click it again,
+press Escape, or click anywhere the source cannot move to finish. Other ways to add a route:
 
 - Drag a source button onto a knob. The route starts at +25%; targets that
   cannot take the source fade while you drag.
 - Option/Alt-drag a knob to set the depth of the most recently selected source
-  without leaving **Edit values**.
+  while editing values.
 
 The arrow beside **Envelope** and **LFO** opens that source's graphical editor
 without arming it; **Assign to controls** arms it. Hovering a source highlights
@@ -147,7 +147,15 @@ Click a chip (or right-click/long-press a ring) for exact depth, **Invert** and
 **Remove**. With a chip focused, arrow keys adjust depth and Delete removes it.
 A knob with several modulations shows one chip at a time and a colored dot for
 each source above it: click a dot to choose which modulation the chip edits. A
-route you have just added is the one shown.
+route you have just added is the one shown. In Wavetable the source at the top
+of that popup is a menu: pick another source to hand it the connection with its
+depth and modifiers. **Curve** reads the source through one of the sound's
+four curves instead of linearly (the pen draws that curve; a chip shows ∿ and
+the curve's number). **+ Modifier** lets another source scale the connection
+without opening the Matrix; each modifier has a source, a curve (Linear or
+Curve 1–4) and a depth knob, and starts at 100%. The **Matrix** button at the
+end of the toolbar lists every connection, with the same source menu, a depth
+slider, its curve and the modifiers for each.
 X/Y tilt is bidirectional around neutral by default. Click the arrow beside
 **X tilt** or **Y tilt** to change that for the sound: **Bipolar** swings both
 ways, **Unipolar** rises from zero, with **Rises when tilting** choosing either
@@ -158,7 +166,8 @@ routed to in the sound, including FX.
 Physical Strings shares a DSP budget across Velocity, Pressure, Release, tilt,
 Env, LFO, Joystick, Expression, sample loops and sound/FX processing.
 Each target permits four sources, with 32 connections total. The small budget
-bar previews proposed additions. Reduce processing or remove an assignment when
+bar previews proposed additions; it turns from green to yellow, orange and red
+as it fills, and flashes with the status line when a change is refused. Reduce processing or remove an assignment when
 it is full. Its estimate describes render work; Test DSP budget measures the
 complete patch on the board while muted.
 
@@ -175,7 +184,9 @@ material row sits below the other Contact controls and is independent of the mai
 approximate the latest reported key; replay is visual only.
 
 The **Performance** row places Velocity, Arp, Hold, BPM and Tap above the
-modulation tools. Threshold Strike is the fresh-session default. Advanced synth sounds recall
+modulation tools. The Velocity menu describes each engine; Threshold Strike,
+marked Default, is the fresh-session default. When the board waits to be
+started, **Start synth** pulses. Advanced synth sounds recall
 their saved velocity engine and arpeggiator. Pressure Bow uses Fixed Velocity. Changing detector
 still requires released keys and uses its remembered thresholds. Calibration
 keeps its separate explicit save workflow; full-travel pressure reaches 100%
@@ -1196,7 +1207,7 @@ The DSP budget governs modulation assignments. Juno and DX7 are temporarily hidd
 
 Use **Test voice limit** after finishing a patch and its effects. Playback is muted while the device finds the largest passing count within the 99% render budget, including two release-tail slots. The result saves with the preset. Any edit returns to eight voices until you test again. Physical Strings currently stops at eight because of its allocation ceiling. **Cancel voice test** stops the measurement.
 
-Every engine editor shares one frame: Undo and Redo, **Edit values** and the modulation sources (Velocity, Pressure, Release, X tilt, Y tilt, Env 1–2, LFO 1–2, Joystick, Expression and Mod Spring), with the budget on the row beneath, then one header row: the engine's name, a single status line (a dot shows whether it is playing), the output meter, the audio storage choice, **Start synth** / **Stop synth** and **Load sound**. A source shows how many controls it modulates once it has any. Tilt meters read in degrees.
+Every engine editor shares one frame: Undo and Redo, the modulation sources (Velocity, Pressure, Release, X tilt, Y tilt, Env 1–2, LFO 1–2, Joystick, Expression and Mod Spring), with the budget on the row beneath, then one header row: the engine's name, a single status line (a dot shows whether it is playing), the output meter, the audio storage choice, **Start synth** / **Stop synth** and **Load sound**. A source shows how many controls it modulates once it has any. Tilt meters read in degrees.
 
 **Mod Spring** is a source in every engine: a weighted spring driven by key
 **Pressure** (one spring per note), by **Rock** (how fast the board rocks left
@@ -1351,7 +1362,7 @@ remain available through their separate caret buttons.
 
 In Physical Strings or Wavetable, select X/Y tilt, Joystick, Expression or LFO 1 in the
 source toolbar and drag an FX knob to set signed modulation depth. Release
-returns to Edit values. Available FX knobs glow while a global source is selected. FX use a shared LFO clock even
+returns to editing values. Available FX knobs glow while a global source is selected. FX use a shared LFO clock even
 when individual notes restart their own LFO. Per-note sources cannot control the
 shared rack. Classic editors offer a small FX source selector for tilt, joystick
 and expression. Discrete selectors and step patterns cannot be modulated.

@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';import {renderToStaticMarkup} from 'react-dom/server';
 import {ModulationBudget} from './ModulationBudget.tsx';
 import {PerformanceRow} from './PerformanceRow.tsx';import {ControllerControls} from './ControllerControls.tsx';
-import {MonoControls,MonoOptions} from './MonoControls.tsx';import {defaultMono,validateMono} from './mono.ts';
+import {MonoControls,MonoOptions,glideTime,glidePosition} from './MonoControls.tsx';import {defaultMono,validateMono} from './mono.ts';
 import {initialPreset,physicalPresetFromUnknown} from './schema.ts';import {dspUsage,dspAllows} from './dspBudget.ts';import {samePhysicalSound} from './physicalHistory.ts';
 describe('Physical mono modes',()=>{
  it('places voice modes beside the arp without a separate settings row',()=>{
@@ -24,5 +24,15 @@ describe('Physical mono modes',()=>{
   const render=(flags:number)=>renderToStaticMarkup(<MonoControls value={{flags,glideMs:100}} disabled={false} onChange={()=>{}}/>);
   expect(render(0)).not.toContain('Mono note priority');expect(render(2)).toContain('Mono settings');expect(render(2)).not.toContain('Glide time');const mono=renderToStaticMarkup(<MonoOptions value={{flags:2,glideMs:100}} disabled={false} onChange={()=>{}}/>);for(const name of ['Mono note priority','Glide time','Glide trigger','Glide timing','Legato velocity'])expect(mono).toContain(name);
   expect(renderToStaticMarkup(<MonoOptions value={{flags:1,glideMs:0}} disabled={false} onChange={()=>{}}/>)).not.toContain('Legato velocity');
+ });
+});
+
+describe('Glide time',()=>{
+ it('steps finely through short legato glides and still reaches five seconds',()=>{
+  const short=Array.from({length:201},(_,i)=>glideTime(i)).filter(ms=>ms>0&&ms<=40);
+  expect(short.length).toBeGreaterThan(30);
+  for(let i=1;i<short.length;++i)expect(short[i]-short[i-1]).toBeLessThanOrEqual(1);
+  expect(glideTime(1000)).toBe(5000);expect(glideTime(0)).toBe(0);
+  for(const ms of [0,5,13,18,25,40,300,5000])expect(Math.abs(glideTime(glidePosition(ms))-ms)).toBeLessThanOrEqual(Math.max(1,ms*.02));
  });
 });

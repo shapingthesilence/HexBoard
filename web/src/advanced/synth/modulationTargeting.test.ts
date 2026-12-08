@@ -12,3 +12,14 @@ it('toggles an active source off while explicit locking retains targeting',()=>{
  expect(sourceClickTool(true,true)).toBe('modulate');
  expect(sourceClickTool(false,true)).toBe('modulate');
 });
+
+it('returns to editing on a press outside anything the source can move',()=>{
+ const target=new EventTarget(),cancel=vi.fn(),cleanup=targetingEscape(target,cancel);
+ // An element stands in as whatever its closest() finds for the keep-targeting selector.
+ const press=(kept:boolean)=>{const event=new Event('pointerdown');Object.defineProperty(event,'target',{value:{closest:(selector:string)=>{
+  expect(selector).toContain('[data-mod-target]:not([data-modulatable="false"])');expect(selector).toContain('.modulation-toolbar');expect(selector).toContain('.route-menu');
+  return kept?{}:null;}}});target.dispatchEvent(event);};
+ press(true);expect(cancel).not.toHaveBeenCalled();
+ press(false);expect(cancel).toHaveBeenCalledTimes(1);
+ cleanup();press(false);expect(cancel).toHaveBeenCalledTimes(1);
+});

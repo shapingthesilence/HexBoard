@@ -53,9 +53,9 @@ export function CurvedEnvelope({values, bends, live, disabled, label = 'Envelope
     const s = segments[segment]; if (!onBend || s.y1 === s.y0) return null;
     const cx = (s.x0 + s.x1) / 2, cy = s.y0 + (s.y1 - s.y0) * envelopeCurve(.5, s.bend);
     return <g key={segment} className="curve-handle" role="slider" tabIndex={disabled ? -1 : 0} aria-label={`${label} ${segment} curve`} aria-valuemin={-100} aria-valuemax={100} aria-valuenow={Math.round(s.bend * 100)}
-      aria-valuetext={s.bend === 0 ? 'Straight' : `${s.bend < 0 ? 'Fast' : 'Slow'} ${Math.round(Math.abs(s.bend) * 100)}%`}
+      aria-valuetext={s.bend === 0 ? 'Linear' : `${s.bend < 0 ? 'Fast' : 'Slow'} ${Math.round(Math.abs(s.bend) * 100)}%`}
       onPointerDown={e => start(e, 'curve', segment)} onDoubleClick={() => { if (!disabled) onBend(segment, 0); }} onKeyDown={e => nudge(e, segment)}>
-      <title>Drag to bend · double-click to straighten</title>
+      <title>Drag to bend · double-click for linear</title>
       <circle cx={cx} cy={cy} r={12} fill="transparent"/><rect className="curve-handle-mark" x={cx - 4} y={cy - 4} width={8} height={8} rx={2} transform={`rotate(45 ${cx} ${cy})`}/>
     </g>;
   };

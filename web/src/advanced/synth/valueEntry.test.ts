@@ -60,7 +60,7 @@ describe('typing into a knob', () => {
   });
   it('accepts words and signed curves', () => {
     const curve = wt(P.AmpDecayCurve);
-    expect(curve(typeInto(P.AmpDecayCurve, 'straight')!)).toBe('Straight');
+    expect(curve(typeInto(P.AmpDecayCurve, 'linear')!)).toBe('Linear');
     expect(curve(typeInto(P.AmpDecayCurve, 'fast 30')!)).toBe('Fast 30%');
     expect(curve(typeInto(P.AmpDecayCurve, '-30')!)).toBe('Fast 30%');
     expect(curve(typeInto(P.AmpDecayCurve, '30')!)).toBe('Slow 30%');
