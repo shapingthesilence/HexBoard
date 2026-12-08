@@ -33,17 +33,18 @@ export const tiltDegrees = (value: number) => `${Math.round(value * 45)}°`;
 /** A source chip's route count: hidden at zero, so a bare number never reads as part of the name. */
 export const routeCount = (count: number, limit?: number): ReactNode => count ? (limit ? `${count}/${limit}` : count) : undefined;
 
-/** History, the source chips, any tools (the Matrix, centred in the space left on the chips' last line), a hint, then the budget and any open source editor.
+/** The source chips, then the budget and any open source editor. With tools (the Matrix), a row under the chips holds
+ * the history at its left, the tools in its exact middle and the hint at its right, so the chips' changing widths never
+ * move them; without, the history leads the chips and the hint follows them.
  * Clicking the selected source again, Escape, or a press on anything the
  * source cannot move returns to editing values. */
 export function ModulationToolbar({ history, sources, tools, hint, budget, children }: {
   history?: ReactNode; sources: ReactNode; tools?: ReactNode; hint: ReactNode; budget?: ReactNode; children?: ReactNode;
 }) {
   return <div className="modulation-toolbar" role="toolbar" aria-label="Modulation tools">
-    {history}
+    {!tools && history}
     {sources}
-    {tools}
-    <small>{hint}</small>
+    {tools ? <div className="modulation-toolbar-center"><div className="modulation-toolbar-start">{history}</div>{tools}<small>{hint}</small></div> : <small>{hint}</small>}
     {budget && <div className="shell-budget">{budget}</div>}
     {children}
   </div>;

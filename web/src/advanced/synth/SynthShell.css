@@ -1,4 +1,10 @@
 /* Shared engine-editor frame. The budget sits on its own row under the tools in every editor. */
+/* Tools (the Matrix) get a row of three columns: the history, the tools and the hint, so the tools stay in the exact middle. */
+.physical-editor .modulation-toolbar .modulation-toolbar-center { flex: 0 0 100%; display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: 10px; min-width: 0; }
+.physical-editor .modulation-toolbar .modulation-toolbar-start { justify-self: start; display: flex; min-width: 0; }
+.physical-editor .modulation-toolbar .modulation-toolbar-start .sound-history { padding-right: 0; border-right: 0; }
+.physical-editor .modulation-toolbar .modulation-toolbar-center > small { justify-self: end; margin: 0; max-width: 360px; justify-content: flex-end; text-align: right; text-wrap: balance; }
+@media (max-width: 650px) { .physical-editor .modulation-toolbar .modulation-toolbar-center { grid-template-columns: 1fr; justify-items: center; } .physical-editor .modulation-toolbar .modulation-toolbar-start { justify-self: center; } .physical-editor .modulation-toolbar .modulation-toolbar-center > small { justify-self: stretch; max-width: none; text-align: left; justify-content: flex-start; } }
 .physical-editor .modulation-toolbar .shell-budget { flex: 0 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-width: 0; border-top: 1px solid var(--border); padding-top: 3px; }
 .physical-editor .modulation-toolbar .shell-budget .modulation-budget { flex: 1 1 320px; border-top: 0; padding-top: 0; }
 .physical-editor .modulation-toolbar .shell-budget .voice-budget { flex: 1 1 320px; margin: 0; padding: 0; border: 0; border-radius: 0; gap: 8px; font-size: 10px; line-height: 18px; color: var(--text-soft); }

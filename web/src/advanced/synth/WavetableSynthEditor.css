@@ -291,11 +291,8 @@
 .route-menu .connection-modifiers {border-top:1px solid var(--border);padding-top:4px;}
 
 /* The Matrix opens every connection at once: set apart from the sources it lists. */
-/* The Matrix sits centred in the room left after the source chips, wide, with chevrons pointing in: every source and target meets there. */
+/* The Matrix sits in the exact middle of its own toolbar row, wide, with chevrons pointing in: every source and target meets there. */
 .physical-editor .modulation-toolbar .matrix-open {display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:190px;margin:0;padding:5px 12px;border:1px solid var(--brand);border-radius:7px;background:color-mix(in srgb,var(--brand) 12%,var(--surface));color:var(--text);font-weight:650;letter-spacing:.02em;}
-/* Equal room either side: a spacer before the button and the hint after it share what is left on the line, so the button lands near the middle. */
-.physical-editor .modulation-toolbar .matrix-spacer {flex:1 1 0;}
-.physical-editor .modulation-toolbar .matrix-open + small {flex:1 1 0;min-width:240px;max-width:none;margin-left:0;justify-content:flex-end;text-align:right;text-wrap:balance;}
 .physical-editor .modulation-toolbar .matrix-open .matrix-chevron {width:7px;height:11px;fill:none;stroke:var(--brand);stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round;opacity:.75;transition:transform 150ms ease,opacity 150ms ease;}
 .physical-editor .modulation-toolbar .matrix-open .matrix-chevron:first-child {margin-right:auto;}
 .physical-editor .modulation-toolbar .matrix-open .matrix-chevron:last-child {margin-left:auto;}
