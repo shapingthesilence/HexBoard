@@ -48,8 +48,10 @@ it('generates the built-in attacks for the browser audition as the board does',(
 });
 it('bounds the default attack layers: stereo while they fit, mono when longer',()=>{
  for(const sample of factoryAttackSamples){expect(validateAttack(sample)).toEqual(sample);expect(sample.frames.length).toBeLessThanOrEqual(maxAttackWords);expect(sample.frames.at(-1)).toBe(0);}
- expect(new Set(factoryAttackSamples.map(s=>sampleChecksum(s.frames))).size).toBe(17);
- expect(factoryAttackSamples.filter(s=>s.encoding===AttackEncoding.Stereo32).map(s=>s.name)).toEqual(['Bell','Mercury Leak','Micro Pipe','Micro Plastic','WNoise Pluck','Wood','Zap']);
+ expect(new Set(factoryAttackSamples.map(s=>sampleChecksum(s.frames))).size).toBe(20);
+ expect(factoryAttackSamples.filter(s=>s.encoding===AttackEncoding.Stereo32).map(s=>s.name)).toEqual(['Bell','Bread stereo','Crush Gtr stereo','Mercury Leak','Micro Pipe','Micro Plastic','WNoise Pluck','Wood','Xylo stereo','Zap']);
+ // A layer the default sounds play in stereo also has its first 128 ms in stereo.
+ expect(factoryAttackSamples.filter(s=>s.name.endsWith(' stereo')).every(s=>s.frames.length===8192)).toBe(true);
  expect(factoryAttackSamples.filter(s=>s.encoding!==AttackEncoding.Stereo32).every(s=>s.encoding===AttackEncoding.Mono32&&s.frames.length===8000)).toBe(true);
  expect(()=>validateAttack({name:'long',frames:Array(4097).fill(0)})).toThrow();expect(()=>validateAttack({name:'bad',frames:Array(100).fill(40000)})).toThrow();
 });

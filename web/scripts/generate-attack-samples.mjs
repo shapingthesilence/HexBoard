@@ -29,6 +29,7 @@ function resample(source,from){
 for(const row of sources){
  const bytes=await readFile(new URL('sources/'+encodeURIComponent(row.file),base));if(createHash('sha256').update(bytes).digest('hex')!==row.sha256)throw Error('Changed attack source '+row.file);
  const wav=decodeWav(bytes);let channels=wav.channels.slice(0,2).map(c=>resample(c,wav.sampleRate));
+ const stereo=channels;
  // Stereo while both channels fit; a sample too long for that is mixed to mono, then trimmed to the limit.
  if(channels.length===2&&channels[0].length*2>maxWords)channels=[Float32Array.from(channels[0],(v,i)=>(v+channels[1][i])/2)];
  channels=channels.map(c=>c.subarray(0,Math.floor(maxWords/channels.length)));
@@ -36,5 +37,12 @@ for(const row of sources){
  const frames=preparePcmChannels(channels,sampleRate,true,0,2),encoding=channels.length===2?2:1;
  output.push({id:assetId('attack',encoding*0x4000+frames.length,pcmBytes(frames)),name:row.name,frames,encoding,source:row,crc:sampleChecksum(frames)});
  console.log(`${row.name}: ${channels.length===2?'stereo':'mono'}, ${frames.length} words, ${(channels[0].length/sampleRate*1000).toFixed(1)} ms`);
+ // A layer the default sounds play in stereo also has its first 128 ms in
+ // stereo (their clips were cut from there), beside the longer mono one.
+ if(row.stereoStart&&stereo.length===2&&channels.length===1){
+  const window=stereo.map(c=>c.subarray(0,maxWords/2)),pcm=preparePcmChannels(window,sampleRate,true,0,2);
+  output.push({id:assetId('attack',2*0x4000+pcm.length,pcmBytes(pcm)),name:`${row.name} stereo`,frames:pcm,encoding:2,source:row,crc:sampleChecksum(pcm)});
+  console.log(`${row.name} stereo: ${pcm.length} words, ${(window[0].length/sampleRate*1000).toFixed(1)} ms`);
+ }
 }
 await writeFile(new URL('factory-attacks.json',base),JSON.stringify(output)+'\n');

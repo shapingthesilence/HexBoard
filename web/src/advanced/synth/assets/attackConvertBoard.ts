@@ -7,18 +7,19 @@ import type {PhysicalSynthClient,DevicePresetLabel} from '../client.ts';
 import {planConversion,plainAttack,convertedSound,type ConversionPlan,type Source,type SoundUse} from './attackConvert.ts';
 import {attackAsset,type Asset} from './assets.ts';
 import {findAsset,putAsset} from './store.ts';
-import {findFactoryAsset,isFactoryAsset} from './factory.ts';
+import {findFactoryAsset,isFactoryAsset,isFactoryRecording} from './factory.ts';
 import {factorySources} from './attackConvertBrowser.ts';
 import {isWavetablePreset} from '../presetLibrary.ts';
 import {factoryWavetablePresets} from './factorySounds.ts';
-import {P,type WavetablePreset} from '../wavetableSchema.ts';
+import {P,attackDefaults,type WavetablePreset} from '../wavetableSchema.ts';
 
 const wavetableGroup=3*1024;
 export interface BoardSound {slot:number;medium:1|2;label:DevicePresetLabel;crc:number;descriptor:number;attackName:string}
 export interface BoardConversion {plan:ConversionPlan;sounds:Map<string,BoardSound>}
 const key=(s:Pick<BoardSound,'slot'|'medium'>)=>`${s.medium}:${s.slot}`;
 
-/** Every stored Wavetable sound that plays its own (not factory) attack clip. */
+/** Every stored Wavetable sound that plays its own attack clip (not a factory
+ * recording; earlier factory pack clips count as clips). */
 export async function boardClipSounds(client:PhysicalSynthClient,progress?:(text:string)=>void,only?:(s:BoardSound)=>boolean){
  const out:BoardSound[]=[];
  for(const medium of [1,2] as const){
@@ -33,7 +34,7 @@ export async function boardClipSounds(client:PhysicalSynthClient,progress?:(text
     const slot=base+row,label=labels.get(slot);if(!label)continue;
     try{
      const s=await client.storedBoardAssets(slot,medium);if(!s.attackFrames||!s.attackCrc)continue;
-     if(findFactoryAsset('attack',s.attackCrc>>>0,s.attackFrames))continue;
+     if(isFactoryRecording(findFactoryAsset('attack',s.attackCrc>>>0,s.attackFrames)?.id))continue;
      const sound={slot,medium,label:{...label,folder:label.folder||folder.name},crc:s.attackCrc>>>0,descriptor:s.attackFrames,attackName:s.names.attack};
      if(!only||only(sound))out.push(sound);
      progress?.(`Reading HexBoard sounds (${out.length})…`);
@@ -63,7 +64,7 @@ export async function planBoardConversion(client:PhysicalSynthClient,originals:S
    id=clip.id;byAttack.set(attack,id);clips.set(id,clip);
   }
   // Planned as playing the whole clip; each sound is checked when it is saved.
-  const parameters=[...base.parameters];parameters[P.AttackFrames]=s.descriptor;parameters[P.AttackCrcLow]=s.crc&65535;parameters[P.AttackCrcHigh]=s.crc>>>16;
+  const parameters=[...base.parameters];parameters.splice(P.AttackStart,6,...attackDefaults());parameters[P.AttackFrames]=s.descriptor;parameters[P.AttackCrcLow]=s.crc&65535;parameters[P.AttackCrcHigh]=s.crc>>>16;
   uses.push({key:key(s),name:s.label.name,sound:{...base,name:s.label.name,parameters,attack:{id,name:clips.get(id)!.name}}});
  }
  progress?.('Comparing clips with the recordings…');
@@ -71,7 +72,7 @@ export async function planBoardConversion(client:PhysicalSynthClient,originals:S
  return {plan:planConversion(uses,clips,[...factorySources(),...originals]),sounds:new Map(found.map(s=>[key(s),s]))};
 }
 /** Installs the recordings, then saves each converted sound in its slot. */
-export async function applyBoardConversion(client:PhysicalSynthClient,{plan,sounds}:BoardConversion,progress?:(text:string)=>void){
+export async function applyBoardConversion(client:PhysicalSynthClient,{plan,sounds}:BoardConversion,progress?:(text:string,done?:number,total?:number)=>void){
  let saved=0;const skipped:string[]=[];
  for(const c of plan.clips){
   if(c.outcome.kind!=='converted')continue;
@@ -79,7 +80,7 @@ export async function applyBoardConversion(client:PhysicalSynthClient,{plan,soun
   if(!factory)await putAsset(asset);   // The browser keeps the recording too, to send it.
   for(const use of c.sounds){
    const s=sounds.get(use.key);if(!s)continue;
-   progress?.(`Converting “${s.label.name}” (${saved+skipped.length+1} of ${plan.sounds.length})…`);
+   progress?.(`Converting “${s.label.name}” (${saved+skipped.length+1} of ${plan.sounds.length})…`,saved+skipped.length,plan.sounds.length);
    // Factory recordings belong on flash with the rest; a new one beside its sound.
    await client.installBoardAsset(asset,factory||s.medium===1?'flash':'sd',factory);
    const p=await recall(client,s);

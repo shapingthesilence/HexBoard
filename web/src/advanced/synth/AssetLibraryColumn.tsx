@@ -3,7 +3,7 @@ import {LibraryChip,LibraryChips,LibraryColumn,LibraryEmpty,LibraryList,LibraryR
 import type {PhysicalSynthClient} from './client.ts';
 import type {AssetKind} from './assets/assets.ts';
 import type {BoardAsset} from './assets/board.ts';
-import {factoryAssets} from './assets/factory.ts';
+import {currentFactoryAssets} from './assets/factory.ts';
 import {getAsset,listAssets,removeAsset,renameAsset} from './assets/store.ts';
 import {attackKey,boardAssetUse,type BoardAssetUse} from './assets/boardUse.ts';
 import {AttackConversion} from './AttackConversion.tsx';
@@ -22,7 +22,7 @@ export function AssetLibraryColumn({client,busy,run,onRestoreFactory,onRegister,
  useEffect(()=>{if(!board&&!converting)void convertibleSounds().then(r=>setClipSounds(r.length)).catch(()=>{});},[board,converting]);
  const read=async()=>{
   setProblem('');
-  if(!board){const own=await listAssets();setRows([...factoryAssets.map(a=>({...a,factory:true})),...own.map(a=>({...a,factory:false}))]);return;}
+  if(!board){const own=await listAssets();setRows([...currentFactoryAssets().map(a=>({...a,factory:true})),...own.map(a=>({...a,factory:false}))]);return;}
   if(!client){setRows(undefined);return;}
   setReading(true);
   try{const listed:BoardAsset[]=await client.boardAssets(source);setRows(listed);}

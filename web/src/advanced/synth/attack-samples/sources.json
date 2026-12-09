@@ -16,7 +16,7 @@
     "sourceUrl":"https://matthewparkermusic.com","license":"Made by Matthew Parker for HexBoard's default sounds"
   },
   {
-    "name": "Bread",
+    "name": "Bread", "stereoStart": true,
     "file": "BreadAtk.wav",
     "sha256": "7c09b9585f89f4be02ddb25fc30e67ae050669ad7022fbb47e4d81c75c6aaaef",
     "creator":"Matthew Parker",
@@ -24,7 +24,7 @@
     "sourceUrl":"https://matthewparkermusic.com","license":"Made by Matthew Parker for HexBoard's default sounds"
   },
   {
-    "name": "Crush Gtr",
+    "name": "Crush Gtr", "stereoStart": true,
     "file": "CrushGtrAtk.wav",
     "sha256": "e232306cac871f9d5edb83d43c6d0ae14d224a7ac9ec7aad869b2910ac130c7b",
     "creator":"Matthew Parker",
@@ -120,7 +120,7 @@
     "sourceUrl":"https://matthewparkermusic.com","license":"Made by Matthew Parker for HexBoard's default sounds"
   },
   {
-    "name": "Xylo",
+    "name": "Xylo", "stereoStart": true,
     "file": "XyloAtk.wav",
     "sha256": "ec140107b6e2f73d86a0bfc9f5c41e55cf7ed3ade2c1370c88834ffa436c0b25",
     "creator":"Matthew Parker",

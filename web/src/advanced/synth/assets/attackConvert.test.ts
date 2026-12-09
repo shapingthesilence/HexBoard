@@ -20,7 +20,7 @@ const clipOf=(name:string,channels:Float32Array[],start:number,frames:number,fad
 const base=factoryWavetablePresets[0] as WavetablePreset;
 const sound=(name:string,clip:Asset,changed=false):SoundUse=>{
  const parameters=[...base.parameters];parameters[P.AttackFrames]=clip.descriptor;parameters[P.AttackCrcLow]=clip.crc&65535;parameters[P.AttackCrcHigh]=clip.crc>>>16;
- if(changed)parameters[P.AttackFadeOut]=800;
+ parameters[P.AttackStart]=0;parameters[P.AttackLength]=65535;parameters[P.AttackFadeIn]=0;parameters[P.AttackFadeOut]=changed?800:0;parameters[P.AttackReverse]=0;parameters[P.AttackGain]=0;
  return {key:name,name,sound:{...base,name,parameters,attack:{id:clip.id,name:clip.name}}};
 };
 // What the converted sound's attack plays (as the board bakes it), against the clip.

@@ -19,6 +19,17 @@ export const factoryAssets:FactoryAssetRow[]=[
  ...attacks.map(({data:_,...a})=>a)
 ].filter((a,i,all)=>all.findIndex(b=>b.id===a.id)===i);
 export const isFactoryAsset=(id:string|undefined)=>!!id&&factoryAssets.some(a=>a.id===id);
+/** A factory attack recording (Attack Layers), as opposed to a clip the factory
+ * pack carries. Clips stay factory assets so sounds that name them still play. */
+const recordingIds=new Set(attacks.filter(a=>a.collection!=='Factory sounds').map(a=>a.id));
+export const isFactoryRecording=(id:string|undefined)=>!!id&&recordingIds.has(id);
+/** Factory assets a board needs and the library lists: every table and
+ * recording, and the clips a default sound still plays. Earlier clips stay
+ * resolvable by identity but are not installed or listed. */
+export const currentFactoryAssets=():FactoryAssetRow[]=>{
+ const played=new Set((factoryPack as {sounds:{sound:{attack?:{id?:string}}}[]}).sounds.map(r=>r.sound.attack?.id).filter(Boolean));
+ return factoryAssets.filter(a=>a.kind==='table'||recordingIds.has(a.id)||played.has(a.id));
+};
 export function findFactoryAsset(kind:AssetKind,crc:number,descriptor=0){return factoryAssets.find(a=>a.kind===kind&&a.crc===crc&&a.descriptor===descriptor);}
 const fetched=new Map<string,Promise<StoredAsset>>();
 async function fetchTable(row:typeof tableRows[number],source:boolean):Promise<StoredAsset>{

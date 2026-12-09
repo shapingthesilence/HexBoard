@@ -5,7 +5,7 @@
 import {planConversion,sourceFromAsset,sourcesFromOriginal,plainAttack,type ConversionPlan,type Source,type SoundUse} from './attackConvert.ts';
 import {attackAsset,isAssetId,type Asset} from './assets.ts';
 import {getAsset,putAsset} from './store.ts';
-import {isFactoryAsset} from './factory.ts';
+import {isFactoryRecording} from './factory.ts';
 import {readLibrary,putLibraryPreset,isWavetablePreset,type LibraryPreset} from '../presetLibrary.ts';
 import {factoryAttackSamples,attackRate} from '../wavetableAttack.ts';
 import type {WavetablePreset} from '../wavetableSchema.ts';
@@ -13,12 +13,12 @@ import type {WavetablePreset} from '../wavetableSchema.ts';
 export const conversionReviewedKey='hexboard.attackConversion.v1';
 export interface BrowserConversion {plan:ConversionPlan;entries:Map<string,LibraryPreset>}
 
-/** Sounds playing their own whole clip (not a factory recording): the ones a
- * conversion can move. */
+/** Sounds playing their own whole clip (not a factory recording; earlier
+ * factory pack clips count as clips): the ones a conversion can move. */
 export async function convertibleSounds(){
  return (await readLibrary()).filter((r):r is LibraryPreset&{preset:WavetablePreset}=>{
   if(!isWavetablePreset(r.preset))return false;const id=r.preset.attack?.id;
-  return !!id&&isAssetId(id)&&!isFactoryAsset(id)&&plainAttack(r.preset);
+  return !!id&&isAssetId(id)&&!isFactoryRecording(id)&&plainAttack(r.preset);
  });
 }
 export const factorySources=():Source[]=>factoryAttackSamples.map(s=>sourceFromAsset('factory',attackAsset(s)));
