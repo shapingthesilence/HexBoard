@@ -3,7 +3,7 @@
 // docs/asset-library-plan.md). Sounds refer to them by {id, name}.
 import {assetId,isAssetId,pcmBytes,pcmFrames} from './identity.mjs';
 import {crc32,validateAsset,assetBytes,tableFormat,type TableOptions} from '../wavetable/prepare.mjs';
-import {attackDescriptor,attackEncoding,attackWordCount,validAttackDescriptor,validateAttack,type AttackEncoding,type AttackSample} from '../wavetableAttack.ts';
+import {attackDescriptor,attackEncoding,attackWordCount,maxAttackWords,validAttackDescriptor,validateAttack,type AttackEncoding,type AttackSample} from '../wavetableAttack.ts';
 export {assetId,isAssetId};
 export {tableFormat};
 /** The descriptor an asset of this kind has when none is given: tables carry their format. */
@@ -59,5 +59,5 @@ export function unpackAsset(value:unknown):Asset{
  const v=value as Partial<PackAsset>;if(!v||typeof v!=='object')throw Error('Invalid asset in this file.');
  const kind=v.kind;if(kind!=='table'&&kind!=='attack')throw Error('This file has an asset of an unknown kind.');
  if(!isAssetId(v.id))throw Error('An asset in this file has no identity.');
- return validateAssetRecord({id:v.id!,kind,name:assetName(String(v.name??'')),...(typeof v.collection==='string'&&v.collection.trim()?{collection:v.collection.trim().slice(0,maxAssetName)}:{}),crc:Number(v.crc),descriptor:Number(v.descriptor),data:unbase64(v.data,kind==='table'?assetBytes:16384)});
+ return validateAssetRecord({id:v.id!,kind,name:assetName(String(v.name??'')),...(typeof v.collection==='string'&&v.collection.trim()?{collection:v.collection.trim().slice(0,maxAssetName)}:{}),crc:Number(v.crc),descriptor:Number(v.descriptor),data:unbase64(v.data,kind==='table'?assetBytes:2*maxAttackWords)});
 }

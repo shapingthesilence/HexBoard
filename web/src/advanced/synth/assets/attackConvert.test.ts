@@ -45,12 +45,13 @@ describe('moving sounds from trimmed attack clips to whole recordings',()=>{
   const uses=[sound('Lead',a),sound('Pad',b),sound('Bass',b),sound('Odd',stranger),sound('Edited',a,true)];
   const plan=planConversion(uses,clips,sourcesFromOriginal('Pluck',wav));
   expect(plan.newAssets.map(x=>x.name)).toEqual(['Pluck']);
-  const recording=plan.newAssets[0];expect(recording.descriptor).toBe(2*0x4000+8192);   // 128 ms stereo from the first clip's start.
+  const recording=plan.newAssets[0];expect(recording.descriptor).toBe(2*0x4000+16000);   // The whole 250 ms stereo original fits.
   expect(plan.sounds.map(s=>s.use.name)).toEqual(['Lead','Pad','Bass']);   // Edited keeps its own settings; Odd has no recording.
   for(const s of plan.sounds){
    const clip=clips.get(s.use.sound.attack!.id!)!;
    expect(s.converted.attack).toEqual({id:recording.id,name:'Pluck'});
-   expect(residualDb(s.converted,recording,clip)).toBeLessThan(-40);
+   // The recording is the whole original, normalized as one: within 38 dB (factory recordings match at 37–45).
+   expect(residualDb(s.converted,recording,clip)).toBeLessThan(-38);
   }
   const pad=plan.sounds[1].converted.parameters;expect(Math.abs(pad[P.AttackFadeIn]/8-160)).toBeLessThanOrEqual(1);expect(Math.abs(pad[P.AttackFadeOut]/8-960)).toBeLessThanOrEqual(2);
   expect(attackGainDb(pad[P.AttackGain])).not.toBe(0);

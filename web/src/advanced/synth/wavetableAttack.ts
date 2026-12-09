@@ -3,7 +3,9 @@ import {sampleChecksum} from './sampleEditing.ts';
 import {assetId,isAssetId,pcmBytes} from './assets/identity.mjs';
 export {isAssetId};
 export {sampleChecksum};
-export const attackRate=32000, legacyAttackRate=16000, maxAttackWords=8192;
+// 512 ms mono or 256 ms stereo at 32 kHz (Advanced src/synth/wavetable_patch.h):
+// the 14-bit word count's largest even value. 16 kHz Mono16 attacks keep 4,096.
+export const attackRate=32000, legacyAttackRate=16000, maxAttackWords=16382, legacyAttackWords=4096;
 export const AttackEncoding={Mono16:0,Mono32:1,Stereo32:2} as const;
 export type AttackEncoding=typeof AttackEncoding[keyof typeof AttackEncoding];
 /** An attack sample with its audio. `id` is its asset identity (assets/identity.mjs). */
@@ -20,7 +22,7 @@ export const attackDescriptor=(sample?:AttackSample)=>sample?(sample.encoding??0
 export function validAttackDescriptor(descriptor:number){
  const encoding=attackEncoding(descriptor),words=attackWordCount(descriptor),channels=attackChannels(encoding);
  if(!words)return descriptor===0;
- return encoding<=AttackEncoding.Stereo32&&words<=(encoding===AttackEncoding.Mono16?maxAttackWords/2:maxAttackWords)&&words%channels===0&&words>=2*channels;
+ return encoding<=AttackEncoding.Stereo32&&words<=(encoding===AttackEncoding.Mono16?legacyAttackWords:maxAttackWords)&&words%channels===0&&words>=2*channels;
 }
 export function validateAttack(value:unknown):AttackSample|undefined{
  if(value===undefined)return undefined;
@@ -29,7 +31,7 @@ export function validateAttack(value:unknown):AttackSample|undefined{
     !Number.isInteger(encoding)||encoding<0||encoding>AttackEncoding.Stereo32||
     a.frames.length<attackSampleRate(encoding)/200*attackChannels(encoding)||
     a.frames.length>maxAttackWords||!validAttackDescriptor(attackDescriptor(a))||
-    a.frames.some(v=>!Number.isInteger(v)||v<-32768||v>32767))throw Error('Use a 5–256 ms mono or 5–128 ms stereo attack sample.');
+    a.frames.some(v=>!Number.isInteger(v)||v<-32768||v>32767))throw Error('Use a 5–512 ms mono or 5–256 ms stereo attack sample.');
  return {name:a.name.trim(),frames:[...a.frames],...(encoding?{encoding}:{})};
 }
 // Legacy presets contain only their 16 kHz PCM. Keep the original samples and

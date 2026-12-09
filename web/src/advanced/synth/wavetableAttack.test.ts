@@ -63,7 +63,7 @@ it('reuses the import editor with short one-shot controls and preserves the stri
 });
 
 it('keeps a common stereo gain and round-trips the maximum clip as interleaved PCM',()=>{
- const left=Float32Array.from({length:4096},(_,i)=>i%2?.8:-.8);
+ const left=Float32Array.from({length:maxAttackWords/2},(_,i)=>i%2?.8:-.8);
  const right=Float32Array.from(left,x=>x/4);
  const frames=preparePcmChannels([left,right],attackRate,true,0,0);
  expect(frames).toHaveLength(maxAttackWords);
@@ -80,14 +80,14 @@ it('keeps a common stereo gain and round-trips the maximum clip as interleaved P
  expect(()=>wavetableFromUnknown({...sound,attack:{...attack,encoding:AttackEncoding.Mono32}})).toThrow('does not match');
  const props={sample:{...defaultSample(),frames,channels:2 as const,rate:attackRate},onApply:async()=>{},onPreview:async()=>{},onClose:()=>{}};
  const html=renderToStaticMarkup(createElement(SampleEditor,{...props,options:{maxWords:maxAttackWords,rate:attackRate,stereo:true,looping:false}}));
- expect(html).toContain('Stereo · 32 kHz · up to 128 ms');
+ expect(html).toContain('Stereo · 32 kHz · up to 256 ms');
 });
 
 it('upgrades an existing mono clip at its original duration and sample levels',()=>{
  const frames=Array.from({length:4096},(_,i)=>i%2?12000:-12000);
  const attack=upgradeLegacyAttack({name:'Legacy',frames});
  expect(attack.encoding).toBe(AttackEncoding.Mono32);
- expect(attack.frames).toHaveLength(maxAttackWords);
+ expect(attack.frames).toHaveLength(2*frames.length);
  expect(attack.frames.filter((_,i)=>!(i&1))).toEqual(frames);
  expect(attack.frames.slice(0,4)).toEqual([-12000,0,12000,0]);
  expect(upgradeLegacyAttack(attack)).toBe(attack);
