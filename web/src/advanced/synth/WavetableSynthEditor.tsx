@@ -51,6 +51,7 @@ import {
   P, S, Warp, curveWords, driveCustom, subNames, driveNames, unisonNames,bodyMotionNames,partialBase,partialField,modSettingCount, osc2Names, osc2IndependentTable, osc2LinkedTable, filterNames, filterHasAmount, filterGain, modulatable, option, optionValue, parameterCount,
   resonatorNames, tableCrc, routeDepth, routesUsed, sameWavetable, activeSource, transientNames, warpAmountDescription, warpNames, wavetableEngine,
   wavetableParameters, wavetablePreset, wavetableSourceColors, matrixBase, curveBase, modifierKey, rackConnectionOf, matrixCurvePresets, bakedWavetable, routeActive, routeInUse, withBypass, rackConnection, rackConnectionTarget, unusedModifier, type WavetableModifier, wavetableSourceShort, wavetableSourceIds, wavetableSources, withRoute, bipolarSource, pitchDepthSpan, sourceCount, type WavetablePreset,
+  attackFadeText, attackGainText, attackGainWord,
 } from './wavetableSchema.ts';
 import {filterOpen, wavetableAmountActive, wavetableCapacityUs, wavetableCost, wavetableSourceCost, type WavetableStage} from './wavetableBudget.ts';
 import {DriveScope, FilterCurve, ResonatorPartials, SignalFlow, TableTerrain, UnisonField, WarpScope, type FlowPower} from './WavetableVisuals.tsx';
@@ -509,9 +510,13 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
     const custom = attackShape === 3 ? preset.attack : undefined, encoding = custom?.encoding ?? 0;
     if (attackShape === 3 && !custom) { notify('Import an attack sample to hear it.'); return; }
     if (custom && !custom.frames) { notify(`The attack “${custom.name}” is not in this browser. Import the pack that carries it.`); return; }
-    void auditionAttack(custom?.frames ? shapedAttack(pcmChannels(custom.frames, attackChannels(encoding)), {start: p[P.AttackStart], length: p[P.AttackLength], fadeIn: p[P.AttackFadeIn], fadeOut: p[P.AttackFadeOut], reverse: option(P.AttackReverse, p[P.AttackReverse]) === 1}) : [builtInAttack(attackShape)], custom ? attackSampleRate(encoding) : 44100, attackPlaybackRatio(p[P.AttackPitch], attackFollows, attackShape))
+    void auditionAttack(custom?.frames ? shapedAttack(pcmChannels(custom.frames, attackChannels(encoding)), {start: p[P.AttackStart], length: p[P.AttackLength], fadeIn: p[P.AttackFadeIn], fadeOut: p[P.AttackFadeOut], reverse: option(P.AttackReverse, p[P.AttackReverse]) === 1, gain: p[P.AttackGain]}) : [builtInAttack(attackShape)], custom ? attackSampleRate(encoding) : 44100, attackPlaybackRatio(p[P.AttackPitch], attackFollows, attackShape))
       .catch(() => notify('This browser could not play the preview.'));
   };
+  // Attack gain is stored signed (0: as recorded); its knob is centred.
+  const attackGainControl = <div className="physical-control" key="attack-gain"><strong>Gain</strong>
+    <div className="knob-wrap"><Knob label="Attack gain" value={p[P.AttackGain] ^ 0x8000} min={0} max={65535} neutral={32768} disabled={busy} onChange={v => setParameter(P.AttackGain, Math.round(v) ^ 0x8000)}/></div>
+    <KnobValue label="Attack gain" text={attackGainText(p[P.AttackGain])} disabled={busy} parse={input => {const db = Number.parseFloat(input.replace('−', '-')); return Number.isFinite(db) ? attackGainWord(db) : undefined;}} onCommit={v => setParameter(P.AttackGain, v)}/></div>;
   const copies = option(P.Unison, p[P.Unison]) + 1, warpMode = option(P.WarpMode, p[P.WarpMode]), resonator = option(P.Resonator, p[P.Resonator]);
   const warpCurve = useMemo(() => p.slice(P.WarpCurve, P.WarpCurve + curveWords), [p.slice(P.WarpCurve, P.WarpCurve + curveWords).join()]);
   const driveCurve = useMemo(() => p.slice(P.DriveCurve, P.DriveCurve + curveWords), [p.slice(P.DriveCurve, P.DriveCurve + curveWords).join()]);
@@ -676,7 +681,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
             <button type="button" className="wt-keytrack" aria-pressed={attackFollows} disabled={busy} title={attackFollows?'Key tracking on: the attack follows the note you play. Click to play it at one pitch on every key.':'Key tracking off: the attack plays at one pitch on every key. Click to follow the note you play.'} onClick={()=>setParameter(P.AttackPlayback,optionValue(P.AttackPlayback,attackFollows?0:1))}><svg viewBox="0 0 24 16" aria-hidden="true"><path d="M4.4 7.69 7.52 9.49v3.6L4.4 14.89 1.28 13.09v-3.6Z"/><path d="M8.2 1.11 11.32 2.91v3.6L8.2 8.31 5.08 6.51v-3.6Z"/><path d="M12 7.69 15.12 9.49v3.6L12 14.89 8.88 13.09v-3.6Z"/><path d="M15.8 1.11 18.92 2.91v3.6L15.8 8.31 12.68 6.51v-3.6Z"/><path d="M19.6 7.69 22.72 9.49v3.6L19.6 14.89 16.48 13.09v-3.6Z"/><path className="wt-keytrack-slash" d="M2.5 15 21.5 1"/></svg>Key tracking</button>
             <div className="knob-bank">{control(P.Transient,'Attack level')}{control(P.AttackPitch,'Pitch')}{control(P.Noise)}</div>
             {attackShape===3&&<>
-              <div className="knob-bank">{control(P.AttackStart,'Start')}{control(P.AttackLength,'Length')}{control(P.AttackFadeIn,'Fade in')}{control(P.AttackFadeOut,'Fade out')}</div>
+              <div className="knob-bank">{control(P.AttackStart,'Start')}{control(P.AttackLength,'Length')}{control(P.AttackFadeIn,'Fade in',v=>attackFadeText(v,attackSampleRate(preset.attack?.encoding??0)))}{control(P.AttackFadeOut,'Fade out',v=>attackFadeText(v,attackSampleRate(preset.attack?.encoding??0)))}{attackGainControl}</div>
               <button type="button" className="wt-keytrack" aria-pressed={option(P.AttackReverse,p[P.AttackReverse])===1} disabled={busy} title="Play the part of the recording you chose backwards" onClick={()=>setParameter(P.AttackReverse,optionValue(P.AttackReverse,option(P.AttackReverse,p[P.AttackReverse])?0:1))}>Reverse</button>
             </>}
             <small>{attackFollows?(attackShape===3?'Key tracking: follows the note you play, taking the sample as recorded at middle C. Pitch transposes it.':'Key tracking: follows the note you play. Pitch transposes it.'):'Plays at the same pitch on every key. Pitch transposes it.'}</small></div>

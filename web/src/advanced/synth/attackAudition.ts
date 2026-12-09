@@ -52,16 +52,19 @@ export function attackRegion(startWord: number, lengthWord: number, frames: numb
   return {start, frames: count};
 }
 /** One float array per channel as the attack plays: its part of the recording,
- * reversed if asked, with linear fades in playing order (fractions of that part). */
-export function shapedAttack(channels: Float32Array[], words: {start: number; length: number; fadeIn: number; fadeOut: number; reverse: boolean}) {
+ * reversed if asked, with linear fades in playing order (fade words are
+ * eighths of a frame, at most that part) and its gain (signed, 1/1024 dB),
+ * as the board bakes them when the sound loads. */
+export function shapedAttack(channels: Float32Array[], words: {start: number; length: number; fadeIn: number; fadeOut: number; reverse: boolean; gain?: number}) {
   const region = attackRegion(words.start, words.length, channels[0]?.length ?? 0), span = Math.max(1, region.frames - 1);
-  const fadeIn = words.fadeIn / 65535 * span, fadeOut = words.fadeOut / 65535 * span;
+  const fadeIn = Math.min(span, words.fadeIn / 8), fadeOut = Math.min(span, words.fadeOut / 8);
+  const gain = 10 ** ((((words.gain ?? 0) << 16) >> 16) / 1024 / 20);
   return channels.map(channel => Float32Array.from({length: region.frames}, (_, i) => {
     const at = words.reverse ? region.start + region.frames - 1 - i : region.start + i;
-    let gain = 1;
-    if (fadeIn > 0) gain = Math.min(gain, i / fadeIn);
-    if (fadeOut > 0) gain = Math.min(gain, (span - i) / fadeOut);
-    return channel[at] * Math.max(0, gain);
+    let fade = 1;
+    if (fadeIn > 0) fade = Math.min(fade, i / fadeIn);
+    if (fadeOut > 0) fade = Math.min(fade, (span - i) / fadeOut);
+    return channel[at] * Math.max(0, fade) * gain;
   }));
 }
 

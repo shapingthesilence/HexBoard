@@ -103,6 +103,10 @@ it('plays the chosen part of an attack as the board does: start, length, fades a
  expect(Array.from(forward)).toEqual(Array.from(ramp));
  const backward = shapedAttack([ramp], {start: 0, length: 65535, fadeIn: 0, fadeOut: 0, reverse: true})[0];
  expect(backward[0]).toBeCloseTo(1);expect(backward[100]).toBeCloseTo(0);
- const faded = shapedAttack([Float32Array.from({length: 101}, () => 1)], {start: 0, length: 65535, fadeIn: 32768, fadeOut: 16384, reverse: false})[0];
- expect(faded[0]).toBe(0);expect(faded[25]).toBeCloseTo(.5, 1);expect(faded[60]).toBe(1);expect(faded[100]).toBe(0);
+ // Fades are eighths of a frame: 50 frames in, 25 out, and the baked clip's shape.
+ const faded = shapedAttack([Float32Array.from({length: 101}, () => 1)], {start: 0, length: 65535, fadeIn: 400, fadeOut: 200, reverse: false})[0];
+ expect(faded[0]).toBe(0);expect(faded[25]).toBeCloseTo(.5);expect(faded[60]).toBe(1);expect(faded[100]).toBe(0);expect(faded[90]).toBeCloseTo(.4);
+ // Gain: signed 1/1024 dB, so -6.02 dB halves it.
+ const quiet = shapedAttack([Float32Array.from({length: 4}, () => 1)], {start: 0, length: 65535, fadeIn: 0, fadeOut: 0, reverse: false, gain: (-Math.round(6.0206*1024)) & 0xffff})[0];
+ expect(quiet[1]).toBeCloseTo(.5, 3);
 });

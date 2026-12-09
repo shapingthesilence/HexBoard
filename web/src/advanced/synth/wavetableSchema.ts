@@ -42,7 +42,7 @@ export const P = {
   // Schema 19: which part of the attack recording plays. Start and length are
   // fractions of the recording, the fades fractions of the part that plays (in
   // playing order), Reverse plays it backwards. The reserved word stays 0.
-  AttackStart: 152, AttackLength: 153, AttackFadeIn: 154, AttackFadeOut: 155, AttackReverse: 156, AttackReserved: 157
+  AttackStart: 152, AttackLength: 153, AttackFadeIn: 154, AttackFadeOut: 155, AttackReverse: 156, AttackGain: 157
 } as const;
 export const curveNodes = 8, curveWords = 1 + 3 * curveNodes;
 export const parameterCount = 158, modSettingCount = 18, legacyRouteCount = 16;
@@ -56,7 +56,7 @@ const routeCapacity = 64;
 /** Parameters a sound had before the drawn curves (v13 and earlier). */
 const curvelessCount = 102;
 export const isCurveWord = (id: number) => id >= P.WarpCurve && id < P.AttackStart;
-export const isAttackSetting = (id: number) => id >= P.AttackStart && id <= P.AttackReserved;
+export const isAttackSetting = (id: number) => id >= P.AttackStart && id <= P.AttackGain;
 /** Start, Length, Fade in, Fade out, Reverse, reserved: the whole recording, forward. */
 export const attackDefaults = () => [0, 65535, 0, 0, 0, 0];
 // Modulation matrix (schema 17, WavetableSynth::Modifier): each modifier
@@ -117,7 +117,7 @@ export const bodyMotionNames = ['Continuous sweep', 'Snapped pitches', 'Crossfad
 export const partialField = (id:number) => id >= P.Partial1Reserved && id < P.AttackFrames ? (id-P.Partial1Reserved)%7 : -1;
 /** The first word of partial j (0..3); its fields follow in order. */
 export const partialBase = (j:number) => P.Partial1Reserved+7*j;
-const reservedIds=new Set<number>([P.AttackReserved,P.CarrierReserved,P.SubReserved,P.Osc2Reserved,P.UnisonReserved2,P.UnisonReserved3,P.UnisonReserved4]);
+const reservedIds=new Set<number>([P.CarrierReserved,P.SubReserved,P.Osc2Reserved,P.UnisonReserved2,P.UnisonReserved3,P.UnisonReserved4]);
 export const isReserved = (id:number) => reservedIds.has(id) || partialField(id)===0;
 const ratioIds=new Set<number>([P.CarrierRatioNum,P.CarrierRatioDen,P.SubRatioNum,P.SubRatioDen,P.Osc2RatioNum,P.Osc2RatioDen]);
 export const isRatioWord = (id:number) => ratioIds.has(id) || partialField(id)===2 || partialField(id)===3;
@@ -613,7 +613,15 @@ export const wavetableParameters: ParameterInfo[] = [
   {name:'Amp velocity',describe:pct},
   ...Array.from({length:2*curveWords},(_,i)=>({name:i<curveWords?'Warp curve':'Drive curve',describe:(v:number)=>String(v)})),
   {name:'Attack start',describe:pct},{name:'Attack length',describe:pct},
-  {name:'Attack fade in',describe:pct},{name:'Attack fade out',describe:pct},
-  {name:'Attack direction',describe:v=>option(P.AttackReverse,v)?'Reverse':'Forward'},{name:'Reserved',describe:(v:number)=>String(v)}
+  {name:'Attack fade in',describe:(v:number)=>attackFadeText(v)},{name:'Attack fade out',describe:(v:number)=>attackFadeText(v)},
+  {name:'Attack direction',describe:v=>option(P.AttackReverse,v)?'Reverse':'Forward'},{name:'Attack gain',describe:(v:number)=>attackGainText(v)}
 ];
+/** Attack fade words: eighths of a recording frame (any whole frame count is exact). */
+export const attackFadeSteps=8;
+export const attackFadeText=(word:number,rate=32000)=>{if(!word)return 'Off';const ms=word/attackFadeSteps/rate*1000;return `${ms.toFixed(ms<10?1:0)} ms`;};
+/** Attack gain word: signed, 1/1024 dB per step (0: as recorded). */
+export const attackGainDbStep=1/1024;
+export const attackGainDb=(word:number)=>((word<<16)>>16)*attackGainDbStep;
+export const attackGainWord=(db:number)=>Math.round(Math.max(-32,Math.min(32767/1024,db))/attackGainDbStep)&0xffff;
+export const attackGainText=(word:number)=>{const db=attackGainDb(word);return `${db>0?'+':db<0?'−':''}${Math.abs(db).toFixed(2)} dB`;};
 export function warpAmountDescription(mode: number, v: number) { return mode === Warp.Sync ? `×${(1 + 7 * v / 65535).toFixed(2)} sync` : pct(v); }
