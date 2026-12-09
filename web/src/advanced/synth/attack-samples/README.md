@@ -14,4 +14,4 @@ generation; they do not enter the audio firmware or the runtime bundle. Only
 one selected clip occupies board SRAM.
 
 The default Wavetable sounds carry their own attacks, as their author imported
-them, in `../factory-wavetable-presets.json`.
+them, in the factory pack, `../assets/factory-wavetable-pack.json`.

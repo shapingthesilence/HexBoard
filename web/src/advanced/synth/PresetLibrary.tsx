@@ -8,11 +8,12 @@ import {DevicePresetLibrary,useDeviceLibrary,deviceEngineBase,type DeviceMedium,
 import {deviceFavoriteLimit,type PhysicalSynthClient,type DeviceFavorite} from './client.ts';
 import {factoryPhysicalPresets} from './schema.ts';
 import {factoryClassicPresets} from './classicSchema.ts';
-import {factoryWavetablePresets} from './wavetableSchema.ts';
+import {factoryWavetablePresets} from './assets/factorySounds.ts';
+import {playableSound,missingAssets} from './assets/pack.ts';
 import {importDx7} from './dx7Import.ts';
 import {LibraryBulkActions} from '../../components/LibraryBulkActions.tsx';
 import {OrganizeLibraryItemDialog} from '../../components/OrganizeLibraryItemDialog.tsx';
-import {bakedSound,storedPreset,presetEngine,libraryFolder,readLibrary,putLibraryPreset,removeLibraryPreset,downloadPreset,downloadPresets,importPortablePreset,isPhysicalPreset,folderName,presetName,favoritesFilter,filterEntries,folderCounts,sameName,sameSoundName,browserSaveTarget,soundSignature,uniqueSoundName,type SoundPreset,type LibraryPreset} from './presetLibrary.ts';
+import {bakedSound,storedPreset,presetEngine,libraryFolder,readLibrary,putLibraryPreset,removeLibraryPreset,downloadPack,importedSounds,isPhysicalPreset,folderName,presetName,favoritesFilter,filterEntries,folderCounts,sameName,sameSoundName,browserSaveTarget,soundSignature,uniqueSoundName,type SoundPreset,type LibraryPreset} from './presetLibrary.ts';
 
 interface Link {browser?:string;device?:{slot:number;folder:string;medium:1|2}}
 /** `saved` is the fingerprint of the sound as it was last saved or loaded. */
@@ -124,9 +125,9 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
   const r=await client.saveDevicePreset(p,kept?.id??base,{name:p.name,folder:path,favorite},storage,undefined,!kept);
   updateIdentity({folder:path,link:{...link,device:{slot:r.slot,folder:path,medium:r.medium===2?2:1}},saved:soundSignature(p)});await library.refresh([folderOf(r.slot)]);setNotice(`Saved “${p.name}” to the HexBoard ${r.medium===2?'SD card':'internal flash'}.`);saved('device');onSaved?.();
  });
- const loadLocal=async(p:SoundPreset)=>{await onLoad(p);if(client)await client.recallPerformance(p);else{publishPerformance(p.performance??defaultPerformance());publishPerformanceVelocity(p.velocityEngine??0);}};
- const loadBrowser=async(row:LibraryPreset)=>{pendingDevice.current=undefined;await loadLocal(storedPreset(row.preset));updateIdentity({folder:row.folder,link:{browser:row.id}});adoptLoaded();setNotice(`Loaded ${row.preset.name}.`);};
- const loadFactory=async(row:LibraryPreset)=>{pendingDevice.current=undefined;await loadLocal(storedPreset(row.preset));updateIdentity({folder:'',link:{}});adoptLoaded();setNotice(`Loaded ${row.preset.name}. Save it to keep your changes.`);};
+ const loadLocal=async(stored:SoundPreset)=>{const p=await playableSound(stored),missing=await missingAssets(p);await onLoad(p);if(missing.length)setError(`${p.name} needs the ${missing.join(' and ')}, which this browser does not have. Import the pack that carries ${missing.length>1?'them':'it'}.`);if(client)await client.recallPerformance(p);else{publishPerformance(p.performance??defaultPerformance());publishPerformanceVelocity(p.velocityEngine??0);}};
+ const loadBrowser=async(row:LibraryPreset)=>{pendingDevice.current=undefined;setNotice(`Loaded ${row.preset.name}.`);await loadLocal(storedPreset(row.preset));updateIdentity({folder:row.folder,link:{browser:row.id}});adoptLoaded();};
+ const loadFactory=async(row:LibraryPreset)=>{pendingDevice.current=undefined;setNotice(`Loaded ${row.preset.name}. Save it to keep your changes.`);await loadLocal(storedPreset(row.preset));updateIdentity({folder:'',link:{}});adoptLoaded();};
  const loadDevice=async(r:DeviceRow)=>{const s=await client!.presetCatalog(2,r.id,r.medium);pendingDevice.current={engine:r.label.engine,name:r.label.name};updateIdentity({folder:r.label.folder,link:{device:{slot:r.id,folder:r.label.folder,medium:r.medium}}});setNotice(`Loaded ${r.label.name} in ${(s.elapsedMs/1000).toFixed(2)} s.`);};
  const loadFavorite=async(f:DeviceFavorite)=>{
   const s=await client!.presetCatalog(2,f.slot,f.medium);pendingDevice.current={engine:f.engine,name:f.name};
@@ -166,18 +167,27 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
  const deleteDevice=async(r:DeviceRow)=>{if(!window.confirm(`Delete “${r.label.name}” from the HexBoard?`))return;await client!.presetCatalog(3,r.id,r.medium);if(link.device?.slot===r.id)updateIdentity({link:{...link,device:undefined}});await library.refresh([folderOf(r.id)]);setNotice(`Deleted ${r.label.name} from the HexBoard.`);};
  const deleteBrowser=async(row:LibraryPreset)=>{if(!window.confirm(`Delete “${row.preset.name}” from this browser?`))return;await removeLibraryPreset(row.id);if(link.browser===row.id)updateIdentity({link:{...link,browser:undefined}});setSelected(v=>v.filter(id=>id!==row.id));await refreshEntries();setNotice(`Deleted ${row.preset.name}.`);};
  const importFiles=(list:File[])=>run(async()=>{
-  let added=0,skipped=0;
+  let added=0,skipped=0,assetsOnly=0;const placed:LibraryPreset[]=[];
   for(const file of list){
    if(file.name.toLowerCase().endsWith('.syx')){if(engine!==5){skipped++;continue;}const bank=importDx7(new Uint8Array(await file.arrayBuffer())).map(p=>({...p,factoryBank:file.name.replace(/\.syx$/i,'')}));setExtra(v=>[...v,...bank]);setFactoryFolder(null);setNotice(`${bank.length} DX7 voices are under Factory. Load one, then save it to keep it.`);continue;}
    const value:unknown=JSON.parse(await file.text());
    if(await onImportAsset?.(value))continue;
-   for(const raw of Array.isArray(value)?value:[value]){
-    if(presetEngine(storedPreset(raw))!==engine){skipped++;continue;}
-    const p=await importPortablePreset(raw);
-    await putLibraryPreset({id:crypto.randomUUID(),folder:'Imports',favorite:false,updated:Date.now(),preset:p});added++;
+   const rows=await importedSounds(value);
+   if(!rows.length){assetsOnly++;continue;}
+   const library=await readLibrary();
+   for(const row of rows){
+    if(presetEngine(row.sound)!==engine){skipped++;continue;}
+    // A sound joins its folder; a name already used there gets the next free number.
+    const taken=[...library,...placed].filter(r=>presetEngine(r.preset)===engine&&r.folder===row.folder).map(r=>r.preset.name);
+    const entry:LibraryPreset={id:crypto.randomUUID(),folder:row.folder,favorite:false,updated:Date.now(),preset:{...row.sound,name:uniqueSoundName(taken,row.sound.name)} as SoundPreset};
+    await putLibraryPreset(entry);placed.push(entry);added++;
    }
   }
-  await refreshEntries();if(added){setBrowserFolder('Imports');setNotice(`Imported ${added} preset${added===1?'':'s'} into Imports${skipped?`; skipped ${skipped} for another engine`:''}.`);}else if(skipped)setError(`No ${label} presets found. Open the matching engine to import those files.`);
+  await refreshEntries();
+  const folders=[...new Set(placed.map(r=>r.folder))];
+  if(added){setBrowserFolder(folders.length===1?folders[0]:null);setNotice(`Imported ${added} sound${added===1?'':'s'} into ${folders.length===1?folderName(folders[0]):`${folders.length} folders`}${skipped?`; skipped ${skipped} for another engine`:''}.`);}
+  else if(skipped)setError(`No ${label} sounds found. Open the matching engine to import those files.`);
+  else if(assetsOnly)setNotice(`Added the file${assetsOnly===1?'':'s'}' tables and attacks to this browser.`);
  });
  const close=()=>run(async()=>{if(pendingDevice.current){const p=pendingDevice.current;await onDeviceLoad(p.engine,p.name);pendingDevice.current=undefined;adoptLoaded();}setOpen(false);});
 
@@ -201,7 +211,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
    saveHexBoard={{onClick:saveCurrentToHexBoard,disabled:disabled||working||!client,title:client?undefined:'Connect HexBoard Advanced to save on it'}}
    menu={<>
     <button type="button" disabled={disabled||working} onClick={()=>saveCurrentToBrowser(true)}>Save as new in Browser</button>
-    <button type="button" disabled={disabled||working} onClick={()=>run(async()=>{await downloadPreset(current());onSaved?.();})}>Export file</button>
+    <button type="button" disabled={disabled||working} onClick={()=>run(async()=>{const p=current();await downloadPack([{folder:libraryFolder(folder),sound:p}],p.name);onSaved?.();})}>Export file</button>
     <button type="button" disabled={disabled||working} onClick={()=>files.current?.click()}>Import files…</button>
    </>}/>
   {/* The library opens at page level so it looks the same from every editor. */}
@@ -224,7 +234,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
    <LibraryColumn title="Browser Library" subtitle="Saved in this browser" count={visibleBrowser.length}>
     <LibrarySearch label="Search Browser Library" placeholder="Search sounds" value={browserQuery} onChange={setBrowserQuery}/>
     <FolderChips label="Browser Library" rows={mine} folder={browserFolder} favorites onFolder={setBrowserFolder}/>
-    <LibraryBulkActions selectedCount={selectedRows.length} visibleCount={visibleIds.length} allVisibleSelected={visibleIds.length>0&&visibleIds.every(id=>selected.includes(id))} transferLabel="Copy to HexBoard" transferDisabled={!client} busy={working} onSelectVisible={on=>setSelected(v=>on?[...new Set([...v,...visibleIds])]:v.filter(id=>!visibleIds.includes(id)))} onClear={()=>setSelected([])} onTransfer={()=>run(()=>copyToHexBoard(selectedRows))} onExport={()=>run(()=>downloadPresets(selectedRows.map(r=>r.preset),`${label} presets`))}/>
+    <LibraryBulkActions selectedCount={selectedRows.length} visibleCount={visibleIds.length} allVisibleSelected={visibleIds.length>0&&visibleIds.every(id=>selected.includes(id))} transferLabel="Copy to HexBoard" transferDisabled={!client} busy={working} onSelectVisible={on=>setSelected(v=>on?[...new Set([...v,...visibleIds])]:v.filter(id=>!visibleIds.includes(id)))} onClear={()=>setSelected([])} onTransfer={()=>run(()=>copyToHexBoard(selectedRows))} onExport={()=>run(()=>downloadPack(selectedRows.map(r=>({folder:r.folder,favorite:r.favorite,sound:r.preset})),`${label} sounds`))}/>
     <LibraryList>
      {visibleBrowser.length===0?<LibraryEmpty>{browserQuery.trim()?`No sounds match “${browserQuery.trim()}”`:mine.length?'No sounds in this folder':'Use Save to Browser to keep your first sound, or start from Factory'}</LibraryEmpty>:visibleBrowser.map(row=><LibraryRow key={row.id} name={row.preset.name} meta={`${folderName(row.folder)}${isPhysicalPreset(row.preset)&&row.preset.sample.enabled?' · Sample':''}`} active={row.id===link.browser} disabled={working} openVerb="Load" onOpen={()=>run(()=>loadBrowser(row))}
       selection={{checked:selected.includes(row.id),onChange:on=>setSelected(v=>on?[...v,row.id]:v.filter(id=>id!==row.id))}}
@@ -232,7 +242,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
       transfer={{label:'→ HexBoard',title:client?'Copy to HexBoard':'Connect a HexBoard to copy',disabled:!client,onClick:()=>run(()=>copyToHexBoard([row]))}}
       menu={<>
        <button type="button" disabled={working} onClick={()=>setOrganizing(row)}>Rename / Move</button>
-       <button type="button" onClick={()=>run(()=>downloadPreset(row.preset))}>Export file</button>
+       <button type="button" onClick={()=>run(()=>downloadPack([{folder:row.folder,favorite:row.favorite,sound:row.preset}],row.preset.name))}>Export file</button>
        <button type="button" className="warning" disabled={working} onClick={()=>run(()=>deleteBrowser(row))}>Delete</button>
       </>}/>)}
     </LibraryList>
@@ -244,7 +254,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
     <LibraryList>
      {visibleFactory.length===0?<LibraryEmpty>No sounds match “{factoryQuery.trim()}”</LibraryEmpty>:visibleFactory.map(row=><LibraryRow key={row.id} name={row.preset.name} meta={folderName(row.folder)} disabled={working} openVerb="Load" onOpen={()=>run(()=>loadFactory(row))}
       transfer={{label:'→ Browser',title:'Copy to Browser',onClick:()=>run(async()=>{const entry=await saveBrowser(storedPreset(row.preset),'Factory copies');if(entry){setBrowserFolder('Factory copies');setNotice(`Copied ${row.preset.name} to Factory copies.`);}})}}
-      menu={<button type="button" onClick={()=>run(()=>downloadPreset(row.preset))}>Export file</button>}/>)}
+      menu={<button type="button" onClick={()=>run(()=>downloadPack([{folder:row.folder,sound:row.preset}],row.preset.name))}>Export file</button>}/>)}
     </LibraryList>
    </LibraryColumn>
   </LibraryDialog>}

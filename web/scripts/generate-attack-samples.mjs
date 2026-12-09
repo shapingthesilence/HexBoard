@@ -1,6 +1,7 @@
 // Offline asset preparation; runtime imports only the generated PCM JSON.
 import {readFile,writeFile} from 'node:fs/promises';import {createHash} from 'node:crypto';
 import {preparePcmChannels,sampleChecksum} from '../src/advanced/synth/sampleEditing.ts';
+import {assetId,pcmBytes} from '../src/advanced/synth/assets/identity.mjs';
 const base=new URL('../src/advanced/synth/attack-samples/',import.meta.url),sources=JSON.parse(await readFile(new URL('sources.json',base),'utf8'));
 // An attack holds 8192 words at 32 kHz: 256 ms mono, or 128 ms stereo.
 const sampleRate=32000,maxWords=8192,output=[];
@@ -33,7 +34,7 @@ for(const row of sources){
  channels=channels.map(c=>c.subarray(0,Math.floor(maxWords/channels.length)));
  // The import editor's own DC removal, normalization and closing fade; the start is left as recorded.
  const frames=preparePcmChannels(channels,sampleRate,true,0,2),encoding=channels.length===2?2:1;
- output.push({name:row.name,frames,encoding,source:row,crc:sampleChecksum(frames)});
+ output.push({id:assetId('attack',encoding*0x4000+frames.length,pcmBytes(frames)),name:row.name,frames,encoding,source:row,crc:sampleChecksum(frames)});
  console.log(`${row.name}: ${channels.length===2?'stereo':'mono'}, ${frames.length} words, ${(channels[0].length/sampleRate*1000).toFixed(1)} ms`);
 }
 await writeFile(new URL('factory-attacks.json',base),JSON.stringify(output)+'\n');

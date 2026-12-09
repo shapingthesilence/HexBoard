@@ -1,8 +1,9 @@
 import {describe,it,expect} from 'vitest';
 import {initialPreset,defaultSampleLoop} from './schema.ts';
 import {initialClassic} from './classicSchema.ts';
-import {factoryWavetablePresets,P} from './wavetableSchema.ts';
-import {storedPreset,isPhysicalPreset,libraryEntry,libraryFolder,presetEngine,browserSaveTarget,filterEntries,favoritesFilter,importedPresets,type LibraryPreset} from './presetLibrary.ts';
+import {P} from './wavetableSchema.ts';
+import {factoryWavetablePresets} from './assets/factorySounds.ts';
+import {storedPreset,isPhysicalPreset,libraryEntry,libraryFolder,presetEngine,browserSaveTarget,filterEntries,favoritesFilter,type LibraryPreset} from './presetLibrary.ts';
 describe('Advanced sound library',()=>{
  it('embeds active excitation PCM and loop settings without changing the source',()=>{const p=structuredClone(initialPreset);p.parameters[21]=0;p.sample={...p.sample,enabled:true,name:'Rain',frames:Array(400).fill(123),loop:{mode:1,start:40,end:360,crossfade:40}};const result=storedPreset(p);expect(result).toEqual(p);expect(result).not.toBe(p);});
  it('discards inactive and bow-bypassed PCM on storage or a full sound switch',()=>{for(const bow of [false,true]){const p=structuredClone(initialPreset);p.parameters[21]=bow?65535:0;p.sample={...p.sample,enabled:bow,name:'Unused',frames:Array(400).fill(123),loop:{mode:1,start:0,end:400,crossfade:20}};const result=storedPreset(p);if(!isPhysicalPreset(result))throw Error('Wrong type');expect(result.sample.enabled).toBe(false);expect(result.sample.frames).toEqual([]);expect(result.sample.name).toBe('');expect(result.sample.loop).toEqual(defaultSampleLoop());expect(p.sample.frames).toHaveLength(400);}});
@@ -18,7 +19,6 @@ describe('Advanced sound library',()=>{
   expect(browserSaveTarget(rows,4,'c','New','Pads')).toEqual({id:undefined,favorite:false,conflict:undefined});
   expect(filterEntries(rows,favoritesFilter,'').map(r=>r.id)).toEqual(['a']);expect(filterEntries(rows,'Pads','pad').map(r=>r.id)).toEqual(['b','c']);});
  it('keeps wavetable patches and their table references in the shared library',()=>{const wave=structuredClone(factoryWavetablePresets[0]);wave.parameters[P.TableLow]=1234;wave.table={id:'shared-table',name:'Shared Table'};const entry=libraryEntry({id:'wave',preset:wave,folder:'Pads',favorite:true,updated:4});expect(presetEngine(entry.preset)).toBe(7);expect(entry.preset).toEqual(wave);});
- it('imports single sounds and exported selections',()=>{expect(importedPresets(initialClassic(4))).toHaveLength(1);expect(importedPresets([initialClassic(4),initialPreset])).toHaveLength(2);});
 });
 
 it('fingerprints what a save would store, so an edit shows and undoing it clears', async () => {

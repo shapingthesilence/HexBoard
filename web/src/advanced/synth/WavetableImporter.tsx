@@ -8,7 +8,7 @@ import type {SynthProgress as Progress} from './progress.ts';
  * with `progress` while it is sent to the HexBoard and closes when it is done. */
 export function WavetableImporter({initial,progress,onUse,onClose}:{initial?:TableAsset;progress?:Progress;onUse:(asset:TableAsset)=>void|Promise<void>;onClose:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null),generation=useRef(0);
- const [source,setSource]=useState<{name:string;bytes:Uint8Array}|undefined>(()=>initial?{name:initial.name,bytes:initial.source}:undefined);
+ const [source,setSource]=useState<{name:string;bytes:Uint8Array}|undefined>(()=>initial?.source?{name:initial.name,bytes:initial.source}:undefined);
  const [name,setName]=useState(initial?`${initial.name.slice(0,74)} copy`:''),[options,setOptions]=useState<TableOptions>(initial?.options??{}),[result,setResult]=useState<PreparedTable>(),[error,setError]=useState(''),[working,setWorking]=useState(false),[saving,setSaving]=useState(false),[frame,setFrame]=useState(0),[dropping,setDropping]=useState(false);
  useEffect(()=>{dialog.current?.showModal();},[]);
  useEffect(()=>{const id=++generation.current;if(!source)return;setWorking(true);setError('');const worker=new Worker(new URL('./wavetable/prepare.worker.ts',import.meta.url),{type:'module'});
@@ -19,7 +19,7 @@ export function WavetableImporter({initial,progress,onUse,onClose}:{initial?:Tab
  },[source,options]);
  const update=(patch:Partial<TableOptions>)=>{setWorking(true);setError('');setOptions(o=>({...o,...patch}));};
  const load=async(file?:File)=>{if(!file)return;try {if(!/\.wav$/i.test(file.name)&&!/wav/i.test(file.type))throw Error('Choose a WAV file. Serum and Vital export their tables as WAV.');if(file.size>32*1024*1024)throw Error('Choose a WAV smaller than 32 MB.');setError('');const bytes=new Uint8Array(await file.arrayBuffer());setWorking(true);setResult(undefined);setSource({name:file.name,bytes});setName(file.name.replace(/\.wav$/i,''));setOptions({});setFrame(0);}catch(e){setError(e instanceof Error?e.message:String(e));}};
- const use=async()=>{if(!source||!result||working||error||!name.trim())return;setSaving(true);try {const asset:TableAsset={id:crypto.randomUUID(),name:name.trim(),source:source.bytes,options,prepared:result.bytes,crc:result.crc};await putTable(asset);await onUse(asset);}catch(e){setError(e instanceof Error?e.message:String(e));}finally{setSaving(false);}};
+ const use=async()=>{if(!source||!result||working||error||!name.trim())return;setSaving(true);try {await onUse(await putTable({name:name.trim(),source:source.bytes,options,prepared:result.bytes}));}catch(e){setError(e instanceof Error?e.message:String(e));}finally{setSaving(false);}};
  const original=result?Array.from({length:256},(_,i)=>{const p=(options.firstFrame??0)+((options.lastFrame??result.source.frames-1)-(options.firstFrame??0))*frame/15,f=Math.round(p),at=f*result.source.frameSize;return result.source.samples[at+Math.floor(i*result.source.frameSize/256)]??0;}):[];
  const prepared=result?Array.from(result.preview.subarray(frame*1024,(frame+1)*1024)):[];
  const scale=Math.max(1e-6,...original.map(Math.abs),...prepared.map(Math.abs));

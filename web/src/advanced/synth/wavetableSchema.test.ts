@@ -1,9 +1,11 @@
+import {attackId} from './wavetableAttack.ts';
 import {sampleChecksum} from './wavetableAttack.ts';
 import {describe, expect, it, vi} from 'vitest';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {factoryAttackSamples, AttackEncoding} from './wavetableAttack.ts';
-import {P, S, emptyMatrix, partialBase, wavetableParameters, effectiveWavetable, factoryWavetablePresets, initialWavetable, option, optionValue, routeKey, routesUsed, sourceCount, validWavetable, wavetableFromUnknown, wavetableFromWords, wavetablePreset, wavetableWords, withRoute, wordCount, editCount, wavetableFormat, wavetableDefaultFx, defaultFilterGain, driveCurve, driveGain, driveMakeup, Warp, warpNames, subNames, driveNames, driveCustom, curveAt, curveNodesOf, curveWordsOf, straightCurve, curveWords, warpShape, resonanceQ, resonanceFromLinear, defaultResonance, openResonance, modulatable as canModulate, parameterCount} from './wavetableSchema.ts';
+import {P, S, emptyMatrix, partialBase, wavetableParameters, effectiveWavetable, initialWavetable, option, optionValue, routeKey, routesUsed, sourceCount, validWavetable, wavetableFromUnknown, wavetableFromWords, wavetablePreset, wavetableWords, withRoute, wordCount, editCount, wavetableFormat, wavetableDefaultFx, defaultFilterGain, driveCurve, driveGain, driveMakeup, Warp, warpNames, subNames, driveNames, driveCustom, curveAt, curveNodesOf, curveWordsOf, straightCurve, curveWords, warpShape, resonanceQ, resonanceFromLinear, defaultResonance, openResonance, modulatable as canModulate, parameterCount} from './wavetableSchema.ts';
+import {factoryWavetablePresets} from './assets/factorySounds.ts';
 import {wavetableCapacityUs, wavetableCost, filterOpen} from './wavetableBudget.ts';
 import {defaultFx} from './schema.ts';
 import {fxRoutePatch} from './fxRouting.ts';
@@ -279,7 +281,8 @@ it('upgrades v8 presets while preserving the sound and saves explicit zero contr
   const sound = {...factory,attack,parameters};
   // The stored resonance was linear from Q 0.5: 6000 is the Q today's default holds.
   const legacy = {...sound, format: 'hexboard.wavetable.v8', parameters: ratioUnits(sound.parameters).slice(0, 100).map((v, i) => i === P.Resonance ? 6000 : v)};
-  expect(wavetableFromUnknown(JSON.parse(JSON.stringify(legacy)))).toEqual(sound);
+  // The attack comes back with its asset identity.
+  expect(wavetableFromUnknown(JSON.parse(JSON.stringify(legacy)))).toEqual({...sound, attack: {...attack, id: attackId(attack)}});
   const migrated = wavetableFromUnknown(legacy);
   migrated.parameters[P.Osc1Level] = 0;
   migrated.parameters[P.AmpVelocity] = 0;

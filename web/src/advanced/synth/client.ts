@@ -94,7 +94,9 @@ export function decodeModulation(payload:number[]):ModulationSources {
 }
 export {sampleChecksum} from './sampleEditing.ts';
 import {sampleChecksum} from './sampleEditing.ts';
-import {attackEncoding,attackWordCount,validateAttack,type AttackSample,type AttackEncoding} from './wavetableAttack.ts';
+import {attackEncoding,attackWordCount,attackId,hasAttackAudio,validateAttack,type AttackSample,type AttackEncoding,type WavetableAttack} from './wavetableAttack.ts';
+import {getAsset} from './assets/store.ts';
+import {attackSample} from './assets/assets.ts';
 interface SampleMeta{loop:SampleLoop;enabled:boolean;gain:number;direct:number;length:number;busy:boolean;crc:number}
 function decodeSample(p:number[]):SampleMeta {if(p.length!==27||p[0]!==17||p[1]>1||p[8]>1)throw Error("Invalid sample response.");const gain=decodeU21(p.slice(2,5)),length=decodeU21(p.slice(5,8)),crc=p.slice(9,14).reduce((a,b)=>a*128+b,0);if(gain>65535||length>64000||crc>0xffffffff)throw Error("Invalid sample response.");const direct=decodeU21(p.slice(14,17));if(direct>65535)throw Error("Invalid sample attack mix.");const loop={mode:p[17] as 0|1|2,start:decodeU21(p.slice(18,21)),end:decodeU21(p.slice(21,24)),crossfade:decodeU21(p.slice(24,27))};if(loop.mode>2||loop.end>length||loop.crossfade>3200||loop.crossfade===1||(loop.mode===0?(loop.start!==0||loop.end!==0||loop.crossfade!==0):(loop.end-loop.start<160||loop.crossfade*2>loop.end-loop.start)))throw Error("Invalid sample loop response.");return {loop,enabled:!!p[1],gain,direct,length,busy:!!p[8],crc};}
 const u32=(v:number)=>Array.from({length:5},(_,i)=>Math.floor(v/2**(7*(4-i)))%128);
@@ -359,8 +361,15 @@ export class PhysicalSynthClient {
     }
     return {patch:wavetableFromWords(words),state,busy};
   }
-  async setWavetableAttack(value?:AttackSample){
-    const sample=validateAttack(value);if(!sample)return;
+  /** The attack's audio: carried by the sound, or looked up in the asset library. */
+  private async attackAudio(value?:WavetableAttack):Promise<AttackSample|undefined>{
+    if(!value||hasAttackAudio(value))return value;
+    const asset=value.id?await getAsset(value.id):undefined;
+    if(asset?.kind!=='attack')throw Error(`This sound's attack “${value.name}” is not in this browser. Import the pack or sound that carries it.`);
+    return attackSample(asset);
+  }
+  async setWavetableAttack(value?:WavetableAttack){
+    const sample=validateAttack(await this.attackAudio(value));if(!sample)return;
     const crc=sampleChecksum(sample.frames);
     await this.stopAndWait();
     try{
@@ -374,7 +383,10 @@ export class PhysicalSynthClient {
     const descriptor=patch.parameters[WavetableParameter.AttackFrames],length=attackWordCount(descriptor);if(!length)return undefined;
     const frames:number[]=[];for(let at=0;at<length;at+=64)frames.push(...await this.request<number[]>(90,[...encodeU14(at),Math.min(64,length-at)]));
     if(sampleChecksum(frames)!==attackCrc(patch))throw Error('Attack sample checksum mismatch.');
-    return validateAttack({name:'Custom attack',frames,encoding:attackEncoding(descriptor) as AttackEncoding});
+    const sample=validateAttack({name:'Custom attack',frames,encoding:attackEncoding(descriptor) as AttackEncoding})!,id=attackId(sample);
+    // A recording this browser (or Sync) already knows keeps its name.
+    const known=await getAsset(id).catch(()=>undefined);
+    return {...sample,id,name:known?.name??sample.name};
   }
   async previewWavetableAttack(){await this.request(92);return this.status();}
   /** Staged whole-patch load; the board keeps its previous patch if any word is refused. */

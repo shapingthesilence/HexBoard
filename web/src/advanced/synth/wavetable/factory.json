@@ -1,6 +1,6 @@
 [
   {
-    "id": "factory:classic",
+    "id": "982ec8d360143fdb60eb365205321067",
     "name": "Classic",
     "group": "HexBoard Classic",
     "crc": 1611666623,
@@ -15,7 +15,7 @@
     }
   },
   {
-    "id": "factory:glassybells",
+    "id": "4ef4fba41b50db0dc7eb7f633dac11f8",
     "name": "GlassyBells",
     "group": "HexBoard Classic",
     "crc": 1081013218,
@@ -28,7 +28,7 @@
     "options": {}
   },
   {
-    "id": "factory:harshdigitalbois",
+    "id": "587e58bc92406a068a9cafb95af9b0e9",
     "name": "HarshDigitalBois",
     "group": "HexBoard Classic",
     "crc": 660524650,
@@ -41,7 +41,7 @@
     "options": {}
   },
   {
-    "id": "factory:notpiano",
+    "id": "60e9ad317ba38c0750d8a18663afdff8",
     "name": "NotPiano",
     "group": "HexBoard Classic",
     "crc": 615040013,
@@ -54,7 +54,7 @@
     "options": {}
   },
   {
-    "id": "factory:roundthe808",
+    "id": "9456f63b3cf94f2a9d8a706c825c76f4",
     "name": "RoundThe808",
     "group": "HexBoard Classic",
     "crc": 162719403,
@@ -67,7 +67,7 @@
     "options": {}
   },
   {
-    "id": "factory:rustyblade",
+    "id": "d6ace67984b751034c37169035f2b374",
     "name": "RustyBlade",
     "group": "HexBoard Classic",
     "crc": 1606648323,
@@ -80,7 +80,7 @@
     "options": {}
   },
   {
-    "id": "factory:vowels",
+    "id": "a0b7a6c841435cc8e55cc394640572b4",
     "name": "Vowels",
     "group": "HexBoard Classic",
     "crc": 663899556,
@@ -93,7 +93,7 @@
     "options": {}
   },
   {
-    "id": "factory:bob-the-ripper",
+    "id": "710aec375a339db9a92737282308311d",
     "name": "Bob The Ripper",
     "group": "Matthew Parker",
     "crc": 705942516,
@@ -110,7 +110,7 @@
     }
   },
   {
-    "id": "factory:crushgtr",
+    "id": "334d6c63696ed14b597ae5fc42ad1bdc",
     "name": "CrushGtr",
     "group": "Matthew Parker",
     "crc": 2684355579,
@@ -125,7 +125,7 @@
     }
   },
   {
-    "id": "factory:cruzty-saw-lead",
+    "id": "72ba919fc06a2a1abf70bbbd89616015",
     "name": "Cruzty Saw Lead",
     "group": "Matthew Parker",
     "crc": 2525755759,
@@ -142,7 +142,7 @@
     }
   },
   {
-    "id": "factory:idiomas",
+    "id": "411f82e145af521b67c40cc8e073048b",
     "name": "Idiomas",
     "group": "Matthew Parker",
     "crc": 2377229488,
@@ -157,7 +157,7 @@
     }
   },
   {
-    "id": "factory:objektbell",
+    "id": "696f240c18efaa329aa6e24241196293",
     "name": "ObjektBell",
     "group": "Matthew Parker",
     "crc": 3552165136,
@@ -170,7 +170,7 @@
     "options": {}
   },
   {
-    "id": "factory:pwm-squine",
+    "id": "ea10d8d59452bc04d2732ecc3563e066",
     "name": "PWM Squine",
     "group": "Matthew Parker",
     "crc": 1987238192,

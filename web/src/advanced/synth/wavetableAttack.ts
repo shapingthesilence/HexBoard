@@ -1,10 +1,17 @@
 import recordings from './attack-samples/factory-attacks.json';
 import {sampleChecksum} from './sampleEditing.ts';
+import {assetId,isAssetId,pcmBytes} from './assets/identity.mjs';
+export {isAssetId};
 export {sampleChecksum};
 export const attackRate=32000, legacyAttackRate=16000, maxAttackWords=8192;
 export const AttackEncoding={Mono16:0,Mono32:1,Stereo32:2} as const;
 export type AttackEncoding=typeof AttackEncoding[keyof typeof AttackEncoding];
-export interface AttackSample{name:string;frames:number[];encoding?:AttackEncoding}
+/** An attack sample with its audio. `id` is its asset identity (assets/identity.mjs). */
+export interface AttackSample{name:string;frames:number[];encoding?:AttackEncoding;id?:string}
+/** A sound's attack: the sample itself, or only its identity and name when the
+ * audio lives in the asset library (saved sounds and packs). */
+export interface WavetableAttack{name:string;id?:string;frames?:number[];encoding?:AttackEncoding}
+export const hasAttackAudio=(a:WavetableAttack|undefined):a is AttackSample=>!!a?.frames;
 export const attackEncoding=(descriptor:number)=>descriptor>>>14;
 export const attackWordCount=(descriptor:number)=>descriptor&0x3fff;
 export const attackChannels=(encoding:number)=>encoding===AttackEncoding.Stereo32?2:1;
@@ -47,3 +54,5 @@ export const attackPitchWord=(cents:number)=>Math.round(attackPitchCentre+Math.m
 /** The default attack layers (see attack-samples/README.md): stereo where the
  * layer is short enough for it, mono otherwise. */
 export const factoryAttackSamples:AttackSample[]=recordings.map(({name,frames,encoding})=>({name,frames,encoding:encoding as AttackEncoding}));
+/** The asset identity of an attack sample held as audio. */
+export const attackId=(sample:AttackSample)=>assetId('attack',attackDescriptor(sample),pcmBytes(sample.frames));

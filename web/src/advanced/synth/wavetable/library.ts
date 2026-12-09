@@ -1,26 +1,39 @@
-import {factoryTables,getFactoryTable} from './factory.ts';
+// Prepared tables, kept in the shared asset library (../assets/store.ts) by
+// identity. A table imported in this browser also keeps its original WAV and
+// import settings here, for editing; those never leave the browser.
+import {findAsset,getAsset,listAssets,putAsset} from '../assets/store.ts';
+import {factoryAsset} from '../assets/factory.ts';
+import {isAssetId,packAsset,tableAsset,type StoredAsset} from '../assets/assets.ts';
 import {validateAsset,assetBytes,type TableOptions} from './prepare.mjs';
 export interface TableRef {id:string;name:string;crc?:number}
-export interface TableAsset extends TableRef {crc:number;source:Uint8Array;options:TableOptions;prepared:Uint8Array}
-const cache=new Map<string,TableAsset>();
-function database():Promise<IDBDatabase>{return new Promise((resolve,reject)=>{const r=indexedDB.open('hexboard.wavetable.tables',1);r.onupgradeneeded=()=>r.result.createObjectStore('tables',{keyPath:'id'});r.onsuccess=()=>resolve(r.result);r.onerror=()=>reject(Error('Could not open the table library. Allow browser storage and retry.'));});}
-async function request<T>(mode:IDBTransactionMode,action:(store:IDBObjectStore)=>IDBRequest<T>):Promise<T>{const db=await database();return new Promise((resolve,reject)=>{const tx=db.transaction('tables',mode),r=action(tx.objectStore('tables'));let result:T;r.onsuccess=()=>{result=r.result;};tx.oncomplete=()=>{db.close();resolve(result);};tx.onerror=tx.onabort=()=>{db.close();reject(Error('The table library could not be saved. Free some browser storage and retry.'));};});}
-export async function listTables():Promise<TableRef[]>{const db=await database();return new Promise((resolve,reject)=>{const rows:TableRef[]=[],tx=db.transaction('tables','readonly'),r=tx.objectStore('tables').openCursor();r.onsuccess=()=>{const cursor=r.result;if(cursor){const a=cursor.value as TableAsset;rows.push({id:a.id,name:a.name,crc:a.crc});cursor.continue();}};tx.oncomplete=()=>{db.close();resolve(rows);};tx.onerror=()=>{db.close();reject(Error('Could not read the table library.'));};});}
-function remember(a:TableAsset){if(cache.size>=4)cache.delete(cache.keys().next().value!);cache.set(a.id,a);}
-export async function getTable(id:string):Promise<TableAsset|undefined>{if(cache.has(id))return cache.get(id);const row=await getFactoryTable(id)??await request('readonly',s=>s.get(id));if(row){validateTable(row);remember(row);}return row;}
-export async function tableReference(crc:number):Promise<TableRef|undefined>{
- if(!crc)return undefined;
- return factoryTables.find(table=>table.crc===crc)??(await listTables()).find(table=>table.crc===crc);
+export interface TableAsset extends TableRef {crc:number;prepared:Uint8Array;source?:Uint8Array;options:TableOptions}
+const asTable=(a:StoredAsset):TableAsset=>({id:a.id,name:a.name,crc:a.crc,prepared:a.data,...(a.source?{source:a.source}:{}),options:a.options??{}});
+/** The tables stored in this browser (factory tables are listed separately). */
+export async function listTables():Promise<TableRef[]>{return (await listAssets('table')).map(a=>({id:a.id,name:a.name,crc:a.crc}));}
+/** A table by identity. `source` also fetches a factory table's original WAV, for editing its import settings. */
+export async function getTable(id:string,source=false):Promise<TableAsset|undefined>{
+ if(!isAssetId(id))return undefined;
+ const a=source?await factoryAsset(id,true)??await getAsset(id):await getAsset(id);
+ return a?.kind==='table'?asTable(a):undefined;
 }
+export async function tableReference(crc:number):Promise<TableRef|undefined>{const a=await findAsset('table',crc);return a&&{id:a.id,name:a.name,crc:a.crc};}
+/** The table a sound uses: by identity, or by its patch's CRC for a sound saved before identities. */
 export async function presetTable(crc:number,id?:string):Promise<TableAsset|undefined>{
  if(!crc)return undefined;
- const requested=id?await getTable(id):undefined;
- if(requested?.crc===crc)return requested;
- const ref=await tableReference(crc);return ref?getTable(ref.id):undefined;
+ if(isAssetId(id)){const a=await getTable(id!);return a?.crc===crc?a:undefined;}
+ const a=await findAsset('table',crc);return a&&asTable(a);
 }
-export async function putTable(asset:TableAsset){validateTable(asset);await request('readwrite',s=>s.put(asset));remember(asset);return {id:asset.id,name:asset.name};}
-function validateTable(a:TableAsset){if(!a||typeof a.id!=='string'||!a.id||a.id.length>100||typeof a.name!=='string'||!a.name.trim()||a.name.length>80||!(a.source instanceof Uint8Array)||a.source.length>32*1024*1024||validateAsset(a.prepared)!==a.crc)throw Error('Invalid wavetable library entry.');}
-function base64(bytes:Uint8Array){let text='';for(let at=0;at<bytes.length;at+=8192)text+=String.fromCharCode(...bytes.subarray(at,at+8192));return btoa(text);}
+/** Stores a prepared table under its identity; returns it as stored. */
+export async function putTable(table:{name:string;prepared:Uint8Array;source?:Uint8Array;options?:TableOptions}):Promise<TableAsset>{
+ const a=tableAsset(table.name,table.prepared);
+ return asTable(await putAsset({...a,...(table.source?{source:table.source,options:table.options??{}}:{})}));
+}
+/** A table on its own, as a pack: the prepared table only. */
+export function exportTable(a:TableAsset){return {format:'hexboard.pack.v1',name:a.name,sounds:[],assets:[packAsset(tableAsset(a.name,a.prepared))]};}
 function bytes(value:unknown,limit:number){if(typeof value!=='string'||value.length>Math.ceil(limit/3)*4)throw Error('The table file is too large.');try{return Uint8Array.from(atob(value),c=>c.charCodeAt(0));}catch{throw Error('The table file contains invalid audio data.');}}
-export function exportTable(a:TableAsset){validateTable(a);return {format:'hexboard.table.v1',id:a.id,name:a.name,crc:a.crc,options:a.options,source:base64(a.source),prepared:base64(a.prepared)};}
-export function importTable(value:unknown):TableAsset {const a=value as Record<string,unknown>;if(!a||a.format!=='hexboard.table.v1')throw Error('This is not a HexBoard table file.');const out={id:a.id,name:a.name,crc:a.crc,options:a.options??{},source:bytes(a.source,32*1024*1024),prepared:bytes(a.prepared,assetBytes)} as TableAsset;validateTable(out);return out;}
+/** Reads a table file from before packs (format hexboard.table.v1), which also carried the original WAV. */
+export function importTable(value:unknown):TableAsset{
+ const a=value as Record<string,unknown>;if(!a||a.format!=='hexboard.table.v1')throw Error('This is not a HexBoard table file.');
+ const prepared=bytes(a.prepared,assetBytes),crc=validateAsset(prepared),t=tableAsset(String(a.name??'Imported table'),prepared);
+ return {id:t.id,name:t.name,crc,prepared,source:a.source===undefined?undefined:bytes(a.source,32*1024*1024),options:(a.options??{}) as TableOptions};
+}

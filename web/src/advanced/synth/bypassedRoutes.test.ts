@@ -2,7 +2,8 @@ import {describe,expect,it} from 'vitest';
 import {bypassStore,withBypassed} from './modulationGestures.tsx';
 import {validBypassed} from './schema.ts';
 import {storedPreset} from './presetLibrary.ts';
-import {factoryWavetablePresets,sameWavetable,wavetableFromUnknown} from './wavetableSchema.ts';
+import {sameWavetable,wavetableFromUnknown} from './wavetableSchema.ts';
+import {factoryWavetablePresets} from './assets/factorySounds.ts';
 
 describe('bypassed modulation kept with the sound',()=>{
   it('stores, moves and clears a depth through the preset',()=>{

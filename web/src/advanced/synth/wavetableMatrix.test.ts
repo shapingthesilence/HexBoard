@@ -153,9 +153,9 @@ describe('Wavetable modulation matrix', () => {
     expect(read.routes.find(r => r.destination === P.Cutoff && r.source === S.Velocity)).toEqual({source: S.Velocity, destination: P.Cutoff, depth: 30000, bypassed: true});
     expect(read.bypassed).toEqual({'fx:20:7': 9000});
   });
-  it('reads earlier sounds with an empty matrix and keeps it in v15', () => {
+  it('reads earlier sounds with an empty matrix and keeps it from v15', () => {
     const preset = wavetablePreset('Matrix', withMatrix());
-    expect(preset.format).toBe('hexboard.wavetable.v15');
+    expect(preset.format).toBe('hexboard.wavetable.v16');
     expect(wavetableFromUnknown(JSON.parse(JSON.stringify(preset)))).toEqual(preset);
     const {modifiers: _m, curves: _c, ...v14} = {...JSON.parse(JSON.stringify(wavetablePreset('Old', initialWavetable()))), format: 'hexboard.wavetable.v14'};
     const read = wavetableFromUnknown(v14);

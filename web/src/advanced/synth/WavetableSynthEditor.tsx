@@ -21,7 +21,10 @@ import {CurvedEnvelope} from './CurvedEnvelope.tsx';
 import {curveBend, curveWord} from './envelopeCurve.ts';
 import {factoryTables} from './wavetable/factory.ts';
 import {WavetableImporter} from './WavetableImporter.tsx';
-import {getTable,listTables,putTable,exportTable,importTable,presetTable,type TableAsset,type TableRef} from './wavetable/library.ts';
+import {getTable,listTables,putTable,importTable,exportTable,presetTable,type TableAsset,type TableRef} from './wavetable/library.ts';
+import {getAsset,listAssets,putAsset} from './assets/store.ts';
+import {attackAsset,attackSample,type StoredAsset} from './assets/assets.ts';
+import {factoryAssets} from './assets/factory.ts';
 import {FxRackEditor} from './FxRackEditor.tsx';
 import {useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode} from 'react';
 import type {MidiTransport} from '../../midi/types.ts';
@@ -95,7 +98,18 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
   const {value: preset, set: setPreset, reset: resetPreset, replace: replacePreset, undo, redo, canUndo, canRedo, begin: beginEdit, end: endEdit} = useEditHistory<WavetablePreset>(()=>incoming&&isWavetablePreset(incoming)?incoming:wavetableDraft(), sameWavetable);
   const [tables,setTables]=useState<TableRef[]>([]),[selectedTable,setSelectedTable]=useState<TableAsset>(),[importing,setImporting]=useState<'new'|'edit'|undefined>();
   useEffect(()=>{void listTables().then(setTables).catch(()=>undefined);},[]);
-  useEffect(()=>{let disposed=false;setSelectedTable(undefined);if(preset.table)void getTable(preset.table.id).then(t=>{if(!disposed)setSelectedTable(t);}).catch(error=>{if(!disposed)fail(error);});return()=>{disposed=true;};},[preset.table?.id]);
+  useEffect(()=>{let disposed=false;setSelectedTable(undefined);if(tableCrc(preset))void presetTable(tableCrc(preset),preset.table?.id).then(t=>{if(!disposed)setSelectedTable(t);}).catch(error=>{if(!disposed)fail(error);});return()=>{disposed=true;};},[preset.table?.id,tableCrc(preset)]);
+  // Attack recordings: yours (in this browser) and those the factory sounds carry.
+  const [attacks,setAttacks]=useState<StoredAsset[]>([]);
+  const refreshAttacks=()=>listAssets('attack').then(setAttacks).catch(()=>undefined);
+  useEffect(()=>{void refreshAttacks();},[]);
+  // A sound names its attack by identity; fetch the audio for editing and playing.
+  const [attackMissing,setAttackMissing]=useState(false);
+  useEffect(()=>{
+    const a=preset.attack;setAttackMissing(false);if(!a||a.frames)return;let disposed=false;
+    void getAsset(a.id!).then(asset=>{if(disposed)return;if(asset?.kind!=='attack'){setAttackMissing(true);return;}replacePreset(x=>x.attack&&x.attack.id===a.id&&!x.attack.frames?{...x,attack:{...attackSample(asset),name:a.name}}:x);}).catch(()=>{if(!disposed)setAttackMissing(true);});
+    return()=>{disposed=true;};
+  },[preset.attack?.id,preset.attack?.frames]);
   const [attackOpen,setAttackOpen]=useState(false),[curveOpen,setCurveOpen]=useState<'warp'|'drive'>(),[matrixOpen,setMatrixOpen]=useState(false);
   // A matrix curve opened from a knob's route popup.
   const [curveDrawing,setCurveDrawing]=useState<number>();
@@ -219,7 +233,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
   const download=(data:unknown,name:string)=>{const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'}));const a=document.createElement('a');a.href=url;a.download=name;a.click();URL.revokeObjectURL(url);};
   const importPresetAsset=async(value:unknown)=>{
     if((value as {format?:string})?.format!=='hexboard.table.v1')return false;
-    const asset={...importTable(value),id:crypto.randomUUID()};await putTable(asset);await useTable(asset);return true;
+    await useTable(await putTable(importTable(value)));return true;
   };
   /** An FX connection that is bypassed keeps its depth in the sound's record. */
   const fxBypass=bypassStore(bypassEdit,'fx:');
@@ -319,10 +333,13 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
     if(client&&ready){if(await loadOnDevice(next,preview,true)===false)throw Error('Could not load the attack sample.');if(preview)await client.previewWavetableAttack();}
     else if(preview)throw Error('Connect Advanced to preview through the synth.');
     retainedDraft.current=true;setPreset(next);
+    // A new recording joins this browser's attack list.
+    if(!preview&&!factoryAssets.some(a=>a.id===next.attack?.id)){await putAsset(attackAsset(attack));void refreshAttacks();}
   };
   const chooseAttack=(value:string)=>{
     if(value==='import'){setAttackOpen(true);return;}
     if(value.startsWith('sample:')){const attack=factoryAttackSamples[Number(value.slice(7))];void useAttack({...defaultSample(),...attack,enabled:true,gain:p[P.Transient]||30000}).catch(fail);return;}
+    if(value.startsWith('asset:')){void getAsset(value.slice(6)).then(asset=>{if(asset?.kind!=='attack')throw Error('That attack sample is no longer in this browser.');const attack=attackSample(asset);return useAttack({...defaultSample(),...attack,enabled:true,gain:p[P.Transient]||30000});}).catch(fail);return;}
     if(value==='custom'){setParameter(P.TransientShape,optionValue(P.TransientShape,3));return;}
     // A built-in attack follows the note from its own pitch, so it starts unshifted.
     setFields({[P.TransientShape]:optionValue(P.TransientShape,Number(value)),[P.Transient]:p[P.Transient]||30000,[P.AttackPitch]:attackPitchCentre});
@@ -491,7 +508,8 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
   const auditionCurrentAttack = () => {
     const custom = attackShape === 3 ? preset.attack : undefined, encoding = custom?.encoding ?? 0;
     if (attackShape === 3 && !custom) { notify('Import an attack sample to hear it.'); return; }
-    void auditionAttack(custom ? pcmChannels(custom.frames, attackChannels(encoding)) : [builtInAttack(attackShape)], custom ? attackSampleRate(encoding) : 44100, attackPlaybackRatio(p[P.AttackPitch], attackFollows, attackShape))
+    if (custom && !custom.frames) { notify(`The attack “${custom.name}” is not in this browser. Import the pack that carries it.`); return; }
+    void auditionAttack(custom?.frames ? pcmChannels(custom.frames, attackChannels(encoding)) : [builtInAttack(attackShape)], custom ? attackSampleRate(encoding) : 44100, attackPlaybackRatio(p[P.AttackPitch], attackFollows, attackShape))
       .catch(() => notify('This browser could not play the preview.'));
   };
   const copies = option(P.Unison, p[P.Unison]) + 1, warpMode = option(P.WarpMode, p[P.WarpMode]), resonator = option(P.Resonator, p[P.Resonator]);
@@ -618,7 +636,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
     <div className="wt-workspace">
       <div className="wt-stages">
         {stage('oscillator', 'Osc 1', osc1Power.on, <>
-          <div className="wt-table-viewer" data-table-missing={!!tableCrc(preset)&&!selectedTable||undefined}><div className="wt-table-picker"><select aria-label="Wavetable table" disabled={busy} value={preset.table?.id??'basic'} onChange={e=>{const id=e.target.value;if(id==='import'){setImporting('new');return;}if(id==='edit'){setImporting('edit');return;}if(id==='export'){if(selectedTable)download(exportTable(selectedTable),`${selectedTable.name}.hexwav.json`);return;}if(id==='basic')void chooseTable();else void getTable(id).then(t=>{if(!t)throw Error('The table is no longer in this browser.');void chooseTable(t);}).catch(fail);}}><option value="basic">Basic Shapes</option><optgroup label="HexBoard Classic">{factoryTables.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>{tables.length>0&&<optgroup label="My tables">{tables.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>}{preset.table&&![...factoryTables,...tables].some(t=>t.id===preset.table?.id)&&<option value={preset.table.id}>{preset.table.name}</option>}<option value="import">Import WAV…</option>{selectedTable&&<><option value="edit">Edit import settings…</option><option value="export">Export table…</option></>}</select></div>{!!tableCrc(preset)&&!selectedTable&&<div className="wt-table-unavailable">This sound uses a custom table. Import its sound file or original WAV to preview it.</div>}
+          <div className="wt-table-viewer" data-table-missing={!!tableCrc(preset)&&!selectedTable||undefined}><div className="wt-table-picker"><select aria-label="Wavetable table" disabled={busy} value={selectedTable?.id??preset.table?.id??'basic'} onChange={e=>{const id=e.target.value;if(id==='import'){setImporting('new');return;}if(id==='edit'){if(selectedTable?.source){setImporting('edit');return;}void getTable(selectedTable!.id,true).then(t=>{if(!t?.source)throw Error('This table arrived without its original WAV, so its import settings cannot change. Import the WAV to make a new table.');setSelectedTable(t);setImporting('edit');}).catch(fail);return;}if(id==='export'){if(selectedTable)download(exportTable(selectedTable),`${selectedTable.name.replace(/[^a-z0-9_-]/gi,'_')}.hexboard.json`);return;}if(id==='basic')void chooseTable();else void getTable(id).then(t=>{if(!t)throw Error('The table is no longer in this browser.');void chooseTable(t);}).catch(fail);}}><option value="basic">Basic Shapes</option><optgroup label="HexBoard Classic">{factoryTables.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>{tables.length>0&&<optgroup label="My tables">{tables.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</optgroup>}{preset.table&&![...factoryTables,...tables].some(t=>t.id===(selectedTable?.id??preset.table?.id))&&<option value={selectedTable?.id??preset.table.id}>{preset.table.name}</option>}<option value="import">Import WAV…</option>{selectedTable&&<>{(selectedTable.source||factoryTables.some(t=>t.id===selectedTable.id))&&<option value="edit">Edit import settings…</option>}<option value="export">Export table…</option></>}</select></div>{!!tableCrc(preset)&&!selectedTable&&<div className="wt-table-unavailable">This sound uses a custom table. Import its sound file or original WAV to preview it.</div>}
           <PreviewValues ids={p[P.Osc2Shape] === osc2IndependentTable ? [P.Frame, P.FrameSpread, P.WarpAmount, P.Brightness, P.Osc2Frame] : [P.Frame, P.FrameSpread, P.WarpAmount, P.Brightness]}>{([frame, spread, amount, brightness, osc2Position]) => <TableTerrain table={selectedTable?.prepared} frame={p[P.Frame] / 65535} live={frame} osc2Position={osc2Position} spread={spread} copies={copies} warpMode={warpMode} warpAmount={amount} warpCurve={warpCurve} reach={frameReach} brightness={brightness} disabled={busy || tool !== 'value'} onFrame={v => setParameter(P.Frame, v)}/>}</PreviewValues></div>
           <div className="knob-bank">{control(P.Frame,'Frame',tableCrc(preset)?v=>`${(v/65535*15+1).toFixed(1)} / 16`:undefined)}{control(P.Brightness)}{control(P.Osc1Level)}</div><IntervalControls label="Carrier" parameters={p} spec={{amount:P.Coarse,num:P.CarrierRatioNum,den:P.CarrierRatioDen,fine:P.Fine}} disabled={busy} onFields={setFields} control={control}/>
         </>, 'Scan the table with Frame · pressure moves it by default.')}
@@ -652,7 +670,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
         <div className="wt-column">
         {stage('layers', 'Attack & noise', attackAndNoiseActive, <>
           <div className="wt-layer">
-            <div className="wt-layer-row"><select aria-label="Attack sample" disabled={busy} value={option(P.TransientShape,p[P.TransientShape])===3?'custom':String(option(P.TransientShape,p[P.TransientShape]))} onChange={e=>chooseAttack(e.target.value)}>{transientNames.slice(0,3).map((name,i)=><option key={name} value={i}>{name}</option>)}{preset.attack&&<option value="custom">{preset.attack.name}</option>}<optgroup label="Textures">{factoryAttackSamples.slice(0,3).map((sample,i)=><option key={sample.name} value={`sample:${i}`}>{sample.name}</option>)}</optgroup><optgroup label="Recordings · CC0">{factoryAttackSamples.slice(3).map((sample,i)=><option key={sample.name} value={`sample:${i+3}`}>{sample.name}</option>)}</optgroup><option value="import">Import audio…</option></select><button type="button" disabled={busy} onClick={()=>setAttackOpen(true)}>{preset.attack?'Edit…':'Import…'}</button></div>
+            <div className="wt-layer-row"><select aria-label="Attack sample" disabled={busy} value={option(P.TransientShape,p[P.TransientShape])===3?'custom':String(option(P.TransientShape,p[P.TransientShape]))} onChange={e=>chooseAttack(e.target.value)}>{transientNames.slice(0,3).map((name,i)=><option key={name} value={i}>{name}</option>)}{preset.attack&&<option value="custom">{attackMissing?`${preset.attack.name} (missing)`:preset.attack.name}</option>}<optgroup label="Textures">{factoryAttackSamples.slice(0,3).map((sample,i)=><option key={sample.name} value={`sample:${i}`}>{sample.name}</option>)}</optgroup><optgroup label="Recordings · CC0">{factoryAttackSamples.slice(3).map((sample,i)=><option key={sample.name} value={`sample:${i+3}`}>{sample.name}</option>)}</optgroup><optgroup label="From factory sounds">{factoryAssets.filter(a=>a.kind==='attack'&&a.collection==='Factory sounds').map(a=><option key={a.id} value={`asset:${a.id}`}>{a.name}</option>)}</optgroup>{attacks.length>0&&<optgroup label="Your recordings">{attacks.map(a=><option key={a.id} value={`asset:${a.id}`}>{a.name}</option>)}</optgroup>}<option value="import">Import audio…</option></select><button type="button" disabled={busy} onClick={()=>setAttackOpen(true)}>{preset.attack?'Edit…':'Import…'}</button></div>
             <div className="wt-layer-picture"><LayersPicture shape={option(P.TransientShape,p[P.TransientShape])} frames={option(P.TransientShape,p[P.TransientShape])===3?preset.attack?.frames:undefined} level={p[P.Transient]/65535} noise={p[P.Noise]/65535}/>
               <button type="button" className="wt-audition" aria-label="Hear the attack on its own" title={`Hear the attack on its own through this computer, ${attackFollows?'as it plays on middle C':'at its fixed pitch'}. Use it to tune Pitch by ear.`} onClick={auditionCurrentAttack}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4.5" height="6.5" rx="1.6"/><rect x="16.5" y="14" width="4.5" height="6.5" rx="1.6"/></svg></button></div>
             <button type="button" className="wt-keytrack" aria-pressed={attackFollows} disabled={busy} title={attackFollows?'Key tracking on: the attack follows the note you play. Click to play it at one pitch on every key.':'Key tracking off: the attack plays at one pitch on every key. Click to follow the note you play.'} onClick={()=>setParameter(P.AttackPlayback,optionValue(P.AttackPlayback,attackFollows?0:1))}><svg viewBox="0 0 24 16" aria-hidden="true"><path d="M4.4 7.69 7.52 9.49v3.6L4.4 14.89 1.28 13.09v-3.6Z"/><path d="M8.2 1.11 11.32 2.91v3.6L8.2 8.31 5.08 6.51v-3.6Z"/><path d="M12 7.69 15.12 9.49v3.6L12 14.89 8.88 13.09v-3.6Z"/><path d="M15.8 1.11 18.92 2.91v3.6L15.8 8.31 12.68 6.51v-3.6Z"/><path d="M19.6 7.69 22.72 9.49v3.6L19.6 14.89 16.48 13.09v-3.6Z"/><path className="wt-keytrack-slash" d="M2.5 15 21.5 1"/></svg>Key tracking</button>

@@ -1,6 +1,7 @@
 import {initialClassic,classicFromUnknown} from './classicSchema.ts';
 import {initialPreset,physicalPresetFromUnknown} from './schema.ts';
-import {factoryWavetablePresets, wavetableFromUnknown, type WavetablePreset} from './wavetableSchema.ts';
+import {wavetableFromUnknown, type WavetablePreset} from './wavetableSchema.ts';
+import {factoryWavetablePresets} from './assets/factorySounds.ts';
 export const wavetableDraftKey = 'hexboard.wavetable.draft.v8';
 export function wavetableDraft(): WavetablePreset {
   try { const raw = localStorage.getItem(wavetableDraftKey); if (raw) return wavetableFromUnknown(JSON.parse(raw)); } catch { /* Use the first factory sound. */ }
