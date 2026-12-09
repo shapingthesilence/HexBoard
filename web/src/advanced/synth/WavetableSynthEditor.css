@@ -312,3 +312,24 @@
 .route-menu .route-menu-curve {display:flex;align-items:center;gap:8px;}
 .route-menu .route-menu-curve select {min-width:0;}
 .route-chip-curve {opacity:.85;}
+
+/* Assets column: actions, and the one-time offer to use whole recordings. */
+.libraryAssetActions {display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:6px 0;}
+.libraryAssetActions small {flex-basis:100%;color:var(--muted,#9aa7b4);}
+.libraryAssetActions small button {padding:1px 8px;margin-left:4px;font-size:.75rem;}
+/* Use whole recordings: one row per attack clip. */
+.attack-conversion-backdrop {position:fixed;inset:0;z-index:200;display:grid;place-items:center;padding:16px;background:rgba(6,13,20,.6);}
+.attack-conversion {width:min(760px,100%);max-height:90vh;overflow:auto;border:1px solid var(--border);border-radius:12px;padding:16px;background:var(--surface);color:var(--text);box-shadow:0 18px 60px #0008;}
+.attack-conversion header {display:flex;align-items:center;justify-content:space-between;margin-bottom:12px;}
+.attack-conversion header button {padding:2px 10px;font-size:1.2rem;}
+.attack-conversion .sample-file-row {display:flex;flex-wrap:wrap;align-items:center;gap:8px;font-size:.8rem;}
+.attack-conversion .error {color:var(--danger,#ff8a8a);}
+.attack-conversion p {margin:0 0 10px;font-size:.85rem;line-height:1.4;}
+.attack-conversion-list {list-style:none;margin:10px 0;padding:0;display:grid;gap:6px;max-height:52vh;overflow:auto;}
+.attack-conversion-list li {display:grid;grid-template-columns:1fr auto;gap:2px 10px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;}
+.attack-conversion-list li[data-kept] {border-style:dashed;}
+.attack-conversion-list li > small {grid-column:1;color:var(--muted,#9aa7b4);}
+.attack-conversion-list li div small {color:var(--muted,#9aa7b4);margin-left:6px;}
+.attack-conversion-play {grid-column:2;grid-row:1 / span 2;display:flex;gap:6px;align-items:center;}
+.attack-conversion-play button {padding:3px 10px;font-size:.8rem;white-space:nowrap;}
+.attack-conversion footer {display:flex;justify-content:flex-end;gap:8px;}

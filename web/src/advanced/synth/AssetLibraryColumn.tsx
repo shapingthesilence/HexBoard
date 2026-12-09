@@ -6,6 +6,8 @@ import type {BoardAsset} from './assets/board.ts';
 import {factoryAssets} from './assets/factory.ts';
 import {getAsset,listAssets,removeAsset,renameAsset} from './assets/store.ts';
 import {attackKey,boardAssetUse,type BoardAssetUse} from './assets/boardUse.ts';
+import {AttackConversion} from './AttackConversion.tsx';
+import {convertibleSounds,conversionReviewedKey} from './assets/attackConvertBrowser.ts';
 type Source='browser'|'flash'|'sd';
 interface Row {id:string;kind:AssetKind;name:string;collection?:string;factory:boolean;crc?:number;descriptor?:number}
 const kinds:{value:AssetKind;label:string}[]=[{value:'table',label:'Tables'},{value:'attack',label:'Attacks'}];
@@ -15,6 +17,9 @@ const kinds:{value:AssetKind;label:string}[]=[{value:'table',label:'Tables'},{va
 export function AssetLibraryColumn({client,busy,run,onRestoreFactory,onRegister,onNotice}:{client?:PhysicalSynthClient;busy:boolean;run:(fn:()=>Promise<void>)=>void;onRestoreFactory?:()=>Promise<void>;onRegister?:(medium:'sd'|'flash')=>Promise<number>;onNotice:(text:string)=>void}){
  const [source,setSource]=useState<Source>(client?'flash':'browser'),[kind,setKind]=useState<AssetKind>('table'),[query,setQuery]=useState(''),[rows,setRows]=useState<Row[]>(),[reading,setReading]=useState(false),[problem,setProblem]=useState(''),[use,setUse]=useState<BoardAssetUse>(),[unusedOnly,setUnusedOnly]=useState(false);
  const board=source!=='browser';
+ // Sounds still playing their own attack clips: offered whole recordings once.
+ const [converting,setConverting]=useState(false),[clipSounds,setClipSounds]=useState(0),[reviewed,setReviewed]=useState(()=>!!localStorage.getItem(conversionReviewedKey));
+ useEffect(()=>{if(!board&&!converting)void convertibleSounds().then(r=>setClipSounds(r.length)).catch(()=>{});},[board,converting]);
  const read=async()=>{
   setProblem('');
   if(!board){const own=await listAssets();setRows([...factoryAssets.map(a=>({...a,factory:true})),...own.map(a=>({...a,factory:false}))]);return;}
@@ -55,9 +60,15 @@ export function AssetLibraryColumn({client,busy,run,onRestoreFactory,onRegister,
   </LibrarySearch>
   <LibraryChips label="Asset kinds">{kinds.map(k=><LibraryChip key={k.value} label={k.label} count={(rows??[]).filter(r=>r.kind===k.value).length} active={kind===k.value&&!unusedOnly} onClick={()=>{setKind(k.value);setUnusedOnly(false);}}/>)}
    {board&&use&&<LibraryChip label="Unused" count={(rows??[]).filter(r=>r.kind===kind&&unused(r)).length} active={unusedOnly} onClick={()=>setUnusedOnly(v=>!v)}/>}</LibraryChips>
+  {!board&&<div className="libraryAssetActions">
+   <button type="button" disabled={busy||reading} title="Let sounds in this browser that play their own trimmed attack clip play the whole recording it came from, with settings that sound the same" onClick={()=>setConverting(true)}>Use whole recordings…</button>
+   {clipSounds>0&&!reviewed&&<small role="status">{clipSounds} sound{clipSounds===1?' plays its':'s play their'} own attack clip. <button type="button" onClick={()=>setConverting(true)}>Review</button><button type="button" onClick={()=>{localStorage.setItem(conversionReviewedKey,'dismissed');setReviewed(true);}}>Not now</button></small>}
+  </div>}
+  {converting&&<AttackConversion client={board?client:undefined} onClose={()=>{setConverting(false);setReviewed(!!localStorage.getItem(conversionReviewedKey));void read();}} onDone={onNotice}/>}
   {client&&<div className="libraryAssetActions">
    {onRestoreFactory&&<button type="button" disabled={busy||reading} title="Install any missing factory table, attack or sound on the HexBoard. Sounds you changed are kept." onClick={()=>run(async()=>{await onRestoreFactory();if(board)await read();})}>Restore factory content</button>}
    {board&&<button type="button" disabled={busy||reading} title="Read every Wavetable sound on the HexBoard to mark the assets none of them uses" onClick={()=>run(async()=>{setReading(true);try{const found=await boardAssetUse(client!,n=>onNotice(`Reading sounds on the HexBoard (${n})…`));setUse(found);onNotice(`${found.sounds} HexBoard sound${found.sounds===1?'':'s'} read${found.unreadable?`, ${found.unreadable} could not be read`:''}. Unused assets are marked.`);}finally{setReading(false);}})}>Check use</button>}
+   {board&&<button type="button" disabled={busy||reading} title="Let sounds on the HexBoard that play their own trimmed attack clip play the whole recording it came from, with settings that sound the same. Reads and saves each sound." onClick={()=>setConverting(true)}>Use whole recordings…</button>}
    {board&&onRegister&&<button type="button" disabled={busy||reading} title="List tables and attacks stored before the asset library, so the HexBoard can offer them" onClick={()=>run(async()=>{const n=await onRegister(source);await read();onNotice(n?`Added ${n} stored asset${n===1?'':'s'} to the HexBoard library.`:'Every stored asset Sync recognises is already listed.');})}>Find stored assets</button>}
   </div>}
   {reading&&<p className="libraryReading" role="status">Reading the HexBoard asset library…</p>}
