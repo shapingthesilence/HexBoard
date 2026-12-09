@@ -43,3 +43,25 @@ export async function auditionAttack(channels: Float32Array[], rate: number, rat
 export function pcmChannels(frames: ArrayLike<number>, channels: 1 | 2): Float32Array[] {
   return Array.from({length: channels}, (_, ch) => Float32Array.from({length: frames.length / channels}, (_, i) => frames[i * channels + ch] / 32768));
 }
+/** The part of a recording that plays, as the board takes it (Advanced
+ * WavetableSynth::attackRegion): its first frame and how many, at least two. */
+export function attackRegion(startWord: number, lengthWord: number, frames: number) {
+  if (frames < 2) return {start: 0, frames};
+  const start = Math.min(frames - 2, Math.floor(startWord * frames / 65536));
+  const count = Math.max(2, Math.min(frames - start, Math.floor((lengthWord * frames + 65535) / 65536)));
+  return {start, frames: count};
+}
+/** One float array per channel as the attack plays: its part of the recording,
+ * reversed if asked, with linear fades in playing order (fractions of that part). */
+export function shapedAttack(channels: Float32Array[], words: {start: number; length: number; fadeIn: number; fadeOut: number; reverse: boolean}) {
+  const region = attackRegion(words.start, words.length, channels[0]?.length ?? 0), span = Math.max(1, region.frames - 1);
+  const fadeIn = words.fadeIn / 65535 * span, fadeOut = words.fadeOut / 65535 * span;
+  return channels.map(channel => Float32Array.from({length: region.frames}, (_, i) => {
+    const at = words.reverse ? region.start + region.frames - 1 - i : region.start + i;
+    let gain = 1;
+    if (fadeIn > 0) gain = Math.min(gain, i / fadeIn);
+    if (fadeOut > 0) gain = Math.min(gain, (span - i) / fadeOut);
+    return channel[at] * Math.max(0, gain);
+  }));
+}
+

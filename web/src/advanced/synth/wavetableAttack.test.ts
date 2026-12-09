@@ -11,7 +11,7 @@ it('saves sample bytes with their checked identity and refuses missing or change
  const sound=wavetablePreset('Grain',{...p,attack});expect(wavetableFromUnknown(JSON.parse(JSON.stringify(sound)))).toEqual(sound);
  expect(()=>wavetableFromUnknown({...sound,attack:undefined})).toThrow('attack');
  const altered={...attack,frames:[...attack.frames]};altered.frames[100]^=1;expect(()=>wavetableFromUnknown({...sound,attack:altered})).toThrow('attack');
- expect(parameterCount).toBe(152);expect(wordCount).toBe(352);for(const id of [P.AttackFrames,P.AttackCrcLow,P.AttackCrcHigh,P.AttackPitch,P.AttackPlayback])expect(modulatable(id)).toBe(false);
+ expect(parameterCount).toBe(158);expect(wordCount).toBe(358);for(const id of [P.AttackFrames,P.AttackCrcLow,P.AttackCrcHigh,P.AttackPitch,P.AttackPlayback,P.AttackStart,P.AttackLength,P.AttackFadeIn,P.AttackFadeOut,P.AttackReverse])expect(modulatable(id)).toBe(false);
  expect(validWavetable(p)).toBe(true);p.parameters[P.AttackFrames]=4097;expect(validWavetable(p)).toBe(false);
 });
 it('stores the attack pitch as an offset from middle C and converts stored roots',()=>{
@@ -89,4 +89,20 @@ it('upgrades an existing mono clip at its original duration and sample levels',(
  expect(attack.frames.filter((_,i)=>!(i&1))).toEqual(frames);
  expect(attack.frames.slice(0,4)).toEqual([-12000,0,12000,0]);
  expect(upgradeLegacyAttack(attack)).toBe(attack);
+});
+
+it('plays the chosen part of an attack as the board does: start, length, fades and direction', async () => {
+ const {attackRegion, shapedAttack} = await import('./attackAudition.ts');
+ // The same cases as Advanced's wavetable_pitch test.
+ expect(attackRegion(0, 65535, 8000)).toEqual({start: 0, frames: 8000});
+ expect(attackRegion(32768, 16384, 8000)).toEqual({start: 4000, frames: 2000});
+ expect(attackRegion(32768, 65535, 8000)).toEqual({start: 4000, frames: 4000});
+ expect(attackRegion(65535, 0, 8000)).toEqual({start: 7998, frames: 2});
+ const ramp = Float32Array.from({length: 101}, (_, i) => i / 100);
+ const forward = shapedAttack([ramp], {start: 0, length: 65535, fadeIn: 0, fadeOut: 0, reverse: false})[0];
+ expect(Array.from(forward)).toEqual(Array.from(ramp));
+ const backward = shapedAttack([ramp], {start: 0, length: 65535, fadeIn: 0, fadeOut: 0, reverse: true})[0];
+ expect(backward[0]).toBeCloseTo(1);expect(backward[100]).toBeCloseTo(0);
+ const faded = shapedAttack([Float32Array.from({length: 101}, () => 1)], {start: 0, length: 65535, fadeIn: 32768, fadeOut: 16384, reverse: false})[0];
+ expect(faded[0]).toBe(0);expect(faded[25]).toBeCloseTo(.5, 1);expect(faded[60]).toBe(1);expect(faded[100]).toBe(0);
 });

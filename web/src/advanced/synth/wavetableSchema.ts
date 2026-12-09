@@ -8,7 +8,7 @@ import {signedCents} from './valueEntry.ts';
 // Wavetable patch: mirrors Advanced src/synth/wavetable_patch.h. Normalized U16
 // parameters, two envelope/LFO banks in the Physical Strings layout and sparse
 // source -> parameter routes, carried on the generic engine transport.
-export const wavetableEngine = 7, wavetableSchema = 18;
+export const wavetableEngine = 7, wavetableSchema = 19;
 export const P = {
   Frame: 0, FrameSpread: 1, Unison: 2, Detune: 3, Width: 4, WarpMode: 5, WarpAmount: 6, WarpBias: 7, Brightness: 8,
   Noise: 9, Transient: 10, TransientShape: 11, Sub: 12, SubReserved: 13, SubShape: 14,
@@ -38,10 +38,16 @@ export const P = {
   Osc1Level:100, AmpVelocity:101,
   // Drawn curves: a node count, then eight nodes of x, y and the bend of the
   // segment that ends there.
-  WarpCurve: 102, DriveCurve: 127
+  WarpCurve: 102, DriveCurve: 127,
+  // Schema 19: which part of the attack recording plays. Start and length are
+  // fractions of the recording, the fades fractions of the part that plays (in
+  // playing order), Reverse plays it backwards. The reserved word stays 0.
+  AttackStart: 152, AttackLength: 153, AttackFadeIn: 154, AttackFadeOut: 155, AttackReverse: 156, AttackReserved: 157
 } as const;
 export const curveNodes = 8, curveWords = 1 + 3 * curveNodes;
-export const parameterCount = 152, modSettingCount = 18, legacyRouteCount = 16;
+export const parameterCount = 158, modSettingCount = 18, legacyRouteCount = 16;
+/** Sounds before the attack words end their parameters here. */
+const attacklessCount = 152;
 export const wavetableCapacityUs = 2873, wavetableRouteUs = 8;
 export const wavetableFixedControlUs = 460;
 // Route slots a sound can hold on the board (WavetableSynth::kRoutes). The DSP
@@ -49,7 +55,10 @@ export const wavetableFixedControlUs = 460;
 const routeCapacity = 64;
 /** Parameters a sound had before the drawn curves (v13 and earlier). */
 const curvelessCount = 102;
-export const isCurveWord = (id: number) => id >= P.WarpCurve && id < parameterCount;
+export const isCurveWord = (id: number) => id >= P.WarpCurve && id < P.AttackStart;
+export const isAttackSetting = (id: number) => id >= P.AttackStart && id <= P.AttackReserved;
+/** Start, Length, Fade in, Fade out, Reverse, reserved: the whole recording, forward. */
+export const attackDefaults = () => [0, 65535, 0, 0, 0, 0];
 // Modulation matrix (schema 17, WavetableSynth::Modifier): each modifier
 // scales one route's depth by another source, straight or through one of the
 // sound's four drawn curves. Its words follow the Mod settings.
@@ -102,13 +111,13 @@ export function driveCurve(mode: number, x: number, drawn?: number[]) {
 }
 export const transientNames = ['Click', 'Tonal pop', 'Air puff', 'Custom sample'] as const;
 export const shapeNames = ['Sine', 'Triangle', 'Saw', 'Square'] as const;
-const optionCounts: Record<number, number> = {[P.Unison]: 7, [P.WarpMode]: 8, [P.TransientShape]: 4,[P.AttackPlayback]:2,[P.DriveMode]:5,[P.FilterBypass]:2, [P.SubShape]: 4, [P.FilterMode]: filterNames.length, [P.Resonator]: 4, [P.PhaseMode]:3,[P.Osc2Shape]:6};
+const optionCounts: Record<number, number> = {[P.Unison]: 7, [P.WarpMode]: 8, [P.TransientShape]: 4,[P.AttackPlayback]:2,[P.AttackReverse]:2,[P.DriveMode]:5,[P.FilterBypass]:2, [P.SubShape]: 4, [P.FilterMode]: filterNames.length, [P.Resonator]: 4, [P.PhaseMode]:3,[P.Osc2Shape]:6};
 export const unisonNames = ['Cents', 'Beats / second'] as const;
 export const bodyMotionNames = ['Continuous sweep', 'Snapped pitches', 'Crossfaded pitches', 'Partial levels'] as const;
 export const partialField = (id:number) => id >= P.Partial1Reserved && id < P.AttackFrames ? (id-P.Partial1Reserved)%7 : -1;
 /** The first word of partial j (0..3); its fields follow in order. */
 export const partialBase = (j:number) => P.Partial1Reserved+7*j;
-const reservedIds=new Set<number>([P.CarrierReserved,P.SubReserved,P.Osc2Reserved,P.UnisonReserved2,P.UnisonReserved3,P.UnisonReserved4]);
+const reservedIds=new Set<number>([P.AttackReserved,P.CarrierReserved,P.SubReserved,P.Osc2Reserved,P.UnisonReserved2,P.UnisonReserved3,P.UnisonReserved4]);
 export const isReserved = (id:number) => reservedIds.has(id) || partialField(id)===0;
 const ratioIds=new Set<number>([P.CarrierRatioNum,P.CarrierRatioDen,P.SubRatioNum,P.SubRatioDen,P.Osc2RatioNum,P.Osc2RatioDen]);
 export const isRatioWord = (id:number) => ratioIds.has(id) || partialField(id)===2 || partialField(id)===3;
@@ -131,7 +140,7 @@ export function optionValue(id: number, choice: number) {
   const slot = id === P.FilterMode ? filterFromSlot.indexOf(choice) : choice;
   return n < 2 || slot < 0 || slot >= n ? 0 : Math.floor(slot * 65535 / (n - 1));
 }
-export const modulatable = (id: number, _source?: number) => id >= 0 && (id < P.TableLow || (id >= P.Coarse && id < parameterCount)) && !discrete(id) && !isRatioWord(id) && !isReserved(id) && !isCurveWord(id) && !(id>=P.AttackFrames&&id<=P.AttackPitch);
+export const modulatable = (id: number, _source?: number) => id >= 0 && (id < P.TableLow || (id >= P.Coarse && id < parameterCount)) && !discrete(id) && !isRatioWord(id) && !isReserved(id) && !isCurveWord(id) && !isAttackSetting(id) && !(id>=P.AttackFrames&&id<=P.AttackPitch);
 export const osc2Names = ['Sine', 'Triangle', 'Saw', 'Square', 'Noise', 'Current wavetable'] as const;
 export const validModSetting = (id: number, v: number) => Number.isInteger(v) && v >= 0 && v <= 65535 && ((id !== 7 && id !== 10 && id !== 14) || v === 0 || v === 65535) && (id !== 9 || v % 13107 === 0);
 /** Bipolar: signed sources move the target both ways around its base value. */
@@ -303,6 +312,7 @@ export function initialWavetable(): WavetablePatch {
   for(const id of [P.CarrierRatioNum,P.CarrierRatioDen,P.SubRatioNum,P.Osc2RatioNum,P.Osc2RatioDen])parameters[id]=1;
   parameters[P.SubRatioDen]=2;
   parameters[P.AttackPitch]=attackPitchCentre;
+  parameters[P.AttackLength]=65535;
   parameters[P.Osc1Level]=defaultOsc1Level;
   parameters[P.AmpVelocity]=defaultAmpVelocity;
   parameters[P.FilterGain]=defaultFilterGain;
@@ -424,6 +434,8 @@ export function wavetableFromUnknown(value: unknown): WavetablePreset {
     if (!amountFormats.includes(p.format)) retireFixedFilterShapes(patch);
     retireFoldAndPoly(patch);
   }
+  // Every sound before the attack words (schema 19) plays its whole attack recording.
+  if (patch.parameters.length === attacklessCount) patch.parameters.push(...attackDefaults());
   if (!validWavetable(patch)) throw Error('This wavetable preset has invalid settings or routes.');
   const attack=wavetableAttack(p.attack,patch);
   if(!ratioFormats.includes(p.format)&&p.format!==previousWavetableFormat&&attack?.encoding)throw Error('Use the current format for 32 kHz attacks.');
@@ -599,6 +611,9 @@ export const wavetableParameters: ParameterInfo[] = [
   {name:'Filter',describe:v=>option(P.FilterBypass,v)?'Off':'On'},
   {name:'Osc 1 level',describe:pct},
   {name:'Amp velocity',describe:pct},
-  ...Array.from({length:2*curveWords},(_,i)=>({name:i<curveWords?'Warp curve':'Drive curve',describe:(v:number)=>String(v)}))
+  ...Array.from({length:2*curveWords},(_,i)=>({name:i<curveWords?'Warp curve':'Drive curve',describe:(v:number)=>String(v)})),
+  {name:'Attack start',describe:pct},{name:'Attack length',describe:pct},
+  {name:'Attack fade in',describe:pct},{name:'Attack fade out',describe:pct},
+  {name:'Attack direction',describe:v=>option(P.AttackReverse,v)?'Reverse':'Forward'},{name:'Reserved',describe:(v:number)=>String(v)}
 ];
 export function warpAmountDescription(mode: number, v: number) { return mode === Warp.Sync ? `×${(1 + 7 * v / 65535).toFixed(2)} sync` : pct(v); }

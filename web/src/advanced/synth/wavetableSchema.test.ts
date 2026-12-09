@@ -322,7 +322,9 @@ it('recalls v13 sounds: Fold and Poly warps come back off, other choices and the
   expect([0, 21845, 43690, 65535].map(word => driveNames[option(P.DriveMode, old({[P.DriveMode]: word})[P.DriveMode])])).toEqual(['Off', 'Soft', 'Hard', 'Fold']);
   const recalled = old({[P.WarpMode]: 16383, [P.WarpAmount]: 30000});
   expect(recalled).toHaveLength(parameterCount);expect(recalled[P.WarpAmount]).toBe(30000);expect(recalled[P.Resonance]).toBe(defaultResonance);
-  expect(recalled.slice(P.WarpCurve, P.WarpCurve + curveWords)).toEqual(straightCurve());expect(recalled.slice(P.DriveCurve)).toEqual(straightCurve());
+  expect(recalled.slice(P.WarpCurve, P.WarpCurve + curveWords)).toEqual(straightCurve());expect(recalled.slice(P.DriveCurve, P.DriveCurve + curveWords)).toEqual(straightCurve());
+  // It plays its whole attack recording, forward.
+  expect(recalled.slice(P.AttackStart)).toEqual([0, 65535, 0, 0, 0, 0]);
   // Resonance: Q 0.3 to 8, with the old lowest (0.5) a sixth of the way up; an open low-pass at or below it is bypassed.
   expect(resonanceQ(0)).toBeCloseTo(.3);expect(resonanceQ(65535)).toBeCloseTo(8, 3);expect(resonanceQ(resonanceFromLinear(0))).toBeCloseTo(.5, 3);expect(resonanceQ(resonanceFromLinear(65535))).toBeCloseTo(8, 3);
   const open = initialWavetable();open.parameters[P.Resonance] = openResonance - 1;expect(filterOpen(open)).toBe(true);open.parameters[P.Resonance] = openResonance;expect(filterOpen(open)).toBe(false);
