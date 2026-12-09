@@ -78,7 +78,7 @@ export async function readLibrary():Promise<LibraryPreset[]>{
 }
 function download(data:unknown,name:string){const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=`${name.replace(/[^a-z0-9_-]/gi,'_')}.hexboard.json`;a.click();URL.revokeObjectURL(url);}
 /** Exports sounds with their folders as a pack, carrying every asset they use that is not a factory asset. */
-export async function downloadPack(rows:PackSound[],name:string){download(await soundPack(name,rows),name);}
+export async function downloadPack(rows:PackSound[],name:string,progress?:(done:number,total:number)=>void){download(await soundPack(name,rows,progress),name);}
 /** A file's sounds, ready to file under their folders; its assets join this browser's library. */
 export const importedSounds=importSoundFile;
 // Pick an action, then fold the ••• menu away.

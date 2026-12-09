@@ -32,7 +32,9 @@ export function AttackConversion({client,onClose,onDone}:{client?:PhysicalSynthC
   // Let the notice paint before the comparison takes the main thread.
   const sources=originals.flatMap(o=>o.sources);
   const plan=async():Promise<Result>=>{
-   if(client){const r=await planBoardConversion(client,sources,t=>{if(live)setBusy(t);});return {plan:r.plan,apply:()=>applyBoardConversion(client,r,t=>setBusy(t))};}
+   // The board shows the same work on its display (it cannot be played meanwhile).
+   if(client){const r=await planBoardConversion(client,sources,t=>{if(live)setBusy(t);client.boardProgress({label:'Reading sounds',completed:0,total:0});});client.boardProgress(undefined);
+    return {plan:r.plan,apply:async()=>{try{return await applyBoardConversion(client,r,(t,done,total)=>{setBusy(t);client.boardProgress({label:'Converting sounds',completed:done,total});});}finally{client.boardProgress(undefined);}}};}
    const r=await planBrowserConversion(sources);return {plan:r.plan,apply:async()=>({saved:await applyBrowserConversion(r),skipped:[]})};
   };
   void new Promise(r=>setTimeout(r,30)).then(plan).then(r=>{if(live)setResult(r);},e=>{if(live)setError(e instanceof Error?e.message:String(e));}).finally(()=>{if(live)setBusy('');});

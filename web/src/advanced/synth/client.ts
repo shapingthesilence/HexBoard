@@ -124,8 +124,31 @@ export class PhysicalSynthClient {
   assetMedium: "sd"|"flash"="sd";
   setAssetMedium(medium:"sd"|"flash"){this.assetMedium=medium;}
   assetStorage(medium=this.assetMedium,format=false){return this.request<{freeBytes:number;totalBytes:number}>(80,[+(medium==="flash"),+format]);}
-  constructor(private transport: MidiTransport,private onProgress?:(progress?:SynthProgress)=>void,private advanced=false) {}
-  close() { this.closed = true; this.serialUpload?.cancel();for(const abort of this.aborts)abort(); }
+  constructor(private transport: MidiTransport,onProgress?:(progress?:SynthProgress)=>void,private advanced=false) {
+    this.onProgress=(value?:SynthProgress)=>{onProgress?.(value);this.boardProgress(value);};
+  }
+  private onProgress:(progress?:SynthProgress)=>void;
+  // The board's display shows long work too (Advanced: request 97): at most a
+  // few reports a second, repeated while a slow step runs, so the player sees
+  // why the board is not playing. Unanswered reports are harmless.
+  private shown?:{label:string;done:number;total:number};private shownAt=0;private shownTimer?:ReturnType<typeof setInterval>;
+  boardProgress(value?:SynthProgress){
+    if(!this.advanced||this.closed)return;
+    if(!value){if(this.shown){this.shown=undefined;clearInterval(this.shownTimer);this.shownTimer=undefined;this.sendProgress('',0,0);}return;}
+    const measured=Number.isFinite(value.total)&&value.total!>0,estimated=value.startedAt!==undefined&&value.expectedMs!==undefined;
+    const total=measured?Math.round(value.total!):100;
+    const done=measured&&Number.isFinite(value.completed)?Math.round(Math.max(0,Math.min(total,value.completed!))):estimated?Math.min(99,Math.round((Date.now()-value.startedAt!)/value.expectedMs!*100)):0;
+    const label=value.label.replace(/[^\x20-\x7e]/g,c=>c==='…'?'':c==='“'||c==='”'?'"':' ').trim().slice(0,21);
+    const changed=!this.shown||this.shown.label!==label;this.shown={label,done,total};
+    if(changed||done===total||Date.now()-this.shownAt>=250)this.sendProgress(label,done,total);
+    this.shownTimer??=setInterval(()=>{if(this.shown&&Date.now()-this.shownAt>=1500)this.sendProgress(this.shown.label,this.shown.done,this.shown.total);},500);
+  }
+  private sendProgress(label:string,done:number,total:number){
+    this.shownAt=Date.now();
+    const u21=(v:number)=>[v>>14&127,v>>7&127,v&127];
+    void this.rpc(97,[...u21(Math.min(done,2097151)),...u21(Math.min(total,2097151)),...Array.from(label,c=>c.charCodeAt(0)&127)]).catch(()=>undefined);
+  }
+  close() { clearInterval(this.shownTimer); this.closed = true; this.serialUpload?.cancel();for(const abort of this.aborts)abort(); }
   deviceSoundLoad(){return this.request<{revision:number;engine:number;name:string}>(93);}
   async loadWavetableSound(preset: WavetablePreset){
     await this.stopAndWait();
@@ -491,7 +514,9 @@ export class PhysicalSynthClient {
     for(const medium of media){
       try{
         this.assetMedium=medium;
-        if(asset.kind==='table')await this.transferWavetableTable(asset.crc,asset.data,true,progress);else await this.setWavetableAttack(attackSample(asset));
+        // Reported to the caller and to the board's display.
+        const report=(done:number,total:number)=>{progress?.(done,total);this.boardProgress({label:`Installing ${asset.name}`,completed:done,total});};
+        if(asset.kind==='table')await this.transferWavetableTable(asset.crc,asset.data,true,report);else await this.setWavetableAttack(attackSample(asset));
         await this.registerBoardAsset(medium,asset,factory);return medium;
       }catch(error){failure=error;}finally{this.assetMedium=held;}
     }
@@ -650,6 +675,7 @@ export class PhysicalSynthClient {
             const count=decodeU14(p.slice(7,9)),offset=decodeU14(p.slice(19,21)),root=float(9),period=float(14),revision=u32(2),pitches=Array.from({length:p[21]},(_,i)=>float(22+5*i));
             if(!revision||count<1||count>1024||offset!==decodeU14(data.slice(0,2))||offset+pitches.length>count||pitches.length!==Math.min(data[2],count-offset)||!Number.isFinite(root)||Math.abs(root)>256||!Number.isFinite(period)||period<=0||pitches.some(v=>!Number.isFinite(v)))throw Error('Invalid board tuning grid.');
             finish(undefined,{revision,count,offset,root,period,pitches} as T);return;
+          } else if(operation===97&&frame.message===0x5e){finish();return;
           } else if(operation===94&&frame.message===0x5b){
             const p=frame.payload,length=p.length>=10?decodeU14(p.slice(8,10)):-1;
             if(p[0]!==17||p[1]!==data[0]||length<0||length>256||p.length!==10+2*length)throw Error('Update Advanced firmware for the shared asset library.');

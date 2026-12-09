@@ -80,9 +80,11 @@ export async function missingAssets(sound:SoundPreset):Promise<string[]>{
 }
 
 /** The pack for these sounds. Fails if a sound uses an asset this browser does not have. */
-export async function soundPack(name:string,rows:PackSound[]):Promise<Pack>{
+/** `progress` hears how many sounds are packed so far. */
+export async function soundPack(name:string,rows:PackSound[],progress?:(done:number,total:number)=>void):Promise<Pack>{
  const sounds:PackSound[]=[],assets=new Map<string,PackAsset>();
  for(const row of rows){
+  progress?.(sounds.length,rows.length);
   const sound=await savedSound(row.sound);
   if(isWavetablePreset(sound)){
    const ids:[string|undefined,string][]=[[sound.attack?.id,`attack “${sound.attack?.name}”`]];

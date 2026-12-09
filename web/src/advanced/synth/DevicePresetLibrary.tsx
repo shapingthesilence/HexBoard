@@ -2,6 +2,7 @@ import {useEffect,useRef,useState} from 'react';
 import {deviceFavoriteLimit,type PhysicalSynthClient,type DevicePresetLabel,type DevicePresetFolder,type DeviceFavorite} from './client.ts';
 import {folderName} from './presetLibrary.ts';
 import {LibraryChip,LibraryChips,LibraryColumn,LibraryEmpty,LibraryList,LibraryRow,LibrarySearch} from '../../components/Library.tsx';
+import {LibraryBulkActions} from '../../components/LibraryBulkActions.tsx';
 export const deviceEngineBase=(engine:number)=>(engine===4?1:engine===5?2:engine===7?3:0)*1024;
 export const folderFull=(mask:number)=>mask===0xffffffff;
 const occupied=(mask:number)=>{let n=0;for(let m=mask>>>0;m;m&=m-1)n++;return n;};
@@ -80,12 +81,14 @@ export function useDeviceLibrary(client:PhysicalSynthClient|undefined,engine:num
 }
 export type DeviceLibrary=ReturnType<typeof useDeviceLibrary>;
 
-export function DevicePresetLibrary({client,library,medium,onMedium,activeSlot,busy=false,run,onLoad,onLoadFavorite,onCopy,onReplace,onDelete,onOrganize,onFavorite,onUnfavorite}:{client?:PhysicalSynthClient;library:DeviceLibrary;medium:DeviceMedium;onMedium:(m:DeviceMedium)=>void;activeSlot?:number;busy?:boolean;run:(fn:()=>Promise<void>)=>void;onLoad:(row:DeviceRow)=>Promise<void>;onLoadFavorite:(favorite:DeviceFavorite)=>Promise<void>;onCopy:(row:DeviceRow)=>Promise<void>;onReplace:(row:DeviceRow)=>Promise<void>;onDelete:(row:DeviceRow)=>Promise<void>;onOrganize:(row:DeviceRow)=>void;onFavorite:(row:DeviceRow)=>Promise<void>;onUnfavorite:(favorite:DeviceFavorite)=>Promise<void>}){
- const [folder,setFolder]=useState<number|'all'|'favorites'>('all'),[query,setQuery]=useState('');
+export function DevicePresetLibrary({client,library,medium,onMedium,activeSlot,busy=false,run,onLoad,onLoadFavorite,onCopy,onCopyMany,onExportMany,onReplace,onDelete,onOrganize,onFavorite,onUnfavorite}:{onCopyMany?:(rows:DeviceRow[])=>void;onExportMany?:(rows:DeviceRow[])=>void;client?:PhysicalSynthClient;library:DeviceLibrary;medium:DeviceMedium;onMedium:(m:DeviceMedium)=>void;activeSlot?:number;busy?:boolean;run:(fn:()=>Promise<void>)=>void;onLoad:(row:DeviceRow)=>Promise<void>;onLoadFavorite:(favorite:DeviceFavorite)=>Promise<void>;onCopy:(row:DeviceRow)=>Promise<void>;onReplace:(row:DeviceRow)=>Promise<void>;onDelete:(row:DeviceRow)=>Promise<void>;onOrganize:(row:DeviceRow)=>void;onFavorite:(row:DeviceRow)=>Promise<void>;onUnfavorite:(favorite:DeviceFavorite)=>Promise<void>}){
+ const [folder,setFolder]=useState<number|'all'|'favorites'>('all'),[query,setQuery]=useState(''),[selected,setSelected]=useState<string[]>([]);
+ const rowKey=(r:DeviceRow)=>`${r.medium}:${r.id}`;
  if(!client)return <LibraryColumn title="HexBoard Library" subtitle="Saved on your HexBoard"><p className="libraryEmpty">Connect to see your saved sounds</p></LibraryColumn>;
  const {catalog,favorites,reading,problem}=library,blocked=busy||!!reading,unread=catalog?.unread??[],shown=(catalog?.folders??[]).filter(f=>f.mask).sort((a,b)=>a.name.localeCompare(b.name));
  const q=query.trim().toLowerCase(),match=(text:string)=>!q||text.toLowerCase().includes(q);
  const rows=(catalog?.rows??[]).filter(r=>(folder==='all'||Math.floor(r.id/32)%32===folder)&&match(`${r.label.name} ${r.label.folder}`)).sort((a,b)=>a.label.folder.localeCompare(b.label.folder)||a.label.name.localeCompare(b.label.name,undefined,{numeric:true}));
+ const visible=rows.map(rowKey),chosen=(catalog?.rows??[]).filter(r=>selected.includes(rowKey(r)));
  const starred=favorites.filter(f=>(f.engine===2||f.engine===7)&&match(f.name)),count=folder==='favorites'?starred.length:rows.length;
  const chip=(key:typeof folder,label:string,n:string)=><LibraryChip key={String(key)} label={label} count={n} active={folder===key} onClick={()=>setFolder(key)}/>;
  return <LibraryColumn title="HexBoard Library" subtitle={catalog?`${catalog.medium===2?'SD card':'Internal flash'} · ${shown.length}/${deviceFolderLimit} folders`:'Saved on your HexBoard'} count={count}
@@ -96,12 +99,16 @@ export function DevicePresetLibrary({client,library,medium,onMedium,activeSlot,b
    {chip('favorites','★ Favorites',`${favorites.filter(f=>f.engine===2||f.engine===7).length}/${deviceFavoriteLimit}`)}
    {shown.map(f=>chip(f.index,folderName(f.name),unread.includes(f.index)?'!':`${occupied(f.mask)}/${devicePresetsPerFolder}`))}
   </LibraryChips>
+  {folder!=='favorites'&&(onCopyMany||onExportMany)&&<LibraryBulkActions selectedCount={chosen.length} visibleCount={visible.length} allVisibleSelected={visible.length>0&&visible.every(k=>selected.includes(k))} transferLabel="Copy to Browser" busy={blocked}
+   onSelectVisible={on=>setSelected(v=>on?[...new Set([...v,...visible])]:v.filter(k=>!visible.includes(k)))} onClear={()=>setSelected([])}
+   onTransfer={()=>{onCopyMany?.(chosen);setSelected([]);}} onExport={()=>onExportMany?.(chosen)}/>}
   {reading&&<p className="libraryReading" role="status">{reading}</p>}
   {!reading&&problem&&<p className="libraryReading error" role="alert">{problem}</p>}
   <LibraryList busy={blocked}>
    {folder==='favorites'?(starred.length===0?<LibraryEmpty>{favorites.length?`No favorites match “${query.trim()}”`:'Star up to 32 HexBoard sounds from any engine to collect them here'}</LibraryEmpty>:starred.map(f=><LibraryRow key={`${f.medium}:${f.slot}`} name={f.name} meta={`${engineLabel(f.engine)} · ${f.medium===2?'SD card':'Internal flash'}`} active={f.slot===activeSlot} disabled={blocked} openVerb="Load" onOpen={()=>run(()=>onLoadFavorite(f))}
      favorite={{on:true,onToggle:()=>run(()=>onUnfavorite(f))}}/>))
    :rows.length===0?<LibraryEmpty>{reading?'Reading sound names…':typeof folder==='number'&&unread.includes(folder)?'This folder could not be read. Refresh to try again.':q?`No sounds match “${query.trim()}”`:shown.length?'No sounds in this folder':'Use Save to HexBoard to create your first folder'}</LibraryEmpty>:rows.map(r=><LibraryRow key={r.id} name={r.label.name} meta={folderName(r.label.folder)} active={r.id===activeSlot} disabled={blocked} openVerb="Load" onOpen={()=>run(()=>onLoad(r))}
+    selection={onCopyMany||onExportMany?{checked:selected.includes(rowKey(r)),onChange:on=>setSelected(v=>on?[...v,rowKey(r)]:v.filter(k=>k!==rowKey(r)))}:undefined}
     favorite={{on:r.label.favorite,onToggle:()=>run(()=>onFavorite(r))}}
     transfer={{label:'→ Browser',title:'Copy to Browser',onClick:()=>run(()=>onCopy(r))}}
     menu={<>
