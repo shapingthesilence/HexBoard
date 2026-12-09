@@ -112,3 +112,15 @@ describe('Sounds and packs',()=>{
   expect(isFactoryAsset((rows[0].sound as WavetablePreset).table?.id)).toBe(true);
  });
 });
+
+describe('Board asset records',async()=>{
+ const {encodeRecord,decodeRecord,recordBytes}=await import('./board.ts');
+ it('round-trip with the board\'s 96-byte layout and refuse damage',()=>{
+  const a=attackAsset(clip(7),'A collection');
+  const bytes=encodeRecord(a,true);expect(bytes.length).toBe(recordBytes);
+  expect(decodeRecord(bytes)).toEqual({kind:'attack',id:a.id,name:a.name,collection:'A collection',factory:true,crc:a.crc,descriptor:a.descriptor});
+  const damaged=bytes.slice();damaged[30]^=1;expect(()=>decodeRecord(damaged)).toThrow();
+  // Names keep whole characters and the board's terminating zero.
+  const long=decodeRecord(encodeRecord({...a,name:'ü'.repeat(30)}));expect(long.name).toBe('ü'.repeat(19));
+ });
+});

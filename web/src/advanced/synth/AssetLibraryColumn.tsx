@@ -61,10 +61,10 @@ export function AssetLibraryColumn({client,busy,run,onRestoreFactory,onRegister,
    {shown.length===0?<LibraryEmpty>{reading?'Reading…':q?`No assets match “${query.trim()}”`:board?'No assets listed on this medium yet':'Import a table or attack sample to keep it here'}</LibraryEmpty>
    :shown.map(row=><LibraryRow key={row.id} name={row.name} meta={[row.factory?'Factory':'',row.collection??''].filter(Boolean).join(' · ')||undefined} disabled={busy} openVerb="Show" onOpen={()=>onNotice(`${row.name}: ${row.kind==='table'?'table':'attack sample'}${row.collection?` from ${row.collection}`:''}${row.factory?', factory':''}. Identity ${row.id}.`)}
      transfer={!board&&client?{label:'→ HexBoard',title:'Copy to the HexBoard asset library',onClick:()=>copyToBoard(row)}:undefined}
-     menu={<>
+     menu={board||!row.factory?<>
       {!row.factory&&<button type="button" disabled={busy} onClick={()=>rename(row)}>Rename</button>}
-      {(board||!row.factory)&&<button type="button" className="warning" disabled={busy} onClick={()=>erase(row)}>Erase</button>}
-     </>}/>)}
+      <button type="button" className="warning" disabled={busy} onClick={()=>erase(row)}>Erase</button>
+     </>:undefined}/>)}
   </LibraryList>
  </LibraryColumn>;
 }
