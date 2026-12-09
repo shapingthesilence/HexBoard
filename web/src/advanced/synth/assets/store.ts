@@ -1,6 +1,6 @@
 // This browser's asset library: every table and attack sample once, by
 // identity. Factory assets come from Sync itself and are never stored here.
-import {validateAssetRecord,tableAsset,type Asset,type AssetKind,type StoredAsset} from './assets.ts';
+import {defaultDescriptor,validateAssetRecord,tableAsset,type Asset,type AssetKind,type StoredAsset} from './assets.ts';
 import {factoryAsset,factoryAssets,findFactoryAsset} from './factory.ts';
 const databaseName='hexboard.assets.v1';
 const cache=new Map<string,StoredAsset>();
@@ -51,8 +51,8 @@ export async function assetInfo(id:string):Promise<AssetInfo|undefined>{
  const {data:_,source:__,options:___,...info}=a;return info;
 }
 /** Like findAsset, without fetching a factory table's audio. */
-export async function findAssetInfo(kind:AssetKind,crc:number,descriptor=0):Promise<AssetInfo|undefined>{
- if(!crc)return undefined;
+export async function findAssetInfo(kind:AssetKind,crc:number,given?:number):Promise<AssetInfo|undefined>{
+ if(!crc)return undefined;const descriptor=defaultDescriptor(kind,given);
  const factory=findFactoryAsset(kind,crc,descriptor);if(factory)return {...factory,factory:true};
  const a=(await listAssets(kind)).find(a=>a.crc===crc&&a.descriptor===descriptor);if(!a)return undefined;
  const {data:_,source:__,options:___,...info}=a;return info;
@@ -64,8 +64,8 @@ export async function listAssets(kind?:AssetKind):Promise<StoredAsset[]>{
 }
 /** An asset with this CRC32 (and attack descriptor): for sounds that name
  * their assets only by the patch's words. Factory assets come first. */
-export async function findAsset(kind:AssetKind,crc:number,descriptor=0):Promise<StoredAsset|undefined>{
- if(!crc)return undefined;
+export async function findAsset(kind:AssetKind,crc:number,given?:number):Promise<StoredAsset|undefined>{
+ if(!crc)return undefined;const descriptor=defaultDescriptor(kind,given);
  const factory=findFactoryAsset(kind,crc,descriptor);if(factory)return getAsset(factory.id);
  return (await listAssets(kind)).find(a=>a.crc===crc&&a.descriptor===descriptor);
 }

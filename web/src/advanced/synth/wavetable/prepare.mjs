@@ -1,6 +1,11 @@
 // Pure preparation shared with native host contracts. No browser audio decoder:
 // cycle counts and Serum/Vital CLM metadata must survive decoding exactly.
-export const frameCount=16,levelBits=[10,10,9,9,8,8,7,7,6,6,5,5,5,5,5,5,5];
+// HWT2 (Advanced src/synth/wavetable_asset.h): 18 copies half an octave apart, the
+// brightest holding 362 harmonics, each a power of two long; the darkest hold 64 samples.
+export const frameCount=16,levelBits=[10,10,10,9,9,8,8,7,7,6,6,6,6,6,6,6,6,6],levelCount=levelBits.length,topHarmonic=256*Math.SQRT2,tableMagic=0x32545748,tableFormat=2;
+const maxHarmonic=Math.floor(topHarmonic);
+/** The brightest copy a note reads on the board: its top harmonic stays under 24 kHz. */
+export const pitchLevel=hz=>Math.max(0,Math.min(levelCount-1,Math.ceil(2*Math.log2(topHarmonic*hz/24000)-1e-4)));
 export const payloadBytes=levelBits.reduce((n,b)=>n+16*((1<<b)+1)*2,0),assetBytes=32+payloadBytes;
 export function crc32(bytes){let c=0xffffffff;for(const b of bytes){c^=b;for(let i=0;i<8;i++)c=(c>>>1)^((c&1)?0xedb88320:0);}return (c^0xffffffff)>>>0;}
 export function fft(re,im,inverse=false){
@@ -44,17 +49,18 @@ export function prepareTable(input,options={}){
   const out={re,im};spectra.set(f,out);return out;
  }
  const selected=[];
- for(let f=0;f<16;f++){let pos=first+(last-first)*f/15;if(reduction==='nearest')pos=Math.round(pos);const lo=Math.floor(pos),hi=Math.min(last,lo+1),t=pos-lo,a=spectrum(lo),b=spectrum(hi);const re=new Float64Array(257),im=new Float64Array(257);
-  for(let h=0;h<=256&&h<source.frameSize/2;h++){
+ for(let f=0;f<16;f++){let pos=first+(last-first)*f/15;if(reduction==='nearest')pos=Math.round(pos);const lo=Math.floor(pos),hi=Math.min(last,lo+1),t=pos-lo,a=spectrum(lo),b=spectrum(hi);const re=new Float64Array(maxHarmonic+1),im=new Float64Array(maxHarmonic+1);
+  for(let h=0;h<=maxHarmonic&&h<source.frameSize/2;h++){
    if(reduction==='spectral'&&h){const ma=Math.hypot(a.re[h],a.im[h]),mb=Math.hypot(b.re[h],b.im[h]),pa=Math.atan2(a.im[h],a.re[h]),pb=Math.atan2(b.im[h],b.re[h]);let delta=pb-pa;delta-=2*Math.PI*Math.round(delta/(2*Math.PI));const phase=pa+delta*t,mag=ma+(mb-ma)*t;re[h]=mag*Math.cos(phase);im[h]=mag*Math.sin(phase);}
    else {re[h]=a.re[h]+t*(b.re[h]-a.re[h]);im[h]=a.im[h]+t*(b.im[h]-a.im[h]);}
   }selected.push({re,im});
  }
- if(options.smoothFrames){const old=selected.map(s=>({re:s.re.slice(),im:s.im.slice()}));for(let f=1;f<15;f++)for(let h=0;h<=256;h++){selected[f].re[h]=.25*old[f-1].re[h]+.5*old[f].re[h]+.25*old[f+1].re[h];selected[f].im[h]=.25*old[f-1].im[h]+.5*old[f].im[h]+.25*old[f+1].im[h];}}
+ if(options.smoothFrames){const old=selected.map(s=>({re:s.re.slice(),im:s.im.slice()}));for(let f=1;f<15;f++)for(let h=0;h<=maxHarmonic;h++){selected[f].re[h]=.25*old[f-1].re[h]+.5*old[f].re[h]+.25*old[f+1].re[h];selected[f].im[h]=.25*old[f-1].im[h]+.5*old[f].im[h]+.25*old[f+1].im[h];}}
  const rendered=[],preview=new Float32Array(16*1024);let peak=0;
- for(let level=0;level<17;level++){const n=1<<levelBits[level],cut=256/2**(level/2),start=Math.max(1,cut/2);
+ // Each copy fades its top half octave with a raised cosine, so adjacent copies blend smoothly.
+ for(let level=0;level<levelCount;level++){const n=1<<levelBits[level],cut=topHarmonic/2**(level/2),start=Math.max(1,cut/Math.SQRT2),span=Math.log2(cut/start)||1;
   for(let f=0;f<16;f++){const re=new Float64Array(n),im=new Float64Array(n);re[0]=selected[f].re[0]*n;
-   for(let h=1;h<=Math.min(256,Math.floor(cut),n/2-1);h++){const taper=h<=start?1:.5+.5*Math.cos(Math.PI*Math.log2(h/(cut/2)));re[h]=selected[f].re[h]*n*taper;im[h]=selected[f].im[h]*n*taper;re[n-h]=re[h];im[n-h]=-im[h];}
+   for(let h=1;h<=Math.min(maxHarmonic,Math.floor(cut),n/2-1);h++){const taper=h<=start?1:.5+.5*Math.cos(Math.PI*Math.log2(h/start)/span);re[h]=selected[f].re[h]*n*taper;im[h]=selected[f].im[h]*n*taper;re[n-h]=re[h];im[n-h]=-im[h];}
    fft(re,im,true);for(const x of re)peak=Math.max(peak,Math.abs(x));rendered.push(re);
   }
  }
@@ -64,7 +70,7 @@ export function prepareTable(input,options={}){
  const bytes=new Uint8Array(assetBytes),v=new DataView(bytes.buffer);let at=32;
  for(let i=0;i<rendered.length;i++){const frame=rendered[i];for(let j=0;j<=frame.length;j++){const sample=Math.max(-32767,Math.min(32767,Math.round(frame[j%frame.length]*scale*32768)));v.setInt16(at,sample,true);at+=2;if(i<16&&j<1024)preview[i*1024+j]=sample/32768;}}
  const checksum=crc32(bytes.subarray(32));if(!checksum)throw Error('Please adjust the source range and prepare again.');
- for(const [offset,value] of [[0,0x31545748],[4,1],[8,payloadBytes],[12,checksum],[16,16],[20,17]])v.setUint32(offset,value,true);
+ for(const [offset,value] of [[0,tableMagic],[4,tableFormat],[8,payloadBytes],[12,checksum],[16,16],[20,levelCount]])v.setUint32(offset,value,true);
  return {bytes,crc:checksum,preview,source,warnings:source.warnings};
 }
 /** The table scanned from its first frame to its last at one pitch, read the
@@ -72,7 +78,7 @@ export function prepareTable(input,options={}){
  * alias-safe level for the pitch, linear between samples and between frames. */
 export function renderScan(bytes,{hz=261.6256,seconds=2,rate=44100,gain=.5}={}){
  validateAsset(bytes);const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
- const level=Math.max(0,Math.min(16,Math.ceil(2*Math.log2(256*hz/24000)-1e-4)));let offset=32;for(let l=0;l<level;l++)offset+=16*((1<<levelBits[l])+1)*2;
+ const level=pitchLevel(hz);let offset=32;for(let l=0;l<level;l++)offset+=16*((1<<levelBits[l])+1)*2;
  const n=1<<levelBits[level],stride=n+1,table=new Float32Array(16*stride);for(let i=0;i<table.length;i++)table[i]=v.getInt16(offset+i*2,true)/32768;
  const length=Math.round(seconds*rate),out=new Float32Array(length),step=hz*n/rate,fade=Math.min(length/2,Math.round(.005*rate));let phase=0;
  for(let i=0;i<length;i++){const pos=15*i/Math.max(1,length-1),f=Math.min(14,Math.floor(pos)),ft=pos-f,k=Math.floor(phase),t=phase-k,a=f*stride+k,b=a+stride;
@@ -82,6 +88,6 @@ export function renderScan(bytes,{hz=261.6256,seconds=2,rate=44100,gain=.5}={}){
 }
 export function validateAsset(bytes){
  if(!(bytes instanceof Uint8Array)||bytes.length!==assetBytes)throw Error('Invalid prepared table size.');const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
- if(v.getUint32(0,true)!==0x31545748||v.getUint32(4,true)!==1||v.getUint32(8,true)!==payloadBytes||!v.getUint32(12,true)||v.getUint32(16,true)!==16||v.getUint32(20,true)!==17||v.getUint32(24,true)||v.getUint32(28,true)||crc32(bytes.subarray(32))!==v.getUint32(12,true))throw Error('The prepared table is damaged or uses another format.');
+ if(v.getUint32(0,true)!==tableMagic||v.getUint32(4,true)!==tableFormat||v.getUint32(8,true)!==payloadBytes||!v.getUint32(12,true)||v.getUint32(16,true)!==16||v.getUint32(20,true)!==levelCount||v.getUint32(24,true)||v.getUint32(28,true)||crc32(bytes.subarray(32))!==v.getUint32(12,true))throw Error('The prepared table is damaged or uses another format.');
  let at=32;for(const b of levelBits)for(let f=0;f<16;f++){const end=at+(1<<b)*2;if(v.getInt16(at,true)!==v.getInt16(end,true))throw Error('Invalid table frame boundary.');at=end+2;}return v.getUint32(12,true);
 }

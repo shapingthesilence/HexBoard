@@ -1,4 +1,5 @@
-export const frameCount:number,levelBits:number[],payloadBytes:number,assetBytes:number;
+export const frameCount:number,levelBits:number[],levelCount:number,topHarmonic:number,tableMagic:number,tableFormat:number,payloadBytes:number,assetBytes:number;
+export function pitchLevel(hz:number):number;
 export interface TableOptions {frameSize?:number;channel?:'left'|'right'|'mix';firstFrame?:number;lastFrame?:number;reduction?:'blend'|'nearest'|'spectral';normalization?:'table'|'preserve';removeDc?:boolean;alignPhase?:boolean;smoothFrames?:boolean}
 export interface TableSource {samples:Float32Array;frameSize:number;frames:number;channels:number;detectedFrameSize?:number;warnings:string[]}
 export interface PreparedTable {bytes:Uint8Array;crc:number;preview:Float32Array;source:TableSource;warnings:string[]}

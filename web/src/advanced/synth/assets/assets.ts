@@ -2,13 +2,16 @@
 // and named by its content (see identity.mjs and Advanced
 // docs/asset-library-plan.md). Sounds refer to them by {id, name}.
 import {assetId,isAssetId,pcmBytes,pcmFrames} from './identity.mjs';
-import {crc32,validateAsset,assetBytes,type TableOptions} from '../wavetable/prepare.mjs';
+import {crc32,validateAsset,assetBytes,tableFormat,type TableOptions} from '../wavetable/prepare.mjs';
 import {attackDescriptor,attackEncoding,attackWordCount,validAttackDescriptor,validateAttack,type AttackEncoding,type AttackSample} from '../wavetableAttack.ts';
 export {assetId,isAssetId};
+export {tableFormat};
+/** The descriptor an asset of this kind has when none is given: tables carry their format. */
+export const defaultDescriptor=(kind:AssetKind,descriptor?:number)=>descriptor??(kind==='table'?tableFormat:0);
 export type AssetKind='table'|'attack';
 export interface AssetRef {id:string;name:string}
-/** `data` is the whole HWT1 file for a table and signed 16-bit little-endian
- * PCM for an attack. `descriptor` is 0 for a table and the attack's encoding
+/** `data` is the whole HWT2 file for a table and signed 16-bit little-endian
+ * PCM for an attack. `descriptor` is the table format (2) for a table and the attack's encoding
  * and word count (the patch's AttackFrames word) for an attack. */
 export interface Asset {id:string;kind:AssetKind;name:string;collection?:string;factory?:boolean;crc:number;descriptor:number;data:Uint8Array}
 /** What this browser keeps: a table imported here also keeps its original WAV
@@ -20,7 +23,10 @@ export function assetName(value:string){return value.trim().slice(0,maxAssetName
 /** Throws unless the asset is whole and its identity matches its bytes. */
 export function validateAssetRecord<T extends Asset>(a:T):T{
  if(!a||(a.kind!=='table'&&a.kind!=='attack')||!text(a.name,maxAssetName)||(a.collection!==undefined&&!text(a.collection,maxAssetName))||!(a.data instanceof Uint8Array)||!Number.isInteger(a.crc)||!Number.isInteger(a.descriptor))throw Error('Invalid sound asset.');
- if(a.kind==='table'){if(a.descriptor!==0||a.data.length!==assetBytes||validateAsset(a.data)!==a.crc)throw Error(`The table “${a.name}” is damaged.`);}
+ if(a.kind==='table'){
+  // Development only (removed with the table update): HWT1 tables wait for TableUpdate.tsx.
+  if(a.descriptor===0)throw Error(`The table “${a.name}” was prepared for earlier HexBoard firmware. Update tables in the Wavetable editor to use it.`);
+  if(a.descriptor!==tableFormat||a.data.length!==assetBytes||validateAsset(a.data)!==a.crc)throw Error(`The table “${a.name}” is damaged.`);}
  else{
   if(!a.descriptor||!validAttackDescriptor(a.descriptor)||a.data.length!==attackWordCount(a.descriptor)*2||crc32(a.data)!==a.crc)throw Error(`The attack sample “${a.name}” is damaged.`);
   validateAttack({name:a.name,frames:pcmFrames(a.data),encoding:attackEncoding(a.descriptor) as AttackEncoding});
@@ -29,7 +35,7 @@ export function validateAssetRecord<T extends Asset>(a:T):T{
  return a;
 }
 export function tableAsset(name:string,data:Uint8Array,collection?:string):Asset{
- const crc=validateAsset(data);return {id:assetId('table',0,data),kind:'table',name:assetName(name),...(collection?{collection}:{}),crc,descriptor:0,data};
+ const crc=validateAsset(data);return {id:assetId('table',tableFormat,data),kind:'table',name:assetName(name),...(collection?{collection}:{}),crc,descriptor:tableFormat,data};
 }
 export function attackAsset(sample:AttackSample,collection?:string):Asset{
  const a=validateAttack(sample)!,data=pcmBytes(a.frames),descriptor=attackDescriptor(a);

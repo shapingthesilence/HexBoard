@@ -4,8 +4,8 @@
 import tables from '../wavetable/factory.json';
 import recordings from '../attack-samples/factory-attacks.json';
 import factoryPack from './factory-wavetable-pack.json';
-import {validateAsset,type TableOptions} from '../wavetable/prepare.mjs';
-import {attackAsset,unpackAsset,type Asset,type AssetKind,type StoredAsset} from './assets.ts';
+import {validateAsset,tableFormat,type TableOptions} from '../wavetable/prepare.mjs';
+import {attackAsset,defaultDescriptor,unpackAsset,type Asset,type AssetKind,type StoredAsset} from './assets.ts';
 import type {AttackEncoding} from '../wavetableAttack.ts';
 export interface FactoryAssetRow {id:string;kind:AssetKind;name:string;collection?:string;crc:number;descriptor:number}
 const tableRows=tables as {id:string;name:string;group:string;crc:number;file:string;options:object}[];
@@ -15,7 +15,7 @@ const attacks:Asset[]=[
 ].map(a=>({...a,factory:true}));
 /** Every factory asset, without its audio. */
 export const factoryAssets:FactoryAssetRow[]=[
- ...tableRows.map(t=>({id:t.id,kind:'table' as const,name:t.name,collection:t.group,crc:t.crc,descriptor:0})),
+ ...tableRows.map(t=>({id:t.id,kind:'table' as const,name:t.name,collection:t.group,crc:t.crc,descriptor:tableFormat})),
  ...attacks.map(({data:_,...a})=>a)
 ].filter((a,i,all)=>all.findIndex(b=>b.id===a.id)===i);
 export const isFactoryAsset=(id:string|undefined)=>!!id&&factoryAssets.some(a=>a.id===id);
@@ -30,7 +30,7 @@ export const currentFactoryAssets=():FactoryAssetRow[]=>{
  const played=new Set((factoryPack as {sounds:{sound:{attack?:{id?:string}}}[]}).sounds.map(r=>r.sound.attack?.id).filter(Boolean));
  return factoryAssets.filter(a=>a.kind==='table'||recordingIds.has(a.id)||played.has(a.id));
 };
-export function findFactoryAsset(kind:AssetKind,crc:number,descriptor=0){return factoryAssets.find(a=>a.kind===kind&&a.crc===crc&&a.descriptor===descriptor);}
+export function findFactoryAsset(kind:AssetKind,crc:number,descriptor?:number){const d=defaultDescriptor(kind,descriptor);return factoryAssets.find(a=>a.kind===kind&&a.crc===crc&&a.descriptor===d);}
 const fetched=new Map<string,Promise<StoredAsset>>();
 async function fetchTable(row:typeof tableRows[number],source:boolean):Promise<StoredAsset>{
  const base=`${import.meta.env.BASE_URL}advanced-wavetables/${row.file}`;
@@ -38,7 +38,7 @@ async function fetchTable(row:typeof tableRows[number],source:boolean):Promise<S
  if(responses.some(r=>!r.ok))throw Error('Could not load the default table. Check your connection and retry.');
  const [data,wav]=await Promise.all(responses.map(async r=>new Uint8Array(await r.arrayBuffer())));
  if(validateAsset(data)!==row.crc)throw Error('The default table failed its integrity check. Reload Sync and retry.');
- return {id:row.id,kind:'table',name:row.name,collection:row.group,factory:true,crc:row.crc,descriptor:0,data,...(wav?{source:wav,options:row.options as TableOptions}:{}),updated:0};
+ return {id:row.id,kind:'table',name:row.name,collection:row.group,factory:true,crc:row.crc,descriptor:tableFormat,data,...(wav?{source:wav,options:row.options as TableOptions}:{}),updated:0};
 }
 /** A factory asset with its audio. `source` also fetches a table's original WAV, for editing its import settings. */
 export async function factoryAsset(id:string,source=false):Promise<StoredAsset|undefined>{

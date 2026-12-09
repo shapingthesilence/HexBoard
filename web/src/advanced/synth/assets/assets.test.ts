@@ -1,6 +1,6 @@
 import {describe,it,expect,vi,beforeEach} from 'vitest';
 import {sha256,assetId,pcmBytes} from './identity.mjs';
-import {attackAsset,packAsset,unpackAsset,validateAssetRecord,type StoredAsset} from './assets.ts';
+import {attackAsset,defaultDescriptor,packAsset,unpackAsset,validateAssetRecord,type StoredAsset} from './assets.ts';
 import {factoryAssets,isFactoryAsset} from './factory.ts';
 import {factoryWavetableSounds} from './factorySounds.ts';
 import {AttackEncoding,attackDescriptor,attackId,factoryAttackSamples,type AttackSample} from '../wavetableAttack.ts';
@@ -16,9 +16,9 @@ vi.mock('./store.ts',async()=>{
  return {
   getAsset,
   assetInfo:async(id:string)=>{const f=factoryAssets.find(a=>a.id===id);return f?{...f,factory:true}:stored.get(id);},
-  findAssetInfo:async(kind:string,crc:number,descriptor=0)=>findFactoryAsset(kind as 'table',crc,descriptor)??[...stored.values()].find(a=>a.kind===kind&&a.crc===crc&&a.descriptor===descriptor),
+  findAssetInfo:async(kind:string,crc:number,descriptor?:number)=>findFactoryAsset(kind as 'table',crc,descriptor)??[...stored.values()].find(a=>a.kind===kind&&a.crc===crc&&a.descriptor===defaultDescriptor(kind as 'table',descriptor)),
   listAssets:async(kind?:string)=>[...stored.values()].filter(a=>!kind||a.kind===kind),
-  findAsset:async(kind:string,crc:number,descriptor=0)=>{const f=findFactoryAsset(kind as 'table',crc,descriptor);return f?getAsset(f.id):[...stored.values()].find(a=>a.kind===kind&&a.crc===crc&&a.descriptor===descriptor);},
+  findAsset:async(kind:string,crc:number,descriptor?:number)=>{const f=findFactoryAsset(kind as 'table',crc,descriptor);return f?getAsset(f.id):[...stored.values()].find(a=>a.kind===kind&&a.crc===crc&&a.descriptor===defaultDescriptor(kind as 'table',descriptor));},
   putAsset:async(a:StoredAsset)=>{if(isFactoryAsset(a.id))return getAsset(a.id);const old=stored.get(a.id);const next=old??{...a,updated:1};stored.set(a.id,next);return next;},
  };
 });

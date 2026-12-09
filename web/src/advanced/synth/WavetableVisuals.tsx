@@ -4,7 +4,7 @@ import type {WavetablePatch} from './wavetableSchema.ts';
 import {useLayoutEffect, useMemo, useRef, type KeyboardEvent, type PointerEvent, type ReactNode} from 'react';
 import {animationEase} from '../../animation.ts';
 import {filterResponse} from './FilterResponse.tsx';
-import {levelBits} from './wavetable/prepare.mjs';
+import {levelBits,levelCount} from './wavetable/prepare.mjs';
 import {Warp, cutoffHz, driveCurve, driveGain, driveMakeup, warpCurved, warpShape} from './wavetableSchema.ts';
 import {usePreviewAnimation} from './SynthVisualPreview.tsx';
 import {CanvasPlot, plotDot, strokeWave, wavePath} from './CanvasPlot.tsx';
@@ -49,7 +49,7 @@ export function waveform(spectrum: number[], mode = 0, amount = 0, n = 160, draw
 }
 /** The viewer reads the same prepared cycles the device plays. */
 function assetWave(table:Uint8Array,frame:number,brightness=1,mode=0,amount=0,n=160,drawn?:number[]){
- const view=new DataView(table.buffer,table.byteOffset,table.byteLength),level=16*(1-Math.max(0,Math.min(1,brightness))),lo=Math.floor(level),hi=Math.min(16,lo+1),blend=level-lo;
+ const view=new DataView(table.buffer,table.byteOffset,table.byteLength),level=(levelCount-1)*(1-Math.max(0,Math.min(1,brightness))),lo=Math.floor(level),hi=Math.min(levelCount-1,lo+1),blend=level-lo;
  const a=Math.max(0,Math.min(15,Math.floor(frame))),b=Math.min(15,a+1),m=Math.max(0,Math.min(1,frame-a));
  function tap(l:number,f:number,p:number){let offset=32;for(let i=0;i<l;i++)offset+=16*((1<<levelBits[i])+1)*2;const size=1<<levelBits[l],x=(p-Math.floor(p))*size,i=Math.floor(x),t=x-i;offset+=f*(size+1)*2;const v=view.getInt16(offset+i*2,true);return (v+t*(view.getInt16(offset+(i+1)*2,true)-v))/32768;}
  return Array.from({length:n},(_,i)=>{const [p,w]=warp(i/n,mode,amount,drawn),x=tap(lo,a,p)*(1-m)+tap(lo,b,p)*m,y=tap(hi,a,p)*(1-m)+tap(hi,b,p)*m;return (x+(y-x)*blend)*w;});

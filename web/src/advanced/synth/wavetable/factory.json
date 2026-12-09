@@ -1,9 +1,9 @@
 [
   {
-    "id": "982ec8d360143fdb60eb365205321067",
+    "id": "357b9624fbf6aade7885735dbe7bbbe0",
     "name": "Classic",
     "group": "HexBoard Classic",
-    "crc": 1611666623,
+    "crc": 2869601734,
     "file": "classic",
     "source": "src/firmware/synth/BuiltinWavetables.cpp",
     "sourceSha256": "cb1b690b2dc3f26af8fc98cf312532bcd1ef53dddc4e94b1d3b014d13e4eecba",
@@ -15,10 +15,10 @@
     }
   },
   {
-    "id": "4ef4fba41b50db0dc7eb7f633dac11f8",
+    "id": "220d446e353ed1ea98cfc2fb25ad89e2",
     "name": "GlassyBells",
     "group": "HexBoard Classic",
-    "crc": 1081013218,
+    "crc": 2835200114,
     "file": "glassybells",
     "source": "src/Default Wavetables/Matthew Parker Wavetables/GlassyBells/MP GlassyBells.wav",
     "sourceSha256": "5017d6a6e0d9184c0d84d2a4d2f6c772f5054f82ec6196848f273d2818be6f52",
@@ -28,10 +28,10 @@
     "options": {}
   },
   {
-    "id": "587e58bc92406a068a9cafb95af9b0e9",
+    "id": "6faadc92201729f3bae3d7e3999e6eb2",
     "name": "HarshDigitalBois",
     "group": "HexBoard Classic",
-    "crc": 660524650,
+    "crc": 1537671148,
     "file": "harshdigitalbois",
     "source": "src/Default Wavetables/Matthew Parker Wavetables/HarshDigitalBois/MP HarshDigitalBois.wav",
     "sourceSha256": "7168f1c60583a2a6221615223788b1ccd83763fb0cfc246df43de80e89ed2677",
@@ -41,10 +41,10 @@
     "options": {}
   },
   {
-    "id": "60e9ad317ba38c0750d8a18663afdff8",
+    "id": "227e64aa31ed6aee492dd45cfe6fcac1",
     "name": "NotPiano",
     "group": "HexBoard Classic",
-    "crc": 615040013,
+    "crc": 2572684236,
     "file": "notpiano",
     "source": "src/Default Wavetables/NotPiano.wav",
     "sourceSha256": "5d846786d468a65ea231c119fc1db6430c1b497f125eab77859cc67ad20bb1f8",
@@ -54,10 +54,10 @@
     "options": {}
   },
   {
-    "id": "9456f63b3cf94f2a9d8a706c825c76f4",
+    "id": "eb1c7ff687ab55d21fc854638485cda1",
     "name": "RoundThe808",
     "group": "HexBoard Classic",
-    "crc": 162719403,
+    "crc": 3000007044,
     "file": "roundthe808",
     "source": "src/Default Wavetables/Matthew Parker Wavetables/RoundThe808/MP RoundThe808.wav",
     "sourceSha256": "b859966cf50420ec92cbc0c2150bd78fb08d9c02f07616648c8bfe2fd79478ef",
@@ -67,10 +67,10 @@
     "options": {}
   },
   {
-    "id": "d6ace67984b751034c37169035f2b374",
+    "id": "f7e6011932d5161b05ed2ab18b886059",
     "name": "RustyBlade",
     "group": "HexBoard Classic",
-    "crc": 1606648323,
+    "crc": 1852084385,
     "file": "rustyblade",
     "source": "src/Default Wavetables/Matthew Parker Wavetables/RustyBlade/RustyBlade.wav",
     "sourceSha256": "3acb60222853299132ed0a72ccafdf8c8b35a01d93179980d15b67cb75d804ab",
@@ -80,10 +80,10 @@
     "options": {}
   },
   {
-    "id": "a0b7a6c841435cc8e55cc394640572b4",
+    "id": "9818d3aae6edb8903e0bc40eca115931",
     "name": "Vowels",
     "group": "HexBoard Classic",
-    "crc": 663899556,
+    "crc": 2727924792,
     "file": "vowels",
     "source": "src/Default Wavetables/Vowels.wav",
     "sourceSha256": "053a09400dc68580b38a618b0022c1a48fd0b64da983fd5d27b6b532fbda314d",
@@ -93,10 +93,10 @@
     "options": {}
   },
   {
-    "id": "710aec375a339db9a92737282308311d",
+    "id": "b2fa078e4c401f40ce52fcdf596171a6",
     "name": "Bob The Ripper",
     "group": "Matthew Parker",
-    "crc": 705942516,
+    "crc": 1434621415,
     "file": "bob-the-ripper",
     "source": "web/public/advanced-wavetables/bob-the-ripper.wav",
     "sourceSha256": "afb13fcbbfd4396789470e1726bcd33d6156f48947a7cd03795d40bd48f2f987",
@@ -110,10 +110,10 @@
     }
   },
   {
-    "id": "334d6c63696ed14b597ae5fc42ad1bdc",
+    "id": "9bcc839aecb58b4c357476b658fece4c",
     "name": "CrushGtr",
     "group": "Matthew Parker",
-    "crc": 2684355579,
+    "crc": 3193900106,
     "file": "crushgtr",
     "source": "web/public/advanced-wavetables/crushgtr.wav",
     "sourceSha256": "033872744dc678d07fa3e1a811ecd998c850501c053ae9d3461522978978a314",
@@ -125,10 +125,10 @@
     }
   },
   {
-    "id": "72ba919fc06a2a1abf70bbbd89616015",
+    "id": "817cb1954d88b0c5ad901a15a668a297",
     "name": "Cruzty Saw Lead",
     "group": "Matthew Parker",
-    "crc": 2525755759,
+    "crc": 659307041,
     "file": "cruzty-saw-lead",
     "source": "web/public/advanced-wavetables/cruzty-saw-lead.wav",
     "sourceSha256": "5be27ea1cc5632436a7a1adff2619ab662b917c71fddb0adf8e18deaf115c963",
@@ -142,10 +142,10 @@
     }
   },
   {
-    "id": "411f82e145af521b67c40cc8e073048b",
+    "id": "a87a207978edc060decdab1f660bd996",
     "name": "Idiomas",
     "group": "Matthew Parker",
-    "crc": 2377229488,
+    "crc": 2141959869,
     "file": "idiomas",
     "source": "web/public/advanced-wavetables/idiomas.wav",
     "sourceSha256": "df813d53b93dbd9b04a2c72f9eba35f34725e82436456b3451b1a71502c35823",
@@ -157,10 +157,10 @@
     }
   },
   {
-    "id": "696f240c18efaa329aa6e24241196293",
+    "id": "00996e46100449a67f6eae92f8d486ec",
     "name": "ObjektBell",
     "group": "Matthew Parker",
-    "crc": 3552165136,
+    "crc": 2474342551,
     "file": "objektbell",
     "source": "web/public/advanced-wavetables/objektbell.wav",
     "sourceSha256": "396b35846bd02b351fc45343da09573ece407499ee8cf67c5636bd767e440f12",
@@ -170,10 +170,10 @@
     "options": {}
   },
   {
-    "id": "ea10d8d59452bc04d2732ecc3563e066",
+    "id": "175a99f8b9ac093831e08f45d39d3a62",
     "name": "PWM Squine",
     "group": "Matthew Parker",
-    "crc": 1987238192,
+    "crc": 2219872783,
     "file": "pwm-squine",
     "source": "web/public/advanced-wavetables/pwm-squine.wav",
     "sourceSha256": "d97afe2a6458f9c7fb2ae417cb50df8c1daeeaf1788dbe5892d441cf34d5958c",

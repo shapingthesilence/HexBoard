@@ -4,12 +4,12 @@
 import {findAsset,getAsset,listAssets,putAsset} from '../assets/store.ts';
 import {factoryAsset} from '../assets/factory.ts';
 import {isAssetId,packAsset,tableAsset,type StoredAsset} from '../assets/assets.ts';
-import {validateAsset,assetBytes,type TableOptions} from './prepare.mjs';
+import {validateAsset,assetBytes,tableFormat,type TableOptions} from './prepare.mjs';
 export interface TableRef {id:string;name:string;crc?:number}
 export interface TableAsset extends TableRef {crc:number;prepared:Uint8Array;source?:Uint8Array;options:TableOptions}
 const asTable=(a:StoredAsset):TableAsset=>({id:a.id,name:a.name,crc:a.crc,prepared:a.data,...(a.source?{source:a.source}:{}),options:a.options??{}});
 /** The tables stored in this browser (factory tables are listed separately). */
-export async function listTables():Promise<TableRef[]>{return (await listAssets('table')).map(a=>({id:a.id,name:a.name,crc:a.crc}));}
+export async function listTables():Promise<TableRef[]>{return (await listAssets('table')).filter(a=>a.descriptor===tableFormat).map(a=>({id:a.id,name:a.name,crc:a.crc}));}
 /** A table by identity. `source` also fetches a factory table's original WAV, for editing its import settings. */
 export async function getTable(id:string,source=false):Promise<TableAsset|undefined>{
  if(!isAssetId(id))return undefined;
