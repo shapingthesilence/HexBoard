@@ -27,17 +27,24 @@ export function attackPlaybackRatio(pitchWord: number, follow: boolean, shape: n
 }
 
 let context: AudioContext | undefined, playing: AudioBufferSourceNode | undefined;
-/** Plays PCM once; a second call replaces the first. `channels` are -1…1 floats. */
+/** Stops whatever `auditionAttack` is playing. */
+export function stopAudition() {
+  try { playing?.stop(); } catch { /* Already finished. */ }
+  playing = undefined;
+}
+/** Plays PCM once; a second call replaces the first. `channels` are -1…1 floats.
+ * Resolves with the playing source, whose `ended` event marks the end. */
 export async function auditionAttack(channels: Float32Array[], rate: number, ratio: number) {
   context ??= new AudioContext();
   if (context.state === 'suspended') await context.resume();
-  try { playing?.stop(); } catch { /* Already finished. */ }
+  stopAudition();
   const buffer = context.createBuffer(channels.length, channels[0].length, rate);
   channels.forEach((channel, i) => buffer.getChannelData(i).set(channel));
   const source = context.createBufferSource(), gain = context.createGain();
   source.buffer = buffer; source.playbackRate.value = Math.max(.05, Math.min(16, ratio)); gain.gain.value = .7;
   source.connect(gain).connect(context.destination); source.start();
   playing = source;
+  return source;
 }
 /** Interleaved 16-bit PCM to one float array per channel. */
 export function pcmChannels(frames: ArrayLike<number>, channels: 1 | 2): Float32Array[] {

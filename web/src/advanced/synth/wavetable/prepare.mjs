@@ -67,6 +67,19 @@ export function prepareTable(input,options={}){
  for(const [offset,value] of [[0,0x31545748],[4,1],[8,payloadBytes],[12,checksum],[16,16],[20,17]])v.setUint32(offset,value,true);
  return {bytes,crc:checksum,preview,source,warnings:source.warnings};
 }
+/** The table scanned from its first frame to its last at one pitch, read the
+ * way the board reads it (Advanced wavetable_engine.cpp): the brightest
+ * alias-safe level for the pitch, linear between samples and between frames. */
+export function renderScan(bytes,{hz=261.6256,seconds=2,rate=44100,gain=.5}={}){
+ validateAsset(bytes);const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+ const level=Math.max(0,Math.min(16,Math.ceil(2*Math.log2(256*hz/24000)-1e-4)));let offset=32;for(let l=0;l<level;l++)offset+=16*((1<<levelBits[l])+1)*2;
+ const n=1<<levelBits[level],stride=n+1,table=new Float32Array(16*stride);for(let i=0;i<table.length;i++)table[i]=v.getInt16(offset+i*2,true)/32768;
+ const length=Math.round(seconds*rate),out=new Float32Array(length),step=hz*n/rate,fade=Math.min(length/2,Math.round(.005*rate));let phase=0;
+ for(let i=0;i<length;i++){const pos=15*i/Math.max(1,length-1),f=Math.min(14,Math.floor(pos)),ft=pos-f,k=Math.floor(phase),t=phase-k,a=f*stride+k,b=a+stride;
+  const x=table[a]+t*(table[a+1]-table[a]),y=table[b]+t*(table[b+1]-table[b]),edge=Math.min(1,i/fade,(length-1-i)/fade);
+  out[i]=gain*edge*(x+ft*(y-x));phase+=step;if(phase>=n)phase-=n;}
+ return out;
+}
 export function validateAsset(bytes){
  if(!(bytes instanceof Uint8Array)||bytes.length!==assetBytes)throw Error('Invalid prepared table size.');const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
  if(v.getUint32(0,true)!==0x31545748||v.getUint32(4,true)!==1||v.getUint32(8,true)!==payloadBytes||!v.getUint32(12,true)||v.getUint32(16,true)!==16||v.getUint32(20,true)!==17||v.getUint32(24,true)||v.getUint32(28,true)||crc32(bytes.subarray(32))!==v.getUint32(12,true))throw Error('The prepared table is damaged or uses another format.');

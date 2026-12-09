@@ -220,6 +220,12 @@
 /* Import dialog: the reason for the picture, the drop hint and the transfer progress. */
 .wt-import-dialog .wt-import-why { margin: 8px 0 4px; line-height: 1.45; }
 .wt-import-dialog .wt-import-why strong { color: var(--text); }
+.wt-import-dialog .wt-preview-controls { display: flex; align-items: center; gap: 12px; }
+.wt-import-dialog .wt-preview-controls label { flex: 1; }
+.wt-import-dialog .wt-hear-scan { white-space: nowrap; min-width: 7.5rem; }
+.wt-import-dialog .wt-preview-controls select.wt-hear-note-pick { flex: 0 0 auto; min-width: 0; }
+@media (max-width: 600px) { .wt-import-dialog .wt-preview-controls { flex-wrap: wrap; } }
+.wt-import-dialog .wt-hear-note { display: block; color: var(--text-soft); font-size: .75rem; }
 .wt-import-dialog .wt-drop-hint { margin-left: 10px; color: var(--text-soft); font-size: .78rem; font-weight: 400; }
 .wt-import-dialog .wt-import-sending { margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface-muted); }
 .wt-import-dialog .wt-import-sending small { display: block; margin-top: 4px; color: var(--text-soft); }
