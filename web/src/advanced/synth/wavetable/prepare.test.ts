@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {prepareTable,decodeTable,validateAsset,fft,assetBytes,levelBits} from './prepare.mjs';
+import {prepareTable,decodeTable,validateAsset,fft,assetBytes,levelBits,renderScan} from './prepare.mjs';
 import {exportTable,importTable} from './library.ts';
 import {fanCenter} from '../WavetableVisuals.tsx';
 function wav({size=2048,frames=2,channels=1,bits=32,float=true,clm=true,sample=(f:number,i:number)=>.4*Math.cos(2*Math.PI*i/size)*(1+f)}={}){
@@ -23,6 +23,11 @@ describe('Serum/Vital-compatible table preparation',()=>{
  it('preserves fundamental gain in every spectral level and removes unsafe harmonics',()=>{const r=prepareTable(wav({frames:1,sample:(_f,i)=>.3*Math.cos(2*Math.PI*i/2048)+.2*Math.sin(40*Math.PI*i/2048)})),v=new DataView(r.bytes.buffer);let offset=32,fundamental=0;
   for(let l=0;l<17;l++){const n=1<<levelBits[l],re=Float64Array.from({length:n},(_,i)=>v.getInt16(offset+i*2,true)/32768),im=new Float64Array(n);fft(re,im);const amp=2*Math.hypot(re[1],im[1])/n;if(!l)fundamental=amp;expect(amp).toBeCloseTo(fundamental,4);if(l>=8)expect(2*Math.hypot(re[20%n],im[20%n])/n).toBeLessThan(.0001);offset+=16*(n+1)*2;}
  });
+ it('scans the prepared table over two seconds at middle C from the level the board would read',()=>{const r=prepareTable(wav({sample:(f,i)=>.4*Math.cos(2*Math.PI*i/2048)*(1+f)})),scan=renderScan(r.bytes);expect(scan.length).toBe(88200);expect(Math.abs(scan[0])).toBe(0);expect(Math.abs(scan[scan.length-1])).toBeLessThan(1e-6);expect(rms(scan.subarray(78000,86000))/rms(scan.subarray(2000,10000))).toBeGreaterThan(1.6);
+  const sine=renderScan(prepareTable(wav({frames:1})).bytes,{hz:441,seconds:.5}),re=Float64Array.from(sine.subarray(4096,8192)),im=new Float64Array(4096);fft(re,im);const peak=re.reduce((best,_x,k)=>k&&k<2048&&Math.hypot(re[k],im[k])>Math.hypot(re[best],im[best])?k:best,1);expect(peak*44100/4096).toBeCloseTo(441,-1);expect(()=>renderScan(new Uint8Array(4))).toThrow(/size/);});
+ it('keeps high harmonics on low preview notes that middle C must drop',()=>{const r=prepareTable(wav({frames:1,sample:(_f,i)=>.3*Math.cos(2*Math.PI*i/2048)+.2*Math.cos(200*Math.PI*i/2048)}));
+  const share=(hz:number)=>{const x=renderScan(r.bytes,{hz,seconds:.5}),re=Float64Array.from(x.subarray(4096,12288)),im=new Float64Array(8192);fft(re,im);const bin=(f:number)=>{const k=Math.round(f*8192/44100);let m=0;for(let j=k-3;j<=k+3;j++)m=Math.max(m,Math.hypot(re[j],im[j]));return m;};return bin(100*hz)/bin(hz);};
+  expect(share(65.406)).toBeGreaterThan(.5);expect(share(261.6256)).toBeLessThan(.01);});
  it('exports the original WAV and checked prepared audio as a portable table',()=>{const source=wav(),r=prepareTable(source),a={id:'test-table',name:'Test',crc:r.crc,source,prepared:r.bytes,options:{}};const restored=importTable(JSON.parse(JSON.stringify(exportTable(a))));expect(restored.prepared).toEqual(r.bytes);expect(restored.source).toEqual(source);const bad=r.bytes.slice();bad[50]^=1;expect(()=>validateAsset(bad)).toThrow(/damaged/);});
 });
 it('shifts the complete fan inward without reducing width or moving the main frame',()=>{for(const frame of [0,1,7,14,15]){const center=fanCenter(frame,4,7);expect(center-4).toBeGreaterThanOrEqual(0);expect(center+4).toBeLessThanOrEqual(15);expect((center+4)-(center-4)).toBe(8);}expect(fanCenter(0,4,7)).toBe(4);expect(fanCenter(15,4,7)).toBe(11);expect(fanCenter(0,4,1)).toBe(0);});

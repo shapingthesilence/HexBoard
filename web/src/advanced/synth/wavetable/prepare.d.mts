@@ -7,3 +7,4 @@ export function fft(re:Float64Array,im:Float64Array,inverse?:boolean):void;
 export function decodeTable(bytes:ArrayBuffer|Uint8Array,options?:TableOptions):TableSource;
 export function prepareTable(bytes:ArrayBuffer|Uint8Array,options?:TableOptions):PreparedTable;
 export function validateAsset(bytes:Uint8Array):number;
+export function renderScan(bytes:Uint8Array,options?:{hz?:number;seconds?:number;rate?:number;gain?:number}):Float32Array;
