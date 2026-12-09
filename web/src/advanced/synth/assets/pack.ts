@@ -2,13 +2,14 @@
 // of each asset they use that the recipient cannot already have (anything but
 // a factory asset). Older files (a sound or a list of sounds carrying its own
 // attack audio or `tableAsset`) still import.
-import {attackAsset,attackSample,isAssetId,packAsset,tableAsset,unpackAsset,type Asset,type PackAsset} from './assets.ts';
+import {assetName,attackAsset,attackSample,isAssetId,packAsset,tableAsset,unpackAsset,type Asset,type PackAsset} from './assets.ts';
+import {convertLegacyTable,isLegacyTableBytes,legacyTableBytes,rebindTable} from './tableUpdate/legacy.ts';
 import {isFactoryAsset} from './factory.ts';
 import {getAsset,assetInfo,findAssetInfo,putAsset} from './store.ts';
 import {tableCrc,wavetableReferences} from '../wavetableSchema.ts';
 import {hasAttackAudio} from '../wavetableAttack.ts';
 import {bakedSound,isWavetablePreset,libraryFolder,storedPreset,type SoundPreset} from '../presetLibrary.ts';
-import {validateAsset,assetBytes} from '../wavetable/prepare.mjs';
+import {validateAsset,assetBytes,prepareTable,type TableOptions} from '../wavetable/prepare.mjs';
 export const packFormat='hexboard.pack.v1';
 export interface PackSound {folder:string;favorite?:boolean;sound:SoundPreset}
 export interface Pack {format:typeof packFormat;name:string;sounds:PackSound[];assets:PackAsset[]}
@@ -16,20 +17,36 @@ export interface SoundFile {sounds:PackSound[];assets:Asset[]}
 /** The folder older files import into. */
 export const importsFolder='Imports';
 
+const unbase64=(value:string)=>{try{return Uint8Array.from(atob(value),c=>c.charCodeAt(0));}catch{throw Error('The table file contains invalid audio data.');}};
 function legacyTable(value:unknown){
- const a=value as {format?:unknown;name?:unknown;prepared?:unknown};
- if(!a||a.format!=='hexboard.table.v1'||typeof a.prepared!=='string'||a.prepared.length>Math.ceil(assetBytes/3)*4)throw Error('This is not a HexBoard table file.');
- let data:Uint8Array;try{data=Uint8Array.from(atob(a.prepared),c=>c.charCodeAt(0));}catch{throw Error('The table file contains invalid audio data.');}
- validateAsset(data);return tableAsset(typeof a.name==='string'?a.name:'Imported table',data);
+ const a=value as {format?:unknown;name?:unknown;prepared?:unknown;source?:unknown;options?:unknown};
+ if(!a||a.format!=='hexboard.table.v1'||typeof a.prepared!=='string'||a.prepared.length>Math.ceil(legacyTableBytes/3)*4)throw Error('This is not a HexBoard table file.');
+ const data=unbase64(a.prepared),name=typeof a.name==='string'?a.name:'Imported table';
+ if(data.length===assetBytes){validateAsset(data);return tableAsset(name,data);}
+ // Development only (the table update): a table file from before HWT2 is
+ // prepared again from the WAV it carries, else from its own audio.
+ if(!isLegacyTableBytes(data))throw Error('The table file contains invalid audio data.');
+ if(typeof a.source==='string'&&a.source.length<=Math.ceil(32*1024*1024/3)*4){try{return tableAsset(name,prepareTable(unbase64(a.source),(a.options??{}) as TableOptions).bytes);}catch{/* Its own audio below. */}}
+ return convertLegacyTable(name,data);
+}
+/** Development only (the table update): a pack's HWT1 tables, prepared again
+ * from their own audio, and its sounds moved to them. */
+function updatePack(sounds:PackSound[],raw:unknown[]):{sounds:PackSound[];assets:Asset[]}{
+ const moved=new Map<number,Asset>(),assets=raw.map(value=>{
+  const v=value as Partial<PackAsset>;
+  if(v?.kind!=='table'||v.descriptor!==0||typeof v.data!=='string')return unpackAsset(value);
+  const bytes=unbase64(v.data);if(!isLegacyTableBytes(bytes))throw Error('A table in this file is damaged.');
+  const next=convertLegacyTable(assetName(String(v.name??'')),bytes,typeof v.collection==='string'?v.collection:undefined);moved.set(Number(v.crc)>>>0,next);return next;
+ });
+ return {assets,sounds:sounds.map(s=>{if(!isWavetablePreset(s.sound))return s;const next=moved.get(tableCrc(s.sound));return next?{...s,sound:rebindTable(s.sound,next)}:s;})};
 }
 /** Reads any importable file: its sounds (attack audio left out) and the assets it carries. */
 export function readSoundFile(value:unknown):SoundFile{
  const v=value as {format?:unknown;sounds?:unknown;assets?:unknown};
  if(v&&typeof v==='object'&&!Array.isArray(v)&&v.format===packFormat){
   if(!Array.isArray(v.sounds)||!Array.isArray(v.assets))throw Error('This pack is incomplete.');
-  const assets=v.assets.map(unpackAsset);
   const sounds=v.sounds.map(raw=>{const s=raw as {folder?:unknown;favorite?:unknown;sound?:unknown};if(!s||typeof s!=='object'||typeof s.folder!=='string')throw Error('This pack has a sound without a folder.');return {folder:libraryFolder(s.folder),favorite:s.favorite===true,sound:storedPreset(s.sound)};});
-  return {sounds,assets};
+  return updatePack(sounds,v.assets);
  }
  if(v&&typeof v==='object'&&!Array.isArray(v)&&v.format==='hexboard.table.v1')return {sounds:[],assets:[legacyTable(v)]};
  const assets:Asset[]=[],sounds:PackSound[]=[];
@@ -38,7 +55,12 @@ export function readSoundFile(value:unknown):SoundFile{
   if(isWavetablePreset(sound)){
    if(hasAttackAudio(sound.attack))assets.push(attackAsset(sound.attack));
    const packaged=(raw as {tableAsset?:unknown}).tableAsset;
-   if(packaged){const table=legacyTable(packaged);if(table.crc!==tableCrc(sound))throw Error('The table does not match this sound.');assets.push(table);sound={...sound,table:{id:table.id,name:table.name}};}
+   if(packaged){
+    const table=legacyTable(packaged),prepared=unbase64(String((packaged as {prepared?:unknown}).prepared)),named=new DataView(prepared.buffer).getUint32(12,true);
+    // A table prepared again (development only, the table update) names a new CRC32.
+    if(named!==tableCrc(sound))throw Error('The table does not match this sound.');
+    assets.push(table);sound=table.crc===named?{...sound,table:{id:table.id,name:table.name}}:rebindTable(sound,table);
+   }
   }
   sounds.push({folder:importsFolder,sound});
  }

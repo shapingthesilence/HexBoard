@@ -29,6 +29,7 @@ import {FxRackEditor} from './FxRackEditor.tsx';
 import {useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode} from 'react';
 import type {MidiTransport} from '../../midi/types.ts';
 import {PhysicalSynthClient, type PhysicalState} from './client.ts';
+import {TableUpdatePrompt} from './TableUpdate.tsx';
 import {synthErrorMessage} from './requestError.ts';
 import {useAutosave} from '../../editor/useAutosave.ts';
 import {writeStoredText} from '../../editor/autosave.ts';
@@ -567,6 +568,8 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
       if (!e.metaKey && !e.ctrlKey && !e.altKey) beginEdit();
     }}>
     {importing&&<WavetableImporter initial={importing==='edit'?selectedTable:undefined} progress={activity} onClose={()=>setImporting(undefined)} onUse={useTable}/>}
+    {/* Development only: the one-time move to HWT2 tables (TableUpdate.tsx). */}
+    <TableUpdatePrompt client={ready?client:undefined}/>
     <PresetLibrary preset={preset} onUnsaved={setUnsaved} client={ready?client:undefined} disabled={busy}
       onSaved={()=>{
         // The save left out what is bypassed; the editor and the board drop it too.
