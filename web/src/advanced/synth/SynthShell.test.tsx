@@ -1,7 +1,7 @@
-import {describe, expect, it} from 'vitest';
+import {afterAll, beforeAll, describe, expect, it, vi} from 'vitest';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {ExpressionPanel, SoundSyncButtons, SynthHeader} from './SynthShell.tsx';
-import {KnobRoutes} from './modulationGestures.tsx';
+import {KnobRoutes, SourceMenu} from './modulationGestures.tsx';
 
 describe('engine header', () => {
   const header = (props: Partial<Parameters<typeof SynthHeader>[0]>) => renderToStaticMarkup(<SynthHeader name="Wavetable" state="stopped" onStart={() => {}} onStop={() => {}} {...props}/>);
@@ -67,5 +67,20 @@ describe('expression panel', () => {
   it('shows its meters under a title with a button that folds them away', () => {
     const html = renderToStaticMarkup(<ExpressionPanel className="wt-expression"><meter aria-label="Velocity meter"/></ExpressionPanel>);
     expect(html).toContain('Expression');expect(html).toContain('aria-expanded="true"');expect(html).toContain('Hide the expression meters');expect(html).toContain('Velocity meter');
+  });
+});
+
+describe('knob source menu', () => {
+  beforeAll(() => { vi.stubGlobal('window', {innerWidth: 1200, innerHeight: 800}); });
+  afterAll(() => { vi.unstubAllGlobals(); });
+  const menu = (depths: number[], onClearAll?: () => void) => renderToStaticMarkup(<SourceMenu title="Brightness" x={0} y={0} onPick={() => {}} onClose={() => {}} onClearAll={onClearAll}
+    choices={depths.map((depth, id) => ({id, label: `Source ${id}`, color: '#888', depth}))}/>);
+  it('offers to remove every modulation when the control has any', () => {
+    const html = menu([1000, 0, -2000], () => {});
+    expect(html).toContain('Remove all modulation');expect(html).toContain('source-menu-clear');
+  });
+  it('leaves the action out when nothing modulates the control', () => {
+    expect(menu([0, 0], () => {})).not.toContain('Remove all modulation');
+    expect(menu([1000])).not.toContain('Remove all modulation');
   });
 });

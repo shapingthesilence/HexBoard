@@ -196,8 +196,9 @@ export function RouteMenu({ title, color, depth, x, y, span = 100, unit = "%", b
 export interface SourceChoice { id: number; label: string; color: string; depth: number; blocked?: string; /** The depth in the knob's own unit. */ depthText?: string }
 /** Right-click a knob: every modulation source that can move it. Picking one adds
  * it at a gentle depth (or opens the one already there) for its depth to be set. */
-export function SourceMenu({ title, choices, x, y, onPick, onClose }: {
-  title: string; choices: SourceChoice[]; x: number; y: number; onPick: (source: number) => void; onClose: () => void;
+export function SourceMenu({ title, choices, x, y, onPick, onClearAll, onClose }: {
+  title: string; choices: SourceChoice[]; x: number; y: number; onPick: (source: number) => void;
+  /** Removes every modulation on this control at once; offered when there are any. */ onClearAll?: () => void; onClose: () => void;
 }) {
   const root = useRef<HTMLDivElement>(null), close = useRef(onClose); close.current = onClose;
   useEffect(() => {
@@ -207,7 +208,8 @@ export function SourceMenu({ title, choices, x, y, onPick, onClose }: {
     root.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
     return () => { document.removeEventListener("keydown", key, true); document.removeEventListener("pointerdown", outside, true); };
   }, []);
-  const height = 62 + choices.length * 27;
+  const routed = choices.filter(c => c.depth).length, clearable = !!onClearAll && routed > 0;
+  const height = 62 + choices.length * 27 + (clearable ? 34 : 0);
   return <div ref={root} className="route-menu source-menu" role="menu" aria-label={`Modulate ${title}`}
     style={{ left: Math.max(4, Math.min(x, window.innerWidth - 214)), top: Math.max(4, Math.min(y, window.innerHeight - height)) }}
     onKeyDown={e => {
@@ -220,5 +222,8 @@ export function SourceMenu({ title, choices, x, y, onPick, onClose }: {
     {choices.length ? choices.map(c => <button type="button" role="menuitem" key={c.id} disabled={!!c.blocked} title={c.blocked ?? (c.depth ? "Change or remove this modulation" : "Add this source")} onClick={() => onPick(c.id)}>
       <span className="source-dot" style={{ background: c.color }}/><span>{c.label}</span><span className="source-menu-depth">{c.depth ? c.depthText ?? pct(c.depth) : c.blocked ? "" : "Add"}</span>
     </button>) : <small>This control cannot be modulated.</small>}
+    {clearable && <button type="button" role="menuitem" className="source-menu-clear" title={`Remove every modulation on ${title}`} onClick={() => { onClearAll!(); onClose(); }}>
+      <span className="source-menu-clear-icon" aria-hidden="true">×</span><span>Remove all modulation</span><span className="source-menu-depth">{routed}</span>
+    </button>}
   </div>;
 }

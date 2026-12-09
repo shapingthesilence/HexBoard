@@ -350,6 +350,17 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
     retainedDraft.current = true; setPreset(x => ({...x, mod: x.mod.map((m, b) => b === bank ? m.map((v, i) => i === id ? value : v) : m) as [number[], number[]]}));
     queue(`m${bank}:${id}`, () => client!.editWavetable(parameterCount + bank * modSettingCount + id, value));
   };
+  /** Every modulation on one control, removed in one step (bypassed ones too). */
+  const clearRoutes = (destination: number) => {
+    const sources = preset.routes.filter(r => r.destination === destination && r.source !== sourceCount && r.depth).map(r => r.source);
+    if (!sources.length) return;
+    const bodyEdit=partialField(destination)>=0&&option(P.Resonator,preset.parameters[P.Resonator])!==3;
+    let patch: Parameters<typeof withRoute>[0] = bodyEdit ? customBody(preset) : preset; const cleared: number[] = [];
+    for (const from of sources) { const result = withRoute(patch, destination, from, 0); if (!result) continue; patch = result.patch; if (result.index >= 0) cleared.push(result.index); }
+    retainedDraft.current = true; setPreset(x => ({...x, parameters: patch.parameters, routes: patch.routes, modifiers: patch.modifiers}));
+    if (bodyEdit) { edits.current.clear(); queue('whole-patch', () => client!.applyWavetable({...preset, ...patch})); return; }
+    for (const index of cleared) { const route = patch.routes[index] ?? {source: sourceCount, destination: 0, depth: 0}; queue(`r${index}`, () => client!.routeWavetable(index, route.source, route.destination, route.depth, route.bypassed, route.curve ?? 0)); }
+  };
   const setRoute = (destination: number, from: number, depth: number) => {
     const bodyEdit=partialField(destination)>=0&&option(P.Resonator,preset.parameters[P.Resonator])!==3;
     const result = withRoute(bodyEdit?customBody(preset):preset, destination, from, depth);
@@ -761,6 +772,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
       choices={wavetableSources.flatMap((label, i) => label && modulatable(sourceMenu.target, i) ? [{id: i, label, color: wavetableSourceColors[i], depth: routeDepth(preset, sourceMenu.target, i),
         depthText: pitchDepthSpan(sourceMenu.target) ? depthText(sourceMenu.target, routeDepth(preset, sourceMenu.target, i)) : undefined,
         blocked: !canDrop(sourceMenu.target,i) ? "DSP budget full" : undefined}] : [])}
+      onClearAll={() => clearRoutes(sourceMenu.target)}
       onPick={i => { const {target, x, y} = sourceMenu; setSourceMenu(undefined); if (!routeDepth(preset, target, i) && !setRoute(target, i, dropDepth)) return; setSource(i); setRouteMenu({target, source: i, x, y}); }}/>}
     {routeMenu&&(()=> {
       const {target,source,x,y}=routeMenu,index=preset.routes.findIndex(r=>r.destination===target&&r.source===source&&routeInUse(r)),route=preset.routes[index];
