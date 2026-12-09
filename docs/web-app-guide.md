@@ -1124,7 +1124,9 @@ through the random values and none is steps. The board draws new pseudo-random
 values for every note (the picture's eight are only an illustration). Every control is in view. Choose **Assign to controls**, then drag a
 parameter knob to set modulation depth. Releasing it returns to normal editing.
 You can also right-click any knob to list the sources that can modulate it:
-pick one to add it (or open the one already there) and set its depth.
+pick one to add it (or open the one already there) and set its depth. When the
+knob has any modulation, **Remove all modulation** at the bottom of that list
+clears every one of them at once (one Undo brings them back).
 Both sources can shape voice level before the voices are mixed. Source settings
 and assignments save with the sound. Their meters show a labeled last-key
 preview; the instrument generates modulation independently for every note.

@@ -570,6 +570,8 @@
 .source-menu > button > span:nth-child(2) { flex:1; }
 .source-menu .source-menu-depth { color:var(--text-soft); font-variant-numeric:tabular-nums; }
 .source-menu small { color:var(--text-soft); }
+.source-menu > button.source-menu-clear { margin-top:3px; border-top:1px solid var(--border); border-radius:0 0 5px 5px; padding-top:5px; color:var(--danger); }
+.source-menu .source-menu-clear-icon { display:inline-grid; place-items:center; width:8px; font-size:13px; line-height:1; }
 
 /* Source drag and hover: show where a source goes and where it can land. */
 .physical-editor .mod-drag-ghost { position:fixed; z-index:200; pointer-events:none; display:flex; align-items:center; padding:3px 8px; font-size:11px; color:var(--text); background:var(--surface-raised); border:1px solid; border-radius:5px; box-shadow:0 4px 12px #0007; }

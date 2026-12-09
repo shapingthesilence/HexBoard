@@ -53,6 +53,7 @@ export function FxModControl({rack,id:card,param,label,shared=card===sharedFx,bu
     disabled={busy} onDepth={(i,d)=>{if(bypass.depth(destination,i))bypass.set(destination,i,d);else setRouteDepth(i,d);}} onMenu={(source,x,y)=>setMenu({source,x,y})}/>
   {!busy&&sourceMenu&&<SourceMenu title={fullLabel} x={sourceMenu.x} y={sourceMenu.y} onClose={()=>setSourceMenu(undefined)}
     choices={fxSourceIds.map(i=>{const d=fxRouteDepth(rack,destination,i)||bypass.depth(destination,i);return {id:i,label:String(physicalSources[i]),color:sourceColors[i],depth:d,blocked:d?undefined:!canApply(fxRoutePatch(rack,destination,i,dropDepth))?'DSP budget full':undefined};})}
+    onClearAll={()=>{let next=rack;for(const i of fxSourceIds){if(fxRouteDepth(next,destination,i))next=fxRoutePatch(next,destination,i,0);if(bypass.depth(destination,i))bypass.set(destination,i,0);}if(next!==rack)onChange(next);}}
     onPick={i=>{const {x,y}=sourceMenu;setSourceMenu(undefined);if(!fxRouteDepth(rack,destination,i)&&!bypass.depth(destination,i))setRouteDepth(i,dropDepth);setMenu({source:i,x,y});}}/>}
   {!busy&&menu&&menuRoute&&<RouteMenu key={menuRoute.i} title={`${menuRoute.label} → ${fullLabel}`} color={sourceColors[menuRoute.i]}
     depth={menuRoute.depth} x={menu.x} y={menu.y}
