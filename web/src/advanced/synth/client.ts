@@ -21,6 +21,8 @@ import { decodePresetSyncFrame, encodeDefaultPresetSyncFrame, encodeU14, encodeU
 import { physicalPresetFromUnknown, singleModulationSettingCount, modulationSettingCount, defaultSample, defaultSampleLoop, validateSample, type SampleLoop, type SampleExciter, defaultModulation, validateModulation, type ModulationSources, defaultFx, validateFx, roomFxSchema, fxSlotCount, fxRowCount, fxRouteCount, type FxRack, type PhysicalPreset, type PhysicalVelocityEngine, encodeLogPitchHz } from "./schema.ts";
 
 /** missing: a recalled sound plays without its table (bit 0) or attack recording (bit 1), which the board does not hold. */
+/** The names a sound's table and attack go by on the board, each with the CRC32 it names. */
+export interface BoardAssetNames {tableCrc:number;attackCrc:number;table:string;attack:string}
 export interface PresetCatalogState {phase:number;action:number;error?:number;awaiting?:boolean;missing?:number;slot:number;medium:0|1|2;progress:number;mask:number;elapsedMs:number;maxSliceUs:number;engine:number;folder:number;capacity:number;folderCapacity:number;heapMin:number}
 export interface DevicePresetFolder {index:number;name:string;mask:number}
 export interface DevicePresetLabel {engine:number;favorite:boolean;name:string;folder:string}
@@ -134,6 +136,7 @@ export class PhysicalSynthClient {
     await this.effects({...preset.effects,order:[],routes:preset.effects.routes?.map(()=>0)});
     await this.monoSettings(preset.mono);
     await this.applyWavetable(preset);
+    await this.nameWavetableAssets(preset).catch(()=>undefined);
     await this.effects(preset.effects);
   }
   async recallPerformance(sound:SoundPreset){
@@ -176,7 +179,10 @@ export class PhysicalSynthClient {
   async saveDevicePreset(preset:SoundPreset,slot:number,label:Omit<DevicePresetLabel,'engine'>,medium=0,progress?:(state:PresetCatalogState)=>void,create=false){
     // Saved as it plays: the board leaves out what is bypassed too.
     const p=bakedSound(storedPreset(preset)),engine=presetEngine(p);
-    if(await this.devicePlays(p)&&(!p.performance||JSON.stringify((await this.performance()).config)===JSON.stringify(p.performance))&&
+    const plays=await this.devicePlays(p);
+    // The board saves the names the sound's assets go by, for a notice if one goes missing.
+    if(plays&&isWavetablePreset(p))await this.nameWavetableAssets(p).catch(()=>undefined);
+    if(plays&&(!p.performance||JSON.stringify((await this.performance()).config)===JSON.stringify(p.performance))&&
       (p.velocityEngine===undefined||p.velocityEngine===(await this.status()).preset.velocityEngine)){
       try{return await this.presetCatalog(create?4:1,slot,medium,progress,presetLabelBytes(engine,label));}
       catch(error){if(!isWavetablePreset(p)||!(error instanceof Error)||error.message!==presetErrors[5])throw error;}
@@ -204,6 +210,7 @@ export class PhysicalSynthClient {
     try{
       this.onProgress?.({label:'Preparing preset…'});
       if(isWavetablePreset(p)){
+        await this.nameWavetableAssets(p).catch(()=>undefined);
         await this.ensurePresetTable(tableCrc(p),p.table?.id);
         await this.effects({...p.effects,order:[],routes:p.effects.routes?.map(()=>0)});
         await this.monoSettings(p.mono);
@@ -422,6 +429,16 @@ export class PhysicalSynthClient {
     try{return await work();}
     finally{this.onProgress?.();try{await this.request(71,[0]);}finally{if(resume)await this.start(before.instrument);}}
   }
+  /** The names the held Wavetable sound knows its table and attack by (each with the CRC32 it names). */
+  boardAssetNames(){return this.request<BoardAssetNames>(95);}
+  /** Tells the board what the held sound's table and attack are called, so its saved file can name a missing one. */
+  nameBoardAssets(names:BoardAssetNames){
+    const name=(text:string)=>{const out=new Uint8Array(40);let b=new TextEncoder().encode(text);while(b.length>39){text=text.slice(0,-1);b=new TextEncoder().encode(text);}out.set(b);return Array.from(out);};
+    return this.request<BoardAssetNames>(95,[...u32(names.tableCrc>>>0),...u32(names.attackCrc>>>0),...[...name(names.table),...name(names.attack)].flatMap(b=>[b>>7,b&127])]);
+  }
+  private nameWavetableAssets(p:WavetablePreset){return this.nameBoardAssets({tableCrc:tableCrc(p),attackCrc:attackCrc(p),table:tableCrc(p)?p.table?.name??'':'',attack:p.attack&&attackCrc(p)?p.attack.name:''});}
+  /** A stored Wavetable sound's table and attack words and saved names, read without loading it (stops the synth). */
+  async storedBoardAssets(slot:number,medium:1|2){await this.stopAndWait();return this.request<{tableCrc:number;attackFrames:number;attackCrc:number;names:BoardAssetNames}>(96,[...encodeU14(slot),medium]);}
   /** Every asset the board's index lists on one medium, tables then attacks. */
   async boardAssets(medium:'sd'|'flash'):Promise<BoardAsset[]>{
     await this.stopAndWait();const rows:BoardAsset[]=[];
@@ -638,6 +655,15 @@ export class PhysicalSynthClient {
             if(p[0]!==17||p[1]!==data[0]||length<0||length>256||p.length!==10+2*length)throw Error('Update Advanced firmware for the shared asset library.');
             const bytes=Uint8Array.from({length},(_,i)=>{if(p[10+2*i]>1)throw Error('Invalid asset data from the HexBoard.');return p[10+2*i]*128+p[11+2*i];});
             finish(undefined,{arg0:decodeU21(p.slice(2,5)),arg1:decodeU21(p.slice(5,8)),bytes} as T);return;
+          } else if((operation===95&&frame.message===0x5c)||(operation===96&&frame.message===0x5d)){
+            // Asset names: CRC32s, then two 40-byte names as 7-bit pairs.
+            const p=frame.payload,stored=operation===96,head=stored?24:11;
+            if(p[0]!==17||p.length!==head+160)throw Error('Update Advanced firmware for asset names.');
+            const u32=(at:number)=>p.slice(at,at+5).reduce((a,b)=>a*128+b,0);
+            const bytes=Uint8Array.from({length:80},(_,i)=>{if(p[head+2*i]>1)throw Error('Invalid asset name from the HexBoard.');return p[head+2*i]*128+p[head+1+2*i];});
+            const text=(b:Uint8Array)=>{const end=b.indexOf(0);return new TextDecoder().decode(b.subarray(0,end<0?b.length:end));};
+            const names={tableCrc:u32(stored?14:1),attackCrc:u32(stored?19:6),table:text(bytes.subarray(0,40)),attack:text(bytes.subarray(40))};
+            finish(undefined,(stored?{tableCrc:u32(1),attackFrames:decodeU21(p.slice(6,9)),attackCrc:u32(9),names}:names) as T);return;
           } else if(operation===80&&frame.message===0x4f){
             const p=frame.payload;if(frame.message!==0x4f||p.length!==11||p[0]!==17)throw Error("Invalid storage status.");const value=(at:number)=>p.slice(at,at+5).reduce((a,b)=>a*128+b,0);finish(undefined,{freeBytes:value(1),totalBytes:value(6)} as T);return;
           } else if((operation===57||operation===58)&&frame.message===0x43){

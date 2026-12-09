@@ -5,14 +5,15 @@ import type {AssetKind} from './assets/assets.ts';
 import type {BoardAsset} from './assets/board.ts';
 import {factoryAssets} from './assets/factory.ts';
 import {getAsset,listAssets,removeAsset,renameAsset} from './assets/store.ts';
+import {attackKey,boardAssetUse,type BoardAssetUse} from './assets/boardUse.ts';
 type Source='browser'|'flash'|'sd';
-interface Row {id:string;kind:AssetKind;name:string;collection?:string;factory:boolean}
+interface Row {id:string;kind:AssetKind;name:string;collection?:string;factory:boolean;crc?:number;descriptor?:number}
 const kinds:{value:AssetKind;label:string}[]=[{value:'table',label:'Tables'},{value:'attack',label:'Attacks'}];
 /** Tables and attack samples: in this browser, or on either HexBoard medium.
  * Nothing is erased unless asked; a sound that uses an erased asset loads
  * with a notice. `onRestoreFactory` puts back missing factory assets and sounds. */
 export function AssetLibraryColumn({client,busy,run,onRestoreFactory,onRegister,onNotice}:{client?:PhysicalSynthClient;busy:boolean;run:(fn:()=>Promise<void>)=>void;onRestoreFactory?:()=>Promise<void>;onRegister?:(medium:'sd'|'flash')=>Promise<number>;onNotice:(text:string)=>void}){
- const [source,setSource]=useState<Source>(client?'flash':'browser'),[kind,setKind]=useState<AssetKind>('table'),[query,setQuery]=useState(''),[rows,setRows]=useState<Row[]>(),[reading,setReading]=useState(false),[problem,setProblem]=useState('');
+ const [source,setSource]=useState<Source>(client?'flash':'browser'),[kind,setKind]=useState<AssetKind>('table'),[query,setQuery]=useState(''),[rows,setRows]=useState<Row[]>(),[reading,setReading]=useState(false),[problem,setProblem]=useState(''),[use,setUse]=useState<BoardAssetUse>(),[unusedOnly,setUnusedOnly]=useState(false);
  const board=source!=='browser';
  const read=async()=>{
   setProblem('');
@@ -25,7 +26,9 @@ export function AssetLibraryColumn({client,busy,run,onRestoreFactory,onRegister,
  };
  useEffect(()=>{if(board&&!client)setSource('browser');else void read();},[source,client]); // eslint-disable-line react-hooks/exhaustive-deps -- one read per place
  const q=query.trim().toLowerCase();
- const shown=(rows??[]).filter(r=>r.kind===kind&&(!q||`${r.name} ${r.collection??''}`.toLowerCase().includes(q))).sort((a,b)=>Number(b.factory)-Number(a.factory)||(a.collection??'').localeCompare(b.collection??'')||a.name.localeCompare(b.name,undefined,{numeric:true}));
+ // No stored sound and not the held one uses it (known after Check use, on the board only).
+ const unused=(r:Row)=>!!use&&board&&r.crc!==undefined&&(r.kind==='table'?!use.tables.has(r.crc>>>0):!use.attacks.has(attackKey(r.crc,r.descriptor??0)));
+ const shown=(rows??[]).filter(r=>r.kind===kind&&(!unusedOnly||unused(r))&&(!q||`${r.name} ${r.collection??''}`.toLowerCase().includes(q))).sort((a,b)=>Number(b.factory)-Number(a.factory)||(a.collection??'').localeCompare(b.collection??'')||a.name.localeCompare(b.name,undefined,{numeric:true}));
  const where=source==='browser'?'this browser':source==='flash'?'the HexBoard’s internal flash':'the HexBoard’s SD card';
  const rename=(row:Row)=>run(async()=>{
   const name=window.prompt(`Rename “${row.name}”`,row.name)?.trim();if(!name||name===row.name)return;
@@ -50,16 +53,18 @@ export function AssetLibraryColumn({client,busy,run,onRestoreFactory,onRegister,
     <option value="sd" disabled={!client}>HexBoard SD card</option>
    </select>
   </LibrarySearch>
-  <LibraryChips label="Asset kinds">{kinds.map(k=><LibraryChip key={k.value} label={k.label} count={(rows??[]).filter(r=>r.kind===k.value).length} active={kind===k.value} onClick={()=>setKind(k.value)}/>)}</LibraryChips>
+  <LibraryChips label="Asset kinds">{kinds.map(k=><LibraryChip key={k.value} label={k.label} count={(rows??[]).filter(r=>r.kind===k.value).length} active={kind===k.value&&!unusedOnly} onClick={()=>{setKind(k.value);setUnusedOnly(false);}}/>)}
+   {board&&use&&<LibraryChip label="Unused" count={(rows??[]).filter(r=>r.kind===kind&&unused(r)).length} active={unusedOnly} onClick={()=>setUnusedOnly(v=>!v)}/>}</LibraryChips>
   {client&&<div className="libraryAssetActions">
    {onRestoreFactory&&<button type="button" disabled={busy||reading} title="Install any missing factory table, attack or sound on the HexBoard. Sounds you changed are kept." onClick={()=>run(async()=>{await onRestoreFactory();if(board)await read();})}>Restore factory content</button>}
+   {board&&<button type="button" disabled={busy||reading} title="Read every Wavetable sound on the HexBoard to mark the assets none of them uses" onClick={()=>run(async()=>{setReading(true);try{const found=await boardAssetUse(client!,n=>onNotice(`Reading sounds on the HexBoard (${n})…`));setUse(found);onNotice(`${found.sounds} HexBoard sound${found.sounds===1?'':'s'} read${found.unreadable?`, ${found.unreadable} could not be read`:''}. Unused assets are marked.`);}finally{setReading(false);}})}>Check use</button>}
    {board&&onRegister&&<button type="button" disabled={busy||reading} title="List tables and attacks stored before the asset library, so the HexBoard can offer them" onClick={()=>run(async()=>{const n=await onRegister(source);await read();onNotice(n?`Added ${n} stored asset${n===1?'':'s'} to the HexBoard library.`:'Every stored asset Sync recognises is already listed.');})}>Find stored assets</button>}
   </div>}
   {reading&&<p className="libraryReading" role="status">Reading the HexBoard asset library…</p>}
   {!reading&&problem&&<p className="libraryReading error" role="alert">{problem}</p>}
   <LibraryList busy={busy||reading}>
    {shown.length===0?<LibraryEmpty>{reading?'Reading…':q?`No assets match “${query.trim()}”`:board?'No assets listed on this medium yet':'Import a table or attack sample to keep it here'}</LibraryEmpty>
-   :shown.map(row=><LibraryRow key={row.id} name={row.name} meta={[row.factory?'Factory':'',row.collection??''].filter(Boolean).join(' · ')||undefined} disabled={busy} openVerb="Show" onOpen={()=>onNotice(`${row.name}: ${row.kind==='table'?'table':'attack sample'}${row.collection?` from ${row.collection}`:''}${row.factory?', factory':''}. Identity ${row.id}.`)}
+   :shown.map(row=><LibraryRow key={row.id} name={row.name} meta={[unused(row)?'Unused':'',row.factory?'Factory':'',row.collection??''].filter(Boolean).join(' · ')||undefined} disabled={busy} openVerb="Show" onOpen={()=>onNotice(`${row.name}: ${row.kind==='table'?'table':'attack sample'}${row.collection?` from ${row.collection}`:''}${row.factory?', factory':''}. Identity ${row.id}.`)}
      transfer={!board&&client?{label:'→ HexBoard',title:'Copy to the HexBoard asset library',onClick:()=>copyToBoard(row)}:undefined}
      menu={board||!row.factory?<>
       {!row.factory&&<button type="button" disabled={busy} onClick={()=>rename(row)}>Rename</button>}

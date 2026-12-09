@@ -136,8 +136,14 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
  const loadBrowser=async(row:LibraryPreset)=>{pendingDevice.current=undefined;setNotice(`Loaded ${row.preset.name}.`);await loadLocal(storedPreset(row.preset));updateIdentity({folder:row.folder,link:{browser:row.id}});adoptLoaded();};
  const loadFactory=async(row:LibraryPreset)=>{pendingDevice.current=undefined;setNotice(`Loaded ${row.preset.name}. Save it to keep your changes.`);await loadLocal(storedPreset(row.preset));updateIdentity({folder:'',link:{}});adoptLoaded();};
  // A sound whose table or attack is not on the board plays without it there; installing it (Copy to HexBoard, or Restore factory content) brings it back.
- const missingOnBoard=(name:string,missing=0)=>missing?` ${name} plays without its ${missing===3?'table and attack recording':missing===1?'table':'attack recording'}: the HexBoard does not have ${missing===3?'them':'it'}. Copy the sound to the HexBoard from a browser that has ${missing===3?'them':'it'}, or restore factory content.`:'';
- const loadDevice=async(r:DeviceRow)=>{const s=await client!.presetCatalog(2,r.id,r.medium);pendingDevice.current={engine:r.label.engine,name:r.label.name};updateIdentity({folder:r.label.folder,link:{device:{slot:r.id,folder:r.label.folder,medium:r.medium}}});setNotice(`Loaded ${r.label.name} in ${(s.elapsedMs/1000).toFixed(2)} s.${missingOnBoard(r.label.name,s.missing)}`);};
+ const missingOnBoard=async(name:string,missing=0)=>{
+  if(!missing||!client)return '';
+  // The names the sound was saved with say which asset it is.
+  const names=await client.boardAssetNames().catch(()=>undefined),quote=(n?:string)=>n?` “${n}”`:'';
+  const what=[missing&1?`table${quote(names?.table)}`:'',missing&2?`attack recording${quote(names?.attack)}`:''].filter(Boolean).join(' and ');
+  return ` ${name} plays without its ${what}: the HexBoard does not have ${missing===3?'them':'it'}. Copy the sound to the HexBoard from a browser that has ${missing===3?'them':'it'}, or restore factory content.`;
+ };
+ const loadDevice=async(r:DeviceRow)=>{const s=await client!.presetCatalog(2,r.id,r.medium);pendingDevice.current={engine:r.label.engine,name:r.label.name};updateIdentity({folder:r.label.folder,link:{device:{slot:r.id,folder:r.label.folder,medium:r.medium}}});setNotice(`Loaded ${r.label.name} in ${(s.elapsedMs/1000).toFixed(2)} s.${await missingOnBoard(r.label.name,s.missing)}`);};
  const loadFavorite=async(f:DeviceFavorite)=>{
   const s=await client!.presetCatalog(2,f.slot,f.medium);pendingDevice.current={engine:f.engine,name:f.name};
   const row=library.catalog?.rows.find(r=>r.id===f.slot&&r.medium===f.medium);updateIdentity({folder:row?.label.folder??'',link:{device:{slot:f.slot,folder:row?.label.folder??'',medium:f.medium}}});
