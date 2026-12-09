@@ -13,7 +13,7 @@ const previewNotes:[number,string][]=[[24,'C1'],[36,'C2'],[48,'C3'],[60,'C4 (mid
 export function WavetableImporter({initial,progress,onUse,onClose}:{initial?:TableAsset;progress?:Progress;onUse:(asset:TableAsset)=>void|Promise<void>;onClose:()=>void}){
  const dialog=useRef<HTMLDialogElement>(null),generation=useRef(0);
  const [source,setSource]=useState<{name:string;bytes:Uint8Array}|undefined>(()=>initial?.source?{name:initial.name,bytes:initial.source}:undefined);
- const [name,setName]=useState(initial?`${initial.name.slice(0,74)} copy`:''),[options,setOptions]=useState<TableOptions>(initial?.options??{}),[result,setResult]=useState<PreparedTable>(),[error,setError]=useState(''),[working,setWorking]=useState(false),[saving,setSaving]=useState(false),[frame,setFrame]=useState(0),[dropping,setDropping]=useState(false);
+ const [name,setName]=useState(initial?`${initial.name.slice(0,74)} copy`:''),[options,setOptions]=useState<TableOptions>(initial?.options??{}),[result,setResult]=useState<PreparedTable>(),[error,setError]=useState(''),[working,setWorking]=useState(false),[saving,setSaving]=useState(false),[frame,setFrame]=useState(0),[dropping,setDropping]=useState(false),[listening,setListening]=useState(false),[note,setNote]=useState(60);
  const listen=useRef<{source?:AudioBufferSourceNode;raf:number}>({raf:0});
  useEffect(()=>{dialog.current?.showModal();},[]);
  useEffect(()=>{const id=++generation.current;if(!source)return;setWorking(true);setError('');const worker=new Worker(new URL('./wavetable/prepare.worker.ts',import.meta.url),{type:'module'});
