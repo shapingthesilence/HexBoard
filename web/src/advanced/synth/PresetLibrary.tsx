@@ -9,11 +9,17 @@ import {deviceFavoriteLimit,type PhysicalSynthClient,type DeviceFavorite} from '
 import {factoryPhysicalPresets} from './schema.ts';
 import {factoryClassicPresets} from './classicSchema.ts';
 import {factoryWavetablePresets} from './assets/factorySounds.ts';
-import {playableSound,missingAssets} from './assets/pack.ts';
+import {playableSound,missingAssets,savedSound} from './assets/pack.ts';
+import {AssetLibraryColumn} from './AssetLibraryColumn.tsx';
+import {factoryWavetableSounds} from './assets/factorySounds.ts';
+import {factoryAssets} from './assets/factory.ts';
+import {assetInfo,getAsset,listAssets} from './assets/store.ts';
+import {deviceFolderLimit,devicePresetsPerFolder} from './DevicePresetLibrary.tsx';
+import {tableCrc} from './wavetableSchema.ts';
 import {importDx7} from './dx7Import.ts';
 import {LibraryBulkActions} from '../../components/LibraryBulkActions.tsx';
 import {OrganizeLibraryItemDialog} from '../../components/OrganizeLibraryItemDialog.tsx';
-import {bakedSound,storedPreset,presetEngine,libraryFolder,readLibrary,putLibraryPreset,removeLibraryPreset,downloadPack,importedSounds,isPhysicalPreset,folderName,presetName,favoritesFilter,filterEntries,folderCounts,sameName,sameSoundName,browserSaveTarget,soundSignature,uniqueSoundName,type SoundPreset,type LibraryPreset} from './presetLibrary.ts';
+import {bakedSound,storedPreset,presetEngine,libraryFolder,readLibrary,putLibraryPreset,removeLibraryPreset,downloadPack,importedSounds,isWavetablePreset,isPhysicalPreset,folderName,presetName,favoritesFilter,filterEntries,folderCounts,sameName,sameSoundName,browserSaveTarget,soundSignature,uniqueSoundName,type SoundPreset,type LibraryPreset} from './presetLibrary.ts';
 
 interface Link {browser?:string;device?:{slot:number;folder:string;medium:1|2}}
 /** `saved` is the fingerprint of the sound as it was last saved or loaded. */
@@ -121,6 +127,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
     p={...p,name:uniqueSoundName([...taken,stored],p.name)} as SoundPreset;replace=undefined;onRename(p.name);
    }
   }
+  await installSoundAssets([p]);
   const kept=replace,favorite=!!kept?.label.favorite;
   const r=await client.saveDevicePreset(p,kept?.id??base,{name:p.name,folder:path,favorite},storage,undefined,!kept);
   updateIdentity({folder:path,link:{...link,device:{slot:r.slot,folder:path,medium:r.medium===2?2:1}},saved:soundSignature(p)});await library.refresh([folderOf(r.slot)]);setNotice(`Saved “${p.name}” to the HexBoard ${r.medium===2?'SD card':'internal flash'}.`);saved('device');onSaved?.();
@@ -134,16 +141,68 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
   const row=library.catalog?.rows.find(r=>r.id===f.slot&&r.medium===f.medium);updateIdentity({folder:row?.label.folder??'',link:{device:{slot:f.slot,folder:row?.label.folder??'',medium:f.medium}}});
   setNotice(`Loaded ${f.name} in ${(s.elapsedMs/1000).toFixed(2)} s.`);
  };
+ /** The HexBoard's folders as they are now: read them first if the library has not been opened. */
+ const boardFolders=async()=>{if(!library.catalog)await library.refresh();return library.catalog;};
+ /** Checks that every sound fits its folder before anything is written: at
+  * most 32 sounds in a folder and 32 folders for the engine. */
+ const checkSpace=(catalog:NonNullable<typeof library.catalog>,adding:{folder:string}[])=>{
+  const counts=new Map<string,number>();for(const r of catalog.rows)counts.set(r.label.folder,(counts.get(r.label.folder)??0)+1);
+  const extra=new Map<string,number>();for(const r of adding)extra.set(r.folder,(extra.get(r.folder)??0)+1);
+  for(const [path,n] of extra)if((counts.get(path)??0)+n>devicePresetsPerFolder)throw Error(`“${folderName(path)}” would hold ${(counts.get(path)??0)+n} sounds on the HexBoard; a folder holds ${devicePresetsPerFolder}. Nothing was copied.`);
+  const folders=new Set([...counts.keys(),...extra.keys()]);
+  if(folders.size>deviceFolderLimit)throw Error(`These sounds need ${folders.size} folders on the HexBoard; it holds ${deviceFolderLimit} for each engine. Nothing was copied.`);
+ };
+ /** Puts each Wavetable sound's table and attack in the board's asset library, so the board can offer them. */
+ const installSoundAssets=async(sounds:SoundPreset[])=>{
+  const ids=new Set<string>();
+  for(const p of sounds){const s=await savedSound(p);if(!isWavetablePreset(s))continue;if(tableCrc(s)&&s.table?.id)ids.add(s.table.id);if(s.attack?.id)ids.add(s.attack.id);}
+  // Assets the board already stores only need listing; the rest are sent while the live sound is held.
+  const send:Awaited<ReturnType<typeof getAsset>>[]=[];
+  for(const id of ids){const asset=await getAsset(id);if(asset&&!await client!.registerStoredAsset(asset,!!asset.factory))send.push(asset);}
+  if(!send.length)return;
+  await client!.holdingLiveSound(async()=>{for(const [n,asset] of send.entries()){if(!asset)continue;setNotice(`Sending assets to the HexBoard (${n+1} of ${send.length})…`);await client!.installBoardAsset(asset,'flash',!!asset.factory);}});
+ };
  // Saving never changes the playing sound: the HexBoard stores it without loading it.
  const copyToHexBoard=async(rows:LibraryPreset[])=>{
   if(!client||!rows.length)return;const touched=new Set<number>();let copied=0;
+  const catalog=await boardFolders();if(catalog)checkSpace(catalog,rows);
+  await installSoundAssets(rows.map(r=>r.preset));
   try{for(const r of rows){const s=await client.saveDevicePreset(r.preset,deviceEngineBase(engine),{name:r.preset.name,folder:r.folder,favorite:false},medium,undefined,true);touched.add(folderOf(s.slot));copied++;}}
   finally{if(touched.size)await library.refresh([...touched]);}
   setSelected([]);setNotice(`Copied ${copied===1?`“${rows[0].preset.name}”`:`${copied} presets`} to the HexBoard.`);
  };
+ /** Installs every missing factory table and attack (to internal flash when it
+  * fits) and adds each factory sound its folder lacks. A sound already there
+  * under the same name, edited or not, is kept. */
+ const restoreFactory=async()=>{
+  if(!client)return;
+  await client.holdingLiveSound(async()=>{let n=0;for(const row of factoryAssets){const asset=await getAsset(row.id);if(!asset)continue;setNotice(`Installing factory assets (${++n} of ${factoryAssets.length})…`);await client.installBoardAsset(asset,'flash',true);}});
+  await library.refresh();const catalog=library.catalog;if(!catalog)return;
+  const missing=factoryWavetableSounds.filter(r=>!catalog.rows.some(x=>x.label.folder===r.folder&&sameSoundName(x.label.name,r.sound.name)));
+  checkSpace(catalog,missing);const touched=new Set<number>();
+  try{for(const [i,r] of missing.entries()){setNotice(`Adding factory sounds (${i+1} of ${missing.length})…`);const s=await client.saveDevicePreset(r.sound,deviceEngineBase(engine),{name:r.sound.name,folder:r.folder,favorite:false},medium,undefined,true);touched.add(folderOf(s.slot));}}
+  finally{if(touched.size)await library.refresh([...touched]);}
+  setNotice(missing.length?`Restored ${missing.length} factory sound${missing.length===1?'':'s'} and the factory assets.`:'Every factory sound and asset is on the HexBoard.');
+ };
+ /** Lists tables and attacks the board stored before its asset library, when
+  * Sync knows them (factory or this browser), so the board can offer them. */
+ const registerStored=async(where:'sd'|'flash')=>{
+  if(!client)return 0;
+  const listed=new Set((await client.boardAssets(where)).map(a=>`${a.kind}:${a.crc}:${a.kind==='attack'?a.descriptor&0x3fff:0}`));
+  const known=[...factoryAssets.map(a=>({...a,factory:true})),...(await listAssets()).map(a=>({...a,factory:false}))];
+  let added=0;
+  for(const kind of ['table','attack'] as const)for(const f of await client.boardAssetFiles(where,kind)){
+   if(listed.has(`${kind}:${f.crc}:${f.words}`))continue;
+   const match=known.find(a=>a.kind===kind&&a.crc===f.crc&&(kind==='table'||(a.descriptor&0x3fff)===f.words));if(!match)continue;
+   const info=await assetInfo(match.id);if(!info)continue;
+   try{await client.registerBoardAsset(where,info,match.factory);added++;}catch{/* A file that does not match its name stays unlisted. */}
+  }
+  return added;
+ };
  const copyToBrowser=async(r:DeviceRow)=>{await loadDevice(r);const p=storedPreset(await client!.readSound(r.label.name)),entry=await saveBrowser(p,libraryFolder(r.label.folder));if(!entry)return;updateIdentity({folder:entry.folder,link:{browser:entry.id,device:{slot:r.id,folder:r.label.folder,medium:r.medium}}});setNotice(`Copied ${r.label.name} to this browser.`);};
  const replaceDevice=async(r:DeviceRow)=>{
   const p=await sound();if(!await askOverwrite(r.label.name,`HexBoard Library · ${folderName(r.label.folder)}`,p.name,false))return;
+  await installSoundAssets([p]);
   await client!.saveDevicePreset(p,r.id,{name:p.name,folder:r.label.folder,favorite:r.label.favorite},r.medium,undefined,false);
   updateIdentity({folder:r.label.folder,link:{...link,device:{slot:r.id,folder:r.label.folder,medium:r.medium}},...(pendingDevice.current?{}:{saved:soundSignature(p)})});await library.refresh([folderOf(r.id)]);setNotice(`Replaced ${r.label.name} on the HexBoard.`);saved('device');if(!pendingDevice.current)onSaved?.();
  };
@@ -248,6 +307,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
     </LibraryList>
    </LibraryColumn>
    <DevicePresetLibrary client={client} library={library} medium={medium} onMedium={setMedium} activeSlot={link.device?.slot} busy={working} run={run} onLoad={loadDevice} onLoadFavorite={loadFavorite} onCopy={copyToBrowser} onReplace={replaceDevice} onDelete={deleteDevice} onOrganize={setOrganizingDevice} onFavorite={favoriteDevice} onUnfavorite={unfavoriteDevice}/>
+   {engine===7?<AssetLibraryColumn client={client} busy={working} run={run} onRestoreFactory={client?restoreFactory:undefined} onRegister={registerStored} onNotice={setNotice}/>:
    <LibraryColumn title="Factory" subtitle="Read-only starting points" count={visibleFactory.length}>
     <LibrarySearch label="Search Factory" placeholder="Search factory" value={factoryQuery} onChange={setFactoryQuery}/>
     <FolderChips label="Factory" rows={factory} folder={factoryFolder} onFolder={setFactoryFolder}/>
@@ -256,7 +316,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
       transfer={{label:'→ Browser',title:'Copy to Browser',onClick:()=>run(async()=>{const entry=await saveBrowser(storedPreset(row.preset),'Factory copies');if(entry){setBrowserFolder('Factory copies');setNotice(`Copied ${row.preset.name} to Factory copies.`);}})}}
       menu={<button type="button" onClick={()=>run(()=>downloadPack([{folder:row.folder,sound:row.preset}],row.preset.name))}>Export file</button>}/>)}
     </LibraryList>
-   </LibraryColumn>
+   </LibraryColumn>}
   </LibraryDialog>}
  </>;
 }

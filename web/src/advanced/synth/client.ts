@@ -96,7 +96,8 @@ export {sampleChecksum} from './sampleEditing.ts';
 import {sampleChecksum} from './sampleEditing.ts';
 import {attackEncoding,attackWordCount,attackId,hasAttackAudio,validateAttack,type AttackSample,type AttackEncoding,type WavetableAttack} from './wavetableAttack.ts';
 import {getAsset} from './assets/store.ts';
-import {attackSample} from './assets/assets.ts';
+import {attackSample,type Asset} from './assets/assets.ts';
+import {BoardChange,decodeRecord,encodeRecord,idBytes,kindCode,nameBytes,recordBytes,type BoardAsset} from './assets/board.ts';
 interface SampleMeta{loop:SampleLoop;enabled:boolean;gain:number;direct:number;length:number;busy:boolean;crc:number}
 function decodeSample(p:number[]):SampleMeta {if(p.length!==27||p[0]!==17||p[1]>1||p[8]>1)throw Error("Invalid sample response.");const gain=decodeU21(p.slice(2,5)),length=decodeU21(p.slice(5,8)),crc=p.slice(9,14).reduce((a,b)=>a*128+b,0);if(gain>65535||length>64000||crc>0xffffffff)throw Error("Invalid sample response.");const direct=decodeU21(p.slice(14,17));if(direct>65535)throw Error("Invalid sample attack mix.");const loop={mode:p[17] as 0|1|2,start:decodeU21(p.slice(18,21)),end:decodeU21(p.slice(21,24)),crossfade:decodeU21(p.slice(24,27))};if(loop.mode>2||loop.end>length||loop.crossfade>3200||loop.crossfade===1||(loop.mode===0?(loop.start!==0||loop.end!==0||loop.crossfade!==0):(loop.end-loop.start<160||loop.crossfade*2>loop.end-loop.start)))throw Error("Invalid sample loop response.");return {loop,enabled:!!p[1],gain,direct,length,busy:!!p[8],crc};}
 const u32=(v:number)=>Array.from({length:5},(_,i)=>Math.floor(v/2**(7*(4-i)))%128);
@@ -407,6 +408,77 @@ export class PhysicalSynthClient {
     if(!bytes)throw Error('This table is not in the browser library. Import its WAV or a sound containing it.');
     await this.transferWavetableTable(crc,bytes,false,progress);
   }
+  // The board's shared asset library (docs/asset-library-plan.md in Advanced).
+  private assetIndex(request:number,medium:'sd'|'flash',kind:number,start=0,bytes:Uint8Array=new Uint8Array()){
+    return this.request<{arg0:number;arg1:number;bytes:Uint8Array}>(94,[request,+(medium==='flash'),kind,...encodeU21(start),...Array.from(bytes).flatMap(b=>[b>>7,b&127])]);
+  }
+  /** Runs maintenance that sends assets while the board holds its live sound,
+   * and restores that sound (and playback) afterwards. */
+  async holdingLiveSound<T>(work:()=>Promise<T>):Promise<T>{
+    const before=await this.status(),resume=before.state!=='stopped';
+    if(resume)await this.stopAndWait();
+    await this.request(71,[1]);
+    try{return await work();}
+    finally{this.onProgress?.();try{await this.request(71,[0]);}finally{if(resume)await this.start(before.instrument);}}
+  }
+  /** Every asset the board's index lists on one medium, tables then attacks. */
+  async boardAssets(medium:'sd'|'flash'):Promise<BoardAsset[]>{
+    await this.stopAndWait();const rows:BoardAsset[]=[];
+    for(const kind of [1,2]){
+      for(let at=0;;){
+        const r=await this.assetIndex(0,medium,kind,at),counts=[r.bytes[0]|r.bytes[1]<<8,r.bytes[2]|r.bytes[3]<<8],n=r.bytes[4];
+        for(let i=0;i<n;++i)rows.push(decodeRecord(r.bytes.subarray(8+i*recordBytes,8+(i+1)*recordBytes)));
+        at+=n;if(!n||at>=counts[kind-1])break;
+      }
+    }
+    return rows;
+  }
+  /** Adds an asset already stored on the medium to its index; the board checks its identity against its bytes. */
+  async registerBoardAsset(medium:'sd'|'flash',asset:Pick<Asset,'kind'|'id'|'name'|'collection'|'crc'|'descriptor'>,factory=false){
+    await this.stopAndWait();const r=await this.assetIndex(1,medium,0,0,encodeRecord(asset,factory));
+    if(r.arg0===BoardChange.Conflict)throw Error(`The HexBoard already holds a different asset stored under the same name as “${asset.name}”.`);
+    if(r.arg0===BoardChange.Full)throw Error('The HexBoard asset library is full. Erase an asset you no longer use.');
+    if(r.arg0!==BoardChange.Done)throw Error(`The HexBoard could not add “${asset.name}” to its asset library.`);
+  }
+  async renameBoardAsset(medium:'sd'|'flash',id:string,name:string){
+    await this.stopAndWait();const bytes=new Uint8Array(16+nameBytes);bytes.set(idBytes(id));bytes.set(encodeRecord({kind:'table',id,name,crc:1,descriptor:0}).subarray(24,24+nameBytes),16);
+    if((await this.assetIndex(3,medium,0,0,bytes)).arg0!==BoardChange.Done)throw Error('The HexBoard could not rename that asset.');
+  }
+  /** Removes the asset from the board: its index record, then its file. Sounds that use it load with a notice. */
+  async eraseBoardAsset(medium:'sd'|'flash',id:string){
+    await this.stopAndWait();if((await this.assetIndex(2,medium,0,0,idBytes(id))).arg0!==BoardChange.Done)throw Error('The HexBoard could not erase that asset.');
+  }
+  /** The asset files stored on a medium, indexed or not: CRC32 and length in words (0 for a table). */
+  async boardAssetFiles(medium:'sd'|'flash',kind:'table'|'attack'){
+    await this.stopAndWait();const files:{crc:number;words:number}[]=[];
+    for(let at=0;;){
+      const r=await this.assetIndex(4,medium,kindCode[kind],at),v=new DataView(r.bytes.buffer,r.bytes.byteOffset,r.bytes.byteLength);
+      for(let i=0;i<r.arg0;++i)files.push({crc:v.getUint32(6*i,true),words:v.getUint16(6*i+4,true)});
+      at+=r.arg0;if(!r.arg1)break;
+    }
+    return files;
+  }
+  /** Puts the asset in the board's library: registers a copy already stored
+   * there, or sends it to `preferred` (the other medium if that fails) first.
+   * Returns where it is. */
+  /** Lists an asset the board already stores, wherever it is; undefined when it stores none. */
+  async registerStoredAsset(asset:Pick<Asset,'kind'|'id'|'name'|'collection'|'crc'|'descriptor'>,factory=false,preferred:'sd'|'flash'='flash'):Promise<'sd'|'flash'|undefined>{
+    for(const medium of [preferred,preferred==='flash'?'sd':'flash'] as const){try{await this.registerBoardAsset(medium,asset,factory);return medium;}catch(error){if(error instanceof Error&&/already holds|full/.test(error.message))throw error;}}
+    return undefined;
+  }
+  async installBoardAsset(asset:Asset,preferred:'sd'|'flash',factory=false,progress?:(done:number,total:number)=>void):Promise<'sd'|'flash'>{
+    const media:('sd'|'flash')[]=[preferred,preferred==='flash'?'sd':'flash'];
+    const stored=await this.registerStoredAsset(asset,factory,preferred);if(stored)return stored;
+    let failure:unknown;const held=this.assetMedium;
+    for(const medium of media){
+      try{
+        this.assetMedium=medium;
+        if(asset.kind==='table')await this.transferWavetableTable(asset.crc,asset.data,true,progress);else await this.setWavetableAttack(attackSample(asset));
+        await this.registerBoardAsset(medium,asset,factory);return medium;
+      }catch(error){failure=error;}finally{this.assetMedium=held;}
+    }
+    throw failure instanceof Error?failure:Error(`The HexBoard has no room for “${asset.name}”.`);
+  }
   private async ensurePresetTable(crc:number,id?:string){
     try{if(await this.request<number>(78,u32(crc))===crc)return;}catch{/* A browser copy can supply a missing card asset. */}
     const asset=await presetTable(crc,id);
@@ -560,6 +632,11 @@ export class PhysicalSynthClient {
             const count=decodeU14(p.slice(7,9)),offset=decodeU14(p.slice(19,21)),root=float(9),period=float(14),revision=u32(2),pitches=Array.from({length:p[21]},(_,i)=>float(22+5*i));
             if(!revision||count<1||count>1024||offset!==decodeU14(data.slice(0,2))||offset+pitches.length>count||pitches.length!==Math.min(data[2],count-offset)||!Number.isFinite(root)||Math.abs(root)>256||!Number.isFinite(period)||period<=0||pitches.some(v=>!Number.isFinite(v)))throw Error('Invalid board tuning grid.');
             finish(undefined,{revision,count,offset,root,period,pitches} as T);return;
+          } else if(operation===94&&frame.message===0x5b){
+            const p=frame.payload,length=p.length>=10?decodeU14(p.slice(8,10)):-1;
+            if(p[0]!==17||p[1]!==data[0]||length<0||length>256||p.length!==10+2*length)throw Error('Update Advanced firmware for the shared asset library.');
+            const bytes=Uint8Array.from({length},(_,i)=>{if(p[10+2*i]>1)throw Error('Invalid asset data from the HexBoard.');return p[10+2*i]*128+p[11+2*i];});
+            finish(undefined,{arg0:decodeU21(p.slice(2,5)),arg1:decodeU21(p.slice(5,8)),bytes} as T);return;
           } else if(operation===80&&frame.message===0x4f){
             const p=frame.payload;if(frame.message!==0x4f||p.length!==11||p[0]!==17)throw Error("Invalid storage status.");const value=(at:number)=>p.slice(at,at+5).reduce((a,b)=>a*128+b,0);finish(undefined,{freeBytes:value(1),totalBytes:value(6)} as T);return;
           } else if((operation===57||operation===58)&&frame.message===0x43){
