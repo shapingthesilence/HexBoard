@@ -1207,7 +1207,7 @@ handles remain draggable.
 
 Choose Physical Strings or Wavetable in Synth. Both have Env 1, Env 2,
 LFO 1 and LFO 2 in the modulation toolbar and a side FX rack on desktop.
-The DSP budget governs modulation assignments. Juno and DX7 are temporarily hidden.
+The DSP budget governs modulation assignments.
 
 Use **Test voice limit** after finishing a patch and its effects. Playback is muted while the device finds the largest passing count within the 99% render budget, including two release-tail slots. The result saves with the preset. Any edit returns to eight voices until you test again. Physical Strings currently stops at eight because of its allocation ceiling. **Cancel voice test** stops the measurement.
 

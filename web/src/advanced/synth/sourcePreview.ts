@@ -7,7 +7,7 @@ export function envelopePreview(settings:number[],age:number){
   const [a,d,s,,delay,hold]=settings;let t=age-modulationSeconds(delay);if(t<0)return 0;
   const attack=modulationSeconds(a),decay=modulationSeconds(d),held=modulationSeconds(hold);
   // 18-word Modulators layout: per-segment curves (attack 6, decay 16). The
-  // 16-word Juno/DX7 layout keeps one older quadratic curve for every stage.
+  // shorter 16-word layout keeps one older quadratic curve for every stage.
   const curved=settings.length>=18,curve=2*settings[6]/65535-1;
   const shape=(x:number,word:number)=>curved?envelopeCurve(x,curveBend(word)):curve>=0?x+curve*(x*x-x):x-curve*((1-(1-x)*(1-x))-x);
   if(settings[7] && t>=attack+held+decay && attack+held+decay>0){const period=attack+held+decay;t%=period;}

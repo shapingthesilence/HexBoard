@@ -17,7 +17,7 @@ describe('engine header', () => {
   it('words the state itself when the editor has nothing to say, and shows progress in place of the status', () => {
     expect(header({state: 'offline'})).toContain('Connect Advanced to play · edits stay in this browser');
     expect(header({state: 'playing'})).toContain('Wavetable running');
-    expect(header({state: 'elsewhere', away: 'Juno'})).toContain('The board is on Juno');
+    expect(header({state: 'elsewhere', away: 'Sampler'})).toContain('The board is on Sampler');
     const busy = header({activity: {label: 'Loading sound…'}});
     expect(busy).toContain('Loading sound…');expect(busy.match(/role="status"/g)).toHaveLength(1);expect(busy).not.toContain('synth-state-dot');
     expect(header({failed: true, message: 'No reply from the board.'})).toContain('class="error"');

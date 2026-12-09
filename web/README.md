@@ -324,11 +324,11 @@ keep these boundaries when moving it to a standalone repository later.
 
 ## Advanced synth editors
 
-The Advanced Synth context offers Physical Strings, Juno, DX7, and a
-Wavetable engine and capability-gated Sampler, with shared modulation and effects where supported. Updated Advanced firmware advertises capability bit 20. Classic
-presets use `hexboard.advanced.v2`; DX7 Import accepts checksum-validated single
-voices and 32-voice SysEx banks. Imported voices remain dry until you choose
-Add Advanced expression. Explicit Load/Preview/Start saves the numeric startup
+The Advanced Synth context offers Physical Strings, a Wavetable engine and a
+capability-gated Sampler, with shared modulation and effects where supported. Updated Advanced firmware advertises capability bit 20. The Juno and DX7
+engines were removed with their `hexboard.advanced.v2` presets and DX7 SysEx
+import; such sounds no longer load and are left out of the browser library.
+Explicit Load/Preview/Start saves the numeric startup
 sound; ordinary drags update RAM. There is no macro system or compatibility loader for macro presets.
 
 Workspaces and individual synth editors load on demand. The synth views use
@@ -394,9 +394,6 @@ For offline authoring and visual QA, `npm run dev` also serves
 `/advanced-preview.html`. Engine previews work without a device connection;
 connected engine availability follows advertised capabilities.
 
-Juno/DX7 reuse their native LFO and voice envelopes for assignments. Juno currently offers Distortion, Volume
-Steps, Chorus and Filter; DX7 also offers Reverb, based on the measured full-stack budget.
-
 Physical Strings provides Poly (eight held plus two tails), Mono Retrigger and
 Legato (one reused object). A compact selector shares the arpeggiator row;
 priority, glide and velocity behavior open in a pop-up. Captured absolute pitches
@@ -406,21 +403,17 @@ estimate accounts for the selected voice mode, sources, sample loops, feedback
 features, Body and rack; over-budget additions are blocked. A return to Poly is
 unavailable until the draft fits its eight-voice allowance.
 
-**Test DSP budget** measures three registers for Physical Strings. **Test voice
-limit** qualifies higher Juno/DX7 counts. Both mute output and use a 99% render
-deadline ceiling. Measured profiles save with presets and startup recall;
+**Test DSP budget** measures three registers for Physical Strings. It mutes
+output and uses a 99% render deadline ceiling. Measured profiles save with presets and startup recall;
 revision 4 invalidates older qualifications, and sound edits invalidate the
-measurement. Poly/mono allocations stay eight/one; unqualified classic patches
-return to eight. The estimate is not measured whole-processor CPU utilization.
+measurement. Poly/mono allocations stay eight/one. The estimate is not measured whole-processor CPU utilization.
 
 Joystick menu/play ownership is automatic. Pedal type, reversal and learned
 endpoints are device-menu settings with explicit save; Web operation 52 reads
 input state only. Joystick and Expression routes remain editable Web sources.
 
 
-Engine-switch progress uses measured main-USB load-to-playable timings: about 3.2 seconds into Juno, 3.4 into DX7 and 3.5 into Physical Strings at eight voices. Larger qualified presets extend the preparation estimate. The bar finishes only after the device reports DAC and patch readiness. See the Advanced firmware repository’s `docs/juno-dx7.md` and `docs/juno-dx7-load-times.json` for measured scope.
-
-The factory picker includes 128 AMY Juno voices and all 1,024 bundled DX7 default voices (128 built-ins plus 896 additional voices), grouped by bank and searchable by name or number. Data and source hashes are in `src/advanced/synth/amy-factory/`. Juno conversions show notes for unsupported ranges and adapted HPF/chorus behavior; DX7 native fields are retained without added FX or expression. The direct-only engine schema is revision 2, with 220 words and seven sources × four routes. Macro fields and migration code are removed.
+Engine-switch progress uses measured main-USB load-to-playable timings: about 3.5 seconds into Physical Strings at eight voices. The bar finishes only after the device reports DAC and patch readiness.
 
 Classic sampler authoring reuses `advanced/synth/SamplerEditor.tsx` with
 `target="classic"`. `sampler/compact.mjs` is the bounded native-rate export

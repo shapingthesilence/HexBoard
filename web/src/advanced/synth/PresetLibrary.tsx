@@ -7,9 +7,7 @@ import {LibraryChip,LibraryChips,LibraryColumn,LibraryDialog,LibraryEmpty,Librar
 import {DevicePresetLibrary,useDeviceLibrary,deviceEngineBase,type DeviceMedium,type DeviceRow} from './DevicePresetLibrary.tsx';
 import {deviceFavoriteLimit,type PhysicalSynthClient,type DeviceFavorite} from './client.ts';
 import {factoryPhysicalPresets} from './schema.ts';
-import {factoryClassicPresets} from './classicSchema.ts';
 import {factoryWavetablePresets} from './wavetableSchema.ts';
-import {importDx7} from './dx7Import.ts';
 import {LibraryBulkActions} from '../../components/LibraryBulkActions.tsx';
 import {OrganizeLibraryItemDialog} from '../../components/OrganizeLibraryItemDialog.tsx';
 import {bakedSound,storedPreset,presetEngine,libraryFolder,readLibrary,putLibraryPreset,removeLibraryPreset,downloadPreset,downloadPresets,importPortablePreset,isPhysicalPreset,folderName,presetName,favoritesFilter,filterEntries,folderCounts,sameName,sameSoundName,browserSaveTarget,soundSignature,uniqueSoundName,type SoundPreset,type LibraryPreset} from './presetLibrary.ts';
@@ -21,7 +19,7 @@ interface OverwriteQuestion {stored:string;where:string;name:string;allowNew:boo
 const identityKey=(engine:number)=>`hexboard.advanced.library.${engine}`;
 function readIdentity(engine:number):Identity{try{const v=JSON.parse(localStorage.getItem(identityKey(engine))??'null');if(v&&typeof v.folder==='string'&&typeof v.link==='object')return {link:v.link,folder:v.folder,saved:typeof v.saved==='string'?v.saved:undefined};}catch{/* Private windows may refuse storage. */}return {link:{},folder:''};}
 function writeIdentity(engine:number,value:Identity){try{writeStoredText(localStorage,identityKey(engine),JSON.stringify(value));}catch{/* The current page still holds the identity. */}}
-const engineName=(engine:number)=>engine===2?'Physical Strings':engine===4?'Juno':engine===7?'Wavetable':'DX7';
+const engineName=(engine:number)=>engine===7?'Wavetable':'Physical Strings';
 const folderOf=(slot:number)=>Math.floor(slot/32)%32;
 const browserFavoriteLimit=32; // Shared across engines, like HexBoard favorites.
 
@@ -38,7 +36,7 @@ function FolderChips({label,rows,folder,favorites,onFolder}:{label:string;rows:L
  * `onSaved` runs after the editor's sound is saved: a save leaves out what is bypassed, and the editor drops it too. */
 export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy,onRename,onImportAsset,onUnsaved,onSaved}:{onUnsaved?:(unsaved:boolean)=>void;onSaved?:()=>void;preset:SoundPreset;client?:PhysicalSynthClient;disabled?:boolean;onLoad:(p:SoundPreset)=>Promise<void>;onDeviceLoad:(engine:number,name:string)=>Promise<void>;onBusy?:(v:boolean)=>void|Promise<void>;onRename:(name:string)=>void;onImportAsset?:(value:unknown)=>Promise<boolean>}){
  const engine=presetEngine(preset),label=engineName(engine),performance=usePerformance(),velocityEngine=usePerformanceVelocity();
- const [open,setOpen]=useState(false),[entries,setEntries]=useState<LibraryPreset[]>([]),[extra,setExtra]=useState<SoundPreset[]>([]),[identity,setIdentity]=useState(()=>readIdentity(engine)),[medium,setMedium]=useState<DeviceMedium>(0),[working,setWorking]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
+ const [open,setOpen]=useState(false),[entries,setEntries]=useState<LibraryPreset[]>([]),[identity,setIdentity]=useState(()=>readIdentity(engine)),[medium,setMedium]=useState<DeviceMedium>(0),[working,setWorking]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
  const [browserFolder,setBrowserFolder]=useState<string|null>(null),[browserQuery,setBrowserQuery]=useState(''),[factoryFolder,setFactoryFolder]=useState<string|null>(null),[factoryQuery,setFactoryQuery]=useState(''),[selected,setSelected]=useState<string[]>([]),[organizing,setOrganizing]=useState<LibraryPreset>(),[organizingDevice,setOrganizingDevice]=useState<DeviceRow>();
  const library=useDeviceLibrary(open?client:undefined,engine,medium);
  const pendingDevice=useRef<{engine:number;name:string}|undefined>(undefined);
@@ -71,7 +69,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
  const operation=async(fn:()=>Promise<void>)=>{setWorking(true);setError('');setNotice('');setPulse(undefined);try{await onBusy?.(true);await fn();}catch(e){setError(e instanceof Error?e.message:String(e));}finally{onBusy?.(false);setWorking(false);}};
  const run=(fn:()=>Promise<void>)=>void operation(fn);
  const mine=entries.filter(e=>presetEngine(e.preset)===engine),linked=mine.find(e=>e.id===link.browser);
- const factory:LibraryPreset[]=[...(engine===2?factoryPhysicalPresets:engine===7?factoryWavetablePresets:factoryClassicPresets.filter(p=>p.engine===engine)),...extra].map((p,i)=>({id:`factory-${i}`,preset:p,folder:'factoryBank' in p?p.factoryBank??'Factory':'Factory',favorite:false,updated:0}));
+ const factory:LibraryPreset[]=[...(engine===7?factoryWavetablePresets:factoryPhysicalPresets)].map((p,i)=>({id:`factory-${i}`,preset:p,folder:'Factory',favorite:false,updated:0}));
  const current=()=>bakedSound(storedPreset({...preset,performance,velocityEngine,name:presetName(preset.name)}));
  // A device audition is only read back (with any PCM) when it is needed.
  const sound=async()=>pendingDevice.current&&client?storedPreset(await client.readSound(pendingDevice.current.name)):current();
@@ -168,11 +166,11 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
  const importFiles=(list:File[])=>run(async()=>{
   let added=0,skipped=0;
   for(const file of list){
-   if(file.name.toLowerCase().endsWith('.syx')){if(engine!==5){skipped++;continue;}const bank=importDx7(new Uint8Array(await file.arrayBuffer())).map(p=>({...p,factoryBank:file.name.replace(/\.syx$/i,'')}));setExtra(v=>[...v,...bank]);setFactoryFolder(null);setNotice(`${bank.length} DX7 voices are under Factory. Load one, then save it to keep it.`);continue;}
    const value:unknown=JSON.parse(await file.text());
    if(await onImportAsset?.(value))continue;
    for(const raw of Array.isArray(value)?value:[value]){
-    if(presetEngine(storedPreset(raw))!==engine){skipped++;continue;}
+    let rawEngine:number;try{rawEngine=presetEngine(storedPreset(raw));}catch{skipped++;continue;}
+    if(rawEngine!==engine){skipped++;continue;}
     const p=await importPortablePreset(raw);
     await putLibraryPreset({id:crypto.randomUUID(),folder:'Imports',favorite:false,updated:Date.now(),preset:p});added++;
    }
@@ -183,7 +181,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
 
  const visibleBrowser=filterEntries(mine,browserFolder,browserQuery),visibleIds=visibleBrowser.map(r=>r.id),selectedRows=mine.filter(r=>selected.includes(r.id));
  const visibleFactory=filterEntries(factory,factoryFolder,factoryQuery);
- const fileInput=<input ref={files} className="hiddenFileInput" type="file" multiple accept={engine===5?'.json,.syx':'.json'} onChange={e=>{const list=[...(e.target.files??[])];e.target.value='';if(list.length)importFiles(list);}}/>;
+ const fileInput=<input ref={files} className="hiddenFileInput" type="file" multiple accept=".json" onChange={e=>{const list=[...(e.target.files??[])];e.target.value='';if(list.length)importFiles(list);}}/>;
  const status=<>{error&&<p role="alert" className="error">{error}</p>}{!error&&notice&&<p key={pulse?.count??0} role="status" className="muted" data-pulse={(pulse&&/^(Saved|Replaced)/.test(notice))||undefined}>{notice}</p>}</>;
 
  const where=<span className="saveState">{unsaved&&<span data-state="pending" title="This sound has changed since it was last saved or loaded.">Unsaved changes</span>}<span key={`browser${pulse?.where==='browser'?pulse.count:''}`} data-pulse={pulse?.where==='browser'||undefined} data-state={linked?'ok':'off'}>{linked?`Browser · ${folderName(linked.folder)}`:'Not in browser'}</span><span key={`device${pulse?.where==='device'?pulse.count:''}`} data-pulse={pulse?.where==='device'||undefined} data-state={link.device?'ok':'off'}>{link.device?`HexBoard · ${folderName(link.device.folder)}`:client?'Not on HexBoard':'Offline'}</span></span>;

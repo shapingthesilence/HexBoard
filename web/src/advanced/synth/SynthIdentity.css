@@ -47,5 +47,3 @@
 .engine-selector [data-engine=strings] { --engine-a: var(--strings-1); --engine-b: var(--strings-2); }
 .engine-selector [data-engine=wavetable] { --engine-a: var(--wavetable-1); --engine-b: var(--wavetable-2); }
 .engine-selector [data-engine=sampler] { --engine-a: var(--sampler-1); --engine-b: var(--sampler-2); }
-.engine-selector [data-engine=juno] { --engine-a: #d9922e; --engine-b: #e6b04f; }
-.engine-selector [data-engine=dx7] { --engine-a: #20a08c; --engine-b: #59d4c2; }

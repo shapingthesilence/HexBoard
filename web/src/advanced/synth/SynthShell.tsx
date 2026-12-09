@@ -10,7 +10,7 @@ import "./SynthShell.css";
  * same place with the same words whichever engine is open: undo and redo, the
  * modulation toolbar with its budget, the title row and the transport bar. */
 
-export const engineNames: Record<number, string> = { 2: "Physical Strings", 3: "Physical Strings", 4: "Juno", 5: "DX7", 6: "Sampler", 7: "Wavetable" };
+export const engineNames: Record<number, string> = { 2: "Physical Strings", 3: "Physical Strings", 6: "Sampler", 7: "Wavetable" };
 
 export function SoundHistory({ canUndo, canRedo, disabled, onUndo, onRedo }: {
   canUndo: boolean; canRedo: boolean; disabled?: boolean; onUndo: () => void; onRedo: () => void;

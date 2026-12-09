@@ -4,10 +4,8 @@ import {WavetablePreview} from './wavetablePreview.ts';
 import {effectiveWavetable, initialWavetable, P, S, wavetablePreset} from './wavetableSchema.ts';
 import {modulationSeconds} from './schema.ts';
 import type {PhysicalExpression} from './client.ts';
-import {PhysicalPreview, ClassicPreview} from './enginePreview.ts';
+import {PhysicalPreview} from './enginePreview.ts';
 import {effectiveParameters, initialPreset, physicalPresetFromUnknown} from './schema.ts';
-import {initialClassic} from './classicSchema.ts';
-import {effectiveAdvanced} from './advancedSchema.ts';
 
 const expression = (key: number | null, held: boolean): PhysicalExpression => ({key, held, velocity: 100, pressure: 40000, release: 60, tiltX: -.25, tiltY: .5});
 describe('wavetable live preview contracts', () => {
@@ -74,15 +72,5 @@ describe('shared engine live preview contracts', () => {
     const next = {...preset, parameters: preset.parameters.map((v, i) => i === 5 ? 10000 : v)};
     visual.configure(next, true, 0); visual.advance(3600000);
     expect(visual.parameters.slice(0,33)).toEqual(effectiveParameters(next, visual.sources));
-  });
-  it.each([4, 5] as const)('keeps engine %i native sources and modulation finite across long pauses', engine => {
-    const preset = initialClassic(engine), visual = new ClassicPreview(preset.patch, 0);
-    visual.configure(preset.patch, true, 0); visual.setExpression(expression(5, true)); visual.advance(100);
-    visual.advance(200);
-    expect(visual.parameters).toEqual(effectiveAdvanced(preset.patch, visual.sources));
-    expect(visual.sources.every(Number.isFinite)).toBe(true);
-    visual.setExpression(expression(5, false)); visual.advance(3600000);
-    expect(visual.parameters.every(Number.isFinite)).toBe(true);
-    expect(visual.parameters).toEqual(effectiveAdvanced(preset.patch, visual.sources));
   });
 });
