@@ -52,7 +52,7 @@ class FakeBoard implements MidiTransport {
         const withRoll = p[0] === SketchOp.ListWithRoll;
         if (withRoll && p.slice(2).some((value, i) => value !== n(this.revision ?? 0, 4)[i])) return nack(8);
         const page = this.ideas.slice(p[1], p[1] + (withRoll ? 1 : 4));
-        return reply([p[0], this.ideas.length, p[1], page.length, ...page.flatMap(i => [...n(i.id, 3), ...n(i.id * 10, 4), ...n(4200, 4), ...n(events.length, 2), 4, i.pending ? 1 : 0, ...t(i.name), ...t("Juno Pad"), ...t("12-EDO"),
+        return reply([p[0], this.ideas.length, p[1], page.length, ...page.flatMap(i => [...n(i.id, 3), ...n(i.id * 10, 4), ...n(4200, 4), ...n(events.length, 2), 4, i.pending ? 1 : 0, ...t(i.name), ...t("Warm Pad"), ...t("12-EDO"),
           ...(withRoll ? [1, ...pack8To7(Uint8Array.of(0, 255, 128, 200))] : [])])]);
       }
       case SketchOp.Events: {

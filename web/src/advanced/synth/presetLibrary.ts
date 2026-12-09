@@ -1,15 +1,14 @@
 import {validatePerformance,type PerformanceConfig} from './performanceSchema.ts';
 import {physicalPresetFromUnknown,defaultSample,type PhysicalPreset,type PhysicalVelocityEngine} from './schema.ts';
-import {classicFromUnknown,type ClassicPreset} from './classicSchema.ts';
 import {bakedWavetable,wavetableFromUnknown,wavetableFormat,wavetableReferences,type WavetablePreset} from './wavetableSchema.ts';
 import {wavetableDraftKey} from './editorDraft.ts';
 import {libraryFolder} from './presetFolders.ts';
 import {isAssetId} from './assets/identity.mjs';
 import {savedSound,soundPack,importSoundFile,type PackSound} from './assets/pack.ts';
-export type SoundPreset=(PhysicalPreset|ClassicPreset|WavetablePreset)&{performance?:PerformanceConfig;velocityEngine?:PhysicalVelocityEngine};
+export type SoundPreset=(PhysicalPreset|WavetablePreset)&{performance?:PerformanceConfig;velocityEngine?:PhysicalVelocityEngine};
 export const isWavetablePreset=(p:SoundPreset):p is WavetablePreset=>p.format===wavetableFormat;
 export const isPhysicalPreset=(p:SoundPreset):p is PhysicalPreset=>p.format==='hexboard.physical.v26';
-export const presetDraftKey=(engine:number)=>engine===7?wavetableDraftKey:engine<4?'hexboard.physical.draft.v1':`hexboard.advanced.${engine}.draft`;
+export const presetDraftKey=(engine:number)=>engine===7?wavetableDraftKey:'hexboard.physical.draft.v1';
 export interface LibraryPreset {id:string;folder:string;favorite:boolean;updated:number;preset:SoundPreset}
 /** A sound as it plays, for every save (browser, HexBoard, file): bypassed
  * connections and muted layers are left out rather than saved bypassed. */
@@ -18,7 +17,7 @@ export function bakedSound(p:SoundPreset):SoundPreset{
  if(isPhysicalPreset(p)&&p.bypassed){const {bypassed:_,...rest}=p;return rest;}
  return p;
 }
-export const presetEngine=(p:SoundPreset):2|4|5|7=>isWavetablePreset(p)?7:p.format==='hexboard.advanced.v2'?p.engine:2;
+export const presetEngine=(p:SoundPreset):2|7=>isWavetablePreset(p)?7:2;
 // Only the selected exciter owns a resident asset. Editing can retain an import
 // temporarily, but saving/loading a sound never carries an unused PCM buffer.
 export function storedPreset(value:unknown):SoundPreset {
@@ -28,8 +27,9 @@ export function storedPreset(value:unknown):SoundPreset {
   const velocity=data?.velocityEngine,velocityEngine=velocity!==undefined&&Number.isInteger(velocity)&&velocity>=0&&velocity<=4?velocity as PhysicalVelocityEngine:undefined;
   return {...wavetableFromUnknown(value),performance,velocityEngine};
  }
- const p=format==='hexboard.advanced.v2'?classicFromUnknown(value):physicalPresetFromUnknown(value);
- if(p.format==='hexboard.advanced.v2')return {...p,performance};
+ // Juno and DX7 sounds ('hexboard.advanced.v2') were retired with their engines.
+ if(format==='hexboard.advanced.v2')throw Error('Juno and DX7 sounds are no longer supported.');
+ const p=physicalPresetFromUnknown(value);
  return {...p,performance,sample:p.sample.enabled&&p.sample.frames.length&&p.parameters[21]<=32767?p.sample:defaultSample()};
 }
 export {libraryFolder};
@@ -74,7 +74,8 @@ async function moveToReferences(){
 export async function readLibrary():Promise<LibraryPreset[]>{
  await (legacyWavetables??=moveLegacyWavetables().catch(error=>{legacyWavetables=undefined;throw error;}));
  await (referencedLibrary??=moveToReferences().catch(error=>{referencedLibrary=undefined;throw error;}));
- return (await transaction('presets','readonly',s=>s.getAll())).map(libraryEntry);
+ // Retired Juno/DX7 entries stay stored but are not listed.
+ return (await transaction('presets','readonly',s=>s.getAll())).flatMap(v=>{try{return [libraryEntry(v)];}catch{return [];}});
 }
 function download(data:unknown,name:string){const url=URL.createObjectURL(new Blob([JSON.stringify(data)],{type:'application/json'})),a=document.createElement('a');a.href=url;a.download=`${name.replace(/[^a-z0-9_-]/gi,'_')}.hexboard.json`;a.click();URL.revokeObjectURL(url);}
 /** Exports sounds with their folders as a pack, carrying every asset they use that is not a factory asset. */

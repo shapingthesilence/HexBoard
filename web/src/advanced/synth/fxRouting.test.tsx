@@ -5,7 +5,6 @@ import {describe,it,expect} from 'vitest';import {renderToStaticMarkup} from 're
 import {defaultFx,validateFx,fxRow,fxSharedRow,fxShared,fxInputUnity,sharedFx,fxNeutral,effectDescription,roomDecaySeconds,roomScale,initialPreset,physicalPresetFromUnknown,eqBell,eqDefaults,crusherDefaults,eqDefaults2,eqDefaults3,filterQ,fxFilterDefaultResonance,fxOutputCell,gainWord,gainText,fxCrusher} from './schema.ts';
 import {eqBands,eqResponseDb} from './eqResponse.ts';import {filterResponse} from './FilterResponse.tsx';
 import {removeFx,moveFx,fxRoutePatch,fxRouteDepth,fxRoutingUsage} from './fxRouting.ts';import {dspUsage,dspSourceContribution,routePatch} from './dspBudget.ts';
-import {initialClassic,classicFromUnknown,classicEffects} from './classicSchema.ts';
 import {FxRackEditor} from './FxRackEditor.tsx';import {decodeFx} from './client.ts';import {encodeU21} from '../../protocol/index.ts';
 /** A rack's routes as they were stored with five sources a target (before Mod Spring). */
 const narrow=(routes:number[],targets:number,width=5)=>Array.from({length:targets},(_,t)=>routes.slice(t*fxSourceCount,t*fxSourceCount+width)).flat();
@@ -81,8 +80,6 @@ describe('FX filter and global routing',()=>{
  it.each([
   ['Physical Strings',undefined,{tool:'value',source:-1,values:[],finish:()=>{}}],
   ['Wavetable',undefined,undefined],
-  ['Juno',classicEffects(4),undefined],
-  ['DX7',classicEffects(5),undefined],
  ] as const)('exposes editable FX routes in %s',(_engine,available,targeting)=>{
   const f=fxRoutePatch(fxRoutePatch({...defaultFx(),order:[5]},20,8,40000),20,3,-8000);
   const html=renderToStaticMarkup(<FxRackEditor available={available} rack={f} onChange={()=>{}} targeting={targeting&&{...targeting,values:[]}}/>);
@@ -91,7 +88,6 @@ describe('FX filter and global routing',()=>{
   expect(html).toContain('aria-label="X tilt → Filter Cutoff -12%. Drag or use arrow keys to change, Delete to remove, Enter for options"');
   expect(html).toContain('aria-label="Expression +61%"');expect(html).toContain('aria-label="Modulations on Filter Cutoff"');
  });
- it('rejects a Classic voice LFO masquerading as a shared FX source',()=>{const p=initialClassic(4);p.effects=fxRoutePatch({...p.effects,order:[5]},20,6,20000);expect(()=>classicFromUnknown(p)).toThrow(/shared LFO/);});
  it('a hovered source dims only the knobs it cannot reach',()=>{
   const f=fxRoutePatch({...defaultFx(),order:[5]},20,8,40000);
   const hover=(source:number)=>renderToStaticMarkup(<FxRackEditor rack={f} onChange={()=>{}} targeting={{tool:'value',source:8,values:[],finish:()=>{},highlight:source}}/>);

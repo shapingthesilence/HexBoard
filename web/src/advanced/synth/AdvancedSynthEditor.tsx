@@ -7,7 +7,7 @@ import {PhysicalSynthClient} from './client.ts';
 import {engineNames} from './SynthShell.tsx';
 import {publishPerformanceState,validatePerformance} from './performanceSchema.ts';
 import {isPhysicalPreset,isWavetablePreset,type SoundPreset} from './presetLibrary.ts';
-import './ClassicSynthEditor.css';
+import './AdvancedSynthEditor.css';
 import './SynthIdentity.css';
 
 const SamplerEditor = lazy(() => import('./SamplerEditor.tsx').then(module => ({default: module.SamplerEditor})));
@@ -51,7 +51,7 @@ export function AdvancedSynthEditor({transport, engines=false, sampler=false}: {
   const checking=!!transport&&engines&&connection?.transport!==transport;
   const away=transport&&engines&&board!==undefined&&board!==engine?engineNames[board]:undefined;
   const editorTransport=changing||away||(engines&&!connection?.ready)?undefined:transport;
-  const loaded=(next:2|4|5|7)=>{
+  const loaded=(next:2|7)=>{
     if(next!==2&&next!==7)return;
     setIncoming(undefined);setEngine(next);setBoard(next);
   };

@@ -95,7 +95,7 @@ function modText(id: number, v: number, random = false) {
   const t = modulationSeconds(v); return t < 1 ? `${Math.round(t * 1000)} ms` : `${t.toFixed(1)} s`;
 }
 
-export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incoming }: { transport?: MidiTransport;onDeviceEngineLoaded?:(engine:2|4|5|7)=>void;away?:string;incoming?:SoundPreset }) {
+export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incoming }: { transport?: MidiTransport;onDeviceEngineLoaded?:(engine:2|7)=>void;away?:string;incoming?:SoundPreset }) {
   const {value: preset, set: setPreset, reset: resetPreset, replace: replacePreset, undo, redo, canUndo, canRedo, begin: beginEdit, end: endEdit} = useEditHistory<WavetablePreset>(()=>incoming&&isWavetablePreset(incoming)?incoming:wavetableDraft(), sameWavetable);
   const [tables,setTables]=useState<TableRef[]>([]),[selectedTable,setSelectedTable]=useState<TableAsset>(),[importing,setImporting]=useState<'new'|'edit'|undefined>();
   useEffect(()=>{void listTables().then(setTables).catch(()=>undefined);},[]);
@@ -577,7 +577,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
       onLoad={async p=>{if(!isWavetablePreset(p))throw Error('Select the matching engine.');await apply(p);}}
       onDeviceLoad={async(engine,name)=>{
         await settle();const value=await client!.readSound(name);
-        if(engine!==wavetableEngine){store(presetDraftKey(engine),value);onDeviceEngineLoaded?.((engine===3?2:engine) as 2|4|5);return;}
+        if(engine!==wavetableEngine){store(presetDraftKey(engine),value);onDeviceEngineLoaded?.(2);return;}
         if(!isWavetablePreset(value))return;
         retainedDraft.current=true;resetPreset(value);setDevice(await client!.status());
       }}/>
