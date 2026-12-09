@@ -790,8 +790,11 @@ colors, custom key assignments, synth presets, and user wavetables.
 Device connection requires a Web MIDI-capable browser, usually Chrome or Edge, and must be
 opened from `localhost` or a secure HTTPS address. Connect HexBoard by USB and
 select `Connect HexBoard` in the top bar. While not connected, you can edit
-and save browser drafts and import or export files. If several compatible boards are
-available, choose one from the device selector.
+and save browser drafts and import or export files. Once connected, the button
+becomes a chip with the board's name; its menu switches to another connected board
+and has **Look for boards again**. If several compatible boards are found before
+you connect, the chip reads **Choose a HexBoard** and its menu lists them. Problems,
+such as no board being found, appear beside the button.
 
 Editing uses normal page scrolling: libraries, sidebars, and controls move with
 the page. Synth save actions stay available as you edit. On laptop windows at

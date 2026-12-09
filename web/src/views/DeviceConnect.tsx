@@ -168,7 +168,7 @@ export function useDeviceConnection({
     setStatus("Connected");
   }
 
-  async function connectHexBoard() {
+  async function findHexBoards(reuseSelection: boolean) {
     if (connecting.current) return;
     if (!isWebMidiSupported()) {
       setStatus("Use Chrome or Edge to connect HexBoard");
@@ -179,7 +179,7 @@ export function useDeviceConnection({
     setBusy(true);
     try {
       const selectedDevice = devices.find((device) => device.key === selectedDeviceKey);
-      if (devices.length > 1 && selectedDevice) {
+      if (reuseSelection && devices.length > 1 && selectedDevice) {
         await connectDevice(selectedDevice);
         return;
       }
@@ -200,8 +200,25 @@ export function useDeviceConnection({
         return;
       }
 
-      setSelectedDeviceKey(discovered[0].key);
-      setStatus(`${discovered.length} compatible HexBoards found. Choose one to connect.`);
+      const current = discovered.find(device => device.key === selectedDeviceKey);
+      setSelectedDeviceKey(current?.key ?? discovered[0].key);
+      setStatus(current && connectionLabel.startsWith("HexBoard:") ? "Connected" : `${discovered.length} compatible HexBoards found. Choose one to connect.`);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "HexBoard connection failed");
+    } finally {
+      connecting.current = false;
+      setBusy(false);
+    }
+  }
+
+  /** Connects one of the boards already found, without looking again. */
+  async function connectTo(key: string) {
+    const device = devices.find(candidate => candidate.key === key);
+    if (!device || connecting.current) return;
+    connecting.current = true;
+    setBusy(true);
+    try {
+      await connectDevice(device);
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "HexBoard connection failed");
     } finally {
@@ -213,7 +230,9 @@ export function useDeviceConnection({
   return {
     connectionLabel, status, busy, hasConnected, devices, selectedDeviceKey,
     selectDevice: setSelectedDeviceKey,
-    connect: connectHexBoard,
+    connect: () => findHexBoards(true),
+    findAgain: () => findHexBoards(false),
+    connectTo,
     connected: connectionLabel.startsWith("HexBoard:")
   };
 }
@@ -225,16 +244,16 @@ export function DeviceConnect({ connection, placement = "header", showStatus = t
   placement?: "header" | "lesson";
   showStatus?: boolean;
 }) {
-  const { connectionLabel, status, busy, hasConnected, devices, selectedDeviceKey, selectDevice, connect, connected } = connection;
+  if (placement === "header") return <HeaderDeviceConnect connection={connection} showStatus={showStatus} />;
+  const { status, busy, hasConnected, devices, selectedDeviceKey, selectDevice, connect, connected } = connection;
   const multipleDevices = devices.length > 1;
   const buttonLabel = multipleDevices && selectedDeviceKey ? "Connect Selected" : hasConnected && !connected ? "Reconnect HexBoard" : "Connect HexBoard";
-  const lesson = placement === "lesson";
 
   return (
-    <div className={lesson ? "learnConnection" : "deviceMenu"} data-connected={connected} aria-label={lesson ? "Lesson connection" : "Device connection"}>
+    <div className="learnConnection" data-connected={connected} aria-label="Lesson connection">
       <div className="deviceStatus">
-        <strong>{lesson ? hasConnected ? "HexBoard disconnected" : "Connect your HexBoard" : connectionLabel}</strong>
-        {lesson && <span>{hasConnected ? "Your lesson is paused. Reconnect, then start again." : "Connect to play this lesson on your board."}</span>}
+        <strong>{hasConnected ? "HexBoard disconnected" : "Connect your HexBoard"}</strong>
+        <span>{hasConnected ? "Your lesson is paused. Reconnect, then start again." : "Connect to play this lesson on your board."}</span>
         {showStatus && status ? <span role="status">{status}</span> : null}
       </div>
       {multipleDevices ? (
@@ -253,6 +272,91 @@ export function DeviceConnect({ connection, placement = "header", showStatus = t
       <button className="primary" type="button" onClick={connect} disabled={busy}>
         {busy ? "Connecting..." : buttonLabel}
       </button>
+    </div>
+  );
+}
+
+/** The board's own name: the label without the "HexBoard: " connection prefix. */
+export function connectedBoardName(connectionLabel: string): string {
+  return connectionLabel.replace(/^HexBoard:\s*/, "");
+}
+
+/** Status worth a line in the top bar: progress and problems, never "Connected" or a count of boards the menu already lists. */
+export function headerStatus(status: string, connected: boolean, boards: number): string {
+  if (!status || status === "Connected") return "";
+  if (boards > 1 && /compatible HexBoards found/.test(status)) return "";
+  if (connected && status.startsWith("Looking for")) return "";
+  return status;
+}
+
+/**
+ * The top bar keeps one control: a Connect button until there is a board to
+ * talk to, then a chip with the board's name. The chip's menu switches between
+ * boards and looks for boards again, so several boards never add controls.
+ */
+function HeaderDeviceConnect({ connection, showStatus }: { connection: DeviceConnection; showStatus: boolean }) {
+  const { connectionLabel, status, busy, hasConnected, devices, selectedDeviceKey, connectTo, findAgain, connect, connected } = connection;
+  const [open, setOpen] = useState(false);
+  const root = useRef<HTMLDivElement>(null);
+  const chooser = connected || devices.length > 1;
+  const name = connected ? connectedBoardName(connectionLabel) : "Choose a HexBoard";
+  const note = showStatus ? headerStatus(status, connected, devices.length) : "";
+  const currentKey = connected ? selectedDeviceKey : "";
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: PointerEvent) => { if (!root.current?.contains(event.target as Node)) setOpen(false); };
+    const escape = (event: KeyboardEvent) => { if (event.key === "Escape") setOpen(false); };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", escape);
+    return () => { document.removeEventListener("pointerdown", close); document.removeEventListener("keydown", escape); };
+  }, [open]);
+  useEffect(() => { if (!chooser) setOpen(false); }, [chooser]);
+
+  return (
+    <div className="deviceMenu" ref={root} data-connected={connected} aria-label="Device connection">
+      {note ? <span className="deviceNote" role="status" title={note}>{note}</span> : null}
+      {chooser ? (
+        <button
+          className={connected ? "deviceChip" : "deviceChip primary"}
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          disabled={busy && !connected}
+          title={connected ? `Connected to ${name}` : undefined}
+          onClick={() => setOpen(value => !value)}
+        >
+          <span className="deviceDot" aria-hidden="true" />
+          <span className="deviceChipName">{busy && !connected ? "Connecting…" : name}</span>
+          <svg className="deviceChipCaret" viewBox="0 0 10 6" aria-hidden="true"><path d="M1 1l4 4 4-4" /></svg>
+        </button>
+      ) : (
+        <button className="primary deviceConnectButton" type="button" onClick={connect} disabled={busy}>
+          {busy ? "Connecting…" : hasConnected ? "Reconnect HexBoard" : "Connect HexBoard"}
+        </button>
+      )}
+      {open ? (
+        <div className="deviceChooser" role="menu" aria-label="HexBoards">
+          {devices.length > 0 ? devices.map(device => (
+            <button
+              key={device.key}
+              type="button"
+              role="menuitemradio"
+              aria-checked={device.key === currentKey}
+              onClick={() => { setOpen(false); if (device.key !== currentKey) void connectTo(device.key); }}
+            >
+              <span className="deviceDot" aria-hidden="true" />
+              <span>{device.label}</span>
+            </button>
+          )) : (
+            <span className="deviceChooserCurrent"><span className="deviceDot" aria-hidden="true" />{name}</span>
+          )}
+          <hr />
+          <button type="button" role="menuitem" disabled={busy} onClick={() => { setOpen(false); void findAgain(); }}>
+            Look for boards again
+          </button>
+        </div>
+      ) : null}
     </div>
   );
 }
