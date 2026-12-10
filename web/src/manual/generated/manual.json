@@ -1,6 +1,7 @@
 {
  "format": 1,
- "firmware": "2f4eda6",
+ "firmware": "78c36c1",
+ "fingerprint": "bc3a72be725d28d0",
  "sectors": [
   "synth",
   "tuning",
@@ -318,7 +319,7 @@
      "title": "The sound as a hexagon",
      "start": "hold; push synth; flick down; flick right",
      "begin": "Open the sound editor (Synth, Edit sound).",
-     "text": "The editor opens on a hexagon, just like the quick menu. Its six parts follow the sound from start to finish, clockwise from the top: **Wave**, **Layers**, **Filter**, **Amp**, **FX** and **Motion**. Push toward one and let go to open it. While you push, the middle shows a preview of that part.",
+     "text": "The editor opens on a hexagon, just like the quick menu. Its six parts follow the sound from start to finish, clockwise from the top: **Wave**, **Mixer**, **Filter**, **Amp**, **FX** and **Motion**. Push toward one and let go to open it. While you push, the middle shows a preview of that part.",
      "steps": [
       {
        "do": "Push toward Filter (down and to the right) and let go.",
@@ -516,9 +517,9 @@
     {
      "id": "editor-play",
      "title": "Play, then come back",
-     "start": "hold; push synth; flick down; flick right",
-     "begin": "Open the sound editor.",
-     "text": "Hold the stick button to go back to Performance and play with the stick bending pitch again. The editor stays open behind it: hold again and you are back where you were.",
+     "start": "hold; push synth; flick down; flick right; push filter",
+     "begin": "Open the sound editor and a part, such as Filter.",
+     "text": "Hold the stick button to go back to Performance and play with the stick bending pitch again. Your edit stays open: Synth shows **Edit sound** as *Resume*, and resuming takes you back to the page you left.",
      "steps": [
       {
        "do": "Hold the stick button.",
@@ -531,11 +532,51 @@
        "then": ""
       },
       {
-       "do": "Hold it again to return to the editor.",
-       "show": "hold",
+       "do": "Hold again for the quick menu, push toward Synth and flick down to Edit sound.",
+       "show": "hold; push synth; flick down",
+       "until": {
+        "page": "Synth",
+        "label": "Edit sound",
+        "value": "Resume"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right to resume where you were.",
+       "show": "flick right",
        "until": {
         "page": "SoundEdit",
-        "editor": "Hex"
+        "~editor": "Filter"
+       },
+       "hint": "",
+       "then": ""
+      }
+     ]
+    },
+    {
+     "id": "key-controls",
+     "title": "Shortcuts on the keys",
+     "start": "hold; push synth; flick down; flick right",
+     "begin": "Open the sound editor.",
+     "text": "While the editor is on screen, sixteen keys light up as shortcuts. The **flower** at the top left of the keys holds the six parts around a white centre: the upper-right key is Wave, then clockwise Mixer, Filter, Amp, FX and Motion. The centre opens the sound menu. The **top row** is a fader for the row you are on: each key sets an eighth of its range. These keys play no notes while the editor is on screen, and the stick still does everything they do. Turn them off with **Key controls** in the sound menu.",
+     "steps": [
+      {
+       "do": "Press the upper-right key of the flower to jump to Wave.",
+       "show": "key 11 200",
+       "until": {
+        "page": "SoundEdit",
+        "editor": "Wave"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press the white centre key for the sound menu.",
+       "show": "key 20 200",
+       "until": {
+        "page": "SoundEdit",
+        "editor": "Sound"
        },
        "hint": "",
        "then": ""
@@ -550,8 +591,8 @@
      "text": "Your changes are part of the sound that is playing as soon as you make them. To keep them for later, choose **Save sound** before you load another sound. **Close editor** ends editing and returns to Synth.",
      "steps": [
       {
-       "do": "Flick down to Close editor.",
-       "show": "flick down; flick down; flick down; flick down; flick down",
+       "do": "Flick down to Close editor, at the bottom.",
+       "show": "flick down; flick down; flick down; flick down; flick down; flick down",
        "until": {
         "label": "Close editor"
        },
@@ -1066,7 +1107,8 @@
     "Calibrate joystick": "Teaches the board where the stick rests and how far it reaches.",
     "Calibrate keys": "Measures every key at rest and fully pressed, so all of them respond alike.",
     "Save settings now": "Writes your settings at once, instead of a few seconds after the last change.",
-    "Scanner diagnostics": "Timing of the key scanner, for checking the board."
+    "Scanner diagnostics": "Timing of the key scanner, for checking the board.",
+    "Update firmware": "Gets the board ready for a firmware update from your computer: it shows what to do, then restarts as a USB drive to copy the update file onto."
    }
   },
   {
@@ -1098,6 +1140,7 @@
    "rows": {
     "Play": "Plays the idea with the sound, tuning and layout it was played with.",
     "Loop": "Plays it over and over.",
+    "Change sound": "Plays the idea with another sound: choose one from the sound browser.",
     "Recall setup": "Keeps the idea's sound, tuning, layout and scale after you leave the Sketchbook.",
     "Delete": "Deletes the idea. Flick right once to be asked, and again to delete."
    }
@@ -1234,7 +1277,7 @@
    "keys": [
     "Sound editor: Hex"
    ],
-   "text": "The sound editor's hexagon. Its six parts follow the sound, clockwise from the top: Wave, Layers, Filter, Amp, FX and Motion. Push toward a part and let go to open it. Click in the middle for the sound menu: Compare, Undo, Surprise me, Save sound, Start fresh and Close editor.",
+   "text": "The sound editor's hexagon. Its six parts follow the sound, clockwise from the top: Wave, Mixer, Filter, Amp, FX and Motion. Push toward a part and let go to open it. Click in the middle for the sound menu: Compare, Undo, Surprise me, Save sound, Start fresh, Key controls and Close editor. A hold goes back to Performance and leaves the edit open: Synth \u2192 Edit sound resumes it.",
    "rows": {}
   },
   {
@@ -1249,7 +1292,8 @@
     "Brightness": "How many harmonics play; lower is darker.",
     "Unison": "Several detuned copies of the sound, for width and richness.",
     "Pitch": "The oscillator's tuning against the note you play.",
-    "Alias guard": "Trades a little sparkle in the highest notes for a cleaner sound."
+    "Alias guard": "Trades a little sparkle in the highest notes for a cleaner sound.",
+    "Table": "Which wavetable plays: Basic Shapes or any table installed on the board."
    }
   },
   {
@@ -1281,7 +1325,7 @@
   },
   {
    "keys": [
-    "Sound editor: Layers"
+    "Sound editor: Mixer"
    ],
    "text": "The sound's layers and their levels. Click for the pad: sideways chooses a layer, up and down sets its level.",
    "rows": {
@@ -1292,7 +1336,7 @@
     "Attack": "A short sound at the start of each note, such as a click or a puff of air.",
     "Osc 2 setup": "Osc 2's shape and tuning.",
     "Sub setup": "The sub's shape and tuning.",
-    "Attack setup": "Which attack sound plays, and its pitch."
+    "Attack & noise": "The attack sound and the noise: which sound, its pitch and how it plays."
    }
   },
   {
@@ -1325,14 +1369,21 @@
   },
   {
    "keys": [
-    "Sound editor: Attack"
+    "Sound editor: Attack & noise"
    ],
-   "text": "A short sound at the start of each note.",
+   "text": "A short sound at the start of each note, and the noise layer.",
    "rows": {
-    "Attack": "Its level.",
-    "Sound": "Click, tonal pop, air puff, or a sample of your own from Sync.",
+    "Attack": "The attack's level.",
+    "Noise": "The noise's level.",
+    "Sound": "Click, tonal pop, air puff, or a recording installed from Sync.",
     "Pitch": "Transposes the attack sound.",
-    "Pitch mode": "Plays the attack at one pitch on every key, or follows the note."
+    "Key tracking": "Off plays the attack at one pitch on every key; On follows the note you play.",
+    "Start": "Where in the recording the attack starts.",
+    "Length": "How much of it plays.",
+    "Fade in": "A fade at its start.",
+    "Fade out": "A fade at its end.",
+    "Direction": "Forward or backward.",
+    "Gain": "Its level against the rest of the sound."
    }
   },
   {
@@ -1366,16 +1417,16 @@
    "keys": [
     "Sound editor: Body"
    ],
-   "text": "A resonant body that rings with the sound. Pad: Tune and Mix.",
+   "text": "A resonant body that rings with the sound. Pad: Pitch and Mix.",
    "rows": {
     "Body": "Off, bell, wood, or a body made in Sync.",
     "Mix": "How much of the body you hear against the plain sound.",
     "Level": "The body's own level.",
-    "Tune": "The body's pitch against the note.",
+    "Pitch": "The body's pitch against the note.",
     "Tuned": "How closely the body follows the note you play.",
     "Ring": "How long it rings.",
     "Air": "Breath and noise in the body.",
-    "Movement": "How the body moves when its tuning changes: sweep, snapped, crossfade or levels."
+    "Pitch move": "How the body moves when its pitch changes: sweep, snapped, crossfade or levels."
    }
   },
   {
@@ -1566,6 +1617,64 @@
   },
   {
    "keys": [
+    "Sound editor: Table"
+   ],
+   "text": "The wavetables on the board: Basic Shapes, then every table installed from Sync. Rest on one to hear it; flick right or click to keep it, flick left to go back to the one you had.",
+   "rows": {}
+  },
+  {
+   "keys": [
+    "Sound editor: Attack sound"
+   ],
+   "text": "The attack sounds: Click, Tonal pop, Air puff, then every recording installed from Sync. Rest on one to hear it; flick right or click to keep it, flick left to go back to the one you had.",
+   "rows": {}
+  },
+  {
+   "keys": [
+    "Sound editor: Connection"
+   ],
+   "text": "One motion: what it moves, from which source, and how. A click on a motion in the list switches it off and on, so you can hear the sound with and without it.",
+   "rows": {
+    "On": "Switches the motion on and off, keeping its depth.",
+    "Curve": "How the motion reads its source: Linear, or one of four curves drawn in Sync.",
+    "+ Add modifier": "Lets another source scale this motion, such as how firmly you press."
+   }
+  },
+  {
+   "keys": [
+    "Sound editor: Scaled by"
+   ],
+   "text": "Choose the source that scales the motion. Play, press or tilt and the editor picks it for you, as in Add motion. The new modifier starts at +50%.",
+   "rows": {
+    "Velocity": "How hard you strike the key.",
+    "Pressure": "How firmly you keep pressing.",
+    "Release": "How fast you let go.",
+    "X tilt": "Tilting the board left and right.",
+    "Y tilt": "Tilting the board toward and away from you.",
+    "Env 1": "The first envelope.",
+    "LFO 1": "The first LFO.",
+    "Env 2": "The second envelope.",
+    "LFO 2": "The second LFO.",
+    "Joystick": "The stick on Performance, up and down.",
+    "Expression": "An expression pedal.",
+    "Mod Spring": "A springy source that follows and overshoots how you play.",
+    "Key tracking": "The note you play."
+   }
+  },
+  {
+   "keys": [
+    "Sound editor: Modifier"
+   ],
+   "text": "A source that scales a motion: at + it opens the motion as the source rises, at \u2212 it closes it.",
+   "rows": {
+    "Source": "Which source it reads.",
+    "Curve": "How it reads it: Linear, or one of four curves drawn in Sync.",
+    "Depth": "How much it scales the motion.",
+    "Remove": "Takes the modifier away."
+   }
+  },
+  {
+   "keys": [
     "Sound editor: All motion"
    ],
    "text": "Every motion in the sound: which source moves which control, and how far. Flick right on one to change its depth; set it to zero to remove it.",
@@ -1595,7 +1704,8 @@
     "LFO 2": "The second LFO.",
     "Joystick": "The stick on Performance, up and down.",
     "Expression": "An expression pedal.",
-    "Mod Spring": "A springy source that follows and overshoots how you play."
+    "Mod Spring": "A springy source that follows and overshoots how you play.",
+    "Key tracking": "The note you play: higher notes move the control further."
    }
   },
   {
@@ -1608,6 +1718,7 @@
     "Undo": "Steps back one gesture at a time.",
     "Surprise me": "Nudges the sound in a new direction. One Undo brings it back.",
     "Save sound": "Saves the sound as a preset.",
+    "Key controls": "Lights sixteen keys as editor shortcuts while the editor is on screen: a flower of seven at the top left (the six parts around the sound menu) and the top row as a fader for the row in focus. On until you turn it off.",
     "Start fresh": "Returns every setting to a plain starting sound, keeping the table. One Undo brings it back.",
     "Close editor": "Ends editing and returns to Synth."
    }
@@ -1818,6 +1929,10 @@
      "label": "Scanner diagnostics",
      "value": "",
      "opens": "Diagnostics"
+    },
+    {
+     "label": "Update firmware",
+     "value": ""
     }
    ],
    "kind": "page"
@@ -1922,7 +2037,7 @@
     },
     {
      "gesture": "push layers",
-     "opens": "Sound editor: Layers"
+     "opens": "Sound editor: Mixer"
     },
     {
      "gesture": "push filter",
@@ -2173,6 +2288,11 @@
      "kind": "switch"
     },
     {
+     "label": "Change sound",
+     "value": "",
+     "opens": "PresetLibrary"
+    },
+    {
      "label": "Recall setup",
      "value": ""
     },
@@ -2259,14 +2379,19 @@
      "label": "Alias guard",
      "value": "100%",
      "kind": "value"
+    },
+    {
+     "label": "Table",
+     "value": "Basic Shapes",
+     "opens": "Sound editor: Table"
     }
    ],
    "kind": "page"
   },
   {
-   "key": "Sound editor: Layers",
+   "key": "Sound editor: Mixer",
    "page": "SoundEdit",
-   "title": "Layers",
+   "title": "Mixer",
    "path": "hold; push synth; flick down; flick right; push layers",
    "rows": [
     {
@@ -2306,9 +2431,9 @@
      "opens": "Sound editor: Sub"
     },
     {
-     "label": "Attack setup",
+     "label": "Attack & noise",
      "value": "\u25ba",
-     "opens": "Sound editor: Attack"
+     "opens": "Sound editor: Attack & noise"
     }
    ],
    "kind": "page"
@@ -2530,6 +2655,11 @@
      "value": ""
     },
     {
+     "label": "Key controls",
+     "value": "On",
+     "kind": "switch"
+    },
+    {
      "label": "Close editor",
      "value": "",
      "opens": "Synth"
@@ -2635,6 +2765,20 @@
    "kind": "page"
   },
   {
+   "key": "Sound editor: Table",
+   "page": "SoundEdit",
+   "title": "Table",
+   "path": "hold; push synth; flick down; flick right; push wave; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "Basic Shapes",
+     "value": "",
+     "opens": "Sound editor: Wave"
+    }
+   ],
+   "kind": "list"
+  },
+  {
    "key": "Sound editor: Control motion",
    "page": "SoundEdit",
    "title": "Position",
@@ -2643,7 +2787,8 @@
     {
      "label": "Pressure",
      "value": "+40%",
-     "kind": "value"
+     "kind": "value",
+     "opens": "Sound editor: Connection"
     },
     {
      "label": "+ Add motion",
@@ -2734,9 +2879,9 @@
    "kind": "page"
   },
   {
-   "key": "Sound editor: Attack",
+   "key": "Sound editor: Attack & noise",
    "page": "SoundEdit",
-   "title": "Attack",
+   "title": "Attack & noise",
    "path": "hold; push synth; flick down; flick right; push layers; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
    "rows": [
     {
@@ -2746,9 +2891,14 @@
      "opens": "Sound editor: Control motion"
     },
     {
+     "label": "Noise",
+     "value": "0%",
+     "kind": "value"
+    },
+    {
      "label": "Sound",
      "value": "Click",
-     "kind": "value"
+     "opens": "Sound editor: Attack sound"
     },
     {
      "label": "Pitch",
@@ -2756,8 +2906,38 @@
      "kind": "value"
     },
     {
-     "label": "Pitch mode",
-     "value": "Fixed",
+     "label": "Key tracking",
+     "value": "Off",
+     "kind": "value"
+    },
+    {
+     "label": "Start",
+     "value": "0%",
+     "kind": "value"
+    },
+    {
+     "label": "Length",
+     "value": "100%",
+     "kind": "value"
+    },
+    {
+     "label": "Fade in",
+     "value": "Off",
+     "kind": "value"
+    },
+    {
+     "label": "Fade out",
+     "value": "Off",
+     "kind": "value"
+    },
+    {
+     "label": "Direction",
+     "value": "Forward",
+     "kind": "value"
+    },
+    {
+     "label": "Gain",
+     "value": "0.00 dB",
      "kind": "value"
     }
    ],
@@ -2804,7 +2984,7 @@
      "kind": "value"
     },
     {
-     "label": "Tune",
+     "label": "Pitch",
      "value": "x1.00",
      "kind": "value"
     },
@@ -2824,7 +3004,7 @@
      "kind": "value"
     },
     {
-     "label": "Movement",
+     "label": "Pitch move",
      "value": "Sweep",
      "kind": "value"
     }
@@ -3318,7 +3498,8 @@
     {
      "label": "Press\u2192Position",
      "value": "+40%",
-     "kind": "value"
+     "kind": "value",
+     "opens": "Sound editor: Connection"
     }
    ],
    "kind": "list"
@@ -3346,7 +3527,8 @@
     {
      "label": "Velocity",
      "value": "",
-     "kind": "value"
+     "kind": "value",
+     "opens": "Sound editor: Connection"
     },
     {
      "label": "Pressure",
@@ -3402,6 +3584,163 @@
      "label": "Mod Spring",
      "value": "",
      "kind": "value"
+    },
+    {
+     "label": "Key tracking",
+     "value": "",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Connection",
+   "page": "SoundEdit",
+   "title": "Press\u2192Position",
+   "path": "hold; push synth; flick down; flick right; push wave; flick right; flick right; flick right; flick right",
+   "rows": [
+    {
+     "label": "On",
+     "value": "On",
+     "kind": "switch"
+    },
+    {
+     "label": "Curve",
+     "value": "Linear",
+     "kind": "value"
+    },
+    {
+     "label": "+ Add modifier",
+     "value": "",
+     "opens": "Sound editor: Scaled by"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Attack sound",
+   "page": "SoundEdit",
+   "title": "Attack sound",
+   "path": "hold; push synth; flick down; flick right; push layers; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "Click",
+     "value": "",
+     "opens": "Sound editor: Attack & noise"
+    },
+    {
+     "label": "Tonal pop",
+     "value": "",
+     "opens": "Sound editor: Attack & noise"
+    },
+    {
+     "label": "Air puff",
+     "value": "",
+     "opens": "Sound editor: Attack & noise"
+    }
+   ],
+   "kind": "list"
+  },
+  {
+   "key": "Sound editor: Scaled by",
+   "page": "SoundEdit",
+   "title": "Press\u2192Position",
+   "path": "hold; push synth; flick down; flick right; push wave; flick right; flick right; flick right; flick right; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "Velocity",
+     "value": "",
+     "kind": "value",
+     "opens": "Sound editor: Modifier"
+    },
+    {
+     "label": "Pressure",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Release",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "X tilt",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Y tilt",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Env 1",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "LFO 1",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Env 2",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "LFO 2",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Joystick",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Expression",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Mod Spring",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Key tracking",
+     "value": "",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Modifier",
+   "page": "SoundEdit",
+   "title": "x Velocity",
+   "path": "hold; push synth; flick down; flick right; push wave; flick right; flick right; flick right; flick right; flick down; flick down; flick right; flick right; flick right",
+   "rows": [
+    {
+     "label": "Source",
+     "value": "Velocity",
+     "kind": "value"
+    },
+    {
+     "label": "Curve",
+     "value": "Linear",
+     "kind": "value"
+    },
+    {
+     "label": "Depth",
+     "value": "+50%",
+     "kind": "value"
+    },
+    {
+     "label": "Remove",
+     "value": "",
+     "opens": "Sound editor: Connection"
     }
    ],
    "kind": "page"
