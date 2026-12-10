@@ -176,9 +176,11 @@ heartbeat or timeout after entry; abandoned browsers require encoder hold.
 The Manual tab teaches the HexBoard Advanced's on-device controls, with or
 without a board. Its board is the Advanced firmware's own menu, sound editor
 and screen renderer compiled to WebAssembly (`manual/generated/simulator.mjs`,
-loaded only when the tab opens). It plays no sound. Drag the stick or use the
-arrow keys; the Press stick button or Space clicks, and a press held for half a
-second is a hold. Show me plays the current step from where it begins.
+loaded only when the tab opens). It plays no sound. Its keys light as the
+board's LEDs would, from the firmware's own content and LED code and a new
+board's factory tunings, layouts and scales. Drag the stick or use the arrow
+keys (two together for a diagonal; letting go of either centres the stick); the
+Press stick button or Space clicks, and a press held for half a second is a hold. Show me plays the current step from where it begins.
 
 With a HexBoard Advanced connected, *Follow along on my HexBoard* polls the
 board's menu position (`0x5a`/`0x5b`, about every 150 ms) and ticks each step

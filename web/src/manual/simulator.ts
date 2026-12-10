@@ -40,6 +40,8 @@ export class HexBoardSimulator {
   // The stick as the board feels it now, demonstrations included.
   stickState(): { x: number; y: number; pressed: boolean } { return { x: this.m._sim_stick_x(), y: this.m._sim_stick_y(), pressed: this.m._sim_stick_pressed() !== 0 }; }
   get keyDown(): number { return this.m._sim_key_down(); }
+  // The 133 key LEDs as the board drives them: red, green, blue per key in linear 16-bit light.
+  leds(): Uint16Array { const at = this.m._sim_leds() >> 1; return this.m.HEAPU16.subarray(at, at + 133 * 3); }
   where(): MenuWhere {
     const at = this.m._sim_where();
     return decodeWhere(this.m.HEAPU8.subarray(at, at + 200));

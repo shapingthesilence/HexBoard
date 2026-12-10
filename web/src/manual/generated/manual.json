@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "9faa489",
+ "firmware": "2f4eda6",
  "sectors": [
   "synth",
   "tuning",
@@ -728,7 +728,7 @@
        "show": "flick down; wait 300",
        "until": {
         "title": "Tuning",
-        "~label": "19-EDO",
+        "~label": "12 TET 34 ZPI",
         "chosen": "no"
        },
        "hint": "",
@@ -739,7 +739,7 @@
        "show": "flick right",
        "until": {
         "title": "Tuning",
-        "~label": "19-EDO",
+        "~label": "12 TET 34 ZPI",
         "chosen": "yes"
        },
        "hint": "",
@@ -750,7 +750,7 @@
        "show": "flick up; flick right",
        "until": {
         "title": "Tuning",
-        "~label": "12-EDO",
+        "~label": "12 EDO (Normal)",
         "chosen": "yes"
        },
        "hint": "",
@@ -770,7 +770,7 @@
        "show": "flick down; wait 300",
        "until": {
         "title": "Layout",
-        "~label": "Harmonic table",
+        "~label": "Harmonic Table",
         "chosen": "no"
        },
        "hint": "",
@@ -1712,15 +1712,15 @@
    "path": "hold; push tuning",
    "rows": [
     {
-     "label": "12-EDO",
+     "label": "12 EDO (Normal)",
      "value": ""
     },
     {
-     "label": "19-EDO",
+     "label": "12 TET 34 ZPI",
      "value": ""
     },
     {
-     "label": "24-EDO",
+     "label": "17 EDO",
      "value": ""
     }
    ],
@@ -1737,11 +1737,11 @@
      "value": ""
     },
     {
-     "label": "Harmonic table",
+     "label": "Harmonic Table",
      "value": ""
     },
     {
-     "label": "Bosanquet",
+     "label": "Gerhard",
      "value": ""
     }
    ],
@@ -1764,7 +1764,7 @@
      "kind": "switch"
     },
     {
-     "label": "Major",
+     "label": "All Notes",
      "value": ""
     }
    ],
@@ -1855,7 +1855,7 @@
     },
     {
      "label": "Test pattern",
-     "value": "Rainbow",
+     "value": "Off",
      "kind": "value"
     }
    ],

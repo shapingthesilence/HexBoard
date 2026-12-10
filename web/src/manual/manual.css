@@ -60,7 +60,8 @@
 .manualStickButton { font-size: 0.8rem; padding: 4px 10px; touch-action: none; }
 .manualStickHint { margin: 0; color: #aab4bf; font-size: 0.7rem; text-align: center; line-height: 1.3; }
 .manualKeys { display: block; width: 100%; max-width: 330px; margin: 14px auto 0; touch-action: none; }
-.manualKeys polygon { stroke: rgba(0,0,0,0.5); stroke-width: 2; cursor: pointer; }
+.manualKeys polygon { fill: #000; stroke: #2b3036; stroke-width: 2; cursor: pointer; }
+.manualKeys polygon[data-held="true"] { stroke: rgba(255,255,255,0.8); }
 
 .manualText h2 { margin: 2px 0 8px; }
 .manualText .eyebrow { margin: 0; }

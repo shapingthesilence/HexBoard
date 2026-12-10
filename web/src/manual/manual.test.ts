@@ -31,6 +31,34 @@ describe("menu reports", () => {
   });
 });
 
+describe("the simulated keys", () => {
+  const settle = (sim: HexBoardSimulator, script: string) => { sim.fastForward(script); sim.step(300); };
+  const total = (leds: Uint16Array) => leds.reduce((sum, v) => sum + v, 0);
+  it("light as the board's LEDs: power, brightness, content and playing", async () => {
+    const sim = await HexBoardSimulator.create();
+    settle(sim, "");
+    const resting = Array.from(sim.leds());
+    expect(total(sim.leds())).toBeGreaterThan(0);
+    // A played key glows above the resting level.
+    sim.key(60, true); sim.step(120);
+    const glowing = sim.leds();
+    expect(glowing[180] + glowing[181] + glowing[182]).toBeGreaterThan(resting[180] + resting[181] + resting[182]);
+    sim.key(60, false); sim.step(2000);
+    // Brightness changes the light; LED power off darkens every key.
+    settle(sim, "hold; push colors; flick down; flick right; flick up; flick up; flick up");
+    expect(total(sim.leds())).toBeGreaterThan(total(Uint16Array.from(resting)));
+    settle(sim, "flick left; flick up; flick right");
+    expect(sim.where().value).toBe("Off");
+    expect(total(sim.leds())).toBe(0);
+    // Resting on another layout recolours the keys before it is chosen.
+    const sim2 = await HexBoardSimulator.create();
+    settle(sim2, "hold; push layout");
+    const before = Array.from(sim2.leds());
+    settle(sim2, "flick down; wait 300");
+    expect(Array.from(sim2.leds())).not.toEqual(before);
+  });
+});
+
 describe("the manual on the simulated HexBoard", () => {
   it("covers the outline it was generated with", () => {
     for (const page of manual.outline) expect(manual.reference.some(entry => entry.keys.includes(page.key)), page.key).toBe(true);

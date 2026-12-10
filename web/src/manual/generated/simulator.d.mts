@@ -4,7 +4,7 @@ export interface SimulatorModule {
   _sim_begin(): void; _sim_step(ms: number): void; _sim_stick(x: number, y: number, pressed: number): void;
   _sim_key(key: number, down: number): void; _sim_play(script: number): number; _sim_busy(): number;
   _sim_frame(): number; _sim_frame_serial(): number; _sim_now(): number; _sim_where(): number;
-  _sim_stick_x(): number; _sim_stick_y(): number; _sim_stick_pressed(): number; _sim_key_down(): number;
+  _sim_stick_x(): number; _sim_stick_y(): number; _sim_stick_pressed(): number; _sim_key_down(): number; _sim_leds(): number;
   _malloc(bytes: number): number; _free(pointer: number): void;
   stringToUTF8(text: string, pointer: number, bytes: number): void; lengthBytesUTF8(text: string): number;
 }

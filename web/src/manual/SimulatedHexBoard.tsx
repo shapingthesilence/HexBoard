@@ -3,6 +3,12 @@ import { advancedNoteSurface } from "../midi/boardContext.ts";
 import { HexBoardSimulator, STICK_FULL } from "./simulator.ts";
 import type { MenuWhere } from "./where.ts";
 
+// LED light is linear; the screen expects sRGB.
+function screen(linear16: number): number {
+  const v = linear16 / 65535;
+  return Math.round(255 * (v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055));
+}
+
 // Pointer capture keeps a drag or a held press while the pointer wanders; it is optional.
 function capture(event: PointerEvent) { try { (event.currentTarget as Element).setPointerCapture(event.pointerId); } catch { /* Not an active pointer. */ } }
 function release(event: PointerEvent) { try { (event.currentTarget as Element).releasePointerCapture(event.pointerId); } catch { /* Already released. */ } }
@@ -16,6 +22,7 @@ export function SimulatedHexBoard({ sim, onWhere, dimmed = false }: { sim: HexBo
   const drag = useRef<{ pointer: number; left: number; top: number; radius: number } | null>(null);
   const arrows = useRef(new Set<string>());
   const [held, setHeld] = useState(-1);
+  const keys = useRef<Array<SVGPolygonElement | null>>([]);
   const callback = useRef(onWhere);
   callback.current = onWhere;
 
@@ -36,6 +43,14 @@ export function SimulatedHexBoard({ sim, onWhere, dimmed = false }: { sim: HexBo
         knob.current.dataset.pressed = String(stick.pressed);
       }
       setHeld(sim.keyDown);
+      // The keys light as the board's LEDs would: content colours, animation, brightness and power.
+      const leds = sim.leds();
+      for (let i = 0; i < keys.current.length; i++) {
+        const key = keys.current[i];
+        if (!key) continue;
+        const fill = `rgb(${screen(leds[i * 3])},${screen(leds[i * 3 + 1])},${screen(leds[i * 3 + 2])})`;
+        if (key.dataset.fill !== fill) { key.dataset.fill = fill; key.style.fill = fill; }
+      }
       frame = requestAnimationFrame(tick);
     };
     frame = requestAnimationFrame(tick);
@@ -63,7 +78,9 @@ export function SimulatedHexBoard({ sim, onWhere, dimmed = false }: { sim: HexBo
     else if (event.key === " " || event.key === "Enter") { event.preventDefault(); if (!event.repeat) { input.current.pressed = true; send(); } }
   };
   const keyUp = (event: KeyboardEvent) => {
-    if (event.key.startsWith("Arrow")) { arrows.current.delete(event.key); arrowStick(); }
+    // Letting go of any arrow lets go of the stick: two arrows reach the diagonals, and
+    // releasing them a moment apart cannot slide the choice to a neighbour.
+    if (event.key.startsWith("Arrow")) { arrows.current.clear(); arrowStick(); }
     else if (event.key === " " || event.key === "Enter") { input.current.pressed = false; send(); }
   };
   const press = (pressed: boolean) => { input.current.pressed = pressed; send(); };
@@ -91,13 +108,13 @@ export function SimulatedHexBoard({ sim, onWhere, dimmed = false }: { sim: HexBo
           onPointerUp={() => press(false)} onPointerCancel={() => press(false)}>
           Press stick
         </button>
-        <p className="manualStickHint">Drag the stick, or use the arrow keys. Press the button (or Space) to click, and keep it down to hold.</p>
+        <p className="manualStickHint">Drag the stick, or use the arrow keys (two together for a diagonal). Press the button (or Space) to click; keep it down to hold.</p>
       </div>
     </div>
     <svg className="manualKeys" viewBox="0 0 500 590" aria-label="Keys">
       {advancedNoteSurface.map(k => <polygon key={k.hallKey} transform={`translate(${25 + k.coordCol * 25} ${24 + k.row * 42})`}
         points="0,-26 23,-13 23,13 0,26 -23,13 -23,-13" data-held={held === k.hallKey}
-        style={{ fill: `hsl(${(k.hallKey * 47) % 360} 55% ${held === k.hallKey ? 78 : 46}%)` }}
+        ref={element => { keys.current[k.hallKey] = element; }}
         onPointerDown={event => { if (!sim) return; capture(event); sim.key(k.hallKey, true); }}
         onPointerUp={() => sim?.key(k.hallKey, false)} onPointerCancel={() => sim?.key(k.hallKey, false)} />)}
     </svg>
