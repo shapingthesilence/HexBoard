@@ -1,0 +1,3410 @@
+{
+ "format": 1,
+ "firmware": "9faa489",
+ "sectors": [
+  "synth",
+  "tuning",
+  "layout",
+  "scale",
+  "setup",
+  "colors"
+ ],
+ "parts": [
+  "wave",
+  "layers",
+  "filter",
+  "amp",
+  "fx",
+  "motion"
+ ],
+ "pages": [
+  "Performance",
+  "Quick",
+  "Content",
+  "Settings",
+  "Diagnostics",
+  "Lights",
+  "Midi",
+  "Expression",
+  "Arpeggiator",
+  "Calibration",
+  "JoystickCalibration",
+  "Pedal",
+  "Synth",
+  "Presets",
+  "SavePreset",
+  "ConfirmPreset",
+  "Metronome",
+  "PresetEngines",
+  "PresetFolders",
+  "ContentFolders",
+  "SamplerInstruments",
+  "SamplerFolders",
+  "PresetFavorites",
+  "PresetLibrary",
+  "PresetAll",
+  "PresetLibraryFolder",
+  "StickCheck",
+  "Power",
+  "Sketchbook",
+  "SketchIdea",
+  "SoundEdit"
+ ],
+ "flags": {
+  "editing": 1,
+  "editor-open": 2,
+  "pad": 4,
+  "comparing": 8,
+  "holding": 16,
+  "card": 32,
+  "chosen": 64
+ },
+ "chapters": [
+  {
+   "id": "first-steps",
+   "title": "First steps",
+   "summary": "Play, open the menu, and find your way around with the stick.",
+   "lessons": [
+    {
+     "id": "meet",
+     "title": "Meet your HexBoard",
+     "start": "",
+     "begin": "",
+     "text": "The HexBoard Advanced has three things you use all the time:\n\n- **The keys.** 133 hexagonal keys, each lit in its own colour. They feel how hard and how fast you strike, and how firmly you keep pressing.\n- **The stick**, beside the screen. It moves in every direction and it is also a button: press straight down on it.\n- **The screen** above the keys, which shows where you are in the menu.\n\nOn the side, the **rocker** sets the volume (press it to mute) and the **power button** turns the board on and off on battery: hold it for half a second to start, two seconds to turn off.\n\nWhen the board starts, the screen shows **Performance**: the sound, tuning and layout you are playing. Just play. On this page the stick bends the pitch (left and right, two semitones each way) and adds modulation (up and down).",
+     "steps": []
+    },
+    {
+     "id": "open-menu",
+     "title": "Open the menu",
+     "start": "",
+     "begin": "",
+     "text": "Everything else lives in the **quick menu**, a hexagon of six places. You open it the same way from anywhere: hold the stick button down for half a second.",
+     "steps": [
+      {
+       "do": "Hold the stick button for half a second, then let go.",
+       "show": "hold",
+       "until": {
+        "page": "Quick"
+       },
+       "hint": "Press straight down without pushing the stick sideways, and keep it down until the hexagon appears.",
+       "then": ""
+      },
+      {
+       "do": "Hold it again to go back to Performance.",
+       "show": "hold",
+       "until": {
+        "page": "Performance"
+       },
+       "hint": "",
+       "then": "A hold always takes you back to playing, wherever you are in the menu."
+      }
+     ]
+    },
+    {
+     "id": "quick-menu",
+     "title": "Choose a place",
+     "start": "hold",
+     "begin": "Open the quick menu (hold the stick button).",
+     "text": "The six places sit around the hexagon, clockwise from the top: **Synth**, **Tuning**, **Layout**, **Scale**, **Setup** and **Colors**. Push the stick toward one, past halfway, then let go: it opens when the stick springs back.",
+     "steps": [
+      {
+       "do": "Push the stick up, toward Synth, and let go.",
+       "show": "push synth",
+       "until": {
+        "page": "Synth"
+       },
+       "hint": "Push firmly (past halfway) and then let the stick spring back to the middle.",
+       "then": ""
+      },
+      {
+       "do": "Flick the stick left to step back to the hexagon.",
+       "show": "flick left",
+       "until": {
+        "page": "Quick"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Push toward Layout, down and to the right, and let go.",
+       "show": "push layout",
+       "until": {
+        "page": "ContentFolders",
+        "title": "Layout"
+       },
+       "hint": "",
+       "then": "The keys show each layout as you move through the list. Flick left to leave it unchanged."
+      }
+     ]
+    },
+    {
+     "id": "lists",
+     "title": "Move through a list",
+     "start": "hold; push setup",
+     "begin": "Open Setup from the quick menu (lower left of the hexagon).",
+     "text": "Most pages are lists. **Flick** the stick up or down to move the highlight: a quick push and let go. Hold it there to keep moving. **Flick right** opens the highlighted row, and **flick left** steps back.",
+     "steps": [
+      {
+       "do": "Flick down once to highlight MIDI.",
+       "show": "flick down",
+       "until": {
+        "page": "Settings",
+        "label": "MIDI"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right to open it.",
+       "show": "flick right",
+       "until": {
+        "page": "Midi"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick left to come back.",
+       "show": "flick left",
+       "until": {
+        "page": "Settings"
+       },
+       "hint": "",
+       "then": ""
+      }
+     ]
+    },
+    {
+     "id": "values",
+     "title": "Change a value",
+     "start": "hold; push setup",
+     "begin": "Open Setup from the quick menu.",
+     "text": "Rows with a value on the right change in place. Flick right to start editing: the value gets a white box. Then flick up to raise it and down to lower it, one step per flick (hold the stick there to keep going), and flick left when you are done.",
+     "steps": [
+      {
+       "do": "Flick down to Stick dead zone.",
+       "show": "flick down; flick down; flick down; flick down",
+       "until": {
+        "label": "Stick dead zone"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right to edit it.",
+       "show": "flick right",
+       "until": {
+        "label": "Stick dead zone",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick up or down to change it. Either way works: at the end of its range it only goes the other way.",
+       "show": "flick up",
+       "until": {
+        "label": "Stick dead zone",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Set it where you want it, then flick left to finish.",
+       "show": "flick down; flick left",
+       "until": {
+        "label": "Stick dead zone",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": "Settings save themselves a few seconds after you stop changing them."
+      }
+     ]
+    },
+    {
+     "id": "switches",
+     "title": "Switch something on and off",
+     "start": "hold; push colors",
+     "begin": "Open Colors from the quick menu (upper left of the hexagon).",
+     "text": "Rows that are simply on or off flip with one flick right: no editing needed.",
+     "steps": [
+      {
+       "do": "Flick right on LED power to switch the key lights off (or on, if they were off).",
+       "show": "flick right",
+       "until": {
+        "label": "LED power",
+        "~value": "Off"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right again to switch them back.",
+       "show": "flick right",
+       "until": {
+        "label": "LED power",
+        "~value": "On"
+       },
+       "hint": "",
+       "then": ""
+      }
+     ]
+    },
+    {
+     "id": "keep-idea",
+     "title": "Keep an idea",
+     "start": "",
+     "begin": "",
+     "text": "The HexBoard is always listening. When you play something you like, you do not need to have pressed record: **double-click** the stick button on Performance and the last thing you played is kept in the **Sketchbook**, with a name.",
+     "steps": [
+      {
+       "do": "Play something, then double-click the stick button.",
+       "show": "key 60 400; wait 200; double",
+       "until": {
+        "card": "yes"
+       },
+       "hint": "Two quick presses, one after the other.",
+       "then": ""
+      },
+      {
+       "do": "Flick right on the card to open the idea.",
+       "show": "flick right",
+       "until": {
+        "page": "SketchIdea"
+       },
+       "hint": "",
+       "then": "Find every idea later from the middle of the quick menu: open it and click without pushing anywhere."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sound-editor",
+   "title": "Shape a sound",
+   "summary": "Change the Wavetable sound that is playing, with your keys still live.",
+   "lessons": [
+    {
+     "id": "open-editor",
+     "title": "Open the sound editor",
+     "start": "hold; push synth",
+     "begin": "Play a Wavetable sound, then open Synth from the quick menu.",
+     "text": "The sound editor works on the Wavetable sound you are playing. Every change is heard straight away, so keep playing while you edit.",
+     "steps": [
+      {
+       "do": "Flick down to Edit sound.",
+       "show": "flick down",
+       "until": {
+        "page": "Synth",
+        "label": "Edit sound"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right to open the editor.",
+       "show": "flick right",
+       "until": {
+        "editor": "Hex"
+       },
+       "hint": "",
+       "then": "If the row says *Wavetable sounds only*, choose a Wavetable sound under Synth presets first."
+      }
+     ]
+    },
+    {
+     "id": "editor-hexagon",
+     "title": "The sound as a hexagon",
+     "start": "hold; push synth; flick down; flick right",
+     "begin": "Open the sound editor (Synth, Edit sound).",
+     "text": "The editor opens on a hexagon, just like the quick menu. Its six parts follow the sound from start to finish, clockwise from the top: **Wave**, **Layers**, **Filter**, **Amp**, **FX** and **Motion**. Push toward one and let go to open it. While you push, the middle shows a preview of that part.",
+     "steps": [
+      {
+       "do": "Push toward Filter (down and to the right) and let go.",
+       "show": "push filter",
+       "until": {
+        "editor": "Filter"
+       },
+       "hint": "Push past halfway, then let the stick spring back.",
+       "then": ""
+      },
+      {
+       "do": "Flick left to return to the hexagon.",
+       "show": "flick left",
+       "until": {
+        "editor": "Hex"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Push up, toward Wave.",
+       "show": "push wave",
+       "until": {
+        "editor": "Wave"
+       },
+       "hint": "",
+       "then": "Each part is one screen: a live picture with its rows underneath."
+      }
+     ]
+    },
+    {
+     "id": "editor-values",
+     "title": "Change a value",
+     "start": "hold; push synth; flick down; flick right; push filter",
+     "begin": "Open the Filter part of the sound editor.",
+     "text": "Flick right on a row to hold its value. Then lean the stick up to raise it or down to lower it. A quick tap moves it one small step, a light lean creeps, and a full push sweeps the whole range in about a second.",
+     "steps": [
+      {
+       "do": "Flick right on Cutoff to hold it.",
+       "show": "flick right",
+       "until": {
+        "label": "Cutoff",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Lean down for a moment and listen to the sound close in, then lean up to open it again.",
+       "show": "lean down 400; lean up 300",
+       "until": {
+        "label": "Cutoff",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick left to let go of the value.",
+       "show": "flick left",
+       "until": {
+        "label": "Cutoff",
+        "editing": "no",
+        "editor": "Filter"
+       },
+       "hint": "",
+       "then": ""
+      }
+     ]
+    },
+    {
+     "id": "pad",
+     "title": "The pad",
+     "start": "hold; push synth; flick down; flick right; push filter",
+     "begin": "Open the Filter part of the sound editor.",
+     "text": "Every part has a **pad** for its two main controls. Click the stick (a short press) and the picture fills the screen: now the stick moves both at once, Cutoff across and Resonance up and down. The values stay where you leave them.",
+     "steps": [
+      {
+       "do": "Click the stick to grab the pad, then move it around and listen.",
+       "show": "click; stick 1200 -900 600",
+       "until": {
+        "pad": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Click again to let go.",
+       "show": "click",
+       "until": {
+        "pad": "no",
+        "editor": "Filter"
+       },
+       "hint": "",
+       "then": ""
+      }
+     ]
+    },
+    {
+     "id": "motion",
+     "title": "Add motion",
+     "start": "hold; push synth; flick down; flick right; push filter",
+     "begin": "Open the Filter part of the sound editor.",
+     "text": "Anything you can set, you can also make move: with how hard you strike, how firmly you press, how you tilt the board, or with an envelope or LFO. Hold a value, then flick right once more to see what moves it.",
+     "steps": [
+      {
+       "do": "Flick right twice: once to hold Cutoff, once to see its motion.",
+       "show": "flick right; flick right",
+       "until": {
+        "editor": "Control motion"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick down to Add motion and open it.",
+       "show": "flick down; flick right",
+       "until": {
+        "editor": "Add motion"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick down a couple of rows: every source here has a live meter.",
+       "show": "flick down; flick down",
+       "until": {
+        "editor": "Add motion",
+        "label": "Release"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Let go of the stick, wait a moment, then strike a key. The editor jumps to Velocity, because that is what you just moved.",
+       "show": "wait 1500; key 60 300",
+       "until": {
+        "editor": "Add motion",
+        "label": "Velocity"
+       },
+       "hint": "The editor ignores your playing for a second and a half after you move the highlight yourself.",
+       "then": ""
+      },
+      {
+       "do": "Flick right to add it. The new motion starts at +25%; lean to set it.",
+       "show": "flick right",
+       "until": {
+        "editor": "Control motion",
+        "label": "Velocity",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": "Lean the depth back to zero to remove a motion again."
+      }
+     ]
+    },
+    {
+     "id": "sound-menu",
+     "title": "Compare and undo",
+     "start": "hold; push synth; flick down; flick right",
+     "begin": "Open the sound editor and make a change or two.",
+     "text": "Click at the middle of the hexagon (without pushing) for the **sound menu**: Compare, Undo, Surprise me, Save sound, Start fresh and Close editor.",
+     "steps": [
+      {
+       "do": "Click the stick on the hexagon.",
+       "show": "click",
+       "until": {
+        "editor": "Sound"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right on Compare to hear the sound as it was when you opened the editor.",
+       "show": "flick right; wait 800",
+       "until": {
+        "label": "Compare",
+        "value": "As opened"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right again to come back to your edits.",
+       "show": "flick right; wait 800",
+       "until": {
+        "label": "Compare",
+        "value": "Edited"
+       },
+       "hint": "",
+       "then": "Undo steps back one gesture at a time, and Surprise me nudges the sound in a new direction."
+      }
+     ]
+    },
+    {
+     "id": "editor-play",
+     "title": "Play, then come back",
+     "start": "hold; push synth; flick down; flick right",
+     "begin": "Open the sound editor.",
+     "text": "Hold the stick button to go back to Performance and play with the stick bending pitch again. The editor stays open behind it: hold again and you are back where you were.",
+     "steps": [
+      {
+       "do": "Hold the stick button.",
+       "show": "hold",
+       "until": {
+        "page": "Performance",
+        "editor-open": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Hold it again to return to the editor.",
+       "show": "hold",
+       "until": {
+        "page": "SoundEdit",
+        "editor": "Hex"
+       },
+       "hint": "",
+       "then": ""
+      }
+     ]
+    },
+    {
+     "id": "close-editor",
+     "title": "Close the editor",
+     "start": "hold; push synth; flick down; flick right; click",
+     "begin": "Open the sound menu (click at the middle of the editor's hexagon).",
+     "text": "Your changes are part of the sound that is playing as soon as you make them. To keep them for later, choose **Save sound** before you load another sound. **Close editor** ends editing and returns to Synth.",
+     "steps": [
+      {
+       "do": "Flick down to Close editor.",
+       "show": "flick down; flick down; flick down; flick down; flick down",
+       "until": {
+        "label": "Close editor"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right to close it.",
+       "show": "flick right",
+       "until": {
+        "page": "Synth",
+        "editor-open": "no"
+       },
+       "hint": "",
+       "then": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sounds",
+   "title": "Choose and keep sounds",
+   "summary": "Find a sound, save your own, and let the arpeggiator play along.",
+   "lessons": [
+    {
+     "id": "browse-sounds",
+     "title": "Browse the sounds",
+     "start": "hold; push synth",
+     "begin": "Open Synth from the quick menu.",
+     "text": "**Synth presets** holds every sound on the board: your favorites first, then all presets, then folders. You hear each sound as soon as you rest on it, so you can play a few notes before you decide. Organize names, folders and favorites in Sync.",
+     "steps": [
+      {
+       "do": "Flick right on Synth presets.",
+       "show": "flick right",
+       "until": {
+        "page": "PresetLibrary"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right to open Favorites.",
+       "show": "flick right",
+       "until": {
+        "page": "PresetFavorites"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick down to the next sound and play a few notes: you are hearing it already.",
+       "show": "flick down; wait 400",
+       "until": {
+        "page": "PresetFavorites",
+        "chosen": "no"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right to choose it.",
+       "show": "flick right; wait 800",
+       "until": {
+        "page": "PresetFavorites",
+        "chosen": "yes"
+       },
+       "hint": "",
+       "then": "The check mark shows the sound in use. If you leave without choosing, your old sound comes back."
+      }
+     ]
+    },
+    {
+     "id": "save-sound",
+     "title": "Save a sound",
+     "start": "hold; push synth",
+     "begin": "Open Synth from the quick menu.",
+     "text": "Changes you make to a sound, on the board or in Sync, last until you load another one. To keep them, save the sound as a preset.",
+     "steps": [
+      {
+       "do": "Flick down to Save synth preset and flick right.",
+       "show": "flick down; flick down; flick right",
+       "until": {
+        "page": "PresetEngines"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "The engine that is playing is already highlighted. Flick right to choose it.",
+       "show": "flick right",
+       "until": {
+        "page": "PresetFolders"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right on a saved sound to replace it. The board asks first.",
+       "show": "flick right",
+       "until": {
+        "page": "ConfirmPreset"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick left to keep the old sound after all.",
+       "show": "flick left",
+       "until": {
+        "page": "PresetFolders"
+       },
+       "hint": "",
+       "then": "To add a new preset instead, scroll to Save new preset at the end of the list."
+      }
+     ]
+    },
+    {
+     "id": "arpeggiator",
+     "title": "Let the arpeggiator play",
+     "start": "hold; push synth",
+     "begin": "Open Synth from the quick menu.",
+     "text": "The arpeggiator plays the keys you hold as a pattern. Its tempo is shared with the metronome.",
+     "steps": [
+      {
+       "do": "Flick down to Arpeggiator and open it.",
+       "show": "flick down; flick down; flick down; flick right",
+       "until": {
+        "page": "Arpeggiator"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right on Enabled to switch it on (or off, if it was on), then hold a few keys.",
+       "show": "flick right",
+       "until": {
+        "page": "Arpeggiator",
+        "label": "Enabled",
+        "~value": "On"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right again to switch it back.",
+       "show": "flick right",
+       "until": {
+        "page": "Arpeggiator",
+        "label": "Enabled",
+        "~value": "Off"
+       },
+       "hint": "",
+       "then": "Turn on Hold to keep the pattern going after you let go of the keys."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "tuning-layout-scale",
+   "title": "Tuning, layout and scale",
+   "summary": "Try other tunings and layouts on the keys, and set the key and scale.",
+   "lessons": [
+    {
+     "id": "tuning",
+     "title": "Try a tuning",
+     "start": "hold; push tuning",
+     "begin": "Open Tuning from the quick menu (upper right of the hexagon).",
+     "text": "A tuning decides the pitch of every note: 12 equal steps per octave like a piano, or something else entirely. Move through the list and rest on a tuning: the keys change to it straight away, so you can play it before you choose it.",
+     "steps": [
+      {
+       "do": "Flick down to the next tuning and let the stick rest. Play a few notes.",
+       "show": "flick down; wait 300",
+       "until": {
+        "title": "Tuning",
+        "~label": "19-EDO",
+        "chosen": "no"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right to choose it.",
+       "show": "flick right",
+       "until": {
+        "title": "Tuning",
+        "~label": "19-EDO",
+        "chosen": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick back up to the tuning you had and flick right to choose it again.",
+       "show": "flick up; flick right",
+       "until": {
+        "title": "Tuning",
+        "~label": "12-EDO",
+        "chosen": "yes"
+       },
+       "hint": "",
+       "then": "Make your own tunings in Sync's Tunings & Layouts."
+      }
+     ]
+    },
+    {
+     "id": "layout",
+     "title": "Look at a layout",
+     "start": "hold; push layout",
+     "begin": "Open Layout from the quick menu (lower right of the hexagon).",
+     "text": "A layout arranges the notes on the keys. The colours on the keys follow the layout you rest on.",
+     "steps": [
+      {
+       "do": "Flick down to the next layout and look at the keys.",
+       "show": "flick down; wait 300",
+       "until": {
+        "title": "Layout",
+        "~label": "Harmonic table",
+        "chosen": "no"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick left to leave without choosing it.",
+       "show": "flick left",
+       "until": {
+        "page": "Quick"
+       },
+       "hint": "",
+       "then": "Leaving the list without a flick right always puts back the layout you had."
+      }
+     ]
+    },
+    {
+     "id": "key-and-scale",
+     "title": "Set the key and scale",
+     "start": "hold; push scale",
+     "begin": "Open Scale from the quick menu (bottom of the hexagon).",
+     "text": "The keys light the notes of the scale. **Key** moves the scale to another starting note, and **Scale Lock** silences notes outside it, so every key you press fits.",
+     "steps": [
+      {
+       "do": "Flick right on Key to edit it.",
+       "show": "flick right",
+       "until": {
+        "title": "Scale",
+        "label": "Key",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick up or down to move the key a semitone.",
+       "show": "flick up",
+       "until": {
+        "title": "Scale",
+        "label": "Key",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Choose the key you want, then flick left to finish.",
+       "show": "flick down; flick left",
+       "until": {
+        "title": "Scale",
+        "label": "Key",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick down to Scale Lock and flick right to switch it.",
+       "show": "flick down; flick right",
+       "until": {
+        "title": "Scale",
+        "label": "Scale Lock",
+        "~value": "On"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right again to switch it back.",
+       "show": "flick right",
+       "until": {
+        "title": "Scale",
+        "label": "Scale Lock",
+        "~value": "Off"
+       },
+       "hint": "",
+       "then": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sketchbook",
+   "title": "The Sketchbook",
+   "summary": "Every idea you keep, ready to hear again.",
+   "lessons": [
+    {
+     "id": "sketchbook",
+     "title": "Find your ideas",
+     "start": "hold",
+     "begin": "Open the quick menu.",
+     "text": "Each idea you keep with a double-click goes into the **Sketchbook**, newest first, with its own name. It remembers the sound, tuning and layout you played it with. Rest on an idea to hear it once.",
+     "steps": [
+      {
+       "do": "Click in the middle of the quick menu, without pushing anywhere.",
+       "show": "click",
+       "until": {
+        "page": "Sketchbook"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick down to the second idea and flick right to open it.",
+       "show": "flick down; flick right",
+       "until": {
+        "page": "SketchIdea",
+        "~title": "Quiet Orchard"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right on Play to hear it with the setup it was played with.",
+       "show": "flick right; wait 500",
+       "until": {
+        "page": "SketchIdea",
+        "label": "Stop"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick left to go back to the list.",
+       "show": "flick left",
+       "until": {
+        "page": "Sketchbook"
+       },
+       "hint": "",
+       "then": "On an idea's page, Recall setup keeps its sound, tuning and layout for you to play. Rename and export ideas in Sync's Sketchbook."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lights-and-setup",
+   "title": "Lights, power and setup",
+   "summary": "Make the board yours: lights, battery and sleep, and keeping it calibrated.",
+   "lessons": [
+    {
+     "id": "lights",
+     "title": "Light the keys your way",
+     "start": "hold; push colors",
+     "begin": "Open Colors from the quick menu (upper left of the hexagon).",
+     "text": "**Lights & Colors** sets how bright the keys are, how they are coloured and what they do when you play.",
+     "steps": [
+      {
+       "do": "Flick down to Brightness and flick right to edit it.",
+       "show": "flick down; flick right",
+       "until": {
+        "label": "Brightness",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick up to make the keys brighter or down to dim them, and watch the keys.",
+       "show": "flick up",
+       "until": {
+        "label": "Brightness",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Set it where you like it, then flick left.",
+       "show": "flick down; flick left",
+       "until": {
+        "label": "Brightness",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": "Animation and Contrast change how played notes glow against the resting keys."
+      }
+     ]
+    },
+    {
+     "id": "power",
+     "title": "Battery and sleep",
+     "start": "hold; push setup",
+     "begin": "Open Setup from the quick menu (lower left of the hexagon).",
+     "text": "On battery, the board turns itself off after a while without playing; on USB it only turns its lights off. **Power** sets how long it waits, a charge limit that is kinder to the battery when the board lives on USB, and a power saver that dims the lights when the battery runs low. The battery's level and what it is doing are shown under the rows.",
+     "steps": [
+      {
+       "do": "Flick right to open Power.",
+       "show": "flick right",
+       "until": {
+        "page": "Power"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right on Auto sleep, then flick up to make it wait longer or down for shorter.",
+       "show": "flick right; flick up",
+       "until": {
+        "page": "Power",
+        "label": "Auto sleep",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Choose how long it should wait, then flick left.",
+       "show": "flick down; flick left",
+       "until": {
+        "page": "Power",
+        "label": "Auto sleep",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": ""
+      }
+     ]
+    },
+    {
+     "id": "calibrate",
+     "title": "Keep the board calibrated",
+     "start": "",
+     "begin": "",
+     "text": "Two things on the board are measured, so they respond the way you expect:\n\n- **The keys.** Setup \u2192 Calibrate keys measures every key at rest and fully pressed, so all 133 feel alike. Do it once when the board is new, and again if a key ever feels different from its neighbours.\n- **The stick.** Setup \u2192 Calibrate joystick learns where the stick rests and how far it reaches: let go, roll it round the edge, then try it and click to save. If the board says **Stick off center?** when it starts, this is the fix.\n\nKey calibration walks you through each step on the screen. The joystick calibration saves with a click at the end; hold the stick button to leave it without saving.",
+     "steps": []
+    }
+   ]
+  }
+ ],
+ "reference": [
+  {
+   "keys": [
+    "Performance"
+   ],
+   "text": "The page you play from. It shows the sound, tuning and layout in use and a listening tape of the last 20 seconds. The stick bends the pitch left and right (two semitones each way) and adds modulation up and down. Hold the stick button to open the quick menu; double-click it to keep what you just played in the Sketchbook.",
+   "rows": {}
+  },
+  {
+   "keys": [
+    "Quick"
+   ],
+   "text": "The quick menu: six places around a hexagon, clockwise from the top Synth, Tuning, Layout, Scale, Setup and Colors. Push the stick toward one past halfway and let it spring back to open it. Click in the middle, without pushing, to open the Sketchbook. Hold the stick button to go back to playing.",
+   "rows": {}
+  },
+  {
+   "keys": [
+    "Synth"
+   ],
+   "text": "Sounds and the things that play along with them.",
+   "rows": {
+    "Synth presets": "Browse and choose sounds: Favorites, All presets, then folders. Rest on a sound to hear it, flick right to choose it.",
+    "Edit sound": "Opens the sound editor for the Wavetable sound that is playing.",
+    "Save synth preset": "Saves the sound that is playing: choose its engine, a folder, then a new slot or one to replace.",
+    "Arpeggiator": "Plays the keys you hold as a pattern.",
+    "Metronome": "A click to play along with.",
+    "Velocity": "How the keys read how hard you strike: Threshold, Expressive, Distance, Gesture or Fixed. Release the keys before changing it."
+   }
+  },
+  {
+   "keys": [
+    "ContentFolders: Tuning"
+   ],
+   "text": "Tunings, from 12 equal steps per octave to microtonal and just systems. Move through the list and each tuning is tried on the keys as soon as the stick returns to the middle; flick right to keep it, or flick left to leave the tuning you had.",
+   "rows": {}
+  },
+  {
+   "keys": [
+    "ContentFolders: Layout"
+   ],
+   "text": "How notes are arranged on the keys. As with tunings, each layout is shown on the keys while you rest on it; flick right to keep it.",
+   "rows": {}
+  },
+  {
+   "keys": [
+    "ContentFolders: Scale"
+   ],
+   "text": "The key and the scale. Key and Scale Lock come first, then the scales. The keys light the notes of the scale; with Scale Lock on, notes outside it do not play.",
+   "rows": {}
+  },
+  {
+   "keys": [
+    "Settings"
+   ],
+   "text": "Setup: the instrument's own settings.",
+   "rows": {
+    "Power": "Sleep, charging and battery saving.",
+    "MIDI": "USB MIDI on or off, and All notes off.",
+    "Expression": "Pressure and the velocity curve.",
+    "Pedal setup": "The pedal plugged into the pedal jack.",
+    "Stick dead zone": "How far the stick must move before it counts, 3 to 40%.",
+    "Calibrate joystick": "Teaches the board where the stick rests and how far it reaches.",
+    "Calibrate keys": "Measures every key at rest and fully pressed, so all of them respond alike.",
+    "Save settings now": "Writes your settings at once, instead of a few seconds after the last change.",
+    "Scanner diagnostics": "Timing of the key scanner, for checking the board."
+   }
+  },
+  {
+   "keys": [
+    "Lights"
+   ],
+   "text": "Lights & Colors, from the quick menu's Colors.",
+   "rows": {
+    "LED power": "Turns the key lights on and off.",
+    "Brightness": "How bright the keys are.",
+    "Color mode": "How keys are coloured: by note, by scale degree and so on.",
+    "Animation": "What the keys do when you play: Off, Glow, or Glow+Splash.",
+    "Contrast": "Dims the resting keys so the glow of played notes stands out.",
+    "Test pattern": "Lights every key in one pattern, for checking the lights."
+   }
+  },
+  {
+   "keys": [
+    "Sketchbook"
+   ],
+   "text": "Every idea you have kept, newest first. Rest on one to hear it once, flick right to open it. Keep a new idea by double-clicking the stick on Performance.",
+   "rows": {}
+  },
+  {
+   "keys": [
+    "SketchIdea"
+   ],
+   "text": "One kept idea, with a picture of the notes you played.",
+   "rows": {
+    "Play": "Plays the idea with the sound, tuning and layout it was played with.",
+    "Loop": "Plays it over and over.",
+    "Recall setup": "Keeps the idea's sound, tuning, layout and scale after you leave the Sketchbook.",
+    "Delete": "Deletes the idea. Flick right once to be asked, and again to delete."
+   }
+  },
+  {
+   "keys": [
+    "PresetLibrary"
+   ],
+   "text": "The sound library: Favorites and All presets first, then folders and sounds not in a folder. Rest on a sound to hear it, flick right to choose it. Names, folders and favorites are managed in Sync.",
+   "rows": {}
+  },
+  {
+   "keys": [
+    "PresetFavorites"
+   ],
+   "text": "Sounds you have marked as favorites, from every engine.",
+   "rows": {}
+  },
+  {
+   "keys": [
+    "PresetAll"
+   ],
+   "text": "Every sound in the library, in one list.",
+   "rows": {}
+  },
+  {
+   "keys": [
+    "PresetEngines"
+   ],
+   "text": "Save synth preset, first step: choose the engine of the sound you are saving.",
+   "rows": {}
+  },
+  {
+   "keys": [
+    "PresetFolders"
+   ],
+   "text": "Save synth preset, second step: choose a slot. Save new preset adds one; choosing a saved sound replaces it after you confirm.",
+   "rows": {}
+  },
+  {
+   "keys": [
+    "ConfirmPreset"
+   ],
+   "text": "Asks before a saved sound is replaced. Flick right to replace it, left to keep the old one.",
+   "rows": {}
+  },
+  {
+   "keys": [
+    "Arpeggiator"
+   ],
+   "text": "Plays the keys you hold as a repeating pattern.",
+   "rows": {
+    "Enabled": "Turns the arpeggiator on and off.",
+    "Hold": "Keeps the pattern going after you let go of the keys.",
+    "Direction": "The order of the notes: up, down and more.",
+    "Speed": "How many notes per beat.",
+    "Note length": "How long each note sounds, as part of its step.",
+    "Tempo": "Beats per minute, shared with the metronome.",
+    "Clock": "Internal tempo, or follows the MIDI clock from your computer."
+   }
+  },
+  {
+   "keys": [
+    "Metronome"
+   ],
+   "text": "A click to play along with.",
+   "rows": {
+    "Enabled": "Turns the click on and off.",
+    "Tempo": "Beats per minute, shared with the arpeggiator.",
+    "Beats / bar": "How many beats before the accented first beat comes round again.",
+    "Click level": "How loud the click is."
+   }
+  },
+  {
+   "keys": [
+    "Power"
+   ],
+   "text": "Sleep, charging and the battery. Below the rows, the battery's level and what it is doing right now.",
+   "rows": {
+    "Auto sleep": "Minutes without playing before the board sleeps (on battery it turns off), or Off.",
+    "Charge limit": "Stops charging at this level, which is kinder to the battery when the board lives on USB.",
+    "Power saver": "The battery level at which the board dims its lights to last longer."
+   }
+  },
+  {
+   "keys": [
+    "Midi"
+   ],
+   "text": "MIDI over USB, to and from your computer.",
+   "rows": {
+    "USB MIDI": "Sends and receives MIDI over USB.",
+    "All notes off": "Silences every note, here and on anything listening to the board's MIDI."
+   }
+  },
+  {
+   "keys": [
+    "Expression"
+   ],
+   "text": "How the keys feel. Release the keys before changing these.",
+   "rows": {
+    "Pressure": "What pressing into a key does: Off, Full or Damper.",
+    "Velocity curve": "How strike speed turns into loudness, from gentle to steep."
+   }
+  },
+  {
+   "keys": [
+    "Pedal"
+   ],
+   "text": "The pedal in the pedal jack.",
+   "rows": {
+    "Pedal type": "Off, Sustain or Expression.",
+    "Reverse": "Flips the pedal's direction, for pedals that read backwards.",
+    "Learn low": "Rock the pedal all the way back and select this to learn its lowest point.",
+    "Learn high": "Rock it all the way forward and select this to learn its highest point.",
+    "Reset pedal range": "Forgets the learned points.",
+    "Save pedal": "Keeps these pedal settings for next time."
+   }
+  },
+  {
+   "keys": [
+    "JoystickCalibration"
+   ],
+   "text": "Teaches the board your stick in three steps: let go, roll it round the edge, then try it. A click saves; hold the stick button to leave without saving.",
+   "rows": {}
+  },
+  {
+   "keys": [
+    "Diagnostics"
+   ],
+   "text": "The key scanner's timing, for checking the board. Flick right to start counting again.",
+   "rows": {}
+  },
+  {
+   "keys": [
+    "Sound editor: Hex"
+   ],
+   "text": "The sound editor's hexagon. Its six parts follow the sound, clockwise from the top: Wave, Layers, Filter, Amp, FX and Motion. Push toward a part and let go to open it. Click in the middle for the sound menu: Compare, Undo, Surprise me, Save sound, Start fresh and Close editor.",
+   "rows": {}
+  },
+  {
+   "keys": [
+    "Sound editor: Wave"
+   ],
+   "text": "The wavetable: a set of waveforms, from which the sound is drawn. The picture shows the table's frames, with the one playing lit. Click for the pad: Position across, Warp amount up and down.",
+   "rows": {
+    "Position": "Which frame of the table plays.",
+    "Warp": "A way of bending the waveform for new harmonics: Bend, Mirror, PWM, Sync and more.",
+    "Warp amount": "How strongly the warp bends it.",
+    "Brightness": "How many harmonics play; lower is darker.",
+    "Unison": "Several detuned copies of the sound, for width and richness.",
+    "Pitch": "The oscillator's tuning against the note you play.",
+    "Alias guard": "Trades a little sparkle in the highest notes for a cleaner sound."
+   }
+  },
+  {
+   "keys": [
+    "Sound editor: Unison"
+   ],
+   "text": "Several copies of the oscillator, slightly apart. Pad: Detune and Width.",
+   "rows": {
+    "Voices": "How many copies play.",
+    "Detune by": "Detune in cents, or as a beat rate that stays the same on every note.",
+    "Detune": "How far apart the copies are tuned.",
+    "Beat rate": "How fast the copies beat against each other, when detuning by beats.",
+    "Width": "How far apart they sit in stereo.",
+    "Spread": "Lets each copy play a slightly different frame of the table.",
+    "Edge blend": "How loud the outer copies are against the middle one.",
+    "Start phase": "Where each copy starts its cycle on a new note: random, reset or spread."
+   }
+  },
+  {
+   "keys": [
+    "Sound editor: Pitch"
+   ],
+   "text": "The oscillator's pitch against the note you play.",
+   "rows": {
+    "Ratio": "A frequency ratio, such as 2:1 for an octave up. Each side changes on its own.",
+    "Offset": "A fixed shift in cents.",
+    "Fine": "A small shift in cents, for fine tuning."
+   }
+  },
+  {
+   "keys": [
+    "Sound editor: Layers"
+   ],
+   "text": "The sound's layers and their levels. Click for the pad: sideways chooses a layer, up and down sets its level.",
+   "rows": {
+    "Osc 1": "The wavetable oscillator.",
+    "Osc 2": "A second oscillator: a simple shape, noise or the table again.",
+    "Sub": "An oscillator below the note, for weight.",
+    "Noise": "Noise mixed with the tone.",
+    "Attack": "A short sound at the start of each note, such as a click or a puff of air.",
+    "Osc 2 setup": "Osc 2's shape and tuning.",
+    "Sub setup": "The sub's shape and tuning.",
+    "Attack setup": "Which attack sound plays, and its pitch."
+   }
+  },
+  {
+   "keys": [
+    "Sound editor: Osc 2"
+   ],
+   "text": "The second oscillator, mixed in after Osc 1.",
+   "rows": {
+    "Osc 2": "Its level.",
+    "Shape": "Sine, triangle, saw, square, noise or the wavetable.",
+    "Ratio": "Its frequency ratio against the note.",
+    "Offset": "A fixed shift in cents.",
+    "Fine": "A small shift in cents.",
+    "Phase mod": "How much Osc 2 bends Osc 1's waveform, for bell and metallic tones.",
+    "Position": "The frame it plays, when its shape is the wavetable."
+   }
+  },
+  {
+   "keys": [
+    "Sound editor: Sub"
+   ],
+   "text": "The sub oscillator, which adds weight below the note.",
+   "rows": {
+    "Sub": "Its level.",
+    "Shape": "Sine, triangle, square or saw.",
+    "Ratio": "Its frequency ratio against the note, such as 1:2 for an octave down.",
+    "Offset": "A fixed shift in cents.",
+    "Fine": "A small shift in cents."
+   }
+  },
+  {
+   "keys": [
+    "Sound editor: Attack"
+   ],
+   "text": "A short sound at the start of each note.",
+   "rows": {
+    "Attack": "Its level.",
+    "Sound": "Click, tonal pop, air puff, or a sample of your own from Sync.",
+    "Pitch": "Transposes the attack sound.",
+    "Pitch mode": "Plays the attack at one pitch on every key, or follows the note."
+   }
+  },
+  {
+   "keys": [
+    "Sound editor: Filter"
+   ],
+   "text": "Shapes the tone by taking away or boosting frequencies. The picture shows the filter's response. Click for the pad: Cutoff across, Resonance up and down.",
+   "rows": {
+    "Cutoff": "Where the filter starts to act.",
+    "Resonance": "Emphasis at the cutoff; high values ring.",
+    "Mode": "Low-pass, band-pass, high-pass, notch, bell, hollow low-pass and shelves.",
+    "Amount": "The boost or cut, for the bell and shelf modes.",
+    "Key track": "How much the cutoff follows the note you play.",
+    "Stereo": "Spreads the cutoff apart between left and right.",
+    "Filter": "Turns the filter on and off.",
+    "Drive": "Saturation before the filter.",
+    "Body": "A resonant body after the filter, like a bell's or a wooden instrument's."
+   }
+  },
+  {
+   "keys": [
+    "Sound editor: Drive"
+   ],
+   "text": "Saturation before the filter.",
+   "rows": {
+    "Shape": "Off, soft, hard, fold, or a curve drawn in Sync.",
+    "Drive": "How hard the sound is pushed into it."
+   }
+  },
+  {
+   "keys": [
+    "Sound editor: Body"
+   ],
+   "text": "A resonant body that rings with the sound. Pad: Tune and Mix.",
+   "rows": {
+    "Body": "Off, bell, wood, or a body made in Sync.",
+    "Mix": "How much of the body you hear against the plain sound.",
+    "Level": "The body's own level.",
+    "Tune": "The body's pitch against the note.",
+    "Tuned": "How closely the body follows the note you play.",
+    "Ring": "How long it rings.",
+    "Air": "Breath and noise in the body.",
+    "Movement": "How the body moves when its tuning changes: sweep, snapped, crossfade or levels."
+   }
+  },
+  {
+   "keys": [
+    "Sound editor: Amp"
+   ],
+   "text": "The loudness of each note over time. The picture shows the envelope, with a dot where the last note is. The pad holds one corner at a time; click to step to the next.",
+   "rows": {
+    "Attack": "How long the note takes to reach full level.",
+    "Decay": "How long it then takes to fall to the sustain level.",
+    "Sustain": "The level held while the key stays down.",
+    "Release": "How long the note takes to fade after you let go.",
+    "Level": "The sound's overall level.",
+    "Velocity": "How much striking harder makes the note louder."
+   }
+  },
+  {
+   "keys": [
+    "Sound editor: FX"
+   ],
+   "text": "The effects rack. The picture shows the effects in the order they play, lit where an effect is on. Click to switch the highlighted effect on or off; flick right to open it. Reorder the rack in Sync.",
+   "rows": {
+    "Distortion": "Saturation and grit.",
+    "Reverb": "Space around the sound.",
+    "Volume Steps": "Rhythmic volume steps in time with the tempo.",
+    "Chorus": "Shimmer and width.",
+    "Filter": "A filter after the other effects.",
+    "Ensemble": "A lush, multi-voice chorus.",
+    "EQ": "Low, middle and high tone controls.",
+    "Bitcrusher": "Lo-fi grit.",
+    "Input gain": "The level into the rack.",
+    "Output gain": "The level out of the rack."
+   }
+  },
+  {
+   "keys": [
+    "Sound editor: Distortion"
+   ],
+   "text": "Saturation and grit. Pad: Drive and Mix.",
+   "rows": {
+    "On": "Turns it on and off.",
+    "Drive": "How hard it is pushed.",
+    "Mix": "How much of the distorted sound you hear.",
+    "Output": "Its level afterwards.",
+    "Character": "Warm, clip, fold, diode or crush."
+   }
+  },
+  {
+   "keys": [
+    "Sound editor: Reverb"
+   ],
+   "text": "Space around the sound. Pad: Decay and Amount.",
+   "rows": {
+    "On": "Turns it on and off.",
+    "Amount": "How much reverb you hear.",
+    "Decay": "How long it lasts.",
+    "Room size": "How big the space sounds.",
+    "Tone": "Darker or brighter reflections.",
+    "Width": "How wide it spreads in stereo."
+   }
+  },
+  {
+   "keys": [
+    "Sound editor: Volume Steps"
+   ],
+   "text": "Rhythmic volume steps in time. Pad: Tempo and Depth. The step pattern is set in Sync.",
+   "rows": {
+    "On": "Turns it on and off.",
+    "Tempo": "Its speed in beats per minute.",
+    "Depth": "How far the volume drops between steps.",
+    "Smoothing": "Softens the edges of each step."
+   }
+  },
+  {
+   "keys": [
+    "Sound editor: Chorus"
+   ],
+   "text": "Shimmer and width. Pad: Rate and Depth.",
+   "rows": {
+    "On": "Turns it on and off.",
+    "Mix": "How much chorus you hear.",
+    "Rate": "How fast it moves.",
+    "Depth": "How far it moves."
+   }
+  },
+  {
+   "keys": [
+    "Sound editor: FX Filter"
+   ],
+   "text": "A filter in the effects rack. Pad: Cutoff and Resonance.",
+   "rows": {
+    "On": "Turns it on and off.",
+    "Cutoff": "Where it starts to act.",
+    "Resonance": "Emphasis at the cutoff.",
+    "Mix": "How much of the filtered sound you hear.",
+    "Mode": "Low-pass, band-pass or high-pass."
+   }
+  },
+  {
+   "keys": [
+    "Sound editor: Ensemble"
+   ],
+   "text": "A lush, multi-voice chorus. Pad: Rate and Mix.",
+   "rows": {
+    "On": "Turns it on and off.",
+    "Mix": "How much you hear.",
+    "Width": "How wide it spreads.",
+    "Voices": "Duo or quad.",
+    "Rate": "How fast it moves."
+   }
+  },
+  {
+   "keys": [
+    "Sound editor: EQ"
+   ],
+   "text": "Tone controls for lows, two middle bands and highs.",
+   "rows": {
+    "On": "Turns it on and off.",
+    "Low": "Boost or cut of the lows.",
+    "Low corner": "Where the lows start.",
+    "Mid 1": "Boost or cut of the first middle band.",
+    "Mid 1 freq": "Its frequency.",
+    "Mid 1 width": "How wide it is.",
+    "Mid 2": "Boost or cut of the second middle band.",
+    "Mid 2 freq": "Its frequency.",
+    "Mid 2 width": "How wide it is.",
+    "High": "Boost or cut of the highs.",
+    "High corner": "Where the highs start."
+   }
+  },
+  {
+   "keys": [
+    "Sound editor: Bitcrusher"
+   ],
+   "text": "Lo-fi grit. Pad: Sample rate and Bit depth.",
+   "rows": {
+    "On": "Turns it on and off.",
+    "Bit depth": "Fewer bits, more grit.",
+    "Sample rate": "Lower rates, more aliasing.",
+    "Mix": "How much of the crushed sound you hear."
+   }
+  },
+  {
+   "keys": [
+    "Sound editor: Motion"
+   ],
+   "text": "What moves the sound by itself: two envelopes and two LFOs, all shown running. The arrow after each says how many controls it moves.",
+   "rows": {
+    "Env 1": "The first envelope: a shape that plays on each note.",
+    "LFO 1": "The first LFO: a steady wave that moves controls back and forth.",
+    "Env 2": "The second envelope.",
+    "LFO 2": "The second LFO.",
+    "All motion": "Every motion in the sound, with its depth."
+   }
+  },
+  {
+   "keys": [
+    "Sound editor: Env 1",
+    "Sound editor: Env 2"
+   ],
+   "text": "An envelope: a shape that plays once on each note and moves whatever it is routed to. The pad holds one corner at a time.",
+   "rows": {
+    "Attack": "How long it takes to rise.",
+    "Decay": "How long it takes to fall to the sustain level.",
+    "Sustain": "The level held while the key stays down.",
+    "Release": "How long it takes to fall after you let go.",
+    "Delay": "A wait before it starts.",
+    "Hold": "How long it stays at the top before decaying.",
+    "Loop": "Repeats the attack and decay while the key is down."
+   }
+  },
+  {
+   "keys": [
+    "Sound editor: LFO 1",
+    "Sound editor: LFO 2"
+   ],
+   "text": "An LFO: a slow, steady wave that moves whatever it is routed to. Pad: Rate and Fade in.",
+   "rows": {
+    "Shape": "Sine, triangle, rise, fall, square or random.",
+    "Rate": "How fast it moves.",
+    "Fade in": "How long it takes to reach full depth after a note starts.",
+    "Delay": "A wait before it starts.",
+    "Restart": "Free-running, or starting again on each note.",
+    "Start phase": "Where it starts its cycle when it restarts.",
+    "Positive only": "Moves only upward from the control's setting.",
+    "Smooth": "Rounds off sharp corners in the shape."
+   }
+  },
+  {
+   "keys": [
+    "Sound editor: All motion"
+   ],
+   "text": "Every motion in the sound: which source moves which control, and how far. Flick right on one to change its depth; set it to zero to remove it.",
+   "rows": {}
+  },
+  {
+   "keys": [
+    "Sound editor: Control motion"
+   ],
+   "text": "What moves the control you are holding: its value now, how far its motions carry it, and one row per source with its depth. Add motion adds another.",
+   "rows": {}
+  },
+  {
+   "keys": [
+    "Sound editor: Add motion"
+   ],
+   "text": "Choose what will move the control. Play, press, tilt the board or rock the pedal and the editor picks that source for you; the others are chosen by hand. The new motion starts at +25%.",
+   "rows": {
+    "Velocity": "How hard you strike the key.",
+    "Pressure": "How firmly you keep pressing.",
+    "Release": "How fast you let go.",
+    "X tilt": "Tilting the board left and right.",
+    "Y tilt": "Tilting the board toward and away from you.",
+    "Env 1": "The first envelope.",
+    "LFO 1": "The first LFO.",
+    "Env 2": "The second envelope.",
+    "LFO 2": "The second LFO.",
+    "Joystick": "The stick on Performance, up and down.",
+    "Expression": "An expression pedal.",
+    "Mod Spring": "A springy source that follows and overshoots how you play."
+   }
+  },
+  {
+   "keys": [
+    "Sound editor: Sound"
+   ],
+   "text": "The sound menu. The top line shows the sound's name and how much of the processor it needs.",
+   "rows": {
+    "Compare": "Switches between the sound as it was when you opened the editor and your edits.",
+    "Undo": "Steps back one gesture at a time.",
+    "Surprise me": "Nudges the sound in a new direction. One Undo brings it back.",
+    "Save sound": "Saves the sound as a preset.",
+    "Start fresh": "Returns every setting to a plain starting sound, keeping the table. One Undo brings it back.",
+    "Close editor": "Ends editing and returns to Synth."
+   }
+  }
+ ],
+ "outline": [
+  {
+   "key": "Performance",
+   "page": "Performance",
+   "title": "HEXBOARD",
+   "path": "",
+   "rows": [],
+   "kind": "hub",
+   "moves": [
+    {
+     "gesture": "hold",
+     "opens": "Quick"
+    }
+   ]
+  },
+  {
+   "key": "Quick",
+   "page": "Quick",
+   "title": "",
+   "path": "hold",
+   "rows": [],
+   "kind": "hub",
+   "moves": [
+    {
+     "gesture": "push synth",
+     "opens": "Synth"
+    },
+    {
+     "gesture": "push tuning",
+     "opens": "ContentFolders: Tuning"
+    },
+    {
+     "gesture": "push layout",
+     "opens": "ContentFolders: Layout"
+    },
+    {
+     "gesture": "push scale",
+     "opens": "ContentFolders: Scale"
+    },
+    {
+     "gesture": "push setup",
+     "opens": "Settings"
+    },
+    {
+     "gesture": "push colors",
+     "opens": "Lights"
+    },
+    {
+     "gesture": "click",
+     "opens": "Sketchbook"
+    }
+   ]
+  },
+  {
+   "key": "Synth",
+   "page": "Synth",
+   "title": "Synth",
+   "path": "hold; push synth",
+   "rows": [
+    {
+     "label": "Synth presets",
+     "value": "",
+     "opens": "PresetLibrary"
+    },
+    {
+     "label": "Edit sound",
+     "value": "",
+     "opens": "Sound editor: Hex"
+    },
+    {
+     "label": "Save synth preset",
+     "value": "",
+     "opens": "PresetEngines"
+    },
+    {
+     "label": "Arpeggiator",
+     "value": "",
+     "opens": "Arpeggiator"
+    },
+    {
+     "label": "Metronome",
+     "value": "",
+     "opens": "Metronome"
+    },
+    {
+     "label": "Velocity",
+     "value": "Threshold",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "ContentFolders: Tuning",
+   "page": "ContentFolders",
+   "title": "Tuning",
+   "path": "hold; push tuning",
+   "rows": [
+    {
+     "label": "12-EDO",
+     "value": ""
+    },
+    {
+     "label": "19-EDO",
+     "value": ""
+    },
+    {
+     "label": "24-EDO",
+     "value": ""
+    }
+   ],
+   "kind": "list"
+  },
+  {
+   "key": "ContentFolders: Layout",
+   "page": "ContentFolders",
+   "title": "Layout",
+   "path": "hold; push layout",
+   "rows": [
+    {
+     "label": "Wicki-Hayden",
+     "value": ""
+    },
+    {
+     "label": "Harmonic table",
+     "value": ""
+    },
+    {
+     "label": "Bosanquet",
+     "value": ""
+    }
+   ],
+   "kind": "list"
+  },
+  {
+   "key": "ContentFolders: Scale",
+   "page": "ContentFolders",
+   "title": "Scale",
+   "path": "hold; push scale",
+   "rows": [
+    {
+     "label": "Key",
+     "value": "C",
+     "kind": "value"
+    },
+    {
+     "label": "Scale Lock",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Major",
+     "value": ""
+    }
+   ],
+   "kind": "list"
+  },
+  {
+   "key": "Settings",
+   "page": "Settings",
+   "title": "Settings",
+   "path": "hold; push setup",
+   "rows": [
+    {
+     "label": "Power",
+     "value": "",
+     "opens": "Power"
+    },
+    {
+     "label": "MIDI",
+     "value": "",
+     "opens": "Midi"
+    },
+    {
+     "label": "Expression",
+     "value": "",
+     "opens": "Expression"
+    },
+    {
+     "label": "Pedal setup",
+     "value": "",
+     "opens": "Pedal"
+    },
+    {
+     "label": "Stick dead zone",
+     "value": "15%",
+     "kind": "value"
+    },
+    {
+     "label": "Calibrate joystick",
+     "value": "",
+     "opens": "JoystickCalibration"
+    },
+    {
+     "label": "Calibrate keys",
+     "value": ""
+    },
+    {
+     "label": "Save settings now",
+     "value": ""
+    },
+    {
+     "label": "Scanner diagnostics",
+     "value": "",
+     "opens": "Diagnostics"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Lights",
+   "page": "Lights",
+   "title": "Lights & Colors",
+   "path": "hold; push colors",
+   "rows": [
+    {
+     "label": "LED power",
+     "value": "On",
+     "kind": "switch"
+    },
+    {
+     "label": "Brightness",
+     "value": "128",
+     "kind": "value"
+    },
+    {
+     "label": "Color mode",
+     "value": "Rainbow",
+     "kind": "value"
+    },
+    {
+     "label": "Animation",
+     "value": "Glow+Splash",
+     "kind": "value"
+    },
+    {
+     "label": "Contrast",
+     "value": "0%",
+     "kind": "value"
+    },
+    {
+     "label": "Test pattern",
+     "value": "Rainbow",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sketchbook",
+   "page": "Sketchbook",
+   "title": "Sketchbook",
+   "path": "hold; click",
+   "rows": [
+    {
+     "label": "Misty Heron",
+     "value": "0:04",
+     "opens": "SketchIdea"
+    },
+    {
+     "label": "Quiet Orchard",
+     "value": "0:04",
+     "opens": "SketchIdea"
+    },
+    {
+     "label": "Amber Lantern",
+     "value": "0:04",
+     "opens": "SketchIdea"
+    }
+   ],
+   "kind": "list"
+  },
+  {
+   "key": "PresetLibrary",
+   "page": "PresetLibrary",
+   "title": "Presets",
+   "path": "hold; push synth; flick right",
+   "rows": [
+    {
+     "label": "Favorites",
+     "value": "",
+     "opens": "PresetFavorites"
+    },
+    {
+     "label": "All presets",
+     "value": "",
+     "opens": "PresetAll"
+    },
+    {
+     "label": "Glass Harp",
+     "value": ""
+    }
+   ],
+   "kind": "list"
+  },
+  {
+   "key": "Sound editor: Hex",
+   "page": "SoundEdit",
+   "title": "Hex",
+   "path": "hold; push synth; flick down; flick right",
+   "rows": [],
+   "kind": "hub",
+   "moves": [
+    {
+     "gesture": "push wave",
+     "opens": "Sound editor: Wave"
+    },
+    {
+     "gesture": "push layers",
+     "opens": "Sound editor: Layers"
+    },
+    {
+     "gesture": "push filter",
+     "opens": "Sound editor: Filter"
+    },
+    {
+     "gesture": "push amp",
+     "opens": "Sound editor: Amp"
+    },
+    {
+     "gesture": "push fx",
+     "opens": "Sound editor: FX"
+    },
+    {
+     "gesture": "push motion",
+     "opens": "Sound editor: Motion"
+    },
+    {
+     "gesture": "click",
+     "opens": "Sound editor: Sound"
+    }
+   ]
+  },
+  {
+   "key": "PresetEngines",
+   "page": "PresetEngines",
+   "title": "Engines",
+   "path": "hold; push synth; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "Wavetable",
+     "value": "",
+     "opens": "PresetFolders"
+    }
+   ],
+   "kind": "list"
+  },
+  {
+   "key": "Arpeggiator",
+   "page": "Arpeggiator",
+   "title": "Arpeggiator",
+   "path": "hold; push synth; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "Enabled",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Hold",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Direction",
+     "value": "Up",
+     "kind": "value"
+    },
+    {
+     "label": "Speed",
+     "value": "1/16",
+     "kind": "value"
+    },
+    {
+     "label": "Note length",
+     "value": "65%",
+     "kind": "value"
+    },
+    {
+     "label": "Tempo",
+     "value": "120 BPM",
+     "kind": "value"
+    },
+    {
+     "label": "Clock",
+     "value": "Internal",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Metronome",
+   "page": "Metronome",
+   "title": "Metronome",
+   "path": "hold; push synth; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "Enabled",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Tempo",
+     "value": "120 BPM",
+     "kind": "value"
+    },
+    {
+     "label": "Beats / bar",
+     "value": "4",
+     "kind": "value"
+    },
+    {
+     "label": "Click level",
+     "value": "60%",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Power",
+   "page": "Power",
+   "title": "Power",
+   "path": "hold; push setup; flick right",
+   "rows": [
+    {
+     "label": "Auto sleep",
+     "value": "5 min",
+     "kind": "value"
+    },
+    {
+     "label": "Charge limit",
+     "value": "100%",
+     "kind": "value"
+    },
+    {
+     "label": "Power saver",
+     "value": "5%",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Midi",
+   "page": "Midi",
+   "title": "MIDI",
+   "path": "hold; push setup; flick down; flick right",
+   "rows": [
+    {
+     "label": "USB MIDI",
+     "value": "On",
+     "kind": "switch"
+    },
+    {
+     "label": "All notes off",
+     "value": ""
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Expression",
+   "page": "Expression",
+   "title": "Expression",
+   "path": "hold; push setup; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "Pressure",
+     "value": "Damper",
+     "kind": "value"
+    },
+    {
+     "label": "Velocity curve",
+     "value": "2",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Pedal",
+   "page": "Pedal",
+   "title": "Pedal setup",
+   "path": "hold; push setup; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "Pedal type",
+     "value": "Off",
+     "kind": "value"
+    },
+    {
+     "label": "Reverse",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Learn low",
+     "value": "0"
+    },
+    {
+     "label": "Learn high",
+     "value": "4095"
+    },
+    {
+     "label": "Reset pedal range",
+     "value": ""
+    },
+    {
+     "label": "Save pedal",
+     "value": "Unsaved",
+     "kind": "switch"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "JoystickCalibration",
+   "page": "JoystickCalibration",
+   "title": "Joystick",
+   "path": "hold; push setup; flick down; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "",
+     "value": ""
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Diagnostics",
+   "page": "Diagnostics",
+   "title": "Scanner",
+   "path": "hold; push setup; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "",
+     "value": ""
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "SketchIdea",
+   "page": "SketchIdea",
+   "title": "Misty Heron",
+   "path": "hold; click; flick right",
+   "rows": [
+    {
+     "label": "Play",
+     "value": "0:04",
+     "kind": "switch"
+    },
+    {
+     "label": "Loop",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Recall setup",
+     "value": ""
+    },
+    {
+     "label": "Delete",
+     "value": "",
+     "kind": "switch"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "PresetFavorites",
+   "page": "PresetFavorites",
+   "title": "Favorites",
+   "path": "hold; push synth; flick right; flick right",
+   "rows": [
+    {
+     "label": "Glass Harp",
+     "value": ""
+    },
+    {
+     "label": "Soft Brass",
+     "value": ""
+    }
+   ],
+   "kind": "list"
+  },
+  {
+   "key": "PresetAll",
+   "page": "PresetAll",
+   "title": "All presets",
+   "path": "hold; push synth; flick right; flick down; flick right",
+   "rows": [
+    {
+     "label": "Glass Harp",
+     "value": ""
+    },
+    {
+     "label": "KW upright - compact",
+     "value": ""
+    }
+   ],
+   "kind": "list"
+  },
+  {
+   "key": "Sound editor: Wave",
+   "page": "SoundEdit",
+   "title": "Wave",
+   "path": "hold; push synth; flick down; flick right; push wave",
+   "rows": [
+    {
+     "label": "Position",
+     "value": "6.5",
+     "kind": "value",
+     "opens": "Sound editor: Control motion"
+    },
+    {
+     "label": "Warp",
+     "value": "Off",
+     "kind": "value"
+    },
+    {
+     "label": "Warp amount",
+     "value": "0%",
+     "kind": "value"
+    },
+    {
+     "label": "Brightness",
+     "value": "256 harm",
+     "kind": "value"
+    },
+    {
+     "label": "Unison",
+     "value": "3 voices \u25ba",
+     "opens": "Sound editor: Unison"
+    },
+    {
+     "label": "Pitch",
+     "value": "1:1 \u25ba",
+     "opens": "Sound editor: Pitch"
+    },
+    {
+     "label": "Alias guard",
+     "value": "100%",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Layers",
+   "page": "SoundEdit",
+   "title": "Layers",
+   "path": "hold; push synth; flick down; flick right; push layers",
+   "rows": [
+    {
+     "label": "Osc 1",
+     "value": "100%",
+     "kind": "value",
+     "opens": "Sound editor: Control motion"
+    },
+    {
+     "label": "Osc 2",
+     "value": "0%",
+     "kind": "value"
+    },
+    {
+     "label": "Sub",
+     "value": "0%",
+     "kind": "value"
+    },
+    {
+     "label": "Noise",
+     "value": "0%",
+     "kind": "value"
+    },
+    {
+     "label": "Attack",
+     "value": "0%",
+     "kind": "value"
+    },
+    {
+     "label": "Osc 2 setup",
+     "value": "\u25ba",
+     "opens": "Sound editor: Osc 2"
+    },
+    {
+     "label": "Sub setup",
+     "value": "\u25ba",
+     "opens": "Sound editor: Sub"
+    },
+    {
+     "label": "Attack setup",
+     "value": "\u25ba",
+     "opens": "Sound editor: Attack"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Filter",
+   "page": "SoundEdit",
+   "title": "Filter",
+   "path": "hold; push synth; flick down; flick right; push filter",
+   "rows": [
+    {
+     "label": "Cutoff",
+     "value": "1.4kHz",
+     "kind": "value",
+     "opens": "Sound editor: Control motion"
+    },
+    {
+     "label": "Resonance",
+     "value": "Q 1.19",
+     "kind": "value"
+    },
+    {
+     "label": "Mode",
+     "value": "Low-pass",
+     "kind": "value"
+    },
+    {
+     "label": "Amount",
+     "value": "+9.5dB",
+     "kind": "value"
+    },
+    {
+     "label": "Key track",
+     "value": "0%",
+     "kind": "value"
+    },
+    {
+     "label": "Stereo",
+     "value": "Centered",
+     "kind": "value"
+    },
+    {
+     "label": "Filter",
+     "value": "On",
+     "kind": "switch"
+    },
+    {
+     "label": "Drive",
+     "value": "Off \u25ba",
+     "opens": "Sound editor: Drive"
+    },
+    {
+     "label": "Body",
+     "value": "Off \u25ba",
+     "opens": "Sound editor: Body"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Amp",
+   "page": "SoundEdit",
+   "title": "Amp",
+   "path": "hold; push synth; flick down; flick right; push amp",
+   "rows": [
+    {
+     "label": "Attack",
+     "value": "5ms",
+     "kind": "value",
+     "opens": "Sound editor: Control motion"
+    },
+    {
+     "label": "Decay",
+     "value": "300ms",
+     "kind": "value"
+    },
+    {
+     "label": "Sustain",
+     "value": "80%",
+     "kind": "value"
+    },
+    {
+     "label": "Release",
+     "value": "300ms",
+     "kind": "value"
+    },
+    {
+     "label": "Level",
+     "value": "-6.1dB",
+     "kind": "value"
+    },
+    {
+     "label": "Velocity",
+     "value": "100%",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: FX",
+   "page": "SoundEdit",
+   "title": "FX",
+   "path": "hold; push synth; flick down; flick right; push fx",
+   "rows": [
+    {
+     "label": "Distortion",
+     "value": "Off",
+     "opens": "Sound editor: Distortion"
+    },
+    {
+     "label": "Reverb",
+     "value": "On",
+     "opens": "Sound editor: Reverb"
+    },
+    {
+     "label": "Volume Steps",
+     "value": "Off",
+     "opens": "Sound editor: Volume Steps"
+    },
+    {
+     "label": "Chorus",
+     "value": "On",
+     "opens": "Sound editor: Chorus"
+    },
+    {
+     "label": "Filter",
+     "value": "Off",
+     "opens": "Sound editor: FX Filter"
+    },
+    {
+     "label": "Ensemble",
+     "value": "Off",
+     "opens": "Sound editor: Ensemble"
+    },
+    {
+     "label": "EQ",
+     "value": "Off",
+     "opens": "Sound editor: EQ"
+    },
+    {
+     "label": "Bitcrusher",
+     "value": "Off",
+     "opens": "Sound editor: Bitcrusher"
+    },
+    {
+     "label": "Input gain",
+     "value": "0.0dB",
+     "kind": "value"
+    },
+    {
+     "label": "Output gain",
+     "value": "0.0dB",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Motion",
+   "page": "SoundEdit",
+   "title": "Motion",
+   "path": "hold; push synth; flick down; flick right; push motion",
+   "rows": [
+    {
+     "label": "Env 1",
+     "value": "\u21920 \u25ba",
+     "opens": "Sound editor: Env 1"
+    },
+    {
+     "label": "LFO 1",
+     "value": "\u21920 \u25ba",
+     "opens": "Sound editor: LFO 1"
+    },
+    {
+     "label": "Env 2",
+     "value": "\u21920 \u25ba",
+     "opens": "Sound editor: Env 2"
+    },
+    {
+     "label": "LFO 2",
+     "value": "\u21920 \u25ba",
+     "opens": "Sound editor: LFO 2"
+    },
+    {
+     "label": "All motion",
+     "value": "1/16 \u25ba",
+     "opens": "Sound editor: All motion"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Sound",
+   "page": "SoundEdit",
+   "title": "Sound",
+   "path": "hold; push synth; flick down; flick right; click",
+   "rows": [
+    {
+     "label": "Compare",
+     "value": "Edited",
+     "kind": "switch"
+    },
+    {
+     "label": "Undo",
+     "value": "-"
+    },
+    {
+     "label": "Surprise me",
+     "value": ""
+    },
+    {
+     "label": "Save sound",
+     "value": "",
+     "opens": "PresetEngines"
+    },
+    {
+     "label": "Start fresh",
+     "value": ""
+    },
+    {
+     "label": "Close editor",
+     "value": "",
+     "opens": "Synth"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "PresetFolders",
+   "page": "PresetFolders",
+   "title": "Wavetable",
+   "path": "hold; push synth; flick down; flick down; flick right; flick right",
+   "rows": [
+    {
+     "label": "Glass Harp",
+     "value": "Saved",
+     "opens": "ConfirmPreset"
+    },
+    {
+     "label": "Warm Pad",
+     "value": "Saved",
+     "opens": "ConfirmPreset"
+    },
+    {
+     "label": "Night Bells",
+     "value": "Saved",
+     "opens": "ConfirmPreset"
+    }
+   ],
+   "kind": "list"
+  },
+  {
+   "key": "Sound editor: Unison",
+   "page": "SoundEdit",
+   "title": "Unison",
+   "path": "hold; push synth; flick down; flick right; push wave; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "Voices",
+     "value": "3",
+     "kind": "value"
+    },
+    {
+     "label": "Detune by",
+     "value": "Cents",
+     "kind": "value"
+    },
+    {
+     "label": "Detune",
+     "value": "\u00b118.0c",
+     "kind": "value"
+    },
+    {
+     "label": "Beat rate",
+     "value": "0.50Hz",
+     "kind": "value"
+    },
+    {
+     "label": "Width",
+     "value": "100%",
+     "kind": "value"
+    },
+    {
+     "label": "Spread",
+     "value": "\u00b10.5 fr",
+     "kind": "value"
+    },
+    {
+     "label": "Edge blend",
+     "value": "100%",
+     "kind": "value"
+    },
+    {
+     "label": "Start phase",
+     "value": "Random",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Pitch",
+   "page": "SoundEdit",
+   "title": "Pitch",
+   "path": "hold; push synth; flick down; flick right; push wave; flick down; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "Ratio",
+     "value": "1:1",
+     "kind": "value"
+    },
+    {
+     "label": "Offset",
+     "value": "0c",
+     "kind": "value"
+    },
+    {
+     "label": "Fine",
+     "value": "0c",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Control motion",
+   "page": "SoundEdit",
+   "title": "Position",
+   "path": "hold; push synth; flick down; flick right; push wave; flick right; flick right",
+   "rows": [
+    {
+     "label": "Pressure",
+     "value": "+40%",
+     "kind": "value"
+    },
+    {
+     "label": "+ Add motion",
+     "value": "",
+     "opens": "Sound editor: Add motion"
+    }
+   ],
+   "kind": "list"
+  },
+  {
+   "key": "Sound editor: Osc 2",
+   "page": "SoundEdit",
+   "title": "Osc 2",
+   "path": "hold; push synth; flick down; flick right; push layers; flick down; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "Osc 2",
+     "value": "0%",
+     "kind": "value",
+     "opens": "Sound editor: Control motion"
+    },
+    {
+     "label": "Shape",
+     "value": "Sine",
+     "kind": "value"
+    },
+    {
+     "label": "Ratio",
+     "value": "1:1",
+     "kind": "value"
+    },
+    {
+     "label": "Offset",
+     "value": "0c",
+     "kind": "value"
+    },
+    {
+     "label": "Fine",
+     "value": "0c",
+     "kind": "value"
+    },
+    {
+     "label": "Phase mod",
+     "value": "0 deg",
+     "kind": "value"
+    },
+    {
+     "label": "Position",
+     "value": "1.0",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Sub",
+   "page": "SoundEdit",
+   "title": "Sub",
+   "path": "hold; push synth; flick down; flick right; push layers; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "Sub",
+     "value": "0%",
+     "kind": "value",
+     "opens": "Sound editor: Control motion"
+    },
+    {
+     "label": "Shape",
+     "value": "Sine",
+     "kind": "value"
+    },
+    {
+     "label": "Ratio",
+     "value": "1:2",
+     "kind": "value"
+    },
+    {
+     "label": "Offset",
+     "value": "0c",
+     "kind": "value"
+    },
+    {
+     "label": "Fine",
+     "value": "0c",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Attack",
+   "page": "SoundEdit",
+   "title": "Attack",
+   "path": "hold; push synth; flick down; flick right; push layers; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "Attack",
+     "value": "0%",
+     "kind": "value",
+     "opens": "Sound editor: Control motion"
+    },
+    {
+     "label": "Sound",
+     "value": "Click",
+     "kind": "value"
+    },
+    {
+     "label": "Pitch",
+     "value": "0c",
+     "kind": "value"
+    },
+    {
+     "label": "Pitch mode",
+     "value": "Fixed",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Drive",
+   "page": "SoundEdit",
+   "title": "Drive",
+   "path": "hold; push synth; flick down; flick right; push filter; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "Shape",
+     "value": "Off",
+     "kind": "value"
+    },
+    {
+     "label": "Drive",
+     "value": "0.0dB",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Body",
+   "page": "SoundEdit",
+   "title": "Body",
+   "path": "hold; push synth; flick down; flick right; push filter; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "Body",
+     "value": "Off",
+     "kind": "value"
+    },
+    {
+     "label": "Mix",
+     "value": "40%",
+     "kind": "value"
+    },
+    {
+     "label": "Level",
+     "value": "+6.0dB",
+     "kind": "value"
+    },
+    {
+     "label": "Tune",
+     "value": "x1.00",
+     "kind": "value"
+    },
+    {
+     "label": "Tuned",
+     "value": "100%",
+     "kind": "value"
+    },
+    {
+     "label": "Ring",
+     "value": "1.00s",
+     "kind": "value"
+    },
+    {
+     "label": "Air",
+     "value": "40%",
+     "kind": "value"
+    },
+    {
+     "label": "Movement",
+     "value": "Sweep",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Distortion",
+   "page": "SoundEdit",
+   "title": "Distortion",
+   "path": "hold; push synth; flick down; flick right; push fx; flick right",
+   "rows": [
+    {
+     "label": "On",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Drive",
+     "value": "+14.7dB",
+     "kind": "value"
+    },
+    {
+     "label": "Mix",
+     "value": "24%",
+     "kind": "value"
+    },
+    {
+     "label": "Output",
+     "value": "0.0dB",
+     "kind": "value"
+    },
+    {
+     "label": "Character",
+     "value": "Warm",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Reverb",
+   "page": "SoundEdit",
+   "title": "Reverb",
+   "path": "hold; push synth; flick down; flick right; push fx; flick down; flick right",
+   "rows": [
+    {
+     "label": "On",
+     "value": "On",
+     "kind": "switch"
+    },
+    {
+     "label": "Amount",
+     "value": "37%",
+     "kind": "value"
+    },
+    {
+     "label": "Decay",
+     "value": "2.15s",
+     "kind": "value"
+    },
+    {
+     "label": "Room size",
+     "value": "100%",
+     "kind": "value"
+    },
+    {
+     "label": "Tone",
+     "value": "54%",
+     "kind": "value"
+    },
+    {
+     "label": "Width",
+     "value": "100%",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Volume Steps",
+   "page": "SoundEdit",
+   "title": "Volume Steps",
+   "path": "hold; push synth; flick down; flick right; push fx; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "On",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Tempo",
+     "value": "120bpm",
+     "kind": "value"
+    },
+    {
+     "label": "Depth",
+     "value": "53%",
+     "kind": "value"
+    },
+    {
+     "label": "Smoothing",
+     "value": "9%",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Chorus",
+   "page": "SoundEdit",
+   "title": "Chorus",
+   "path": "hold; push synth; flick down; flick right; push fx; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "On",
+     "value": "On",
+     "kind": "switch"
+    },
+    {
+     "label": "Mix",
+     "value": "27%",
+     "kind": "value"
+    },
+    {
+     "label": "Rate",
+     "value": "1.07Hz",
+     "kind": "value"
+    },
+    {
+     "label": "Depth",
+     "value": "27%",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: FX Filter",
+   "page": "SoundEdit",
+   "title": "FX Filter",
+   "path": "hold; push synth; flick down; flick right; push fx; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "On",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Cutoff",
+     "value": "18kHz",
+     "kind": "value"
+    },
+    {
+     "label": "Resonance",
+     "value": "Q 0.50",
+     "kind": "value"
+    },
+    {
+     "label": "Mix",
+     "value": "100%",
+     "kind": "value"
+    },
+    {
+     "label": "Mode",
+     "value": "Low-pass",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Ensemble",
+   "page": "SoundEdit",
+   "title": "Ensemble",
+   "path": "hold; push synth; flick down; flick right; push fx; flick down; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "On",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Mix",
+     "value": "50%",
+     "kind": "value"
+    },
+    {
+     "label": "Width",
+     "value": "79%",
+     "kind": "value"
+    },
+    {
+     "label": "Voices",
+     "value": "Duo",
+     "kind": "value"
+    },
+    {
+     "label": "Rate",
+     "value": "x1.00",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: EQ",
+   "page": "SoundEdit",
+   "title": "EQ",
+   "path": "hold; push synth; flick down; flick right; push fx; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "On",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Low",
+     "value": "0.0dB",
+     "kind": "value"
+    },
+    {
+     "label": "Low corner",
+     "value": "200Hz",
+     "kind": "value"
+    },
+    {
+     "label": "Mid 1",
+     "value": "0.0dB",
+     "kind": "value"
+    },
+    {
+     "label": "Mid 1 freq",
+     "value": "500Hz",
+     "kind": "value"
+    },
+    {
+     "label": "Mid 1 width",
+     "value": "Q 0.90",
+     "kind": "value"
+    },
+    {
+     "label": "Mid 2",
+     "value": "0.0dB",
+     "kind": "value"
+    },
+    {
+     "label": "Mid 2 freq",
+     "value": "1.5kHz",
+     "kind": "value"
+    },
+    {
+     "label": "Mid 2 width",
+     "value": "Q 0.90",
+     "kind": "value"
+    },
+    {
+     "label": "High",
+     "value": "0.0dB",
+     "kind": "value"
+    },
+    {
+     "label": "High corner",
+     "value": "4.0kHz",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Bitcrusher",
+   "page": "SoundEdit",
+   "title": "Bitcrusher",
+   "path": "hold; push synth; flick down; flick right; push fx; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "On",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Bit depth",
+     "value": "8.0 bit",
+     "kind": "value"
+    },
+    {
+     "label": "Sample rate",
+     "value": "11kHz",
+     "kind": "value"
+    },
+    {
+     "label": "Mix",
+     "value": "100%",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Env 1",
+   "page": "SoundEdit",
+   "title": "Env 1",
+   "path": "hold; push synth; flick down; flick right; push motion; flick right",
+   "rows": [
+    {
+     "label": "Attack",
+     "value": "93ms",
+     "kind": "value"
+    },
+    {
+     "label": "Decay",
+     "value": "571ms",
+     "kind": "value"
+    },
+    {
+     "label": "Sustain",
+     "value": "50%",
+     "kind": "value"
+    },
+    {
+     "label": "Release",
+     "value": "422ms",
+     "kind": "value"
+    },
+    {
+     "label": "Delay",
+     "value": "0ms",
+     "kind": "value"
+    },
+    {
+     "label": "Hold",
+     "value": "0ms",
+     "kind": "value"
+    },
+    {
+     "label": "Loop",
+     "value": "Off",
+     "kind": "switch"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: LFO 1",
+   "page": "SoundEdit",
+   "title": "LFO 1",
+   "path": "hold; push synth; flick down; flick right; push motion; flick down; flick right",
+   "rows": [
+    {
+     "label": "Shape",
+     "value": "Sine",
+     "kind": "value"
+    },
+    {
+     "label": "Rate",
+     "value": "0.54Hz",
+     "kind": "value"
+    },
+    {
+     "label": "Fade in",
+     "value": "0ms",
+     "kind": "value"
+    },
+    {
+     "label": "Delay",
+     "value": "0ms",
+     "kind": "value"
+    },
+    {
+     "label": "Restart",
+     "value": "Each note",
+     "kind": "value"
+    },
+    {
+     "label": "Start phase",
+     "value": "0 deg",
+     "kind": "value"
+    },
+    {
+     "label": "Positive only",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Smooth",
+     "value": "0ms",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Env 2",
+   "page": "SoundEdit",
+   "title": "Env 2",
+   "path": "hold; push synth; flick down; flick right; push motion; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "Attack",
+     "value": "93ms",
+     "kind": "value"
+    },
+    {
+     "label": "Decay",
+     "value": "571ms",
+     "kind": "value"
+    },
+    {
+     "label": "Sustain",
+     "value": "50%",
+     "kind": "value"
+    },
+    {
+     "label": "Release",
+     "value": "422ms",
+     "kind": "value"
+    },
+    {
+     "label": "Delay",
+     "value": "0ms",
+     "kind": "value"
+    },
+    {
+     "label": "Hold",
+     "value": "0ms",
+     "kind": "value"
+    },
+    {
+     "label": "Loop",
+     "value": "Off",
+     "kind": "switch"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: LFO 2",
+   "page": "SoundEdit",
+   "title": "LFO 2",
+   "path": "hold; push synth; flick down; flick right; push motion; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "Shape",
+     "value": "Sine",
+     "kind": "value"
+    },
+    {
+     "label": "Rate",
+     "value": "0.54Hz",
+     "kind": "value"
+    },
+    {
+     "label": "Fade in",
+     "value": "0ms",
+     "kind": "value"
+    },
+    {
+     "label": "Delay",
+     "value": "0ms",
+     "kind": "value"
+    },
+    {
+     "label": "Restart",
+     "value": "Each note",
+     "kind": "value"
+    },
+    {
+     "label": "Start phase",
+     "value": "0 deg",
+     "kind": "value"
+    },
+    {
+     "label": "Positive only",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Smooth",
+     "value": "0ms",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: All motion",
+   "page": "SoundEdit",
+   "title": "All motion",
+   "path": "hold; push synth; flick down; flick right; push motion; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "Press\u2192Position",
+     "value": "+40%",
+     "kind": "value"
+    }
+   ],
+   "kind": "list"
+  },
+  {
+   "key": "ConfirmPreset",
+   "page": "ConfirmPreset",
+   "title": "Replace preset?",
+   "path": "hold; push synth; flick down; flick down; flick right; flick right; flick right",
+   "rows": [
+    {
+     "label": "",
+     "value": "",
+     "opens": "PresetFolders"
+    }
+   ],
+   "kind": "list"
+  },
+  {
+   "key": "Sound editor: Add motion",
+   "page": "SoundEdit",
+   "title": "Add motion",
+   "path": "hold; push synth; flick down; flick right; push wave; flick right; flick right; flick down; flick right",
+   "rows": [
+    {
+     "label": "Velocity",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Pressure",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Release",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "X tilt",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Y tilt",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Env 1",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "LFO 1",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Env 2",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "LFO 2",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Joystick",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Expression",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Mod Spring",
+     "value": "",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  }
+ ]
+}

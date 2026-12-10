@@ -81,7 +81,7 @@ and `TRANSFER_END` so firmware can pace object transfers.
 
 `src/navigation.ts` owns hash routes for the main modes and Learn sections:
 `#/layouts`, `#/synth`, `#/learn/practice`, `#/learn/courses`,
-`#/learn/progress`, and connected-only `#/calibration`. The Calibration tab and
+`#/learn/progress`, `#/manual`, and connected-only `#/calibration`. The Calibration tab and
 workspace require an actual Advanced Hello identity; offline/original-board
 connections fall back to layouts for that route. Learn's section, stable course ID, and stable lesson ID are
 saved as JSON in localStorage, separately from the URL. Course and lesson
@@ -112,6 +112,7 @@ without a 404 fallback. Dialogs and course-editor previews do not change the URL
 | `audio/` | Browser synth audition worklet and audio lifecycle |
 | `animation.ts` | Visible animation scheduling, capped at 60 updates per second, with hidden/offscreen suspension |
 | `views/Learn.tsx`, `learn/` | Tuning-aware scale practice, lazy device library, beat grading, delegated sessions, and LED hints |
+| `manual/` | The HexBoard Advanced Manual: lessons and reference on a simulated board, or coached on a connected one ([below](#hexboard-advanced-manual)). `manual/generated/` is written only by the Advanced firmware's `make manual-export` |
 | `advanced/calibration/` | Connected-only Hall, velocity, pressure and diagnostic workflow; scoped SysEx client, validated records and charts |
 | `advanced/synth/` | Shared sampler import/editing tools and Classic compact target; Advanced engine editors, factory banks and typed clients |
 | `catalogs/layoutKey.ts` | Shared generated/manual layout pitch resolution |
@@ -169,6 +170,28 @@ explicit semitone pitch. Live transpose and dynamic JI are outside this mode.
 Run `npm test` for patterns, pitch/overlap rules, timing boundaries, scoring,
 session entry/exit/re-entry, and LED batching. Version-2 sessions have no
 heartbeat or timeout after entry; abandoned browsers require encoder hold.
+
+## HexBoard Advanced Manual
+
+The Manual tab teaches the HexBoard Advanced's on-device controls, with or
+without a board. Its board is the Advanced firmware's own menu, sound editor
+and screen renderer compiled to WebAssembly (`manual/generated/simulator.mjs`,
+loaded only when the tab opens). It plays no sound. Drag the stick or use the
+arrow keys; the Press stick button or Space clicks, and a press held for half a
+second is a hold. Show me plays the current step from where it begins.
+
+With a HexBoard Advanced connected, *Follow along on my HexBoard* polls the
+board's menu position (`0x5a`/`0x5b`, about every 150 ms) and ticks each step
+when the board's menu moves and then shows what the step asks for, the same
+rule the firmware's lesson check uses. The simulator stays as a picture of the
+step.
+
+Lessons, the reference and the page outline come from the Advanced firmware
+repository (`manual/*.md`, checked against the real menu on every build) as
+`manual/generated/manual.json`; do not edit the generated files. After a
+firmware change, run `make manual-export WEB_SOURCE=<this repository>` there
+and then `npm test` here: `manual/manual.test.ts` plays every lesson on the
+exported module. Progress is kept in localStorage.
 
 ## Integration Contracts
 

@@ -13,6 +13,7 @@ const SynthContext = lazy(() => import("./views/SynthContext.tsx").then(module =
 const TuningLayoutEditor = lazy(() => import("./views/TuningLayoutEditor.tsx").then(module => ({ default: module.TuningLayoutEditor })));
 const SketchbookView = lazy(() => import("./advanced/sketchbook/SketchbookView.tsx").then(module => ({ default: module.SketchbookView })));
 const Learn = lazy(() => import("./views/Learn.tsx").then(module => ({ default: module.Learn })));
+const ManualView = lazy(() => import("./manual/ManualView.tsx").then(module => ({ default: module.ManualView })));
 type ThemeMode = "light" | "dark";
 
 const views: Array<{ key: ViewKey; label: string }> = [
@@ -25,6 +26,7 @@ const views: Array<{ key: ViewKey; label: string }> = [
     key: "synth",
     label: "Synth Editor"
   },
+  { key: "manual", label: "Manual" },
 ];
 
 const themeStorageKey = "hexboard-sync-theme";
@@ -94,6 +96,8 @@ export function App() {
         return advancedConnected ? <SketchbookView key={transport.label} transport={transport} /> : null;
       case "synth":
         return <SynthContext transport={transport} hello={deviceHello} />;
+      case "manual":
+        return <ManualView transport={transport} boardConnected={advancedConnected} />;
     }
   }, [location, deviceHello, transport, navigate, connection, advancedConnected]);
   return (

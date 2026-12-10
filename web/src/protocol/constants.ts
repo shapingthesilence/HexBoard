@@ -60,7 +60,10 @@ export const MessageType = {
   AdvancedReadBegin: 0x53,
   AdvancedDeleteRequest: 0x54,
   SketchbookRequest: 0x58,
-  SketchbookResponse: 0x59
+  SketchbookResponse: 0x59,
+  // Advanced: where the on-device menu is, for the Manual's coaching.
+  MenuWhereRequest: 0x5a,
+  MenuWhereResponse: 0x5b
 } as const;
 
 export type MessageTypeValue = (typeof MessageType)[keyof typeof MessageType];
