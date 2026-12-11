@@ -37,11 +37,13 @@ export function ManualView({ transport, boardConnected }: { transport: MidiTrans
   const [done, setDone] = useState(loadDone);
   const [query, setQuery] = useState("");
   const generation = useRef(0);
+  const followingNow = useRef(false);
 
   useEffect(() => { try { localStorage.setItem(placeKey, JSON.stringify(place)); } catch { /* Optional. */ } }, [place]);
   const found = findLesson(place.lesson);
   const lesson = found?.lesson;
   const following = onBoard && boardConnected;
+  followingNow.current = following;
 
   // A fresh simulator at a script's end (a lesson's start, or the steps before a demonstration).
   const restart = useCallback(async (script: string, then?: string) => {
@@ -51,8 +53,9 @@ export function ManualView({ transport, boardConnected }: { transport: MidiTrans
       if (mine !== generation.current) return;
       next.fastForward(script);
       if (then) next.play(then);
-      // The jump to the new starting point is not a step the player took.
-      setProgress(current => ({ ...current, base: null }));
+      // The jump to the new starting point is not a step the player took. On a
+      // board, the picture's jumps leave the board's progress alone.
+      if (!followingNow.current) setProgress(current => ({ ...current, base: null }));
       setSim(next);
       setSimError("");
     } catch (error) {
@@ -86,13 +89,19 @@ export function ManualView({ transport, boardConnected }: { transport: MidiTrans
     }
   }, [progress, lesson, done]);
 
+  // On a board, the picture keeps up with the steps done there: it shows where
+  // the last one led, not the simulator's own place.
+  useEffect(() => {
+    if (!following || !lesson || place.mode !== "lessons") return;
+    void restart(scriptBefore(lesson, progress.step));
+  }, [following, lesson, place.mode, progress.step, restart]);
+
   const showMe = () => {
     if (!lesson) return;
     const step = lesson.steps[progress.step];
     if (!step) return;
     // From where this step begins, so the demonstration always makes sense.
-    const before = [lesson.start, ...lesson.steps.slice(0, progress.step).map(s => s.show)].filter(Boolean).join("; ");
-    void restart(before, step.show);
+    void restart(scriptBefore(lesson, progress.step), step.show);
   };
 
   const allLessons = manual.chapters.flatMap(chapter => chapter.lessons);
@@ -123,7 +132,7 @@ export function ManualView({ transport, boardConnected }: { transport: MidiTrans
         <label><input type="checkbox" checked={onBoard} onChange={event => setOnBoard(event.target.checked)} /> Follow along on my HexBoard</label>
         {following && <span className="manualBoardPlace" role="status">{boardError ?? (boardWhere ? `Your HexBoard: ${describeWhere(boardWhere)}` : "Asking your HexBoard where it is…")}</span>}
       </div>}
-      {following && <p className="manualNote">Do each step on your HexBoard. The picture below shows how it looks; Show me plays it there.</p>}
+      {following && <p className="manualNote">Do each step on your HexBoard. The picture below moves on as you finish each step and shows where it leads, with example sounds and settings in place of yours. Show me plays the step on the picture.</p>}
       {simError ? <p className="manualError" role="alert">{simError}</p>
         : <SimulatedHexBoard sim={sim} onWhere={setSimWhere} dimmed={following} />}
     </section>
@@ -136,6 +145,11 @@ export function ManualView({ transport, boardConnected }: { transport: MidiTrans
         : <ReferenceEntry entryKey={place.reference} onShow={path => void restart("", path)} />}
     </article>
   </div>;
+}
+
+// The gestures that bring a fresh simulator to where a lesson's step begins.
+function scriptBefore(lesson: ManualLesson, step: number): string {
+  return [lesson.start, ...lesson.steps.slice(0, step).map(s => s.show)].filter(Boolean).join("; ");
 }
 
 function LessonPanel({ chapter, lesson, progress, following, onShow, onRestart, onNext }:
