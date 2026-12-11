@@ -554,7 +554,7 @@
 .route-menu .depth-field-steps button:hover { color:var(--text); background:none; }
 .route-menu .depth-field-steps button:active { color:var(--brand); }
 .route-menu .depth-field-steps svg { width:12px; height:7px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
-.route-menu .route-menu-depth { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.route-menu .route-menu-depth { display:flex; align-items:center; gap:10px; }
 .route-menu button.route-menu-invert { flex:none; display:inline-flex; align-items:center; gap:4px; min-height:24px; padding:2px 8px; font-size:11px; }
 .route-menu .route-menu-invert svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
 .route-menu button.route-menu-remove { flex:none; display:grid; place-items:center; min-height:22px; width:22px; padding:0; color:var(--text-soft); }
