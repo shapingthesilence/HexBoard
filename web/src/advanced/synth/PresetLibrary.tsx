@@ -168,11 +168,15 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
  const installSoundAssets=async(sounds:SoundPreset[])=>{
   const ids=new Set<string>();
   for(const p of sounds){const s=await savedSound(p);if(!isWavetablePreset(s))continue;if(tableCrc(s)&&s.table?.id)ids.add(s.table.id);if(s.attack?.id)ids.add(s.attack.id);}
-  // Assets the board already stores only need listing; the rest are sent while the live sound is held.
-  const send:Awaited<ReturnType<typeof getAsset>>[]=[];
-  for(const id of ids){const asset=await getAsset(id);if(asset&&!await client!.registerStoredAsset(asset,!!asset.factory))send.push(asset);}
-  if(!send.length)return;
-  await client!.holdingLiveSound(async()=>{for(const [n,asset] of send.entries()){if(!asset)continue;setNotice(`Sending assets to the HexBoard (${n+1} of ${send.length})…`);await client!.installBoardAsset(asset,'flash',!!asset.factory);}});
+  if(!ids.size)return;
+  // Assets the board already stores only need listing; the rest are sent. The
+  // board's asset library answers only with the synth stopped, so the live
+  // sound is held throughout and plays again afterwards.
+  await client!.holdingLiveSound(async()=>{
+   const send:Awaited<ReturnType<typeof getAsset>>[]=[];
+   for(const id of ids){const asset=await getAsset(id);if(asset&&!await client!.registerStoredAsset(asset,!!asset.factory))send.push(asset);}
+   for(const [n,asset] of send.entries()){if(!asset)continue;setNotice(`Sending assets to the HexBoard (${n+1} of ${send.length})…`);await client!.installBoardAsset(asset,'flash',!!asset.factory);}
+  });
  };
  // Saving never changes the playing sound: the HexBoard stores it without loading it.
  const copyToHexBoard=async(rows:LibraryPreset[])=>{
