@@ -1,7 +1,7 @@
 {
  "format": 1,
- "firmware": "6dbbcdd",
- "fingerprint": "3d1450d9744a7e4c",
+ "firmware": "328549d-dirty",
+ "fingerprint": "67c4669450186961",
  "sectors": [
   "synth",
   "tuning",
@@ -186,7 +186,7 @@
      "steps": [
       {
        "do": "Flick down to Stick dead zone.",
-       "show": "flick down; flick down; flick down; flick down",
+       "show": "flick down; flick down; flick down; flick down; flick down",
        "until": {
         "label": "Stick dead zone"
        },
@@ -881,6 +881,48 @@
      ]
     },
     {
+     "id": "turned-layout",
+     "title": "Turn the board with a layout",
+     "start": "hold; push layout",
+     "begin": "Open Layout from the quick menu (lower right of the hexagon).",
+     "text": "Some layouts are played with the board turned on its side. A small turning arrow beside a layout shows which way to turn the board for it. The screen stays as it is while you look through the list, and turns only when you choose one. The stick turns with it, so up on the stick is up on the screen.",
+     "steps": [
+      {
+       "do": "Flick down to Harmonic Table. The arrow beside it says to turn the board a quarter turn clockwise.",
+       "show": "flick down; wait 300",
+       "until": {
+        "title": "Layout",
+        "~label": "Harmonic Table",
+        "chosen": "no"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right to choose it. The screen turns: turn the board until the text reads upright.",
+       "show": "flick right",
+       "until": {
+        "title": "Layout",
+        "~label": "Harmonic Table",
+        "chosen": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick up to the layout you had and flick right to choose it. The screen turns back.",
+       "show": "flick up; flick right",
+       "until": {
+        "title": "Layout",
+        "~label": "Wicki-Hayden",
+        "chosen": "yes"
+       },
+       "hint": "",
+       "then": "Turn screen in Setup keeps the screen upright, for playing flat on a table."
+      }
+     ]
+    },
+    {
      "id": "key-and-scale",
      "title": "Set the key and scale",
      "start": "hold; push scale",
@@ -1163,7 +1205,7 @@
    "keys": [
     "ContentFolders: Layout"
    ],
-   "text": "How notes are arranged on the keys. As with tunings, each layout is shown on the keys while you rest on it; flick right to keep it.",
+   "text": "How notes are arranged on the keys. As with tunings, each layout is shown on the keys while you rest on it; flick right to keep it. Some layouts are played with the board turned. A small turning arrow beside one shows which way to turn the board compared with the layout you have now. Choosing it turns the screen and the stick to match, so up is still up once you turn the board.",
    "rows": {}
   },
   {
@@ -1183,6 +1225,7 @@
     "MIDI": "USB MIDI on or off, and All notes off.",
     "Expression": "Pressure and the velocity curve.",
     "Pedal setup": "The pedal plugged into the pedal jack.",
+    "Turn screen": "On, the screen and stick turn with a layout that is played with the board turned. Off keeps them upright, for playing flat on a table.",
     "Stick dead zone": "How far the stick must move before it counts, 3 to 40%.",
     "Calibrate joystick": "Teaches the board where the stick rests and how far it reaches.",
     "Calibrate keys": "Measures every key at rest and fully pressed, so all of them respond alike.",
@@ -2067,6 +2110,11 @@
      "opens": "Pedal"
     },
     {
+     "label": "Turn screen",
+     "value": "On",
+     "kind": "switch"
+    },
+    {
      "label": "Stick dead zone",
      "value": "15%",
      "kind": "value"
@@ -2408,7 +2456,7 @@
    "key": "JoystickCalibration",
    "page": "JoystickCalibration",
    "title": "Joystick",
-   "path": "hold; push setup; flick down; flick down; flick down; flick down; flick down; flick right",
+   "path": "hold; push setup; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
    "rows": [
     {
      "label": "",
@@ -2421,7 +2469,7 @@
    "key": "Diagnostics",
    "page": "Diagnostics",
    "title": "Scanner",
-   "path": "hold; push setup; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
+   "path": "hold; push setup; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
    "rows": [
     {
      "label": "",
