@@ -143,8 +143,8 @@ the knobs it already modulates and fades the rest.
 
 Source rings show depth and direction; a white dot shows the combined value.
 Drag a ring, or the source chip under the knob, to change that route's depth.
-Click a chip (or right-click/long-press a ring) for its menu: **×** at the top
-left removes the modulation, the switch beside it bypasses it (keeping its
+Click a chip (or right-click/long-press a ring) for its menu: the trash can at the
+top left removes the modulation, the switch beside it bypasses it (keeping its
 depth and modifiers), and the inverting arrows beside the depth flip its
 direction. In that menu, drag the depth number up or down like a chip, click it
 to type, or use the chevrons beside it for one step (Shift for ten). With a chip
@@ -159,8 +159,8 @@ the curve's number). **+ Modifier** lets another source scale the connection
 without opening the Matrix; each modifier has a source, a curve (Linear or
 Curve 1–4) and a depth knob, and starts at 100%. The **Matrix** button, centred
 under the source chips beside Undo/Redo, lists every connection, with the same source menu, a depth
-slider, its curve and the modifiers for each; each row's **×** removes that
-connection and its switch bypasses it.
+slider, its curve and the modifiers for each; each row's trash can removes
+that connection and its switch bypasses it.
 X/Y tilt is bidirectional around neutral by default. Click the arrow beside
 **X tilt** or **Y tilt** to change that for the sound: **Bipolar** swings both
 ways, **Unipolar** rises from zero, with **Rises when tilting** choosing either

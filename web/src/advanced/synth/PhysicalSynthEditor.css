@@ -557,7 +557,8 @@
 .route-menu .route-menu-depth { display:flex; align-items:center; justify-content:space-between; gap:8px; }
 .route-menu button.route-menu-invert { flex:none; display:inline-flex; align-items:center; gap:4px; min-height:24px; padding:2px 8px; font-size:11px; }
 .route-menu .route-menu-invert svg { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; }
-.route-menu button.route-menu-remove { flex:none; min-height:22px; width:22px; padding:0; font-size:15px; line-height:1; color:var(--text-soft); }
+.route-menu button.route-menu-remove { flex:none; display:grid; place-items:center; min-height:22px; width:22px; padding:0; color:var(--text-soft); }
+.trash-icon { width:14px; height:14px; fill:none; stroke:currentColor; stroke-width:1.4; stroke-linecap:round; stroke-linejoin:round; }
 .route-menu button.route-menu-remove:hover { color:var(--danger); }
 .route-menu .route-menu-title .fx-power { margin-right:0; }
 .route-menu[data-bypassed] .depth-field, .route-menu[data-bypassed] .route-menu-title > span { opacity:.5; }
@@ -577,7 +578,7 @@
 .source-menu .source-menu-depth { color:var(--text-soft); font-variant-numeric:tabular-nums; }
 .source-menu small { color:var(--text-soft); }
 .source-menu > button.source-menu-clear { margin-top:3px; border-top:1px solid var(--border); border-radius:0 0 5px 5px; padding-top:5px; color:var(--danger); }
-.source-menu .source-menu-clear-icon { display:inline-grid; place-items:center; width:8px; font-size:13px; line-height:1; }
+.source-menu .source-menu-clear-icon { display:inline-grid; place-items:center; width:14px; line-height:1; }
 
 /* Source drag and hover: show where a source goes and where it can land. */
 .physical-editor .mod-drag-ghost { position:fixed; z-index:200; pointer-events:none; display:flex; align-items:center; padding:3px 8px; font-size:11px; color:var(--text); background:var(--surface-raised); border:1px solid; border-radius:5px; box-shadow:0 4px 12px #0007; }

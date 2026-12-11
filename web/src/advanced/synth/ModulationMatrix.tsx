@@ -1,6 +1,7 @@
 import {useState} from 'react';
 import {CurveEditor} from './CurveEditor.tsx';
 import {SynthPopover} from './SynthPopover.tsx';
+import {TrashIcon} from './modulationGestures.tsx';
 import {CurveSelect, CurveThumb, ModifierList, SourceSelect, newModifier, type SourceOption} from './ConnectionEditor.tsx';
 import {effectTypes, fxRow, fxShared, fxSharedRow, fxSourceCount, fxSourceIds, fxTargetIds, type FxRack} from './schema.ts';
 import {
@@ -96,7 +97,7 @@ export function ModulationMatrix({patch, rack, fxHeld, disabled, routeText, canR
     const depthInput = (v: number) => c.setDepth(v === 0 ? Math.sign(c.depth) || 1 : v);
     return <li key={c.connection} className="matrix-route" data-bypassed={c.bypassed || undefined}>
       <div className="matrix-connection">
-        <button type="button" className="matrix-remove matrix-route-remove" aria-label={`Remove ${name}`} title={`Remove ${name} and its modifiers`} disabled={disabled} onClick={c.remove}>×</button>
+        <button type="button" className="matrix-remove matrix-route-remove" aria-label={`Remove ${name}`} title={`Remove ${name} and its modifiers`} disabled={disabled} onClick={c.remove}><TrashIcon/></button>
         <button type="button" className="fx-power matrix-power" role="switch" aria-checked={!c.bypassed} aria-label={`${name} on`} disabled={disabled}
           title={c.bypassed ? `Bring back ${name}` : `Bypass ${name}: it keeps its depth and modifiers`} onClick={c.toggle}/>
         <SourceSelect label={`Source for ${c.destination}`} source={rackRow ? fxSourceIds[(c.connection - rackConnection) % fxSourceCount] : c.source}
@@ -115,7 +116,7 @@ export function ModulationMatrix({patch, rack, fxHeld, disabled, routeText, canR
   return <>
     <SynthPopover title="Modulation matrix" className="matrix-popover" onClose={onClose}
       actions={<small className="matrix-count">{used}/{modifierCount} modifiers</small>}>
-      <p className="panel-note">Every connection in this sound. Change a connection’s source from its menu, its depth with its slider, or read its source through a curve. The switch bypasses a connection and brings it back with its depth and modifiers; × removes it. A modifier lets another source scale a connection’s depth: at + the source opens the connection as it rises, at − it closes it. A curve shapes how the source is read.</p>
+      <p className="panel-note">Every connection in this sound. Change a connection’s source from its menu, its depth with its slider, or read its source through a curve. The switch bypasses a connection and brings it back with its depth and modifiers; the trash can removes it. A modifier lets another source scale a connection’s depth: at + the source opens the connection as it rises, at − it closes it. A curve shapes how the source is read.</p>
       {!voice.length && !fx.length && <p className="matrix-empty">No connections yet. Drag a modulation source onto a knob to make one, then come back here to modify it.</p>}
       {!!voice.length && <ol className="matrix-routes" aria-label="Voice connections">{voice.map(row)}</ol>}
       {!!fx.length && <>

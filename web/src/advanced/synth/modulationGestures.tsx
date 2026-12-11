@@ -159,6 +159,11 @@ export function DepthField({ depth, span, unit, onDepth, onEnter }: { depth: num
   </div>;
 }
 
+/** A trash can: removes something for good, unlike a closing ×. */
+export function TrashIcon() {
+  return <svg className="trash-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M6.5 4.5V3a.8.8 0 0 1 .8-.8h1.4a.8.8 0 0 1 .8.8v1.5M4 4.5l.7 8.6a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9L12 4.5M6.8 7v4.5M9.2 7v4.5"/></svg>;
+}
+
 /** Small route options popover opened from a chip or ring. Depth is typed as
  * percent of the knob's range, or in the knob's own unit when `span` gives how
  * many of them the whole range covers (cents on a pitch knob). `title` reads
@@ -178,7 +183,7 @@ export function RouteMenu({ title, color, depth, x, y, span = 100, unit = "%", b
   }, []);
   const arrow = title.indexOf(" → "), sourceName = arrow < 0 ? title : title.slice(0, arrow), target = arrow < 0 ? "" : title.slice(arrow + 3);
   // Remove, then the bypass switch, then the source, as each row of the matrix reads.
-  const remove = <button type="button" className="matrix-remove route-menu-remove" aria-label={`Remove ${title}`} title="Remove this modulation" onClick={() => { onDepth(0); onClose(); }}>×</button>;
+  const remove = <button type="button" className="matrix-remove route-menu-remove" aria-label={`Remove ${title}`} title="Remove this modulation" onClick={() => { onDepth(0); onClose(); }}><TrashIcon/></button>;
   const power = onBypass && <button type="button" className="fx-power matrix-power" role="switch" aria-checked={!bypassed} aria-label={`${title} on`}
     title={bypassed ? "Bring this modulation back" : "Bypass this modulation: it keeps its depth and modifiers"} onClick={onBypass}/>;
   return <div ref={root} className="route-menu" role="dialog" aria-label={`${title} route`} data-wide={children ? true : undefined} data-bypassed={bypassed || undefined}
@@ -229,7 +234,7 @@ export function SourceMenu({ title, choices, x, y, onPick, onClearAll, onClose }
       <span className="source-dot" style={{ background: c.color }}/><span>{c.label}</span><span className="source-menu-depth">{c.depth ? c.depthText ?? pct(c.depth) : c.blocked ? "" : "Add"}</span>
     </button>) : <small>This control cannot be modulated.</small>}
     {clearable && <button type="button" role="menuitem" className="source-menu-clear" title={`Remove every modulation on ${title}`} onClick={() => { onClearAll!(); onClose(); }}>
-      <span className="source-menu-clear-icon" aria-hidden="true">×</span><span>Remove all modulation</span><span className="source-menu-depth">{routed}</span>
+      <span className="source-menu-clear-icon" aria-hidden="true"><TrashIcon/></span><span>Remove all modulation</span><span className="source-menu-depth">{routed}</span>
     </button>}
   </div>;
 }

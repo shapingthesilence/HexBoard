@@ -301,7 +301,7 @@
 .physical-editor .modifier-knob .knob-value, .physical-editor .modifier-knob output {display:none;}
 .matrix-depth {font-variant-numeric:tabular-nums;font-size:12px;text-align:right;}
 .physical-editor .matrix-remove {min-height:24px;padding:0 8px;font-size:1rem;line-height:1;}
-.physical-editor .matrix-route-remove {flex:none;min-height:22px;padding:0 6px;color:var(--text-soft);}
+.physical-editor .matrix-route-remove {flex:none;display:grid;place-items:center;min-height:22px;padding:0 5px;color:var(--text-soft);}
 .physical-editor .matrix-route-remove:hover:not(:disabled) {color:var(--danger);}
 .matrix-curves {display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:12px;padding-top:10px;border-top:1px solid var(--border);}
 .matrix-curves strong {font-size:12px;margin-right:4px;}
