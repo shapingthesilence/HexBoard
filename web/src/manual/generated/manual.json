@@ -1,7 +1,7 @@
 {
  "format": 1,
- "firmware": "49abdda",
- "fingerprint": "147b8cea271d38d9",
+ "firmware": "f6e2f8c",
+ "fingerprint": "5d431ae8f8526e88",
  "sectors": [
   "synth",
   "tuning",
@@ -291,7 +291,7 @@
      "title": "Open the sound editor",
      "start": "hold; push synth",
      "begin": "Play a Wavetable sound, then open Synth from the quick menu.",
-     "text": "The sound editor works on the Wavetable sound you are playing. Every change is heard straight away, so keep playing while you edit.",
+     "text": "The sound editor works on the Wavetable sound you are playing. Every change is heard straight away, so keep playing while you edit. With nothing playing, Edit sound starts a plain Wavetable sound for you to build from, even on a board with no saved sounds.",
      "steps": [
       {
        "do": "Flick down to Edit sound.",
@@ -1065,7 +1065,7 @@
    "text": "Sounds and the things that play along with them.",
    "rows": {
     "Synth presets": "Browse and choose sounds: Favorites, All presets, then folders. Rest on a sound to hear it, flick right to choose it.",
-    "Edit sound": "Opens the sound editor for the Wavetable sound that is playing.",
+    "Edit sound": "Opens the sound editor for the Wavetable sound that is playing. With nothing playing, it starts a plain Wavetable sound to build from.",
     "Save synth preset": "Saves the sound that is playing: choose its engine, a folder, then a new slot or one to replace.",
     "Arpeggiator": "Plays the keys you hold as a pattern.",
     "Metronome": "A click to play along with.",
@@ -2329,10 +2329,6 @@
    "rows": [
     {
      "label": "Glass Harp",
-     "value": ""
-    },
-    {
-     "label": "KW upright - compact",
      "value": ""
     }
    ],
