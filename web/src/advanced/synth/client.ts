@@ -103,6 +103,8 @@ interface SampleMeta{loop:SampleLoop;enabled:boolean;gain:number;direct:number;l
 function decodeSample(p:number[]):SampleMeta {if(p.length!==27||p[0]!==17||p[1]>1||p[8]>1)throw Error("Invalid sample response.");const gain=decodeU21(p.slice(2,5)),length=decodeU21(p.slice(5,8)),crc=p.slice(9,14).reduce((a,b)=>a*128+b,0);if(gain>65535||length>64000||crc>0xffffffff)throw Error("Invalid sample response.");const direct=decodeU21(p.slice(14,17));if(direct>65535)throw Error("Invalid sample attack mix.");const loop={mode:p[17] as 0|1|2,start:decodeU21(p.slice(18,21)),end:decodeU21(p.slice(21,24)),crossfade:decodeU21(p.slice(24,27))};if(loop.mode>2||loop.end>length||loop.crossfade>3200||loop.crossfade===1||(loop.mode===0?(loop.start!==0||loop.end!==0||loop.crossfade!==0):(loop.end-loop.start<160||loop.crossfade*2>loop.end-loop.start)))throw Error("Invalid sample loop response.");return {loop,enabled:!!p[1],gain,direct,length,busy:!!p[8],crc};}
 const u32=(v:number)=>Array.from({length:5},(_,i)=>Math.floor(v/2**(7*(4-i)))%128);
 let nextTransaction = 1000;
+/** The board refuses the performance read while it starts or loads a sound. */
+const performanceBusy="The board is busy loading a sound. Try again in a moment.";
 export class PhysicalSynthClient {
   private tail: Promise<unknown> = Promise.resolve();
   private closed = false;private voiceLimit=8;
@@ -566,7 +568,12 @@ export class PhysicalSynthClient {
   route(id: number, source: number, depth: number) { return this.request(4, [id, source, ...encodeU21(depth + 65536)]); }
   bend(semitones: number) { return this.request(5, encodeU21(Math.round(semitones * 65536) + 131072)); }
   retuneHz(key: number, tone: number, hz: number) { return this.request(6, [...encodeU14(key), tone, ...encodeLogPitchHz(hz)]); }
-  performance(config?:PerformanceConfig){return this.request<PerformanceState>(config?42:41,config?performanceWords(config).flatMap(encodeU21):[]);}
+  performance(config?:PerformanceConfig){
+    if(config)return this.request<PerformanceState>(42,performanceWords(config).flatMap(encodeU21));
+    // A read is refused only while the board is busy (starting or loading a sound): ask again.
+    const read=async(attempt:number):Promise<PerformanceState>=>{try{return await this.request<PerformanceState>(41);}catch(error){if(attempt>=60||!(error instanceof Error)||error.message!==performanceBusy)throw error;await new Promise(r=>setTimeout(r,50));return read(attempt+1);}};
+    return read(0);
+  }
   clearArpeggio(){return this.request<PerformanceState>(43);}
   savePerformance(){return this.request<PerformanceState>(44);}
   private presetVelocity(kind:PhysicalVelocityEngine){return this.request(45,[kind]);}
@@ -642,7 +649,7 @@ export class PhysicalSynthClient {
           const frame = decodePresetSyncFrame(bytes);
           if (frame.transactionId !== transaction) return;
           if (frame.message === 7) {
-            finish(Error(operation===41?"Update Advanced main firmware to use the global arpeggiator.":frame.payload[1] === 3 ? operation>=16?"Update Advanced firmware for envelope and LFO modulation.":"Update Advanced main firmware for preset velocity engines." : frame.payload[1] === 9 ? "DSP budget full. Reduce another effect, feature or modulation first." : frame.payload[1] === 8 ? "Stop Learn or Calibration and release keys before changing the velocity engine or loading a sound." : operation===21?"Release the keys and stop the synth before importing a sample.":operation===25?"Release the keys before sample preview.":operation===42?"Release the keys before switching Arp on/off or changing its output. If playback is being tested, wait for it to finish.":operation===44?"The board is loading a sound. Save performance settings again in a moment.":"The board rejected this synth operation."));
+            finish(Error(operation===41?frame.payload[1]===8?performanceBusy:"Update Advanced main firmware to use the global arpeggiator.":frame.payload[1] === 3 ? operation>=16?"Update Advanced firmware for envelope and LFO modulation.":"Update Advanced main firmware for preset velocity engines." : frame.payload[1] === 9 ? "DSP budget full. Reduce another effect, feature or modulation first." : frame.payload[1] === 8 ? "Stop Learn or Calibration and release keys before changing the velocity engine or loading a sound." : operation===21?"Release the keys and stop the synth before importing a sample.":operation===25?"Release the keys before sample preview.":operation===42?"Release the keys before switching Arp on/off or changing its output. If playback is being tested, wait for it to finish.":operation===44?"The board is loading a sound. Save performance settings again in a moment.":"The board rejected this synth operation."));
           } else if(operation===93&&frame.message===0x5a){
             const p=frame.payload;if(p.length!==159||p[0]!==17||![0,2,3,4,5,6,7].includes(p[6]))throw Error('Invalid HexBoard sound notification.');
             const revision=p.slice(1,6).reduce((a,b)=>a*128+b,0);
