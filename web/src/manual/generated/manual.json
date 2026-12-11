@@ -1,7 +1,7 @@
 {
  "format": 1,
- "firmware": "6c38f21",
- "fingerprint": "f32fe7532b2d512f",
+ "firmware": "6dbbcdd",
+ "fingerprint": "3d1450d9744a7e4c",
  "sectors": [
   "synth",
   "tuning",
@@ -49,7 +49,9 @@
   "Power",
   "Sketchbook",
   "SketchIdea",
-  "SoundEdit"
+  "SoundEdit",
+  "DynamicJi",
+  "DynamicJiMotion"
  ],
  "flags": {
   "editing": 1,
@@ -762,11 +764,11 @@
      "title": "Try a tuning",
      "start": "hold; push tuning",
      "begin": "Open Tuning from the quick menu (upper right of the hexagon).",
-     "text": "A tuning decides the pitch of every note: 12 equal steps per octave like a piano, or something else entirely. Move through the list and rest on a tuning: the keys change to it straight away, so you can play it before you choose it.",
+     "text": "A tuning decides the pitch of every note: 12 equal steps per octave like a piano, or something else entirely. Move through the list and rest on a tuning: the keys change to it straight away, so you can play it before you choose it. The list starts with the Dynamic JI switch, then the tunings.",
      "steps": [
       {
-       "do": "Flick down to the next tuning and let the stick rest. Play a few notes.",
-       "show": "flick down; wait 300",
+       "do": "Flick down twice, past the tuning you have, to the next one and let the stick rest. Play a few notes.",
+       "show": "flick down; flick down; wait 300",
        "until": {
         "title": "Tuning",
         "~label": "12 TET 34 ZPI",
@@ -796,6 +798,56 @@
        },
        "hint": "",
        "then": "Make your own tunings in Sync's Tunings & Layouts."
+      }
+     ]
+    },
+    {
+     "id": "dynamic-ji",
+     "title": "Tune chords purely",
+     "start": "hold; push tuning",
+     "begin": "Open Tuning from the quick menu (upper right of the hexagon).",
+     "text": "Equal tunings put most intervals a little off pure, which is why a held chord can shimmer. **Dynamic JI** retunes the notes you hold, as you play, so each chord rings pure, in whichever tuning you have chosen.",
+     "steps": [
+      {
+       "do": "Flick right on Dynamic JI to switch it on. Hold a chord and listen to it settle.",
+       "show": "flick right",
+       "until": {
+        "title": "Tuning",
+        "label": "Dynamic JI",
+        "value": "On"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick down to Dynamic JI settings and flick right to open them.",
+       "show": "flick down; flick right",
+       "until": {
+        "page": "DynamicJi"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick down to Purity motion and open it.",
+       "show": "flick down; flick down; flick down; flick down; flick right",
+       "until": {
+        "page": "DynamicJiMotion",
+        "title": "Purity motion"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right on Joystick to edit it, flick down to give it a minus depth, then flick left. Pushing the stick up as you play now takes Purity away, from pure back to the tuning's own pitches.",
+       "show": "flick right; flick down; flick left",
+       "until": {
+        "page": "DynamicJiMotion",
+        "label": "Joystick",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": "Purity and Glide motion are part of the sound, like its other settings: save the sound to keep them."
       }
      ]
     },
@@ -1076,8 +1128,36 @@
    "keys": [
     "ContentFolders: Tuning"
    ],
-   "text": "Tunings, from 12 equal steps per octave to microtonal and just systems. Move through the list and each tuning is tried on the keys as soon as the stick returns to the middle; flick right to keep it, or flick left to leave the tuning you had.",
+   "text": "Tunings, from 12 equal steps per octave to microtonal and just systems. Move through the list and each tuning is tried on the keys as soon as the stick returns to the middle; flick right to keep it, or flick left to leave the tuning you had. The list starts with the **Dynamic JI** switch, which tunes the chords you hold purely in whichever tuning you play. While it is on, **Dynamic JI settings** follows it.",
    "rows": {}
+  },
+  {
+   "keys": [
+    "DynamicJi"
+   ],
+   "text": "How Dynamic JI moves the notes of the sound that is playing. These settings are part of the sound: saving the sound keeps them, and another sound brings its own.",
+   "rows": {
+    "Movement": "Choir keeps every held note sliding into tune as the harmony changes. Settle lets a new note find its place for a moment, then holds it. Attack only tunes each note as it starts and then leaves it.",
+    "Glide": "How long held notes take to slide to their new pitch. Auto follows the sound's attack, from 100 ms to a second.",
+    "Glide motion": "The stick, tilting the board or an expression pedal can lengthen or shorten the glide as you play.",
+    "Purity": "How far notes move: 0% keeps the tuning's own pitches, 100% makes every chord pure.",
+    "Purity motion": "The stick, tilting the board or an expression pedal can move Purity as you play, for example to sweep from tempered to pure.",
+    "Drift": "How far the whole harmony may wander from the tuning while you play: Free, Gentle, Medium or Strong, or Reset in silence, which returns home after a second of quiet.",
+    "Leader": "Whole chord tunes every note together. Lowest note keeps the bass and tunes the rest to it. First note keeps the note you played first.",
+    "Prime limit": "Which pure intervals chords may use: 5 for pure thirds and fifths, 7 and above for the harmonic seventh and wider. It applies to every sound."
+   }
+  },
+  {
+   "keys": [
+    "DynamicJiMotion"
+   ],
+   "text": "What moves Glide or Purity while you play, one row per source. At +100% a source's full reach adds the whole range: a second of glide, or all of Purity. At a minus depth it takes away. Below the rows is the value now.",
+   "rows": {
+    "Joystick": "Pushing the stick up or down as you play.",
+    "X tilt": "Tilting the board left or right.",
+    "Y tilt": "Tilting the board toward you or away.",
+    "Expression": "An expression pedal. With no expression pedal set up it reads as fully forward, so its depth always applies."
+   }
   },
   {
    "keys": [
@@ -1740,6 +1820,55 @@
    ]
   },
   {
+   "key": "DynamicJi",
+   "page": "DynamicJi",
+   "title": "Dynamic JI",
+   "path": "hold; push tuning; flick right; flick down; flick right",
+   "rows": [
+    {
+     "label": "Movement",
+     "value": "Choir",
+     "kind": "value"
+    },
+    {
+     "label": "Glide",
+     "value": "Auto 100 ms",
+     "kind": "value"
+    },
+    {
+     "label": "Glide motion",
+     "value": "Off",
+     "opens": "DynamicJiMotion"
+    },
+    {
+     "label": "Purity",
+     "value": "100%",
+     "kind": "value"
+    },
+    {
+     "label": "Purity motion",
+     "value": "Off",
+     "opens": "DynamicJiMotion"
+    },
+    {
+     "label": "Drift",
+     "value": "Gentle",
+     "kind": "value"
+    },
+    {
+     "label": "Leader",
+     "value": "Whole chord",
+     "kind": "value"
+    },
+    {
+     "label": "Prime limit",
+     "value": "5",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
    "key": "Quick",
    "page": "Quick",
    "title": "",
@@ -1776,6 +1905,35 @@
      "opens": "Sketchbook"
     }
    ]
+  },
+  {
+   "key": "DynamicJiMotion",
+   "page": "DynamicJiMotion",
+   "title": "Glide motion",
+   "path": "hold; push tuning; flick right; flick down; flick right; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "Joystick",
+     "value": "Off",
+     "kind": "value"
+    },
+    {
+     "label": "X tilt",
+     "value": "Off",
+     "kind": "value"
+    },
+    {
+     "label": "Y tilt",
+     "value": "Off",
+     "kind": "value"
+    },
+    {
+     "label": "Expression",
+     "value": "Off",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
   },
   {
    "key": "Synth",
@@ -1823,15 +1981,16 @@
    "path": "hold; push tuning",
    "rows": [
     {
+     "label": "Dynamic JI",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
      "label": "12 EDO (Normal)",
      "value": ""
     },
     {
      "label": "12 TET 34 ZPI",
-     "value": ""
-    },
-    {
-     "label": "17 EDO",
      "value": ""
     }
    ],
