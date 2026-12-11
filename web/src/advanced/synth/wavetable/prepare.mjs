@@ -2,6 +2,8 @@
 // cycle counts and Serum/Vital CLM metadata must survive decoding exactly.
 // HWT2 (Advanced src/synth/wavetable_asset.h): 18 copies half an octave apart, the
 // brightest holding 362 harmonics, each a power of two long; the darkest hold 64 samples.
+// Each copy fades out its highest harmonics over half an octave (the default) or a
+// whole octave (`taper: 'octave'`): softer, with smaller steps between copies.
 export const frameCount=16,levelBits=[10,10,10,9,9,8,8,7,7,6,6,6,6,6,6,6,6,6],levelCount=levelBits.length,topHarmonic=256*Math.SQRT2,tableMagic=0x32545748,tableFormat=2;
 const maxHarmonic=Math.floor(topHarmonic);
 /** The brightest copy a note reads on the board: its top harmonic stays under 24 kHz. */
@@ -41,8 +43,8 @@ export function decodeTable(input,options={}){
 export function prepareTable(input,options={}){
  const source=decodeTable(input,options),first=options.firstFrame??0,last=options.lastFrame??source.frames-1;
  if(!Number.isInteger(first)||!Number.isInteger(last)||first<0||last<first||last>=source.frames)throw Error('Choose a valid source frame range.');
- const reduction=options.reduction??'blend',normalization=options.normalization??'table';
- if(!['blend','nearest','spectral'].includes(reduction)||!['table','preserve'].includes(normalization))throw Error('Invalid table preparation settings.');
+ const reduction=options.reduction??'blend',normalization=options.normalization??'table',taper=options.taper??'half';
+ if(!['blend','nearest','spectral'].includes(reduction)||!['table','preserve'].includes(normalization)||!['half','octave'].includes(taper))throw Error('Invalid table preparation settings.');
  const spectra=new Map();
  function spectrum(f){if(spectra.has(f))return spectra.get(f);const n=source.frameSize,re=Float64Array.from(source.samples.subarray(f*n,(f+1)*n)),im=new Float64Array(n);fft(re,im);for(let h=0;h<n;h++){re[h]/=n;im[h]/=n;}if(options.removeDc!==false)re[0]=0;
   if(options.alignPhase){const phase=Math.atan2(im[1],re[1]);if(Math.hypot(re[1],im[1])>1e-9)for(let h=1;h<n/2;h++){const a=-h*phase,x=re[h]*Math.cos(a)-im[h]*Math.sin(a);im[h]=re[h]*Math.sin(a)+im[h]*Math.cos(a);re[h]=x;}}
@@ -57,8 +59,8 @@ export function prepareTable(input,options={}){
  }
  if(options.smoothFrames){const old=selected.map(s=>({re:s.re.slice(),im:s.im.slice()}));for(let f=1;f<15;f++)for(let h=0;h<=maxHarmonic;h++){selected[f].re[h]=.25*old[f-1].re[h]+.5*old[f].re[h]+.25*old[f+1].re[h];selected[f].im[h]=.25*old[f-1].im[h]+.5*old[f].im[h]+.25*old[f+1].im[h];}}
  const rendered=[],preview=new Float32Array(16*1024);let peak=0;
- // Each copy fades its top half octave with a raised cosine, so adjacent copies blend smoothly.
- for(let level=0;level<levelCount;level++){const n=1<<levelBits[level],cut=topHarmonic/2**(level/2),start=Math.max(1,cut/Math.SQRT2),span=Math.log2(cut/start)||1;
+ // Each copy fades its top half octave (or octave) with a raised cosine, so adjacent copies blend smoothly.
+ for(let level=0;level<levelCount;level++){const n=1<<levelBits[level],cut=topHarmonic/2**(level/2),start=Math.max(1,cut/(taper==='octave'?2:Math.SQRT2)),span=Math.log2(cut/start)||1;
   for(let f=0;f<16;f++){const re=new Float64Array(n),im=new Float64Array(n);re[0]=selected[f].re[0]*n;
    for(let h=1;h<=Math.min(maxHarmonic,Math.floor(cut),n/2-1);h++){const taper=h<=start?1:.5+.5*Math.cos(Math.PI*Math.log2(h/start)/span);re[h]=selected[f].re[h]*n*taper;im[h]=selected[f].im[h]*n*taper;re[n-h]=re[h];im[n-h]=-im[h];}
    fft(re,im,true);for(const x of re)peak=Math.max(peak,Math.abs(x));rendered.push(re);
@@ -73,17 +75,32 @@ export function prepareTable(input,options={}){
  for(const [offset,value] of [[0,tableMagic],[4,tableFormat],[8,payloadBytes],[12,checksum],[16,16],[20,levelCount]])v.setUint32(offset,value,true);
  return {bytes,crc:checksum,preview,source,warnings:source.warnings};
 }
-/** The table scanned from its first frame to its last at one pitch, read the
- * way the board reads it (Advanced wavetable_engine.cpp): the brightest
- * alias-safe level for the pitch, linear between samples and between frames. */
-export function renderScan(bytes,{hz=261.6256,seconds=2,rate=44100,gain=.5}={}){
- validateAsset(bytes);const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
- const level=pitchLevel(hz);let offset=32;for(let l=0;l<level;l++)offset+=16*((1<<levelBits[l])+1)*2;
- const n=1<<levelBits[level],stride=n+1,table=new Float32Array(16*stride);for(let i=0;i<table.length;i++)table[i]=v.getInt16(offset+i*2,true)/32768;
- const length=Math.round(seconds*rate),out=new Float32Array(length),step=hz*n/rate,fade=Math.min(length/2,Math.round(.005*rate));let phase=0;
- for(let i=0;i<length;i++){const pos=15*i/Math.max(1,length-1),f=Math.min(14,Math.floor(pos)),ft=pos-f,k=Math.floor(phase),t=phase-k,a=f*stride+k,b=a+stride;
-  const x=table[a]+t*(table[a+1]-table[a]),y=table[b]+t*(table[b+1]-table[b]),edge=Math.min(1,i/fade,(length-1-i)/fade);
-  out[i]=gain*edge*(x+ft*(y-x));phase+=step;if(phase>=n)phase-=n;}
+/** Two seconds of the table on one pitch, read the way the board reads it
+ * (Advanced wavetable_engine.cpp): linear between samples, frames and copies.
+ * `sweep: 'frames'` scans from the first frame to the last at full Brightness,
+ * on the brightest alias-safe copy for the pitch; `sweep: 'brightness'` holds
+ * `frame` and turns Brightness from 0 (a sine) up to full, blending copies as
+ * the Brightness knob does. */
+export function renderScan(bytes,{hz=261.6256,seconds=2,rate=44100,gain=.5,sweep='frames',frame=0}={}){
+ validateAsset(bytes);if(!['frames','brightness'].includes(sweep))throw Error('Invalid preview sweep.');
+ const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),copies=[];let offset=32;
+ for(const b of levelBits){const n=1<<b,table=new Float32Array(16*(n+1));for(let i=0;i<table.length;i++)table[i]=v.getInt16(offset+i*2,true)/32768;copies.push({n,table});offset+=table.length*2;}
+ const read=(level,f,p)=>{const {n,table}=copies[level],x=p*n,k=Math.floor(x),t=x-k,a=f*(n+1)+k;return table[a]+t*(table[a+1]-table[a]);};
+ const safe=pitchLevel(hz),held=Math.max(0,Math.min(15,Math.round(frame))),length=Math.round(seconds*rate),out=new Float32Array(length),step=hz/rate,fade=Math.min(length/2,Math.round(.005*rate));let phase=0;
+ for(let i=0;i<length;i++){const s=i/Math.max(1,length-1),edge=Math.min(1,i/fade,(length-1-i)/fade);let value;
+  if(sweep==='brightness'){const level=Math.max(safe,(levelCount-1)*(1-s)),lo=Math.min(Math.floor(level),levelCount-2),t=Math.min(1,level-lo),x=read(lo,held,phase);value=x+t*(read(lo+1,held,phase)-x);}
+  else {const pos=15*s,f=Math.min(14,Math.floor(pos)),ft=pos-f,x=read(safe,f,phase);value=x+ft*(read(safe,f+1,phase)-x);}
+  out[i]=gain*edge*value;phase+=step;if(phase>=1)phase-=1;}
+ return out;
+}
+/** One frame of one copy (`level` may fall between copies, blended as the board
+ * blends them), as `points` samples over a cycle: for drawing what is heard. */
+export function tableWave(bytes,{level=0,frame=0,points=256}={}){
+ const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength),at=Math.max(0,Math.min(levelCount-1,level)),lo=Math.min(Math.floor(at),levelCount-2),t=at-lo,f=Math.max(0,Math.min(15,Math.round(frame))),out=new Float32Array(points);
+ let offset=32;for(let l=0;l<lo;l++)offset+=16*((1<<levelBits[l])+1)*2;
+ const sample=(l,base,p)=>{const n=1<<levelBits[l],x=p*n,k=Math.floor(x),u=x-k,a=base+(f*(n+1)+k)*2,y=v.getInt16(a,true);return (y+u*(v.getInt16(a+2,true)-y))/32768;};
+ const next=offset+16*((1<<levelBits[lo])+1)*2;
+ for(let i=0;i<points;i++){const p=i/points,x=sample(lo,offset,p);out[i]=t>0?x+t*(sample(lo+1,next,p)-x):x;}
  return out;
 }
 export function validateAsset(bytes){

@@ -1,5 +1,5 @@
 import {describe,it,expect} from 'vitest';
-import {prepareTable,decodeTable,validateAsset,fft,assetBytes,levelBits,renderScan} from './prepare.mjs';
+import {prepareTable,decodeTable,validateAsset,fft,assetBytes,levelBits,levelCount,renderScan,tableWave} from './prepare.mjs';
 import {exportTable,importTable} from './library.ts';
 import {unpackAsset} from '../assets/assets.ts';
 import {fanCenter} from '../WavetableVisuals.tsx';
@@ -30,6 +30,17 @@ describe('Serum/Vital-compatible table preparation',()=>{
   expect(amp(300)/amp(200)).toBeCloseTo(.5+.5*Math.cos(2*Math.PI*Math.log2(300/(256*Math.SQRT2/Math.SQRT2))),2);
   expect(amp(370)/amp(200)).toBeLessThan(1e-3);
  });
+ it('fades the top octave instead when asked, keeping the top harmonic count',()=>{
+  // Harmonics 150, 200 and 300: a full-octave fade on the top copy starts at 181, so it also softens 200.
+  const b=wav({frames:1,sample:(_f,i)=>[150,200,300].reduce((x,h)=>x+.2*Math.cos(2*Math.PI*h*i/2048),0)});
+  const top=(options:object)=>{const v=new DataView(prepareTable(b,options).bytes.buffer),re=Float64Array.from({length:1024},(_,i)=>v.getInt16(32+i*2,true)),im=new Float64Array(1024);fft(re,im);return (h:number)=>Math.hypot(re[h],im[h]);};
+  const half=top({}),octave=top({taper:'octave'}),start=256*Math.SQRT2/2,fade=(h:number)=>.5+.5*Math.cos(Math.PI*Math.log2(h/start));
+  expect(half(200)/half(150)).toBeCloseTo(1,3);
+  expect(octave(200)/octave(150)).toBeCloseTo(fade(200),2);expect(octave(300)/octave(150)).toBeCloseTo(fade(300),2);
+  expect(octave(300)/octave(150)).toBeLessThan(half(300)/half(150));
+  expect(prepareTable(b,{taper:'half'}).crc).toBe(prepareTable(b).crc);
+  expect(()=>prepareTable(b,{taper:'third' as never})).toThrow(/settings/);
+ });
  it('preserves fundamental gain in every spectral level and removes unsafe harmonics',()=>{const r=prepareTable(wav({frames:1,sample:(_f,i)=>.3*Math.cos(2*Math.PI*i/2048)+.2*Math.sin(40*Math.PI*i/2048)})),v=new DataView(r.bytes.buffer);let offset=32,fundamental=0;
   for(let l=0;l<levelBits.length;l++){const n=1<<levelBits[l],re=Float64Array.from({length:n},(_,i)=>v.getInt16(offset+i*2,true)/32768),im=new Float64Array(n);fft(re,im);const amp=2*Math.hypot(re[1],im[1])/n;if(!l)fundamental=amp;expect(amp).toBeCloseTo(fundamental,4);if(l>=9)expect(2*Math.hypot(re[20%n],im[20%n])/n).toBeLessThan(.0001);offset+=16*(n+1)*2;}
  });
@@ -41,5 +52,21 @@ describe('Serum/Vital-compatible table preparation',()=>{
  it('keeps high harmonics on low preview notes that middle C must drop',()=>{const r=prepareTable(wav({frames:1,sample:(_f,i)=>.3*Math.cos(2*Math.PI*i/2048)+.2*Math.cos(200*Math.PI*i/2048)}));
   const share=(hz:number)=>{const x=renderScan(r.bytes,{hz,seconds:.5}),re=Float64Array.from(x.subarray(4096,12288)),im=new Float64Array(8192);fft(re,im);const bin=(f:number)=>{const k=Math.round(f*8192/44100);let m=0;for(let j=k-3;j<=k+3;j++)m=Math.max(m,Math.hypot(re[j],im[j]));return m;};return bin(100*hz)/bin(hz);};
   expect(share(65.406)).toBeGreaterThan(.5);expect(share(261.6256)).toBeLessThan(.01);});
+ it('sweeps Brightness from a sine to every harmonic the note keeps, on the chosen frame',()=>{
+  const r=prepareTable(wav({sample:(f,i)=>(.3*Math.cos(2*Math.PI*i/2048)+.2*Math.cos(20*Math.PI*i/2048))*(1+3*f)}));
+  const sweep=(frame:number)=>renderScan(r.bytes,{hz:65.406,sweep:'brightness',frame});
+  const share=(x:Float32Array,at:number)=>{const re=Float64Array.from(x.subarray(at,at+8192)),im=new Float64Array(8192);fft(re,im);const bin=(f:number)=>{const k=Math.round(f*8192/44100);let m=0;for(let j=k-3;j<=k+3;j++)m=Math.max(m,Math.hypot(re[j],im[j]));return m;};return bin(10*65.406)/bin(65.406);};
+  const first=sweep(0),last=sweep(15);expect(first.length).toBe(88200);
+  const full=share(renderScan(r.bytes,{hz:65.406,frame:0}),2000);expect(full).toBeGreaterThan(.3);
+  expect(share(first,500)).toBeLessThan(.01*full);expect(share(first,79000)).toBeCloseTo(full,1);
+  expect(rms(last.subarray(79000,87000))/rms(first.subarray(79000,87000))).toBeGreaterThan(3);
+  expect(()=>renderScan(r.bytes,{sweep:'sideways' as never})).toThrow(/sweep/);
+ });
+ it('draws any copy of a frame, blending between copies',()=>{
+  const r=prepareTable(wav({frames:1,sample:(_f,i)=>.3*Math.cos(2*Math.PI*i/2048)+.2*Math.cos(200*Math.PI*i/2048)}));
+  const top=tableWave(r.bytes,{points:1024});top.forEach((x,i)=>expect(x).toBeCloseTo(r.preview[i],4));
+  const dark=tableWave(r.bytes,{level:levelCount-1,points:64}),peak=Math.max(...dark);dark.forEach((x,i)=>expect(x).toBeCloseTo(peak*Math.cos(2*Math.PI*i/64),2));
+  const mid=tableWave(r.bytes,{level:levelCount-1.5,points:64}),a=tableWave(r.bytes,{level:levelCount-2,points:64});mid.forEach((x,i)=>expect(x).toBeCloseTo((a[i]+dark[i])/2,5));
+ });
 });
 it('shifts the complete fan inward without reducing width or moving the main frame',()=>{for(const frame of [0,1,7,14,15]){const center=fanCenter(frame,4,7);expect(center-4).toBeGreaterThanOrEqual(0);expect(center+4).toBeLessThanOrEqual(15);expect((center+4)-(center-4)).toBe(8);}expect(fanCenter(0,4,7)).toBe(4);expect(fanCenter(15,4,7)).toBe(11);expect(fanCenter(0,4,1)).toBe(0);});

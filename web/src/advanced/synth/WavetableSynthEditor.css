@@ -217,18 +217,37 @@
 .wt-partial-controls .wt-interval :is(input, select) { width: 100%; max-width: none; padding: 4px 6px; background: var(--surface); color: var(--text); border-color: var(--border-strong); }
 @media (max-width: 900px) { .wt-partial-controls { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 520px) { .wt-partial-controls { grid-template-columns: 1fr; } }
-/* Import dialog: the reason for the picture, the drop hint and the transfer progress. */
-.wt-import-dialog .wt-import-why { margin: 8px 0 4px; line-height: 1.45; }
-.wt-import-dialog .wt-import-why strong { color: var(--text); }
-.wt-import-dialog .wt-preview-controls { display: flex; align-items: center; gap: 12px; }
-.wt-import-dialog .wt-preview-controls label { flex: 1; }
-.wt-import-dialog .wt-hear-scan { white-space: nowrap; min-width: 7.5rem; }
+/* Import dialog: file row, preview with its two sweeps, then settings with one-line hints. */
+.wt-import-dialog .wt-source-row { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin: 10px 0; }
+.wt-import-dialog .wt-source-file { margin: 0; padding: 6px 12px; border: 1px solid var(--brand-soft, var(--border-strong)); border-radius: 6px; background: var(--surface-accent, var(--surface-muted)); cursor: pointer; font-weight: 600; }
+.wt-import-dialog .wt-source-file input { display: none; }
+.wt-import-dialog .wt-drop-hint { color: var(--text-soft); font-size: .78rem; }
+.wt-import-dialog .wt-table-name { margin: 10px 0; }
+.wt-import-dialog .wt-import-preview { display: grid; gap: 6px; }
+.wt-import-dialog .wt-preview-legend i { display: inline-block; width: 18px; margin-right: 6px; vertical-align: middle; border-top: 2px solid var(--synth-1); }
+.wt-import-dialog .wt-preview-legend i.wt-key-dashed { border-top: 2px dashed var(--wt-frame, var(--text-soft)); }
+.wt-import-dialog .wt-frame-slider { margin: 0; }
+.wt-import-dialog .wt-frame-slider output { min-width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; }
+.wt-import-dialog .wt-preview-controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.wt-import-dialog .wt-preview-controls label { margin: 0; margin-right: auto; }
 .wt-import-dialog .wt-preview-controls select.wt-hear-note-pick { flex: 0 0 auto; min-width: 0; }
-@media (max-width: 600px) { .wt-import-dialog .wt-preview-controls { flex-wrap: wrap; } }
-.wt-import-dialog .wt-hear-note { display: block; color: var(--text-soft); font-size: .75rem; }
-.wt-import-dialog .wt-drop-hint { margin-left: 10px; color: var(--text-soft); font-size: .78rem; font-weight: 400; }
+.wt-import-dialog .wt-hear-scan { white-space: nowrap; min-width: 9.5rem; padding: 6px 10px; border-radius: 6px; font-variant-numeric: tabular-nums; }
+.wt-import-dialog .wt-hear-scan[aria-pressed=true] { background: var(--brand); color: var(--synth-scope, #fff); border-color: var(--brand); }
+.wt-import-dialog .wt-hear-note { display: block; min-height: 1.3em; color: var(--text-soft); font-size: .75rem; font-variant-numeric: tabular-nums; }
+.wt-import-dialog .wt-import-hint { margin: 0 2px 12px; color: var(--text-soft); font-size: .78rem; line-height: 1.45; }
+.wt-import-dialog .wt-import-options { gap: 12px 18px; align-items: start; }
+.wt-import-dialog .wt-option { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; margin: 0; font-weight: 600; font-size: .85rem; }
+.wt-import-dialog .wt-option small, .wt-import-dialog .wt-check small { display: block; color: var(--text-soft); font-size: .74rem; font-weight: 400; line-height: 1.35; }
+.wt-import-dialog .wt-frame-range { grid-column: auto; }
+.wt-import-dialog .wt-frame-range > div { display: flex; align-items: center; gap: 8px; font-weight: 400; }
+.wt-import-dialog .wt-frame-range input { width: 5.5rem; }
+.wt-import-dialog .wt-check { align-items: flex-start; margin: 0; font-size: .85rem; }
+.wt-import-dialog .wt-check input { margin-top: 2px; }
+.wt-import-dialog details { margin: 14px 0 6px; }
+.wt-import-dialog details > .wt-import-options { margin-top: 10px; }
 .wt-import-dialog .wt-import-sending { margin: 8px 0 0; padding: 8px 10px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface-muted); }
 .wt-import-dialog .wt-import-sending small { display: block; margin-top: 4px; color: var(--text-soft); }
+@media (max-width: 600px) { .wt-import-dialog .wt-preview-controls label { width: 100%; } .wt-import-dialog .wt-hear-scan { flex: 1; min-width: 0; } }
 /* Attack layer: the picture with its audition button, and a note on pitch. */
 .wavetable-editor .wt-layer-picture { display: flex; align-items: center; gap: 6px; }
 .wavetable-editor .wt-layer-picture > svg { flex: 1; min-width: 0; }
