@@ -299,7 +299,7 @@
 .physical-editor .modifier-knob .knob-face {inset:5px;}
 .physical-editor .modifier-knob .knob-pointer::before {height:5px;}
 .physical-editor .modifier-knob .knob-value, .physical-editor .modifier-knob output {display:none;}
-.matrix-depth {font-variant-numeric:tabular-nums;font-size:12px;text-align:right;}
+.matrix-depth {font-variant-numeric:tabular-nums;font-size:12px;text-align:left;margin-left:-3px;}
 .physical-editor .matrix-remove {display:grid;place-items:center;min-height:24px;padding:0 6px;line-height:1;color:var(--text-soft);}
 .physical-editor .matrix-remove:hover:not(:disabled) {color:var(--danger);}
 .physical-editor .matrix-route-remove {flex:none;display:grid;place-items:center;min-height:22px;padding:0 5px;color:var(--text-soft);}
