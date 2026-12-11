@@ -1,4 +1,5 @@
 import {Knob} from './SynthControls.tsx';
+import {TrashIcon} from './modulationGestures.tsx';
 import {curveAt, matrixCurveCount, modifierUnity, unusedModifier, wavetableSourceColors, type WavetableModifier} from './wavetableSchema.ts';
 
 /** The pieces a modulation connection is edited with, the same in the knob's
@@ -76,7 +77,7 @@ export function ModifierList({name, modifiers, choices, disabled, free, total, o
         <span className="modifier-knob"><Knob label={`${label}: depth`} value={m.depth} min={-modifierUnity} max={modifierUnity} neutral={0} disabled={disabled}
           valueText={signed(percent(m.depth))} onChange={v => set({depth: Math.round(v)})}/></span>
         <output className="matrix-depth">{signed(percent(m.depth))}</output>
-        <button type="button" className="matrix-remove" aria-label={`Remove ${label.toLowerCase()}`} disabled={disabled} onClick={() => onModifier(i, unusedModifier())}>×</button>
+        <button type="button" className="matrix-remove" aria-label={`Remove ${label.toLowerCase()}`} disabled={disabled} onClick={() => onModifier(i, unusedModifier())}><TrashIcon/></button>
       </div>;
     })}
     <button type="button" className="connection-add-modifier" disabled={disabled || free < 0}
