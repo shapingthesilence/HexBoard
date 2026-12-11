@@ -177,18 +177,24 @@ export function RouteMenu({ title, color, depth, x, y, span = 100, unit = "%", b
     return () => { document.removeEventListener("keydown", key, true); document.removeEventListener("pointerdown", outside, true); };
   }, []);
   const arrow = title.indexOf(" → "), sourceName = arrow < 0 ? title : title.slice(0, arrow), target = arrow < 0 ? "" : title.slice(arrow + 3);
-  return <div ref={root} className="route-menu" role="dialog" aria-label={`${title} route`} data-wide={children ? true : undefined}
+  // Remove, then the bypass switch, then the source, as each row of the matrix reads.
+  const remove = <button type="button" className="matrix-remove route-menu-remove" aria-label={`Remove ${title}`} title="Remove this modulation" onClick={() => { onDepth(0); onClose(); }}>×</button>;
+  const power = onBypass && <button type="button" className="fx-power matrix-power" role="switch" aria-checked={!bypassed} aria-label={`${title} on`}
+    title={bypassed ? "Bring this modulation back" : "Bypass this modulation: it keeps its depth and modifiers"} onClick={onBypass}/>;
+  return <div ref={root} className="route-menu" role="dialog" aria-label={`${title} route`} data-wide={children ? true : undefined} data-bypassed={bypassed || undefined}
     style={{ left: Math.max(4, Math.min(x, window.innerWidth - (children ? 330 : 210))), top: Math.max(4, Math.min(y, window.innerHeight - height - 4)), borderColor: color }}>
-    {replacements && onReplace && arrow >= 0
-      ? <strong className="route-menu-title"><select className="connection-source" aria-label={`Source for ${target}`} value="" style={{ color }}
-          title="Change the source: the connection keeps its depth and modifiers" onChange={e => { if (e.target.value !== "") onReplace(Number(e.target.value)); }}>
-          <option value="">{sourceName}</option>
-          {replacements.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
-        </select><span aria-hidden="true">→</span><span>{target}</span></strong>
-      : <strong>{title}</strong>}
-    <DepthField depth={depth} span={span} unit={unit} onDepth={onDepth} onEnter={onClose}/>
+    <strong className="route-menu-title">{remove}{power}
+      {replacements && onReplace && arrow >= 0
+        ? <><select className="connection-source" aria-label={`Source for ${target}`} value="" style={{ color }}
+            title="Change the source: the connection keeps its depth and modifiers" onChange={e => { if (e.target.value !== "") onReplace(Number(e.target.value)); }}>
+            <option value="">{sourceName}</option>
+            {replacements.map(item => <option key={item.id} value={item.id}>{item.label}</option>)}
+          </select><span aria-hidden="true">→</span><span>{target}</span></>
+        : <span>{title}</span>}</strong>
+    <div className="route-menu-depth"><DepthField depth={depth} span={span} unit={unit} onDepth={onDepth} onEnter={onClose}/>
+      <button type="button" className="route-menu-invert" aria-label="Invert" title="Invert: the source moves the control the other way" onClick={() => onDepth(-depth)}>
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 13V3M2 6l3-3 3 3M11 3v10M8 10l3 3 3-3"/></svg><span>Invert</span></button></div>
     {children}
-    <div className="route-menu-actions">{onBypass&&<button type="button" aria-pressed={!!bypassed} onClick={onBypass}>{bypassed?'Enable':'Bypass'}</button>}<button type="button" onClick={() => onDepth(-depth)}>Invert</button><button type="button" className="danger" onClick={() => { onDepth(0); onClose(); }}>Remove</button></div>
   </div>;
 }
 

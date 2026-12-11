@@ -21,7 +21,7 @@ const gainText = (word: number) => dbText(eqGainDb(word));
 const qText = (band: Band) => (word: number) => `Q ${band.qMap.value(word).toFixed(2)}`;
 const clampWord = (v: number) => Math.round(Math.max(0, Math.min(65535, v)));
 
-/** The curve with a handle per band: across is frequency, up is gain. Shift-drag
+/** The curve with a handle per band: across is frequency, up is gain. Option- or Shift-drag
  * or the wheel on a band changes its Q; a double-click flattens the band. */
 function EqPlot({rack, width, height, busy, onCells}: {rack: FxRack; width: number; height: number; busy: boolean; onCells: (cells: [Cell, number][]) => void}) {
   const svg = useRef<SVGSVGElement>(null), drag = useRef<{band: number; y: number; q: number} | undefined>(undefined), latest = useRef({rack, onCells, busy});
@@ -58,7 +58,7 @@ function EqPlot({rack, width, height, busy, onCells}: {rack: FxRack; width: numb
         onPointerDown={e => { if (busy || e.button !== 0) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); drag.current = {band: i, y: e.clientY, q: word(band.q)}; }}
         onPointerMove={e => {
           const d = drag.current; if (!d || d.band !== i) return;
-          if (e.shiftKey) { onCells([[band.q, clampWord(d.q + (d.y - e.clientY) * 400)]]); return; }
+          if (e.shiftKey || e.altKey) { onCells([[band.q, clampWord(d.q + (d.y - e.clientY) * 400)]]); return; }
           const p = at(e), nextHz = 20 * 1000 ** Math.max(0, Math.min(1, (p.x - pad) / plotW)), nextDb = Math.max(-gainLimit, Math.min(gainLimit, (mid - p.y) / plotH * dbRange));
           onCells([[band.hz, band.map.word(nextHz)], [band.gain, Math.abs(nextDb) < .4 ? 32768 : eqGainWord(nextDb)]]);
         }}
@@ -99,7 +99,7 @@ export function EqEditor({rack, busy, onChange}: {rack: FxRack; busy: boolean; o
         {knob('Gain', band.gain, gainText, 32768, `${band.name} gain`)}
         {knob(band.shelf ? 'Q' : 'Width', band.q, qText(band), band.qDefault, `${band.name} ${band.shelf ? 'Q' : 'width'}`)}
       </div></fieldset>)}</div>
-      <p className="panel-note">Drag a band across for frequency and up or down for gain. Shift-drag or scroll on a band changes a bell's width or a shelf's Q; double-click flattens a band.</p>
+      <p className="panel-note">Drag a band across for frequency and up or down for gain. Option-drag, Shift-drag or scroll on a band changes a bell's width or a shelf's Q; double-click flattens a band.</p>
     </SynthPopover>}
   </div>;
 }

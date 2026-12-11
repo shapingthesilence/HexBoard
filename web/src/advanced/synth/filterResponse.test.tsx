@@ -22,5 +22,5 @@ describe('filter response display',()=>{
    // The former bright shelf: a low shelf at -12 dB.
    expect(filterResponse(c,.5,1,7,20,.25)).toBeCloseTo(.25,2);
  });
- it('places Mode beside Mix in the same control grid and the visual above',()=>{const html=renderToStaticMarkup(<FxRackEditor rack={{...defaultFx(),order:[5]}} onChange={()=>{}}/>);const grid=html.slice(html.indexOf('class="fx-controls'));expect(grid).toContain('fx-filter-mode');expect(grid.indexOf('Filter Mix')).toBeLessThan(grid.indexOf('Filter mode'));expect(html.indexOf('filter response preview')).toBeLessThan(html.indexOf('class="fx-controls'));expect(renderToStaticMarkup(<FilterResponse rack={defaultFx()}/>)).not.toContain('NaN');});
+ it('places Mode beside Mix in the same control grid and the visual above',()=>{const html=renderToStaticMarkup(<FxRackEditor rack={{...defaultFx(),order:[5]}} onChange={()=>{}}/>);const grid=html.slice(html.indexOf('class="fx-controls'));expect(grid).toContain('fx-filter-mode');expect(grid.indexOf('Filter Mix')).toBeLessThan(grid.indexOf('Filter mode'));expect(html.indexOf('filter response · drag')).toBeGreaterThan(0);expect(html).toContain('Open a larger filter view');expect(html.indexOf('filter response · drag')).toBeLessThan(html.indexOf('class="fx-controls'));expect(renderToStaticMarkup(<FilterResponse rack={defaultFx()}/>)).not.toContain('NaN');});
 });

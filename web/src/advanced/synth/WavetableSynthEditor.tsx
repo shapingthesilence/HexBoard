@@ -320,6 +320,13 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
     const next={...preset,parameters:preset.parameters.map((v,i)=>i===id?input:v)};if(!canUse(next))return;
     retainedDraft.current=true;setPreset(next);queue(`p${id}`,()=>client!.editWavetable(id,input));
   };
+  /** Several words from one gesture (the filter graph's cutoff with its resonance or amount), changed together. */
+  const setWords=(words:[number,number|undefined][])=>{
+    const changed=words.flatMap(([id,w])=>w===undefined||preset.parameters[id]===w?[]:[[id,w] as const]);if(!changed.length)return;
+    const parameters=[...preset.parameters];for(const [id,w] of changed)parameters[id]=w;
+    const next={...preset,parameters};if(!canUse(next))return;
+    retainedDraft.current=true;setPreset(next);for(const [id,w] of changed)queue(`p${id}`,()=>client!.editWavetable(id,w));
+  };
   /** A drawn curve changes a few words at a time; each goes to the board as its own edit. */
   const setCurve=(at:number,words:number[])=>{
     const changed=words.flatMap((w,i)=>preset.parameters[at+i]===w?[]:[[at+i,w]]);if(!changed.length)return;
@@ -735,7 +742,8 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
               {filterNames.map((name, i) => <option key={name} value={i}>{name}</option>)}
             </select>
           </label>
-          <PreviewValues ids={[P.Cutoff, P.FilterStereo, P.FilterGain]}>{([cutoff, stereo, amount]) => <FilterCurve cutoff={p[P.Cutoff] / 65535} resonance={p[P.Resonance] / 65535} mode={option(P.FilterMode, p[P.FilterMode])} gain={filterHasAmount(option(P.FilterMode, p[P.FilterMode])) ? filterGain(amount * 65535) : 1} live={cutoff} stereo={(stereo - .5) * 2} disabled={busy || tool !== 'value'} onChange={(c, r) => { setParameter(P.Cutoff, c); setParameter(P.Resonance, r); }}/>}</PreviewValues>
+          <PreviewValues ids={[P.Cutoff, P.FilterStereo, P.FilterGain]}>{([cutoff, stereo, amount]) => <FilterCurve cutoff={p[P.Cutoff] / 65535} resonance={p[P.Resonance] / 65535} mode={option(P.FilterMode, p[P.FilterMode])} gain={filterHasAmount(option(P.FilterMode, p[P.FilterMode])) ? filterGain(amount * 65535) : 1} amount={filterHasAmount(option(P.FilterMode, p[P.FilterMode])) ? p[P.FilterGain] : undefined} live={cutoff} stereo={(stereo - .5) * 2} disabled={busy || tool !== 'value'}
+            onChange={edit => setWords([[P.Cutoff, edit.cutoff], [P.Resonance, edit.resonance], [P.FilterGain, edit.amount]])}/>}</PreviewValues>
           <div className="knob-bank">{control(P.Cutoff)}{control(P.Resonance)}{filterHasAmount(option(P.FilterMode, p[P.FilterMode])) && control(P.FilterGain, 'Amount')}{control(P.KeyTrack)}{control(P.FilterStereo, 'Stereo')}</div>
         </>, undefined, filterOff ? 'Off · voices skip the filter. Its settings are kept.' : filterBypassed ? 'Fully open · bypassed to save DSP.' : 'Per voice, stereo. Stereo raises the right cutoff and lowers the left by up to an octave each; below center the sides swap.')}
         </div>

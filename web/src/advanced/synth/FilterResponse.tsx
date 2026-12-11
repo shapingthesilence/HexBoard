@@ -1,7 +1,7 @@
 import {fxRouteDepth} from './fxRouting.ts';import {fxSourceIds,type FxRack} from './schema.ts';
-import {useMemo} from 'react';
+import {useMemo,useRef,type KeyboardEvent,type PointerEvent} from 'react';
 import {PreviewSelect} from './SynthVisualPreview.tsx';
-import {CanvasPlot} from './CanvasPlot.tsx';
+import {CanvasPlot,plotDot,plotPoint} from './CanvasPlot.tsx';
 // UI-only frequency response of the same two-pole TPT design as the audio
 // filter. Resonance is Q 0.3 to 8 on an exponential scale; a bell that cuts is
 // widened by its gain so it mirrors the same boost (rack_filter.h). Includes complex dry/wet summation; never feeds DSP or the transport.
@@ -16,20 +16,48 @@ export function filterResponse(cutoff:number,resonance:number,mix:number,mode:nu
  const real=(numerator*a+band*b*b)/d,imag=(band*a-numerator)*b/d;
  return Math.hypot(1-mix+mix*real,mix*imag);
 }
-export function FilterResponse({rack,sources=[],previewSource}:{rack:FxRack;sources?:number[];previewSource?:(source:number)=>number}){
+/** The rack filter's response. With `onChange` it can be dragged: across for
+ * cutoff (the point follows the pointer), up and down for resonance by how far
+ * the pointer travels. `onExpand` adds a button that opens a larger view. */
+export function FilterResponse({rack,sources=[],previewSource,width=240,height=68,disabled,onChange,onExpand}:{rack:FxRack;sources?:number[];previewSource?:(source:number)=>number;width?:number;height?:number;disabled?:boolean;onChange?:(rack:FxRack)=>void;onExpand?:()=>void}){
  const value=(i:number,sources:number[])=>Math.max(0,Math.min(1,rack.values[5][i]/65535+fxSourceIds.reduce((sum,s)=>sum+fxRouteDepth(rack,20+i,s)*(sources[previewSource?.(s)??s]??0)/65536,0)));
- return <PreviewSelect fallback={value(0,sources)} select={s=>value(0,s)}>{cutoff => <PreviewSelect fallback={value(1,sources)} select={s=>value(1,s)}>{resonance => <PreviewSelect fallback={value(2,sources)} select={s=>value(2,s)}>{mix => <FilterCurve cutoff={cutoff} resonance={resonance} mix={mix} mode={rack.values[5][3]}/>}</PreviewSelect>}</PreviewSelect>}</PreviewSelect>;
+ const edit=onChange&&((cutoff:number,resonance:number)=>{if(cutoff===rack.values[5][0]&&resonance===rack.values[5][1])return;const values=rack.values.map(row=>[...row]);values[5][0]=cutoff;values[5][1]=resonance;onChange({...rack,values});});
+ const curve=<PreviewSelect fallback={value(0,sources)} select={s=>value(0,s)}>{cutoff => <PreviewSelect fallback={value(1,sources)} select={s=>value(1,s)}>{resonance => <PreviewSelect fallback={value(2,sources)} select={s=>value(2,s)}>{mix => <FilterCurve cutoff={cutoff} resonance={resonance} mix={mix} mode={rack.values[5][3]} width={width} height={height}
+   point={edit&&{cutoff:rack.values[5][0]/65535,resonance:rack.values[5][1]/65535,mix:rack.values[5][2]/65535}} disabled={disabled} onEdit={edit}/>}</PreviewSelect>}</PreviewSelect>}</PreviewSelect>;
+ return onExpand?<div className="fx-filter-plot">{curve}<button type="button" className="fx-filter-expand" disabled={disabled} aria-label="Open a larger filter view" title="Open a larger filter view" onClick={onExpand}>
+   <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="M10 10l4.5 4.5M4.5 6.5h4M6.5 4.5v4"/></svg></button></div>:curve;
 }
-function FilterCurve({cutoff,resonance,mix,mode}:{cutoff:number;resonance:number;mix:number;mode:number}){
- const dbY=(amplitude:number)=>8+(18-Math.max(-42,Math.min(18,20*Math.log10(Math.max(1e-5,amplitude)))))/60*48;
- const values=useMemo(()=>Array.from({length:81},(_,i)=>Math.round(dbY(filterResponse(cutoff,resonance,mix,mode,20*1000**(i/80)))*100)/100),[cutoff,resonance,mix,mode]);
- const cutoffX=8+Math.log(2**(9.813781*cutoff))/Math.log(1000)*224;
- return <CanvasPlot className="fx-filter-response" width={240} height={68} role="img" aria-label={`${['Low-pass','Band-pass','High-pass'][mode]} filter response preview`} paint={(ctx,c)=>{
+const modeNames=['Low-pass','Band-pass','High-pass'],cutoffHz=(c:number)=>20*2**(9.813781*c);
+function FilterCurve({cutoff,resonance,mix,mode,width,height,point,disabled,onEdit}:{cutoff:number;resonance:number;mix:number;mode:number;width:number;height:number;point?:{cutoff:number;resonance:number;mix:number};disabled?:boolean;onEdit?:(cutoff:number,resonance:number)=>void}){
+ const pad=8,plotW=width-2*pad,top=8,plotH=height-20,big=height>120;
+ const dbY=(amplitude:number)=>top+(18-Math.max(-42,Math.min(18,20*Math.log10(Math.max(1e-5,amplitude)))))/60*plotH;
+ const steps=Math.round(plotW/3);
+ const values=useMemo(()=>Array.from({length:steps+1},(_,i)=>Math.round(dbY(filterResponse(cutoff,resonance,mix,mode,20*1000**(i/steps)))*100)/100),[cutoff,resonance,mix,mode,width,height]);
+ const span=9.813781*Math.LN2/Math.log(1000)*plotW,xOf=(c:number)=>pad+c*span,clamp=(v:number)=>Math.max(0,Math.min(1,v));
+ const drag=useRef<{y:number;resonance:number}|undefined>(undefined);
+ const move=(e:PointerEvent<HTMLCanvasElement>)=>{const d=drag.current;if(!d||!onEdit||!point)return;const p=plotPoint(e,width,height);
+  onEdit(Math.round(clamp((p.x-pad)/span)*65535),Math.round(clamp(d.resonance+(d.y-p.y)/plotH)*65535));};
+ const end=()=>{drag.current=undefined;};
+ const step=(e:KeyboardEvent<HTMLCanvasElement>)=>{
+  if(!onEdit||!point||disabled||!['ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))return;
+  e.preventDefault();const d=(e.shiftKey?655:2048)*(e.key==='ArrowUp'||e.key==='ArrowRight'?1:-1),word=(v:number)=>Math.round(Math.max(0,Math.min(65535,v*65535+d)));
+  if(e.key==='ArrowUp'||e.key==='ArrowDown')onEdit(Math.round(point.cutoff*65535),word(point.resonance));else onEdit(word(point.cutoff),Math.round(point.resonance*65535));
+ };
+ const label=`${modeNames[mode]??'Filter'} filter response`;
+ return <CanvasPlot className={`fx-filter-response${big?' fx-filter-response-large':''}`} width={width} height={height}
+  {...(point&&onEdit?{role:'slider',tabIndex:disabled?-1:0,'aria-label':`${label} · drag across for cutoff, up or down for resonance`,'aria-valuemin':0,'aria-valuemax':65535,'aria-valuenow':Math.round(point.cutoff*65535),'aria-disabled':disabled,
+   'data-draggable':!disabled||undefined,
+   onPointerDown:(e:PointerEvent<HTMLCanvasElement>)=>{if(disabled||e.button!==0)return;e.preventDefault();e.currentTarget.setPointerCapture(e.pointerId);drag.current={y:plotPoint(e,width,height).y,resonance:point.resonance};move(e);},
+   onPointerMove:move,onPointerUp:end,onPointerCancel:end,onLostPointerCapture:end,onKeyDown:step}:{role:'img','aria-label':`${label} preview`})}
+  paint={(ctx,c)=>{
    ctx.strokeStyle=c.foreground;ctx.globalAlpha=.1;ctx.lineWidth=.7;ctx.beginPath();
-   ctx.moveTo(8,22.4);ctx.lineTo(232,22.4);ctx.moveTo(8,46.4);ctx.lineTo(232,46.4);
-   for(const x of [60,135,210]){ctx.moveTo(x,8);ctx.lineTo(x,56);}ctx.stroke();
-   ctx.strokeStyle=c.brand;ctx.globalAlpha=.25;ctx.lineWidth=1;ctx.setLineDash([2,3]);ctx.beginPath();ctx.moveTo(cutoffX,8);ctx.lineTo(cutoffX,56);ctx.stroke();ctx.setLineDash([]);
-   ctx.globalAlpha=1;ctx.lineWidth=2;ctx.lineCap=ctx.lineJoin='round';ctx.beginPath();values.forEach((y,i)=>{const x=Math.round((8+i*224/80)*100)/100;if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);});ctx.stroke();
-   ctx.fillStyle=c.foreground;ctx.globalAlpha=.6;ctx.font=`8px ${c.font}`;ctx.fillText('20 Hz',8,66);ctx.textAlign='right';ctx.fillText('20 kHz',232,66);
+   for(const db of [6,-18]){const y=dbY(10**(db/20));ctx.moveTo(pad,y);ctx.lineTo(width-pad,y);}
+   for(const hz of [100,1000,10000]){const x=pad+Math.log(hz/20)/Math.log(1000)*plotW;ctx.moveTo(x,top);ctx.lineTo(x,top+plotH);}ctx.stroke();
+   const cutoffX=xOf(cutoff);
+   ctx.strokeStyle=c.brand;ctx.globalAlpha=.25;ctx.lineWidth=1;ctx.setLineDash([2,3]);ctx.beginPath();ctx.moveTo(cutoffX,top);ctx.lineTo(cutoffX,top+plotH);ctx.stroke();ctx.setLineDash([]);
+   ctx.globalAlpha=1;ctx.lineWidth=2;ctx.lineCap=ctx.lineJoin='round';ctx.beginPath();values.forEach((y,i)=>{const x=Math.round((pad+i*plotW/steps)*100)/100;if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);});ctx.stroke();
+   if(point){ctx.fillStyle=c.brand;plotDot(ctx,xOf(point.cutoff),dbY(filterResponse(point.cutoff,point.resonance,point.mix,mode,cutoffHz(point.cutoff))),big?7:5);ctx.strokeStyle=c.scope;ctx.stroke();}
+   ctx.fillStyle=c.foreground;ctx.globalAlpha=.6;ctx.font=`${big?10:8}px ${c.font}`;ctx.fillText('20 Hz',pad,height-2);ctx.textAlign='right';ctx.fillText('20 kHz',width-pad,height-2);
+   if(big){ctx.textAlign='center';ctx.fillText('1 kHz',pad+Math.log(50)/Math.log(1000)*plotW,height-2);}
  }}/>;
 }

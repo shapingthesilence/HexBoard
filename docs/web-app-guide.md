@@ -143,8 +143,10 @@ the knobs it already modulates and fades the rest.
 
 Source rings show depth and direction; a white dot shows the combined value.
 Drag a ring, or the source chip under the knob, to change that route's depth.
-Click a chip (or right-click/long-press a ring) for exact depth, **Invert** and
-**Remove**. In that menu, drag the depth number up or down like a chip, click it
+Click a chip (or right-click/long-press a ring) for its menu: **×** at the top
+left removes the modulation, the switch beside it bypasses it (keeping its
+depth and modifiers), and the inverting arrows beside the depth flip its
+direction. In that menu, drag the depth number up or down like a chip, click it
 to type, or use the chevrons beside it for one step (Shift for ten). With a chip
 focused, arrow keys adjust depth and Delete removes it.
 A knob with several modulations shows one chip at a time and a colored dot for
@@ -157,7 +159,8 @@ the curve's number). **+ Modifier** lets another source scale the connection
 without opening the Matrix; each modifier has a source, a curve (Linear or
 Curve 1–4) and a depth knob, and starts at 100%. The **Matrix** button, centred
 under the source chips beside Undo/Redo, lists every connection, with the same source menu, a depth
-slider, its curve and the modifiers for each.
+slider, its curve and the modifiers for each; each row's **×** removes that
+connection and its switch bypasses it.
 X/Y tilt is bidirectional around neutral by default. Click the arrow beside
 **X tilt** or **Y tilt** to change that for the sound: **Bipolar** swings both
 ways, **Unipolar** rises from zero, with **Rises when tilting** choosing either
@@ -234,7 +237,7 @@ of four bands: a low shelf (corner 40 to 800 Hz), two bells (40 Hz to 16 kHz,
 width Q 0.3 to 8) and a high shelf (corner 1 to 16 kHz), each 12 dB either way.
 Each shelf has a **Q** from 0.3 to 2: 0.71 is the steepest shelf with no
 overshoot, and above it the shelf overshoots at its corner. Drag a handle
-across for frequency and up or down for gain; Shift-drag or scroll on a band
+across for frequency and up or down for gain; Option-drag, Shift-drag or scroll on a band
 to change a bell's width or a shelf's Q, and double-click a band to flatten
 it. **Edit bands…** opens a larger window with the same picture and a Freq,
 Gain and Width or Q knob for every band, plus **Reset**, which returns every
@@ -1356,7 +1359,9 @@ Use **+** in the FX rack to add **Filter**, then select Low-pass, Band-pass or
 High-pass. Cutoff, Resonance and Mix use the same knobs as the other cards; drag
 its header to change where it sits in the signal chain. Mode sits beside Mix;
 the small graph above the controls follows cutoff, resonance, mix and global
-modulation. The limiter remains last.
+modulation. Drag its point across for cutoff and up or down for resonance; the
+magnifier at its lower right opens a larger graph with the same controls. The
+limiter remains last.
 
 Physical Strings and Wavetable share the FX rack: Distortion, Reverb, Volume
 Steps, Chorus, Filter, Ensemble, EQ and Bitcrusher. Wavetable's signal flow shows the rack
@@ -1483,7 +1488,7 @@ swings both ways).
 
 ### Advanced wavetable voice filter
 
-Open **Filter → Mode** to choose the response for each note. **Notch** carves a moving gap. **Bell** raises or lowers a band while preserving the surrounding sound. **Hollow low-pass** keeps bass, cuts a band above cutoff and leaves some treble. **High shelf** and **Low shelf** raise or lower everything above or below the cutoff. The bell and both shelves show an **Amount** knob, 12 dB either way, which can be modulated; sounds saved with the earlier Bell boost and Bright shelf keep how they sounded (the bright shelf as a low shelf at −12 dB). Low-pass, Band-pass, High-pass and Off are also available.
+Open **Filter → Mode** to choose the response for each note. **Notch** carves a moving gap. **Bell** raises or lowers a band while preserving the surrounding sound. **Hollow low-pass** keeps bass, cuts a band above cutoff and leaves some treble. **High shelf** and **Low shelf** raise or lower everything above or below the cutoff. The bell and both shelves show an **Amount** knob, 12 dB either way, which can be modulated. On the filter graph, drag the point across for cutoff and up or down for resonance; for the bell and shelves up or down is the amount instead, and Option-drag (or Shift-drag) changes resonance; sounds saved with the earlier Bell boost and Bright shelf keep how they sounded (the bright shelf as a low shelf at −12 dB). Low-pass, Band-pass, High-pass and Off are also available.
 
 Try assigning pressure to cutoff and holding two notes while pressing into one. The response graph follows cutoff and shows both sides when Stereo spreads them apart. The clean sub skips this stage.
 

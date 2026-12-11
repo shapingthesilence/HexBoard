@@ -9,6 +9,7 @@ import {readoutParser} from './valueEntry.ts';
 import type {BypassEdit} from './modulationGestures.tsx';
 import {FxModControl,type FxTargeting} from './FxModControl.tsx';
 import {VolumeStepEditor} from './VolumeStepEditor.tsx';
+import {SynthPopover} from './SynthPopover.tsx';
 
 /** A drag in progress: the effect being moved and the slot it would land in among the others. */
 interface FxDrag {id:number;slot?:number}
@@ -25,7 +26,7 @@ export function FxRackEditor({rack,busy=false,waiting=false,onChange,before,outp
  const [localSource,setLocalSource]=useState(-1);
  const editTarget=targeting??{tool:localSource<0?'value' as const:'modulate' as const,source:localSource,values:[],finish:()=>setLocalSource(-1)};
  const choices=effectTypes.filter(f=>available.includes(f.id)),unused=choices.filter(f=>!rack.order.includes(f.id));
- const [addingFx,setAddingFx]=useState(false),[drag,setDrag]=useState<FxDrag>(),[stepEditor,setStepEditor]=useState(false);
+ const [addingFx,setAddingFx]=useState(false),[filterOpen,setFilterOpen]=useState(false),[drag,setDrag]=useState<FxDrag>(),[stepEditor,setStepEditor]=useState(false);
  const chain=useRef<HTMLOListElement>(null);
  const setEffects=(rack:FxRack)=>onChange(rack,true),setRackControls=(rack:FxRack)=>onChange(rack);
  const moveTo=(id:number,slot:number)=>{const order=moveFx(rack.order,id,slot);if(order.some((v,i)=>v!==rack.order[i]))setEffects({...rack,order});};
@@ -48,6 +49,7 @@ export function FxRackEditor({rack,busy=false,waiting=false,onChange,before,outp
   return()=>{window.removeEventListener('pointermove',move);window.removeEventListener('pointerup',drop);window.removeEventListener('pointercancel',cancel);window.removeEventListener('keydown',cancel);};
  },[dragging]);
  const add=(id:number)=>({...rack,order:[...rack.order,id]});
+ const filterMode=<label className="physical-control fx-filter-mode"><strong>Mode</strong><select aria-label="Filter mode" value={rack.values[5][3]} disabled={busy} onChange={e=>{const values=rack.values.map(row=>[...row]);values[5][3]=Number(e.target.value);setRackControls({...rack,values});}}>{['Low-pass','Band-pass','High-pass'].map((label,i)=><option key={label} value={i}>{label}</option>)}</select></label>;
  const outputGain=rack.values[fxOutputCell[0]][fxOutputCell[1]],assigning=editTarget.tool==='modulate';
  const setOutputGain=(value:number)=>{const values=rack.values.map(row=>[...row]);values[fxOutputCell[0]][fxOutputCell[1]]=value;setRackControls({...rack,values});};
  return <><div className="fx-column">
@@ -68,7 +70,7 @@ export function FxRackEditor({rack,busy=false,waiting=false,onChange,before,outp
           <button aria-label={`Move ${f.name} up`} disabled={busy||index===0} onClick={()=>moveTo(id,index-1)}>↑</button>
           <button aria-label={`Move ${f.name} down`} disabled={busy||index===rack.order.length-1} onClick={()=>moveTo(id,index+1)}>↓</button>
           <button className="fx-remove" aria-label={`Remove ${f.name}`} disabled={busy} onClick={()=>setEffects(removeFx(rack,id))}>×</button>
-        </header>{id===5&&<FilterResponse rack={rack} sources={targeting?.values}/>}{id===fxEq&&<EqEditor rack={rack} busy={busy} onChange={setRackControls}/>}<div className={`fx-controls${id===5?" fx-filter-controls":""}`} hidden={!f.controls.length&&id!==5}>{f.controls.map((label,i)=><FxModControl key={label} label={label} rack={rack} id={id} param={f.params?.[i]??i} shared={f.shared?.includes(i)} busy={busy} onChange={setRackControls} targeting={editTarget} bypass={bypass} canApply={canApply} onPreview={onPreview}/>)}{id===5&&<label className="physical-control fx-filter-mode"><strong>Mode</strong><select aria-label="Filter mode" value={rack.values[5][3]} disabled={busy} onChange={e=>{const values=rack.values.map(row=>[...row]);values[5][3]=Number(e.target.value);setRackControls({...rack,values});}}>{['Low-pass','Band-pass','High-pass'].map((label,i)=><option key={label} value={i}>{label}</option>)}</select></label>}</div>{id===1&&<label className="fx-character">Character<select aria-label="Distortion character" value={rack.values[0][2]} disabled={busy} onChange={e=>{const values=rack.values.map(row=>[...row]);values[0][2]=Number(e.target.value);setRackControls({...rack,values});}}>{["Warm","Clip","Fold","Diode","Crush"].map((name,i)=><option key={name} value={i}>{name}</option>)}</select></label>}{id===6&&<label className="fx-character">Voices<select aria-label="Ensemble voices" value={rack.values[6][2]} disabled={busy} onChange={e=>{const values=rack.values.map(row=>[...row]);values[6][2]=Number(e.target.value);setRackControls({...rack,values});}}>{ensembleVoices.map((name,i)=><option key={name} value={i}>{name}</option>)}</select></label>}{id===3&&<button type="button" className="step-open" disabled={busy} onClick={()=>setStepEditor(true)} aria-label="Edit volume sequence"><span className="step-mini" aria-hidden="true">{rack.steps.slice(0,1+(rack.values[2][3]&15)).map((v,i)=><i key={i} style={{height:`${Math.max(5,v/65535*100)}%`}}/>)}</span><span>Edit sequence…</span></button>}
+        </header>{id===5&&<FilterResponse rack={rack} sources={targeting?.values} disabled={busy||assigning} onChange={setRackControls} onExpand={()=>setFilterOpen(true)}/>}{id===fxEq&&<EqEditor rack={rack} busy={busy} onChange={setRackControls}/>}<div className={`fx-controls${id===5?" fx-filter-controls":""}`} hidden={!f.controls.length&&id!==5}>{f.controls.map((label,i)=><FxModControl key={label} label={label} rack={rack} id={id} param={f.params?.[i]??i} shared={f.shared?.includes(i)} busy={busy} onChange={setRackControls} targeting={editTarget} bypass={bypass} canApply={canApply} onPreview={onPreview}/>)}{id===5&&filterMode}</div>{id===1&&<label className="fx-character">Character<select aria-label="Distortion character" value={rack.values[0][2]} disabled={busy} onChange={e=>{const values=rack.values.map(row=>[...row]);values[0][2]=Number(e.target.value);setRackControls({...rack,values});}}>{["Warm","Clip","Fold","Diode","Crush"].map((name,i)=><option key={name} value={i}>{name}</option>)}</select></label>}{id===6&&<label className="fx-character">Voices<select aria-label="Ensemble voices" value={rack.values[6][2]} disabled={busy} onChange={e=>{const values=rack.values.map(row=>[...row]);values[6][2]=Number(e.target.value);setRackControls({...rack,values});}}>{ensembleVoices.map((name,i)=><option key={name} value={i}>{name}</option>)}</select></label>}{id===3&&<button type="button" className="step-open" disabled={busy} onClick={()=>setStepEditor(true)} aria-label="Edit volume sequence"><span className="step-mini" aria-hidden="true">{rack.steps.slice(0,1+(rack.values[2][3]&15)).map((v,i)=><i key={i} style={{height:`${Math.max(5,v/65535*100)}%`}}/>)}</span><span>Edit sequence…</span></button>}
       </li>;})}
       </ol>
     </aside>
@@ -78,5 +80,10 @@ export function FxRackEditor({rack,busy=false,waiting=false,onChange,before,outp
         <KnobValue label="Output gain" text={gainText(outputGain)} disabled={busy||assigning} parse={readoutParser(gainText)} onCommit={setOutputGain}/>
       </div>
     </section>
-   </div>{stepEditor&&<VolumeStepEditor rack={rack} onChange={setRackControls} onClose={()=>setStepEditor(false)}/>}</>;
+   </div>{stepEditor&&<VolumeStepEditor rack={rack} onChange={setRackControls} onClose={()=>setStepEditor(false)}/>}
+    {filterOpen&&rack.order.includes(5)&&<SynthPopover title="Filter" className="fx-filter-popover" onClose={()=>setFilterOpen(false)}>
+      <FilterResponse rack={rack} sources={targeting?.values} width={640} height={240} disabled={busy||assigning} onChange={setRackControls}/>
+      <div className="fx-controls fx-filter-controls">{effectTypes[4].controls.map((label,i)=><FxModControl key={label} label={label} rack={rack} id={5} param={i}  busy={busy} onChange={setRackControls} targeting={editTarget} bypass={bypass} canApply={canApply} onPreview={onPreview}/>)}{filterMode}</div>
+      <p className="panel-note">Drag across for cutoff and up or down for resonance. Arrow keys move it in steps; Shift for finer steps.</p>
+    </SynthPopover>}</>;
 }

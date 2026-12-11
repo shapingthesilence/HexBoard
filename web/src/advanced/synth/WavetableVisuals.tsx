@@ -5,9 +5,9 @@ import {useLayoutEffect, useMemo, useRef, type KeyboardEvent, type PointerEvent,
 import {animationEase} from '../../animation.ts';
 import {filterResponse} from './FilterResponse.tsx';
 import {levelBits,levelCount} from './wavetable/prepare.mjs';
-import {Warp, cutoffHz, driveCurve, driveGain, driveMakeup, warpCurved, warpShape} from './wavetableSchema.ts';
+import {Warp, cutoffHz, filterGain, driveCurve, driveGain, driveMakeup, warpCurved, warpShape} from './wavetableSchema.ts';
 import {usePreviewAnimation} from './SynthVisualPreview.tsx';
-import {CanvasPlot, plotDot, strokeWave, wavePath} from './CanvasPlot.tsx';
+import {CanvasPlot, plotDot, plotPoint, strokeWave, wavePath} from './CanvasPlot.tsx';
 // UI-only previews of the board's wavetable model. They follow the firmware's
 // Basic Shapes spectrum and phase-warp formulas; they never feed DSP.
 const frames = 16, harmonics = 48;
@@ -60,11 +60,6 @@ const peakOf = (all: number[][]) => {
   for (const wave of all) for (const value of wave) peak = Math.max(peak, Math.abs(value));
   return peak;
 };
-function dragValue(e: PointerEvent<Element>, axis: 'x' | 'y', invert = false) {
-  const r = e.currentTarget.getBoundingClientRect(), t = axis === 'x' ? (e.clientX - r.left) / r.width : (e.clientY - r.top) / r.height;
-  const v = Math.max(0, Math.min(1, t));
-  return invert ? 1 - v : v;
-}
 const keyStep = (e: KeyboardEvent, value: number, set: (v: number) => void, up = ['ArrowUp', 'ArrowRight'], down = ['ArrowDown', 'ArrowLeft']) => {
   if (![...up, ...down, 'Home', 'End'].includes(e.key)) return;
   e.preventDefault(); const step = e.shiftKey ? 655 : 2048;
@@ -228,21 +223,49 @@ export function ResonatorPartials({mode, tune, decay, mix,patch,grid=defaultTuni
   </svg>;
 }
 
-/** Drag across for cutoff, up and down for resonance. */
+/** Drag across for cutoff. Up and down is resonance, or for a bell or shelf
+ * (`amount` given) its boost or cut, with Option or Shift held for resonance.
+ * The point follows the pointer across and in gain; resonance moves by how far
+ * the pointer travels, so grabbing the graph anywhere never jumps it. */
 /** `stereo` is the live stereo offset, -1..1: the right cutoff sits that many octaves above the centre and the left as far below. */
-/** `gain` is the bell's or shelf's amount as a linear gain (1 for the other modes). */
-export function FilterCurve({cutoff, resonance, mode, gain = 1, live, stereo = 0, disabled, onChange}: {cutoff: number; resonance: number; mode: number; gain?: number; live: number; stereo?: number; disabled?: boolean; onChange: (cutoff: number, resonance: number) => void}) {
-  const dbY = (a: number) => 10 + (18 - Math.max(-42, Math.min(18, 20 * Math.log10(Math.max(1e-5, a))))) / 60 * 72;
+/** `gain` is the bell's or shelf's live amount as a linear gain (1 for the other modes); `amount` its stored word. */
+export interface FilterEdit {cutoff?: number; resonance?: number; amount?: number}
+export const filterAmountRange = 20 * Math.log10(4);
+/** The amount word for a boost or cut in dB; within 0.4 dB of flat it snaps to flat. */
+export const filterAmountWord = (db: number) => Math.abs(db) < .4 ? 32768 : Math.round(Math.max(0, Math.min(65535, (db / filterAmountRange + 1) / 2 * 65535)));
+export function FilterCurve({cutoff, resonance, mode, gain = 1, amount, live, stereo = 0, disabled, onChange}: {cutoff: number; resonance: number; mode: number; gain?: number; amount?: number; live: number; stereo?: number; disabled?: boolean; onChange: (edit: FilterEdit) => void}) {
+  const dbOf = (a: number) => Math.max(-42, Math.min(18, 20 * Math.log10(Math.max(1e-5, a)))), dbY = (a: number) => 10 + (18 - dbOf(a)) / 60 * 72;
   const curve = (c: number) => Array.from({length: 97}, (_, i) => Math.round(dbY(filterResponse(c, resonance, 1, mode, 20 * 1000 ** (i / 96), gain)) * 10) / 10);
   const side = Math.abs(stereo) < .005 ? 0 : stereo / 9.813781, clamp = (c: number) => Math.max(0, Math.min(1, c));
   const liveCurve = useMemo(() => curve(clamp(live - side)), [live, side, resonance, mode, gain]);
   const rightCurve = useMemo(() => side ? curve(clamp(live + side)) : undefined, [live, side, resonance, mode, gain]);
   const baseCurve = useMemo(() => curve(cutoff), [cutoff, resonance, mode, gain]);
-  const xOf = (c: number) => 8 + Math.log(cutoffHz(c) / 20) / Math.log(1000) * 240;
-  const set = (e: PointerEvent<HTMLCanvasElement>) => onChange(Math.round(dragValue(e, 'x') * 65535), Math.round(dragValue(e, 'y', true) * 65535));
-  return <CanvasPlot className="wt-filter" width={256} height={94} role="slider" tabIndex={disabled ? -1 : 0} aria-label="Filter cutoff and resonance · drag" aria-valuemin={0} aria-valuemax={65535} aria-valuenow={Math.round(cutoff * 65535)} aria-disabled={disabled}
-    onPointerDown={e => { if (disabled) return; e.currentTarget.setPointerCapture(e.pointerId); set(e); }} onPointerMove={e => { if (!disabled && e.currentTarget.hasPointerCapture(e.pointerId)) set(e); }}
-    onKeyDown={e => { if (disabled) return; if (e.key === 'ArrowUp' || e.key === 'ArrowDown') keyStep(e, Math.round(resonance * 65535), v => onChange(Math.round(cutoff * 65535), v), ['ArrowUp'], ['ArrowDown']); else keyStep(e, Math.round(cutoff * 65535), v => onChange(v, Math.round(resonance * 65535)), ['ArrowRight'], ['ArrowLeft']); }}
+  const span = 9.813781 * Math.LN2 / Math.log(1000) * 240, xOf = (c: number) => 8 + c * span;
+  const hasAmount = amount !== undefined, drag = useRef<{y: number; resonance: number; alt: boolean} | undefined>(undefined);
+  const point = (e: PointerEvent<HTMLCanvasElement>) => plotPoint(e, 256, 94);
+  const move = (e: PointerEvent<HTMLCanvasElement>) => {
+    const d = drag.current; if (!d) return;
+    const p = point(e), alt = e.altKey || e.shiftKey, edit: FilterEdit = {cutoff: Math.round(clamp((p.x - 8) / span) * 65535)};
+    // Holding or letting go of Option mid-drag carries on from where things are.
+    if (alt !== d.alt) Object.assign(d, {y: p.y, resonance, alt});
+    if (hasAmount && !alt) edit.amount = filterAmountWord(18 - (p.y - 10) / 72 * 60);
+    else edit.resonance = Math.round(clamp(d.resonance + (d.y - p.y) / 72) * 65535);
+    onChange(edit);
+  };
+  const end = () => { drag.current = undefined; };
+  const ups = ['ArrowUp'], downs = ['ArrowDown'];
+  return <CanvasPlot className="wt-filter" width={256} height={94} role="slider" tabIndex={disabled ? -1 : 0}
+    aria-label={hasAmount ? 'Filter cutoff and amount · drag across and up or down · Option-drag for resonance' : 'Filter cutoff and resonance · drag across and up or down'}
+    aria-valuemin={0} aria-valuemax={65535} aria-valuenow={Math.round(cutoff * 65535)} aria-disabled={disabled}
+    onPointerDown={e => { if (disabled || e.button !== 0) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); drag.current = {y: point(e).y, resonance, alt: e.altKey || e.shiftKey}; move(e); }}
+    onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end}
+    onKeyDown={e => {
+      if (disabled) return;
+      if (e.key === 'ArrowUp' || e.key === 'ArrowDown') {
+        if (amount !== undefined && !e.altKey) keyStep(e, amount, v => onChange({amount: v}), ups, downs);
+        else keyStep(e, Math.round(resonance * 65535), v => onChange({resonance: v}), ups, downs);
+      } else keyStep(e, Math.round(cutoff * 65535), v => onChange({cutoff: v}), ['ArrowRight'], ['ArrowLeft']);
+    }}
     paint={(ctx, c) => {
       const line = (values: number[]) => { ctx.beginPath(); values.forEach((y, i) => { if (i) ctx.lineTo(8 + i * 2.5, y); else ctx.moveTo(8, y); }); };
       ctx.strokeStyle = c.border; ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(8, 34); ctx.lineTo(248, 34); ctx.moveTo(8, 58); ctx.lineTo(248, 58); ctx.stroke(); ctx.setLineDash([]);
@@ -257,7 +280,8 @@ export function FilterCurve({cutoff, resonance, mode, gain = 1, live, stereo = 0
         const tag = (text: string, at: number, color: string) => { ctx.fillStyle = color; ctx.fillText(text, Math.max(13, Math.min(243, xOf(at))), 88); };
         tag('L', clamp(live - side), c.trace); tag('R', clamp(live + side), c.accent);
       }
-      ctx.fillStyle = c.brand; plotDot(ctx, xOf(cutoff), dbY(filterResponse(cutoff, resonance, 1, mode, cutoffHz(cutoff), gain)), 6); ctx.strokeStyle = c.scope; ctx.stroke();
+      // A bell's or shelf's point sits at its full boost or cut, where dragging puts it.
+      ctx.fillStyle = c.brand; plotDot(ctx, xOf(cutoff), dbY(amount !== undefined ? filterGain(amount) : filterResponse(cutoff, resonance, 1, mode, cutoffHz(cutoff), gain)), 6); ctx.strokeStyle = c.scope; ctx.stroke();
     }}/>;
 }
 

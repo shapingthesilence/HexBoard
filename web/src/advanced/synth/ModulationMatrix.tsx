@@ -28,7 +28,7 @@ interface Connection {
   depth: number; text: string;
   /** Sources a modifier may read, and sources that could take the connection over. */
   choices: SourceOption[]; swaps: SourceOption[];
-  toggle: () => void; setDepth: (depth: number) => void; setSource: (source: number) => void;
+  toggle: () => void; remove: () => void; setDepth: (depth: number) => void; setSource: (source: number) => void;
   /** A voice route's curve and how to change it; FX connections read their source linearly. */
   curve?: number; setCurve?: (curve: number) => void;
 }
@@ -69,7 +69,7 @@ export function ModulationMatrix({patch, rack, fxHeld, disabled, routeText, canR
     connection: index, source: route.source, destination: wavetableParameters[route.destination]?.name ?? `Parameter ${route.destination}`,
     depth: route.depth, text: routeText(route.destination, route.depth), bypassed: !!route.bypassed, choices: voiceChoices,
     swaps: voiceChoices.filter(c => c.id !== route.source && canRoute(route.destination, c.id) && !patch.routes.some(r => routeInUse(r) && r.destination === route.destination && r.source === c.id)),
-    toggle: () => onRouteBypass(route.destination, route.source, !route.bypassed),
+    toggle: () => onRouteBypass(route.destination, route.source, !route.bypassed), remove: () => onRouteDepth(route.destination, route.source, 0),
     setDepth: d => onRouteDepth(route.destination, route.source, d), setSource: to => onRouteSource(route.destination, route.source, to),
     curve: route.curve ?? 0, setCurve: curve => onRouteCurve(route.destination, route.source, curve),
   }] : []);
@@ -82,7 +82,7 @@ export function ModulationMatrix({patch, rack, fxHeld, disabled, routeText, canR
       // Input gain is applied in each voice, so its modifiers may read any source.
       choices: t === rackInputTarget ? voiceChoices : rackChoices,
       swaps: fxSourceIds.flatMap((other, i) => i !== s && !taken(i) ? [{id: other, label: wavetableSources[rackSourceOf(i)]}] : []),
-      toggle: () => onFxBypass(parameter, fxSource, !!depth),
+      toggle: () => onFxBypass(parameter, fxSource, !!depth), remove: () => onFxDepth(parameter, fxSource, 0),
       setDepth: d => onFxDepth(parameter, fxSource, d), setSource: to => onFxSource(parameter, fxSource, to)}];
   }));
   // A modifier whose connection is gone holds nothing and its slot is free.
@@ -96,6 +96,7 @@ export function ModulationMatrix({patch, rack, fxHeld, disabled, routeText, canR
     const depthInput = (v: number) => c.setDepth(v === 0 ? Math.sign(c.depth) || 1 : v);
     return <li key={c.connection} className="matrix-route" data-bypassed={c.bypassed || undefined}>
       <div className="matrix-connection">
+        <button type="button" className="matrix-remove matrix-route-remove" aria-label={`Remove ${name}`} title={`Remove ${name} and its modifiers`} disabled={disabled} onClick={c.remove}>×</button>
         <button type="button" className="fx-power matrix-power" role="switch" aria-checked={!c.bypassed} aria-label={`${name} on`} disabled={disabled}
           title={c.bypassed ? `Bring back ${name}` : `Bypass ${name}: it keeps its depth and modifiers`} onClick={c.toggle}/>
         <SourceSelect label={`Source for ${c.destination}`} source={rackRow ? fxSourceIds[(c.connection - rackConnection) % fxSourceCount] : c.source}
@@ -114,7 +115,7 @@ export function ModulationMatrix({patch, rack, fxHeld, disabled, routeText, canR
   return <>
     <SynthPopover title="Modulation matrix" className="matrix-popover" onClose={onClose}
       actions={<small className="matrix-count">{used}/{modifierCount} modifiers</small>}>
-      <p className="panel-note">Every connection in this sound. Change a connection’s source from its menu, its depth with its slider, or read its source through a curve. The switch bypasses a connection and brings it back with its depth and modifiers. A modifier lets another source scale a connection’s depth: at + the source opens the connection as it rises, at − it closes it. A curve shapes how the source is read.</p>
+      <p className="panel-note">Every connection in this sound. Change a connection’s source from its menu, its depth with its slider, or read its source through a curve. The switch bypasses a connection and brings it back with its depth and modifiers; × removes it. A modifier lets another source scale a connection’s depth: at + the source opens the connection as it rises, at − it closes it. A curve shapes how the source is read.</p>
       {!voice.length && !fx.length && <p className="matrix-empty">No connections yet. Drag a modulation source onto a knob to make one, then come back here to modify it.</p>}
       {!!voice.length && <ol className="matrix-routes" aria-label="Voice connections">{voice.map(row)}</ol>}
       {!!fx.length && <>
