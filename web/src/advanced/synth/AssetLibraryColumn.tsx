@@ -10,6 +10,7 @@ import {AttackConversion} from './AttackConversion.tsx';
 import {convertibleSounds,conversionReviewedKey} from './assets/attackConvertBrowser.ts';
 type Source='browser'|'flash'|'sd';
 interface Row {id:string;kind:AssetKind;name:string;collection?:string;factory:boolean;crc?:number;descriptor?:number}
+const flashNotReady='The HexBoard’s internal flash is not set up for assets yet. Keep them on the SD card, or choose Internal flash under Audio storage and initialize it (that erases anything stored in the flash’s asset area).';
 const kinds:{value:AssetKind;label:string}[]=[{value:'table',label:'Tables'},{value:'attack',label:'Attacks'}];
 /** Tables and attack samples: in this browser, or on either HexBoard medium.
  * Nothing is erased unless asked; a sound that uses an erased asset loads
@@ -30,8 +31,18 @@ export function AssetLibraryColumn({client,busy,run,onRestoreFactory,onRegister,
   if(!board){const own=await listAssets();setRows([...currentFactoryAssets().map(a=>({...a,factory:true})),...own.map(a=>({...a,factory:false}))]);return;}
   if(!client){setRows(undefined);return;}
   setReading(true);
-  try{const listed:BoardAsset[]=await onBoard(()=>client.boardAssets(source));setRows(listed);}
-  catch(error){setRows([]);setProblem(`Could not read the HexBoard asset library${error instanceof Error?`: ${error.message}`:'.'}`);}
+  try{
+   const listed:BoardAsset[]=await onBoard(async()=>{
+    try{return await client.boardAssets(source);}
+    catch(error){
+     // Internal flash holds no assets until it is initialized: say so rather than relay the refusal.
+     if(source==='flash'&&!await client.assetStorage('flash').then(()=>true,()=>false))throw Error(flashNotReady);
+     throw error;
+    }
+   });
+   setRows(listed);
+  }
+  catch(error){setRows([]);setProblem(error instanceof Error&&error.message===flashNotReady?flashNotReady:`Could not read the HexBoard asset library${error instanceof Error?`: ${error.message}`:'.'}`);}
   finally{setReading(false);}
  };
  // A board read runs as a library operation, so no sound loads meanwhile.
