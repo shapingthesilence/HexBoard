@@ -895,3 +895,6 @@
 .mix-fader:focus-visible .mix-fader-cap, .mix-fader:hover .mix-fader-cap { box-shadow: 0 0 0 3px color-mix(in srgb, var(--fader) 35%, transparent), var(--shadow-sm); }
 @media (max-width: 520px) { .piano-strips { grid-template-columns: repeat(3, minmax(0, 1fr)); } .mix-fader { --level-h: 120px; } .piano-diagram text { font-size: 18px; } }
 .sampler-playing-note{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:-6px 0 14px;font-size:12px;color:var(--text-soft)}.sampler-playing-note button{font-size:11px;padding:5px 9px}
+/* The shared performance row and its dialogs keep the synths' label layout. */
+.sampler-editor .performance-row label,.sampler-editor .arp-range-grid .ji-auto{display:flex;align-items:center}.sampler-editor label.arp-check{display:flex;align-items:flex-start;gap:10px}.sampler-editor label.arp-field{display:flex;flex-direction:column;gap:7px;font-size:11px}.sampler-editor .arp-field :is(select,input){width:100%;max-width:none}.sampler-editor .arp-section-heading .arp-field{flex-direction:row}.sampler-editor .arp-section-heading .arp-field input{width:55px}
+.sampler-editor .arp-range-grid label{display:block;font-size:12px}.sampler-editor .arp-range-grid input[type="range"]{width:100%}.sampler-editor .performance-row label input[type="number"]{width:61px}

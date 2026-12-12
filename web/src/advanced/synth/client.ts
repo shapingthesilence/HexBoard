@@ -106,8 +106,8 @@ const u32=(v:number)=>Array.from({length:5},(_,i)=>Math.floor(v/2**(7*(4-i)))%12
 const jiPairs=(ji:Parameters<typeof encodeJi>[0])=>Array.from(encodeJi(ji)).flatMap(v=>[v>>7,v&127]);
 const jiRefused='The HexBoard did not take that Dynamic JI change. Try again.';
 let nextTransaction = 1000;
-/** The board refuses the performance read while it starts or loads a sound. */
-const performanceBusy="The board is busy loading a sound. Try again in a moment.";
+/** The board refuses to read its playing settings while it starts or loads a sound. */
+const boardBusy="The board is busy loading a sound. Try again in a moment.";
 export class PhysicalSynthClient {
   private tail: Promise<unknown> = Promise.resolve();
   private closed = false;
@@ -233,6 +233,7 @@ export class PhysicalSynthClient {
    * stopped (never its sample), writes the sample streamed from here, then restores. */
   async storeDevicePreset(preset:SoundPreset,slot:number,label:Omit<DevicePresetLabel,'engine'>,medium=0,progress?:(state:PresetCatalogState)=>void,create=false){
     const p=storedPreset(preset),engine=presetEngine(p),before=await this.status(),resume=before.state!=='stopped';
+    const sharesJi=!!await this.dynamicJi(); // Asked before the save begins: the board is busy during it.
     if(resume)await this.stopAndWait();
     await this.request(71,[1]);
     try{
@@ -248,7 +249,7 @@ export class PhysicalSynthClient {
       }else await this.apply(p,false);
       const sample=isPhysicalPreset(p)?p.sample:undefined,frames=sample?.enabled?sample.frames:[],loop=sample?.loop??defaultSampleLoop();
       const meta=[+(frames.length>0),...encodeU21(frames.length),...u32(sampleChecksum(frames)),...encodeU21(sample?.gain??32768),...encodeU21(sample?.direct??65535),loop.mode,...encodeU21(loop.start),...encodeU21(loop.end),...encodeU21(loop.crossfade)];
-      let state=await this.request<PresetCatalogState>(58,[create?7:8,...encodeU14(slot),medium,...presetLabelBytes(engine,label),...meta,...(p.performance?[p.velocityEngine??0,...performanceWords(p.performance).flatMap(encodeU21),...(await this.dynamicJi()?jiPairs(p.dynamicJi??defaultJi()):[])]:[])]);const started=Date.now();
+      let state=await this.request<PresetCatalogState>(58,[create?7:8,...encodeU14(slot),medium,...presetLabelBytes(engine,label),...meta,...(p.performance?[p.velocityEngine??0,...performanceWords(p.performance).flatMap(encodeU21),...(sharesJi?jiPairs(p.dynamicJi??defaultJi()):[])]:[])]);const started=Date.now();
       const poll=async()=>{await progress?.(state);this.onProgress?.({label:'Saving preset…',completed:state.progress,total:100});await new Promise(r=>setTimeout(r,25));state=await this.request<PresetCatalogState>(57);if(Date.now()-started>120000)throw Error('Preset operation timed out. Reconnect to inspect the device.');};
       while(state.phase===1&&!state.awaiting)await poll();
       if(state.phase===1&&state.awaiting){
@@ -555,9 +556,12 @@ export class PhysicalSynthClient {
   retuneHz(key: number, tone: number, hz: number) { return this.request(6, [...encodeU14(key), tone, ...encodeLogPitchHz(hz)]); }
   performance(config?:PerformanceConfig){
     if(config)return this.request<PerformanceState>(42,performanceWords(config).flatMap(encodeU21));
-    // A read is refused only while the board is busy (starting or loading a sound): ask again.
-    const read=async(attempt:number):Promise<PerformanceState>=>{try{return await this.request<PerformanceState>(41);}catch(error){if(attempt>=60||!(error instanceof Error)||error.message!==performanceBusy)throw error;await new Promise(r=>setTimeout(r,50));return read(attempt+1);}};
-    return read(0);
+    return this.whenFree<PerformanceState>(41);
+  }
+  /** The board refuses these while it starts or loads a sound: ask again for a few seconds. */
+  private async whenFree<T>(operation:number,data:number[]=[],attempt=0):Promise<T>{
+    try{return await this.request<T>(operation,data);}
+    catch(error){if(attempt>=60||!(error instanceof Error)||error.message!==boardBusy)throw error;await new Promise(r=>setTimeout(r,50));return this.whenFree(operation,data,attempt+1);}
   }
   /** Dynamic JI: read it, or change one thing. Undefined on a HexBoard whose firmware does not share it. */
   async dynamicJi(edit?:JiEdit):Promise<JiState|undefined>{
@@ -565,9 +569,9 @@ export class PhysicalSynthClient {
     if(edit){
       const data='switch' in edit?[0,+edit.switch]:'own' in edit?[1,+edit.own]:'sound' in edit?[2,...jiPairs(edit.sound)]:'mine' in edit?[3,...jiPairs(edit.mine)]:'ratios' in edit?[4,edit.ratios>>7,edit.ratios&127]:'undo' in edit?[5]:[6,...jiPairs(edit.arrive)];
       if(!this.sharesJi&&!await this.dynamicJi())return undefined;
-      return this.request<JiState>(98,data);
+      return this.whenFree<JiState>(98,data);
     }
-    try{const state=await this.request<JiState>(98);this.sharesJi=true;return state;}
+    try{const state=await this.whenFree<JiState>(98);this.sharesJi=true;return state;}
     catch(error){if(error instanceof Error&&error.message===jiRefused){this.withoutJi=true;return undefined;}throw error;}
   }
   private withoutJi=false;private sharesJi=false;
@@ -646,7 +650,7 @@ export class PhysicalSynthClient {
           const frame = decodePresetSyncFrame(bytes);
           if (frame.transactionId !== transaction) return;
           if (frame.message === 7) {
-            finish(Error(operation===98?jiRefused:operation===41?frame.payload[1]===8?performanceBusy:"Update Advanced main firmware to use the global arpeggiator.":frame.payload[1] === 3 ? operation>=16?"Update Advanced firmware for envelope and LFO modulation.":"Update Advanced main firmware for preset velocity engines." : frame.payload[1] === 9 ? "DSP budget full. Reduce another effect, feature or modulation first." : frame.payload[1] === 8 ? "Stop Learn or Calibration and release keys before changing the velocity engine or loading a sound." : operation===21?"Release the keys and stop the synth before importing a sample.":operation===25?"Release the keys before sample preview.":operation===42?"Release the keys before switching Arp on/off or changing its output. If playback is being tested, wait for it to finish.":operation===44?"The board is loading a sound. Save performance settings again in a moment.":"The board rejected this synth operation."));
+            finish(Error((operation===98||operation===41)&&frame.payload[1]===8?boardBusy:operation===98?jiRefused:operation===41?"Update Advanced main firmware to use the global arpeggiator.":frame.payload[1] === 3 ? operation>=16?"Update Advanced firmware for envelope and LFO modulation.":"Update Advanced main firmware for preset velocity engines." : frame.payload[1] === 9 ? "DSP budget full. Reduce another effect, feature or modulation first." : frame.payload[1] === 8 ? "Stop Learn or Calibration and release keys before changing the velocity engine or loading a sound." : operation===21?"Release the keys and stop the synth before importing a sample.":operation===25?"Release the keys before sample preview.":operation===42?"Release the keys before switching Arp on/off or changing its output. If playback is being tested, wait for it to finish.":operation===44?"The board is loading a sound. Save performance settings again in a moment.":"The board rejected this synth operation."));
           } else if(operation===93&&frame.message===0x5a){
             const p=frame.payload;if(p.length!==159||p[0]!==17||![0,2,3,4,5,6,7].includes(p[6]))throw Error('Invalid HexBoard sound notification.');
             const revision=p.slice(1,6).reduce((a,b)=>a*128+b,0);
