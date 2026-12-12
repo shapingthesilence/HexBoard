@@ -6,6 +6,8 @@ import {ModSpringPreview,springSettings,type SpringSettings} from './modSpring.t
 export abstract class VisualPreview {
   readonly parameters: number[];
   readonly sources: number[];
+  /** Each LFO's delay and fade so far, 0..1 (LfoState.level). */
+  readonly levels: number[];
   expression?: PhysicalExpression;
   protected controller?: ControllerState;
   protected connected = false;
@@ -23,6 +25,7 @@ export abstract class VisualPreview {
   constructor(parameters: number, banks: number, readonly origin = performance.now(), readonly springIndex = 7 + banks * 2, private readonly sourceOrder?:readonly number[]) {
     this.parameters = Array(parameters).fill(0);
     this.sources = Array(Math.max(7 + banks * 2, springIndex) + 1).fill(0);
+    this.levels = Array(banks).fill(1);
     this.banks = Array.from({length: banks}, () => new SourcePreview(origin));
   }
   /** Mod Spring follows the settings in the sound's rack. */
@@ -43,6 +46,7 @@ export abstract class VisualPreview {
     s[3] = e?.tiltX ?? 0; s[4] = e?.tiltY ?? 0;
     for (let i = 0; i < this.banks.length; ++i) {
       const values = this.banks[i].advance(settings[i], e, now);
+      this.levels[i] = this.banks[i].level;
       s[this.sourceOrder?.[2*i] ?? 5+i*2] = values[0];
       s[this.sourceOrder?.[2*i+1] ?? 6+i*2] = values[1];
     }

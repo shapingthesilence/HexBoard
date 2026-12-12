@@ -51,7 +51,7 @@ describe('shared envelope curves', () => {
 
 describe('18-word envelope banks', () => {
   it('keeps the Physical Strings Pitch and Mod Spring words after the eighteen envelope words', () => {
-    const m = defaultModulation(); expect(m.settings).toHaveLength(148);
+    const m = defaultModulation(); expect(m.settings).toHaveLength(158);
     const old = {settings: m.settings.slice(0, 16).map((v, i) => i === 6 ? 50000 : v), routes: m.routes};
     expect(() => validateModulation(old)).toThrow();
     expect(validateModulation(m).settings.slice(18,62)).toEqual(Array(44).fill(32768));

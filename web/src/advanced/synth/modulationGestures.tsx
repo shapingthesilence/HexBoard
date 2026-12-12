@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import type {BypassedRoutes} from "./schema.ts";
 import { clampDepth, routeDepthStep } from "./SynthControls.tsx";
+import {Range,depthWord,fromPhysical,keptRange,rangeChoices,shownRange,wordDepth,wordRange} from "./modulation.ts";
 
 /** Depth given to a route created by dropping a source on a knob. */
 export const dropDepth = 16384;
@@ -44,14 +45,16 @@ export function useSourceDrag(onDrop: (target: number, source: number) => void) 
 /** Where an editor keeps its sound's bypassed depths: the record and a way to change it. */
 export interface BypassEdit {routes?:BypassedRoutes;update:(change:(old:BypassedRoutes)=>BypassedRoutes)=>void}
 const without=(old:BypassedRoutes,key:string)=>{const next={...old};delete next[key];return next;};
-/** A bypassed route keeps its depth with the sound while the board receives zero. */
+/** A bypassed route keeps its depth and range with the sound, as one depth word, while the board receives zero. Sources are Physical Strings' ids. */
 export function bypassStore(edit:BypassEdit|undefined,prefix=''){
   const key=(target:number,source:number)=>`${prefix}${target}:${source}`;
-  const put=(old:BypassedRoutes,k:string,depth:number|undefined)=>depth?{...old,[k]:depth}:without(old,k);
+  const put=(old:BypassedRoutes,k:string,word:number|undefined)=>word?{...old,[k]:word}:without(old,k);
+  const word=(target:number,source:number)=>edit?.routes?.[key(target,source)]??0;
   return {
-    depth:(target:number,source:number)=>edit?.routes?.[key(target,source)]??0,
-    set:(target:number,source:number,depth:number)=>edit?.update(old=>put(old,key(target,source),depth)),
-    move:(target:number,from:number,to:number)=>edit?.update(old=>put(without(old,key(target,from)),key(target,to),old[key(target,from)])),
+    depth:(target:number,source:number)=>wordDepth(word(target,source)),
+    range:(target:number,source:number)=>wordRange(word(target,source)),
+    set:(target:number,source:number,depth:number,range=wordRange(word(target,source)))=>edit?.update(old=>put(old,key(target,source),depthWord(depth,range))),
+    move:(target:number,from:number,to:number)=>edit?.update(old=>{const held=old[key(target,from)]??0;return put(without(old,key(target,from)),key(target,to),depthWord(wordDepth(held),keptRange(fromPhysical(to),wordRange(held))));}),
   };
 }
 /** The change a preset setter applies for a BypassEdit: an empty record is dropped. */
@@ -62,14 +65,14 @@ export function withBypassed<T extends {bypassed?:BypassedRoutes}>(preset:T,chan
 
 /** One route under a knob: drag vertically for depth, click for the route menu, arrows/Delete from the keyboard. */
 /** `format` words the depth in the knob's own unit (cents on a pitch knob); percent of the range otherwise. */
-export function RouteChip({ short, label, color, depth, bypassed, curve, disabled, format = pct, onDepth, onMenu }: {
-  short: string; label: string; color: string; depth: number; bypassed?:boolean; /** The matrix curve it reads its source through, if any. */ curve?: number; disabled?: boolean; format?: (depth: number) => string;
+export function RouteChip({ short, label, color, depth, bypassed, curve, range = 0, disabled, format = pct, onDepth, onMenu }: {
+  short: string; label: string; color: string; depth: number; bypassed?:boolean; /** The matrix curve it reads its source through, if any. */ curve?: number; /** Its range, when chosen for this connection (modulation.ts). */ range?: number; disabled?: boolean; format?: (depth: number) => string;
   onDepth: (depth: number) => void; onMenu: (x: number, y: number) => void;
 }) {
   const drag = useRef<{ y: number; depth: number; moved: boolean } | undefined>(undefined), dragged = useRef(false);
   return <button type="button" className="route-chip" data-bypassed={bypassed||undefined} style={{ color }} disabled={disabled}
     aria-label={`${label} ${format(depth)}. Drag or use arrow keys to change, Delete to remove, Enter for options`}
-    title={`${label}: ${format(depth)}${curve ? ` · through curve ${curve}` : ""} · drag to change · click for options`}
+    title={`${label}: ${format(depth)}${curve ? ` · through curve ${curve}` : ""}${range ? range === Range.Bipolar ? " · both ways" : " · up only" : ""} · drag to change · click for options`}
     onPointerDown={e => { if (e.button !== 0) return; e.currentTarget.setPointerCapture(e.pointerId); drag.current = { y: e.clientY, depth, moved: false }; dragged.current = false; }}
     onPointerMove={e => {
       const d = drag.current; if (!d) return;
@@ -84,11 +87,11 @@ export function RouteChip({ short, label, color, depth, bypassed, curve, disable
     onKeyDown={e => {
       if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); onDepth(clampDepth(depth + (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 65.536 : 655.36))); }
       else if (e.key === "Delete" || e.key === "Backspace") { e.preventDefault(); onDepth(0); }
-    }}>{short} {format(depth)}{curve ? <span className="route-chip-curve" aria-hidden="true"> ∿{curve}</span> : null}{bypassed&&" · bypassed"}</button>;
+    }}>{short} {format(depth)}{curve ? <span className="route-chip-curve" aria-hidden="true"> ∿{curve}</span> : null}{range ? <span className="route-chip-curve" aria-hidden="true"> {range === Range.Bipolar ? "±" : "↑"}</span> : null}{bypassed&&" · bypassed"}</button>;
 }
 
 /** One modulation on a knob, as the route row shows it. */
-export interface RouteEntry { i: number; short: string; label: string; color: string; depth: number; bypassed?:boolean; curve?: number }
+export interface RouteEntry { i: number; short: string; label: string; color: string; depth: number; bypassed?:boolean; curve?: number; range?: number }
 /** The modulations on one knob. One shows its chip; with several, a dot per
  * source picks which one that is, so every route stays reachable however
  * narrow the knob's column. A newly added route is picked. `selected` and
@@ -112,7 +115,7 @@ export function KnobRoutes({ routes, target, prefer, selected, onSelect, format,
       {routes.map(r => <button type="button" role="radio" key={r.i} className="route-pick" aria-checked={r === shown} disabled={disabled} style={{ color: r.color }}
         aria-label={`${r.label} ${(format ?? pct)(r.depth)}`} title={`${r.label}: ${(format ?? pct)(r.depth)} · click to edit this modulation`} onClick={() => pick(r.i)}/>)}
     </span>}
-    {shown && <RouteChip key={shown.i} short={shown.short} label={`${shown.label} → ${target}`} color={shown.color} depth={shown.depth} bypassed={shown.bypassed} curve={shown.curve} format={format} disabled={disabled}
+    {shown && <RouteChip key={shown.i} short={shown.short} label={`${shown.label} → ${target}`} color={shown.color} depth={shown.depth} bypassed={shown.bypassed} curve={shown.curve} range={shown.range} format={format} disabled={disabled}
       onDepth={depth => onDepth(shown.i, depth)} onMenu={(x, y) => onMenu(shown.i, x, y)}/>}
   </div>;
 }
@@ -164,13 +167,25 @@ export function TrashIcon() {
   return <svg className="trash-icon" viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h11M6.5 4.5V3a.8.8 0 0 1 .8-.8h1.4a.8.8 0 0 1 .8.8v1.5M4 4.5l.7 8.6a1 1 0 0 0 1 .9h4.6a1 1 0 0 0 1-.9L12 4.5M6.8 7v4.5M9.2 7v4.5"/></svg>;
 }
 
+/** A connection's range, as a menu: which way it reads its source. Nothing is
+ * shown for a source without one (tilt, the joystick, Mod Spring, key tracking).
+ * source is Wavetable's id (fromPhysical). */
+export interface RangeEdit { source: number; value: number; onChange: (range: number) => void }
+export function RangeSelect({ label, source, value, disabled, onChange }: RangeEdit & { label: string; disabled?: boolean }) {
+  const choices = rangeChoices(source);
+  return choices.length ? <select className="connection-range" aria-label={label} value={shownRange(source, value)} disabled={disabled}
+    title="Bipolar swings the control both ways around its setting; Unipolar only moves it one way from there" onChange={e => onChange(Number(e.target.value))}>
+    {choices.map(c => <option key={c.value} value={c.value}>{c.label}</option>)}
+  </select> : null;
+}
+
 /** Small route options popover opened from a chip or ring. Depth is typed as
  * percent of the knob's range, or in the knob's own unit when `span` gives how
  * many of them the whole range covers (cents on a pitch knob). `title` reads
  * "Source → Target"; with `replacements` the source is a menu that hands the
  * connection to another source. `children` adds the connection's modifiers. */
-export function RouteMenu({ title, color, depth, x, y, span = 100, unit = "%", bypassed, onBypass, replacements, onReplace, onDepth, onClose, children }: {
-  title: string; color: string; depth: number; x: number; y: number; span?: number; unit?: string; bypassed?:boolean; onBypass?:()=>void; replacements?:{id:number;label:string}[]; onReplace?:(source:number)=>void; onDepth: (depth: number) => void; onClose: () => void; children?: ReactNode;
+export function RouteMenu({ title, color, depth, x, y, span = 100, unit = "%", bypassed, onBypass, replacements, onReplace, range, onDepth, onClose, children }: {
+  title: string; color: string; depth: number; x: number; y: number; span?: number; unit?: string; bypassed?:boolean; onBypass?:()=>void; replacements?:{id:number;label:string}[]; onReplace?:(source:number)=>void; /** Which way it reads its source. */ range?: RangeEdit; onDepth: (depth: number) => void; onClose: () => void; children?: ReactNode;
 }) {
   const root = useRef<HTMLDivElement>(null), close = useRef(onClose); close.current = onClose;
   const [height, setHeight] = useState(210);
@@ -187,7 +202,7 @@ export function RouteMenu({ title, color, depth, x, y, span = 100, unit = "%", b
   const power = onBypass && <button type="button" className="fx-power matrix-power" role="switch" aria-checked={!bypassed} aria-label={`${title} on`}
     title={bypassed ? "Bring this modulation back" : "Bypass this modulation: it keeps its depth and modifiers"} onClick={onBypass}/>;
   return <div ref={root} className="route-menu" role="dialog" aria-label={`${title} route`} data-wide={children ? true : undefined} data-bypassed={bypassed || undefined}
-    style={{ left: Math.max(4, Math.min(x, window.innerWidth - (children ? 330 : 210))), top: Math.max(4, Math.min(y, window.innerHeight - height - 4)), borderColor: color }}>
+    style={{ left: Math.max(4, Math.min(x, window.innerWidth - (children ? 330 : 244))), top: Math.max(4, Math.min(y, window.innerHeight - height - 4)), borderColor: color }}>
     <strong className="route-menu-title">{remove}{power}
       {replacements && onReplace && arrow >= 0
         ? <><select className="connection-source" aria-label={`Source for ${target}`} value="" style={{ color }}
@@ -199,6 +214,7 @@ export function RouteMenu({ title, color, depth, x, y, span = 100, unit = "%", b
     <div className="route-menu-depth"><DepthField depth={depth} span={span} unit={unit} onDepth={onDepth} onEnter={onClose}/>
       <button type="button" className="route-menu-invert" aria-label="Invert" title="Invert: the source moves the control the other way" onClick={() => onDepth(-depth)}>
         <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 13V3M2 6l3-3 3 3M11 3v10M8 10l3 3 3-3"/></svg><span>Invert</span></button></div>
+    {range && rangeChoices(range.source).length > 0 && <label className="route-menu-curve">Range<RangeSelect label={`${title}: range`} {...range}/></label>}
     {children}
   </div>;
 }

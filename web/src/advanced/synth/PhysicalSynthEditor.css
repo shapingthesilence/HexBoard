@@ -189,7 +189,9 @@
 .curve-line {fill:none;stroke:var(--synth-1);stroke-width:2.4;stroke-linejoin:round;stroke-linecap:round;}
 .curve-axis {font-size:10px;fill:var(--text-soft);}
 .curve-node {fill:var(--surface-raised);stroke:var(--synth-1);stroke-width:2.4;cursor:grab;outline:none;}
-.curve-node[data-last] {cursor:ns-resize;}
+.curve-node[data-last], .curve-node[data-node="start"] {cursor:ns-resize;}
+.curve-node[data-fixed] {cursor:default;pointer-events:visiblePainted;opacity:.7;}
+.curve-node[data-fixed]:hover {fill:var(--surface-raised);}
 .curve-node:hover, .curve-node:focus-visible, .curve-node[data-active] {fill:var(--synth-1);}
 .curve-bend {fill:var(--synth-2);stroke:var(--surface-raised);stroke-width:1;cursor:ns-resize;outline:none;opacity:.85;}
 .curve-bend:hover, .curve-bend:focus-visible {opacity:1;stroke:var(--text);}
@@ -541,9 +543,10 @@
 .physical-editor .knob-routes .route-chip { min-height:0; padding:0 3px; font-size:9px; line-height:14px; color:inherit; background:transparent; border:1px solid transparent; border-radius:4px; cursor:ns-resize; touch-action:none; }
 .physical-editor .knob-routes .route-chip:hover:not(:disabled) { background:transparent; border-color:currentColor; }
 .physical-editor .physical-knob[data-ring-hover] { cursor:grab; }
-.route-menu { position:fixed; z-index:120; display:grid; gap:7px; width:190px; box-sizing:border-box; padding:9px; color:var(--text); background:var(--surface-raised); border:1px solid var(--border-strong); border-left-width:3px; border-radius:8px; box-shadow:0 8px 24px #0008; font-size:11px; }
+.route-menu { position:fixed; z-index:120; display:grid; gap:7px; width:240px; box-sizing:border-box; padding:9px; color:var(--text); background:var(--surface-raised); border:1px solid var(--border-strong); border-left-width:3px; border-radius:8px; box-shadow:0 8px 24px #0008; font-size:11px; }
 .route-menu label { display:flex; align-items:center; gap:6px; }
 .route-menu input { width:58px; }
+.connection-range { font-size:12px; min-height:24px; min-width:0; }
 /* Depth: drag the number like a route chip, click to type. The chevrons are spaced apart with no button face, so each is easy to hit. */
 .route-menu .depth-field { display:flex; align-items:center; gap:6px; }
 .route-menu .depth-field input { width:52px; text-align:right; font-variant-numeric:tabular-nums; cursor:ns-resize; touch-action:none; }

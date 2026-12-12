@@ -1,3 +1,4 @@
+import {fromPhysical,rangeCount,ranged} from './modulation.ts';
 // Mod Spring: a modulation source every Advanced engine and the FX rack share.
 // A selected input drives a weighted, damped spring, and the spring's
 // displacement is the source's value. Its settings live in the sound's rack.
@@ -31,7 +32,7 @@ export const springRise=(v:number)=>3.89/(2*Math.PI*springHertz(v));
 // settings, after the eighteen envelope/LFO words: Pitch, Pitch's depth from
 // each of the ten sources, then Mod Spring's depth to each of the 33
 // parameters. Signed words are centred on 32768.
-export const pitchWords={pitch:18,routes:19,spring:29, secondMod:62, secondRoutes:80, secondPitch:146} as const;
+export const pitchWords={pitch:18,routes:19,spring:29, secondMod:62, secondRoutes:80, secondPitch:146, ranges:148} as const;
 export const pitchTarget=33,springSource=9,secondModSource=10,pitchCents=200;
 export const pitchSettingDefaults=()=>Array(44).fill(32768) as number[];
 /** The settings word that holds a Physical Strings route kept in the settings block. */
@@ -40,6 +41,22 @@ export const settingsRouteWord=(id:number,source:number)=>{
   if(source>=secondModSource)return (id===pitchTarget?pitchWords.secondPitch:pitchWords.secondRoutes+2*id)+source-secondModSource;
   return id===pitchTarget?pitchWords.routes+source:pitchWords.spring+id;
 };
+
+// Those depths fill their words, so the ranges of the second envelope's and
+// LFO's connections and of everything onto Pitch follow them, two bits each,
+// eight to a word. Zero reads the source as it comes.
+export const settingsRangeWords=10,settingsRangeCount=78;
+const rangeIndex=(id:number,source:number)=>id===pitchTarget?66+source:source>=secondModSource?2*id+source-secondModSource:-1;
+export function settingsRange(settings:number[]|undefined,id:number,source:number){
+  const at=rangeIndex(id,source);return at<0?0:(settings?.[pitchWords.ranges+Math.floor(at/8)]??0)>>2*(at%8)&3;
+}
+/** The settings word that holds a connection's range, and its value with that range changed; undefined when it has none. */
+export function settingsRangePatch(settings:number[],id:number,source:number,range:number){
+  const at=rangeIndex(id,source);if(at<0)return undefined;
+  const word=pitchWords.ranges+Math.floor(at/8),shift=2*(at%8);return {word,value:settings[word]&~(3<<shift)|range<<shift};
+}
+export const validSettingsRanges=(settings:number[])=>Array.from({length:settingsRangeWords*8},(_,at)=>settings[pitchWords.ranges+Math.floor(at/8)]>>2*(at%8)&3)
+  .every((range,at)=>!range||(range<rangeCount&&at<settingsRangeCount&&(at<66||ranged(fromPhysical(at-66)))));
 
 // Sounds saved before Mod Spring kept a Pitch Spring in 24 settings words:
 // Source, Amount, Return, Bounce, eighteen route depths onto Amount and

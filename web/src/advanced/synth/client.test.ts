@@ -42,7 +42,7 @@ class Transport implements MidiTransport {
     if(frame.payload[1]===60){const b=new Uint8Array(48);new DataView(b.buffer).setUint32(0,0x80000000,true);b.set(new TextEncoder().encode('Glass'),4);const reply=[17,...frame.payload.slice(2,4),...Array.from({length:frame.payload[3]},()=>Array.from(b).flatMap(v=>[v>>7,v&127])).flat()];queueMicrotask(()=>this.listeners.forEach(l=>l(Uint8Array.from(encodeDefaultPresetSyncFrame(0x46,frame.transactionId,reply)))));return;}
     const modulation=frame.payload[1]>=16;
     if(frame.payload[1]===17)this.modulation=decodeModulation([17,...frame.payload.slice(2)]);
-    if(frame.payload[1]===18)this.modulation.settings[frame.payload[2]]=decodeModulation([17,...this.modulation.settings.map((v,i)=>i===frame.payload[2]?frame.payload.slice(3).reduce((a,b)=>a*128+b,0):v).flatMap(encodeU21),...this.modulation.routes.flatMap(v=>encodeU21(v+65536))]).settings[frame.payload[2]];
+    if(frame.payload[1]===18){const id=frame.payload[2]*128+frame.payload[3];this.modulation.settings[id]=decodeModulation([17,...this.modulation.settings.map((v,i)=>i===id?frame.payload.slice(4).reduce((a,b)=>a*128+b,0):v).flatMap(encodeU21),...this.modulation.routes.flatMap(v=>encodeU21(v+65536))]).settings[id];}
     if(frame.payload[1]===19)this.modulation.routes[frame.payload[2]*2+frame.payload[3]]=frame.payload.slice(4).reduce((a,b)=>a*128+b,0)-65536;
     const modResponse=[17,...this.modulation.settings.flatMap(encodeU21),...this.modulation.routes.flatMap(v=>encodeU21(v+65536))];
     const motion=frame.payload[1]>=12;
@@ -242,7 +242,7 @@ describe("Advanced physical editor", () => {
     const transport=new Transport(),client=new PhysicalSynthClient(transport);const modulation=defaultModulation();modulation.settings[0]=55000;modulation.settings[9]=52428;modulation.routes[14]=65536;modulation.routes[11]=-24000;
     expect((await client.apply({...initialPreset,modulation})).preset.modulation).toEqual(modulation);
     expect((await client.read()).preset.modulation).toEqual(modulation);
-    await client.modSetting(8,44000);await client.modRoute(5,1,-32000);const changed=await client.read();expect(changed.preset.modulation.settings[8]).toBe(44000);expect(changed.preset.modulation.routes[11]).toBe(-32000);client.close();
+    await client.modSetting(147,40000);expect((await client.read()).preset.modulation.settings[147]).toBe(40000);await client.modSetting(147,32768);await client.modSetting(8,44000);await client.modRoute(5,1,-32000);const changed=await client.read();expect(changed.preset.modulation.settings[8]).toBe(44000);expect(changed.preset.modulation.routes[11]).toBe(-32000);client.close();
   });
   it("cancels pending operations and detaches listeners on disconnect", async () => {
     const t = new Transport(); t.respond = false;

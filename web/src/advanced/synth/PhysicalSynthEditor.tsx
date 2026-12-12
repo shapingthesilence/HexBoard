@@ -16,7 +16,8 @@ import {useEditHistory} from "./useEditHistory.ts";
 import {samePhysicalSound} from "./physicalHistory.ts";
 import {usePerformance,usePerformanceTempo,S as PerformanceSetting} from './performanceSchema.ts';
 import {ControllerControls} from "./ControllerControls.tsx";
-import {routeDepth} from "./modulationBudget.ts";
+import {routeDepth,routeRange} from "./modulationBudget.ts";
+import {depthWord,fromPhysical,keptRange,swings} from "./modulation.ts";
 import {PerformanceRow} from './PerformanceRow.tsx';
 import {validVoiceBudget,presetFingerprint} from "./voiceBudget.ts";
 import {VoiceBudgetEditor} from "./VoiceBudgetEditor.tsx";
@@ -218,15 +219,21 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     setPreset(p => ({ ...p, sample:id===32?{...p.sample,direct:value}:p.sample, parameters: p.parameters.map((v, i) => i === id ? value : v) }));
     queue(`p${id}`, () => client!.parameter(id, value));
   };
-  const setRoute = (id: number, which: number, value: number, preflighted=false) => {
-    // Pitch's routes and every Mod Spring route are words in the settings block.
-    if(routeInSettings(id,which)){if(preflighted||value===0||dspRouteAllows(preset,id,which,value))setModSetting(settingsRouteWord(id,which),springWord(value),preflighted);return;}
-    if(!preflighted&&value!==0&&!dspRouteAllows(preset,id,which,value))return;
+  // A connection's depth; its range stays unless one is given (modulation.ts).
+  const setRoute = (id: number, which: number, value: number, preflighted=false, range=routeRange(preset,id,which)) => {
+    const next=routePatch(preset,id,which,value,range);
+    if(!preflighted&&value!==0&&!dspAllows(preset,next))return;
     retainedDraft.current = true;
-    if(which>=7){setPreset(p=>({...p,controllerRoutes:(p.controllerRoutes??Array(66).fill(0)).map((v,i)=>i===id*2+which-7?value:v)}));queue(`c${id}:${which}`,()=>client!.controllerRoute(id,which-7,value));}
-    else if(which>=5){setPreset(p=>({...p,modulation:{...p.modulation,routes:p.modulation.routes.map((v,i)=>i===id*2+which-5?value:v)}}));queue(`m${id}:${which}`,()=>client!.modRoute(id,which-5,value));}
-    else if(which>=3){setPreset(p=>({...p,tiltRoutes:p.tiltRoutes.map((v,i)=>i===id*2+which-3?value:v)}));queue(`t${id}:${which}`,()=>client!.tiltRoute(id,which-3,value));}
-    else {setPreset(p => ({ ...p, routes: p.routes.map((v, i) => i === id * 3 + which ? value : v) }));queue(`r${id}:${which}`, () => client!.route(id, which, value));}
+    // Pitch's routes, every Mod Spring route and the second envelope's and LFO's are words in the settings block, their ranges in others.
+    if(routeInSettings(id,which)){
+      const before=preset.modulation.settings,after=next.modulation.settings,changed=after.flatMap((v,i)=>v===before[i]?[]:[i]);
+      setPreset(p=>({...p,modulation:routePatch(p,id,which,value,range).modulation}));
+      for(const word of changed)queue(`ms${word}`,()=>client!.modSetting(word,after[word]));
+      return;
+    }
+    setPreset(p=>routePatch(p,id,which,value,range));
+    const word=depthWord(value,range);
+    queue(`r${id}:${which}`,()=>which>=7?client!.controllerRoute(id,which-7,word):which>=5?client!.modRoute(id,which-5,word):which>=3?client!.tiltRoute(id,which-3,word):client!.route(id,which,word));
   };
 
   const setModSetting=(id:number,value:number,preflighted=false)=>{
@@ -298,7 +305,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     const base=id===pitchTarget?preset.modulation.settings[pitchWords.pitch]:preset.parameters[id];
     const original = id===pitchTarget?pitchControl:physicalParameters[id],p=bowMode&&id===28?{...original,name:"Bow texture"}:original;
     const {sampleGate,unavailable,modulatable,full}=targetState(id,source);
-    const routes = physicalSources.map((label, i) => ({ label:String(label), i, bipolar:i===3||i===4||i===7||i===springSource||(i===6&&!preset.modulation.settings[14])||(i===11&&!preset.modulation.settings[pitchWords.secondMod+14]), depth:routeDepth(preset,id,i) })).filter(r => r.depth !== 0);
+    const routes = physicalSources.map((label, i) => ({ label:String(label), i, range:routeRange(preset,id,i), bipolar:swings(routeRange(preset,id,i),i===3||i===4||i===7||i===springSource||(i===6&&!preset.modulation.settings[14])||(i===11&&!preset.modulation.settings[pitchWords.secondMod+14])), depth:routeDepth(preset,id,i) })).filter(r => r.depth !== 0);
     const routeFull=tool==="modulate"&&full;
     const modulating = tool === "modulate" && modulatable;
     const value = modulating ? routeDepth(preset,id,source) : base;
@@ -314,7 +321,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
       <KnobValue label={modulating?`${physicalSources[source]} to ${p.name}`:p.name} title={`${"strike" in p ? "Next strike" : "Live"}: ${p.describe(Math.round(effective*65535))}`}
         text={modulating ? depthPercent(value) : p.describe(value)} parse={modulating ? depthParser : readoutParser(p.describe)} disabled={busy||unavailable||routeFull}
         onCommit={v => { if (!modulating) { setParameter(id, v); return; } setRoute(id, source, v); if (!locked) setTool("value"); }}/></>}</PreviewValues>
-      <KnobRoutes routes={[...routes.map(r=>({i:r.i,short:sourceShortNames[r.i],label:r.label,color:sourceColors[r.i],depth:r.depth})),...physicalSources.flatMap((label,i)=>!routeDepth(preset,id,i)&&routeBypass.depth(id,i)?[{i,short:sourceShortNames[i],label:String(label),color:sourceColors[i],depth:routeBypass.depth(id,i),bypassed:true}]:[])]} target={p.name} prefer={source} disabled={busy} onDepth={(i,d)=>{if(routeBypass.depth(id,i))routeBypass.set(id,i,d);else setRoute(id,i,d);}} onMenu={menu}/>
+      <KnobRoutes routes={[...routes.map(r=>({i:r.i,short:sourceShortNames[r.i],label:r.label,color:sourceColors[r.i],depth:r.depth,range:r.range})),...physicalSources.flatMap((label,i)=>!routeDepth(preset,id,i)&&routeBypass.depth(id,i)?[{i,short:sourceShortNames[i],label:String(label),color:sourceColors[i],depth:routeBypass.depth(id,i),range:routeBypass.range(id,i),bypassed:true}]:[])]} target={p.name} prefer={source} disabled={busy} onDepth={(i,d)=>{if(routeBypass.depth(id,i))routeBypass.set(id,i,d);else setRoute(id,i,d);}} onMenu={menu}/>
 
     </div>;
   };
@@ -365,18 +372,19 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
       onClearAll={()=>{const target=sourceMenu.target;physicalSources.forEach((_,i)=>{if(routeDepth(preset,target,i))setRoute(target,i,0);if(routeBypass.depth(target,i))routeBypass.set(target,i,0);});}}
       onPick={i=>{const {target,x,y}=sourceMenu;setSourceMenu(undefined);if(!routeDepth(preset,target,i))setRoute(target,i,dropDepth);setSource(i);setRouteMenu({target,source:i,x,y});}}/>}
     {routeMenu&&(()=>{
-      const {target,source,x,y}=routeMenu,active=routeDepth(preset,target,source),saved=routeBypass.depth(target,source),depth=active||saved;
+      const {target,source,x,y}=routeMenu,active=routeDepth(preset,target,source),saved=routeBypass.depth(target,source),depth=active||saved,range=active?routeRange(preset,target,source):routeBypass.range(target,source);
       if(!depth)return null;
       return <RouteMenu title={`${physicalSources[source]} → ${target===pitchTarget?pitchControl.name:physicalParameters[target].name}`}
         color={sourceColors[source]} depth={depth} x={x} y={y} bypassed={!active}
-        onBypass={()=>{if(active){setRoute(target,source,0);routeBypass.set(target,source,depth);}else if(dspRouteAllows(preset,target,source,depth)){setRoute(target,source,depth);routeBypass.set(target,source,0);}}}
+        onBypass={()=>{if(active){setRoute(target,source,0);routeBypass.set(target,source,depth,range);}else if(dspRouteAllows(preset,target,source,depth)){setRoute(target,source,depth,false,range);routeBypass.set(target,source,0);}}}
+        range={{source:fromPhysical(source),value:range,onChange:next=>{if(active)setRoute(target,source,depth,false,next);else routeBypass.set(target,source,depth,next);}}}
         replacements={physicalSources.flatMap((label,id)=>id!==source&&targetState(target,id).modulatable&&!routeDepth(preset,target,id)&&!routeBypass.depth(target,id)?[{id,label:String(label)}]:[])}
         onReplace={next=>{
           if(!active)routeBypass.move(target,source,next);
           else{
-            const patch=routePatch(routePatch(preset,target,source,0),target,next,depth);
+            const kept=keptRange(fromPhysical(next),range),patch=routePatch(routePatch(preset,target,source,0),target,next,depth,kept);
             if(!admit(patch))return;
-            setRoute(target,source,0,true);setRoute(target,next,depth,true);
+            setRoute(target,source,0,true);setRoute(target,next,depth,true,kept);
           }
           setRouteMenu({...routeMenu,source:next});
         }}
@@ -476,7 +484,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
         {<label className="physical-control">Global bend: {bend.toFixed(2)} semitones<Knob label="Global pitch bend" min={-2} max={2} value={bend} disabled={!ready || busy || device?.state !== "playing"} onChange={changeBend} onRelease={() => changeBend(0)} /><button onClick={() => changeBend(0)} disabled={!ready || device?.state !== "playing"}>Center bend</button></label>}
       </fieldset>}
     </div>
-    </div><div className="engine-side"><FxRackEditor bypass={bypassEdit} before={bodyPanel} rack={preset.effects} canApply={rack=>dspAllows(preset,{...preset,effects:rack})} onPreview={rack=>{setFxPreview(rack);setBudgetSource(undefined);}} targeting={{tool,source,values:[],drag,highlight,finish:()=>{if(!locked)setTool("value");},focus:()=>setSourceEditor(undefined)}} busy={busy} waiting={fxWaiting} onChange={(rack,reorder)=>reorder?setEffects(rack):setRackControls(rack)}/></div></div>
+    </div><div className="engine-side"><FxRackEditor bypass={bypassEdit} before={bodyPanel} rack={preset.effects} canApply={rack=>dspAllows(preset,{...preset,effects:rack})} onPreview={rack=>{setFxPreview(rack);setBudgetSource(undefined);}} targeting={{tool,source,values:[],lfoUnipolar:[!!preset.modulation.settings[14],!!preset.modulation.settings[pitchWords.secondMod+14]],drag,highlight,finish:()=>{if(!locked)setTool("value");},focus:()=>setSourceEditor(undefined)}} busy={busy} waiting={fxWaiting} onChange={(rack,reorder)=>reorder?setEffects(rack):setRackControls(rack)}/></div></div>
     {sampleEditor&&<SampleEditor progress={progress} sample={preset.sample} onApply={sample=>applySample(sample)} onPreview={sample=>applySample(sample,true)} onClose={()=>setSampleEditor(false)}/>}
       </section></PreviewContext.Provider>;
 }

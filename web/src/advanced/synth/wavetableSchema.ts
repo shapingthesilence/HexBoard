@@ -1,3 +1,4 @@
+import {Range, keptRange, lfoBank, rangeCount, ranged, readSource, swings} from './modulation.ts';
 import {validateAttack,attackId,isAssetId,type WavetableAttack,validAttackDescriptor,attackDescriptor,sampleChecksum,factoryAttackSamples,attackPitchCents,attackPitchWord,attackPitchCentre,attackPitchRange,attackRootHz,builtInAttackRootHz,type AttackSample} from './wavetableAttack.ts';
 import {validateMono, type MonoConfig} from './mono.ts';
 import {curveBend, curveWord, envelopeCurve, linearCurveWord} from './envelopeCurve.ts';
@@ -153,25 +154,29 @@ export const resonanceQ = (word: number) => .3 * 2 ** (4.736966 * Math.max(0, Ma
 export const resonanceFromLinear = (word: number) => Math.round(65535 * Math.max(0, Math.min(1, Math.log2((.5 + 7.5 * word / 65535) / .3) / 4.736966)));
 export const openResonance = 10486, defaultResonance = 27446;
 
-// Drawn curves (mirrors wavetable_patch.h). A curve starts at (0, 0); its last
-// node ends it at x = 1; each segment bends like an envelope segment.
+// Drawn curves (mirrors wavetable_patch.h). A curve starts at x = 0, at the
+// height kept above the node count in its first word (zero in every curve drawn
+// before the start could move); its last node ends it at x = 1; each segment bends like an envelope segment.
 export interface CurveNode {x: number; y: number; bend: number}
 export const straightCurve = (): number[] => [1, 65535, 65535, linearCurveWord, ...Array(curveWords - 4).fill(0)];
-const validCurve = (words: number[], at: number) => words[at] >= 1 && words[at] <= curveNodes;
+const curveCount = (words: number[], at = 0) => Math.max(1, Math.min(curveNodes, words[at] & 15));
+/** Where the curve starts, 0..1. */
+export const curveStart = (words: number[], at = 0) => (words[at] >> 4) / 4095;
+const validCurve = (words: number[], at: number) => (words[at] & 15) >= 1 && (words[at] & 15) <= curveNodes;
 /** The nodes of the curve whose words start at `at`: x and y 0..1, bend -1..1. */
 export function curveNodesOf(words: number[], at = 0): CurveNode[] {
-  return Array.from({length: Math.max(1, Math.min(curveNodes, words[at]))}, (_, i) => ({x: words[at + 1 + 3 * i] / 65535, y: words[at + 2 + 3 * i] / 65535, bend: curveBend(words[at + 3 + 3 * i])}));
+  return Array.from({length: curveCount(words, at)}, (_, i) => ({x: words[at + 1 + 3 * i] / 65535, y: words[at + 2 + 3 * i] / 65535, bend: curveBend(words[at + 3 + 3 * i])}));
 }
-/** The 25 words for up to eight nodes, kept left to right with the last at x = 1. */
-export function curveWordsOf(nodes: CurveNode[]): number[] {
+/** The 25 words for up to eight nodes, kept left to right with the last at x = 1, and the height the curve starts from. */
+export function curveWordsOf(nodes: CurveNode[], start = 0): number[] {
   const sorted = [...nodes].sort((a, b) => a.x - b.x).slice(0, curveNodes), unit = (v: number) => Math.round(65535 * Math.max(0, Math.min(1, v)));
   if (!sorted.length) return straightCurve();
-  const words = [sorted.length, ...sorted.flatMap((n, i) => [i + 1 === sorted.length ? 65535 : unit(n.x), unit(n.y), curveWord(n.bend)])];
+  const words = [sorted.length | Math.round(4095 * Math.max(0, Math.min(1, start))) << 4, ...sorted.flatMap((n, i) => [i + 1 === sorted.length ? 65535 : unit(n.x), unit(n.y), curveWord(n.bend)])];
   return [...words, ...Array(curveWords - words.length).fill(0)];
 }
 /** y for x in 0..1, as the board reads the curve. */
 export function curveAt(words: number[], x: number, at = 0): number {
-  let x0 = 0, y0 = 0; const count = Math.max(1, Math.min(curveNodes, words[at]));
+  let x0 = 0, y0 = curveStart(words, at); const count = curveCount(words, at);
   for (let i = 0; i < count; ++i) {
     const last = i + 1 === count, x1 = last ? 1 : Math.max(x0, words[at + 1 + 3 * i] / 65535), y1 = words[at + 2 + 3 * i] / 65535;
     if (x <= x1 || last) { const span = x1 - x0, t = span > 0 ? Math.max(0, Math.min(1, (x - x0) / span)) : 1; return y0 + (y1 - y0) * envelopeCurve(t, curveBend(words[at + 3 + 3 * i])); }
@@ -188,7 +193,7 @@ export function warpShape(mode: number, x: number, drawn?: number[]): number {
 
 /** bypassed: kept with its depth and modifiers, but moving nothing and costing nothing. */
 /** curve: schema 18, how the route reads its source: 0 (or absent) linear, else the matrix curve n (1-4). */
-export interface WavetableRoute {source: number; destination: number; depth: number; bypassed?: boolean; curve?: number}
+export interface WavetableRoute {source: number; destination: number; depth: number; bypassed?: boolean; curve?: number; /** Which way it reads its source (modulation.ts), when not as it comes. */ range?: number}
 /** route: the connection (an index into routes, or a rack connection); curve: 0 straight, else curves[curve - 1]; depth: -32767..32767. */
 export interface WavetableModifier {route: number; source: number; curve: number; depth: number}
 export interface WavetablePatch {parameters: number[]; mod: [number[], number[]]; routes: WavetableRoute[]; modifiers: WavetableModifier[]; curves: number[][]}
@@ -229,11 +234,13 @@ export const pruneRackModifiers = <T extends WavetablePatch>(p: T, rack: FxRack,
 /** Mirrors WavetableSynth::curvedSource: a source read through curve n (0 is
  * linear). A bipolar source keeps its sign; the curve shapes its size. Routes
  * and modifiers read alike. */
-export function curvedSource(p: Pick<WavetablePatch, 'curves'>, curve: number | undefined, source: number) {
-  if (!curve) return source;
-  const y = curveAt(p.curves[curve - 1], Math.min(Math.abs(source), 1));
-  return source < 0 ? -y : y;
-}
+const curveOf = (p: Pick<WavetablePatch, 'curves'>, curve: number | undefined) => curve ? (x: number) => curveAt(p.curves[curve - 1], x) : undefined;
+export const curvedSource = (p: Pick<WavetablePatch, 'curves'>, curve: number | undefined, source: number) => readSource(source, S.Velocity, Range.Source, undefined, curveOf(p, curve));
+/** What a route reads: its source in its range, through its curve. levels are the two LFOs' delays and fades so far. */
+export const routeReading = (p: WavetablePatch, r: WavetableRoute, value: number, levels: readonly number[] = [1, 1]) => {
+  const bank = lfoBank(r.source);
+  return readSource(value, r.source, r.range, bank < 0 ? undefined : {unipolar: !!p.mod[bank as 0 | 1][14], level: levels[bank] ?? 1}, curveOf(p, r.curve));
+};
 /** Mirrors WavetableSynth::modifierScale: the factor a modifier applies to its
  * route's depth for a source value. */
 export function modifierScale(p: Pick<WavetablePatch, 'curves'>, m: WavetableModifier, source: number) {
@@ -285,13 +292,14 @@ export function validWavetable(p: WavetablePatch): boolean {
   if (!Array.isArray(p.parameters) || p.parameters.length !== parameterCount || p.parameters.some((v,i) => !Number.isInteger(v) || v < 0 || v > 65535 || (isRatioWord(i)&&v===0) || (isReserved(i)&&v!==0))) return false;
   const descriptor=p.parameters[P.AttackFrames];
   if(!validAttackDescriptor(descriptor)||(!descriptor&&(attackCrc(p)||option(P.TransientShape,p.parameters[P.TransientShape])===3)))return false;
-  if (!validCurve(p.parameters, P.WarpCurve) || !validCurve(p.parameters, P.DriveCurve)) return false;
+  if (!validCurve(p.parameters, P.WarpCurve) || !validCurve(p.parameters, P.DriveCurve) || p.parameters[P.DriveCurve] >> 4) return false; // A drive curve keeps silence silent.
   if (!Array.isArray(p.mod) || p.mod.length !== 2 || p.mod.some(m => !Array.isArray(m) || m.length !== modSettingCount || m.some((v, i) => !validModSetting(i, v)))) return false;
   if (!Array.isArray(p.routes) || p.routes.length < legacyRouteCount || p.routes.length > routeCapacity) return false;
   if (!Array.isArray(p.modifiers) || p.modifiers.length !== modifierCount || !p.modifiers.every(m => validModifier(m, p.routes))) return false;
   if (!Array.isArray(p.curves) || p.curves.length !== matrixCurveCount || !p.curves.every(c => Array.isArray(c) && c.length === curveWords && c.every(v => Number.isInteger(v) && v >= 0 && v <= 65535) && validCurve(c, 0))) return false;
   return p.routes.every(r => Number.isInteger(r.source) && Number.isInteger(r.destination) && Number.isInteger(r.depth) && (r.bypassed === undefined || typeof r.bypassed === 'boolean') &&
     (r.curve === undefined || (Number.isInteger(r.curve) && r.curve >= 0 && r.curve <= matrixCurveCount)) &&
+    (r.range === undefined || (Number.isInteger(r.range) && r.range >= 0 && r.range < rangeCount && (!r.range || ranged(r.source)))) &&
     (r.source === sourceCount ? r.depth === 0 && !r.bypassed && !r.curve : activeSource(r.source) && modulatable(r.destination, r.source) && r.depth >= -65536 && r.depth <= 65536));
 }
 // Times use Modulators::seconds: 0 = instant, else 1 ms * e^(9.9 v).
@@ -448,18 +456,18 @@ export const sameWavetable = (a: WavetablePreset, b: WavetablePreset) => a.name 
 // Word layout: parameters, Mod 1, Mod 2, the matrix (per modifier
 // (connection & 63) | source << 6 | curve << 10 | (connection >> 6) << 13 and
 // depth + 32768, then the four curves), then per route source << 8 |
-// destination | bypassed << 12 | curve << 13 and depth + 65536.
-export const routeKey = (source: number, destination: number, bypassed = false, curve = 0) => source * 256 + destination + (bypassed ? 4096 : 0) + (curve & 7) * 8192;
+// destination | bypassed << 12 | curve << 13 | range << 16 and depth + 65536.
+export const routeKey = (source: number, destination: number, bypassed = false, curve = 0, range = 0) => source * 256 + destination + (bypassed ? 4096 : 0) + (curve & 7) * 8192 + (range & 3) * 65536;
 export function wavetableWords(p: WavetablePatch): number[] {
   return [...p.parameters, ...p.mod[0], ...p.mod[1], ...p.modifiers.flatMap(m => [modifierKey(m), m.depth + 32768]), ...p.curves.flat(),
-    ...p.routes.flatMap(r => [routeKey(r.source, r.destination, r.bypassed, r.curve ?? 0), r.depth + 65536])];
+    ...p.routes.flatMap(r => [routeKey(r.source, r.destination, r.bypassed, r.curve ?? 0, r.range ?? 0), r.depth + 65536])];
 }
 export function wavetableFromWords(words: number[]): WavetablePatch {
   if (words.length < wordCount || words.length > maxWordCount || (words.length-editCount)%2) throw Error('Incomplete wavetable patch.');
   const patch: WavetablePatch = {parameters: words.slice(0, parameterCount), mod: [words.slice(parameterCount, parameterCount + modSettingCount), words.slice(parameterCount + modSettingCount, matrixBase)],
     modifiers: Array.from({length: modifierCount}, (_, i) => { const key = words[matrixBase + 2 * i]; return {route: (key & 63) | (key >> 13 & 3) << 6, source: key >> 6 & 15, curve: key >> 10 & 7, depth: words[matrixBase + 2 * i + 1] - 32768}; }),
     curves: Array.from({length: matrixCurveCount}, (_, i) => words.slice(curveBase + i * curveWords, curveBase + (i + 1) * curveWords)),
-    routes: Array.from({length: (words.length-editCount)/2}, (_, i) => { const key = words[editCount + i * 2]; const r: WavetableRoute = {source: key >> 8 & 15, destination: key & 255, depth: words[editCount + 1 + i * 2] - 65536}; if (key & 4096) r.bypassed = true; if (key >> 13 & 7) r.curve = key >> 13 & 7; return activeSource(r.source) ? r : unused(); })};
+    routes: Array.from({length: (words.length-editCount)/2}, (_, i) => { const key = words[editCount + i * 2]; const r: WavetableRoute = {source: key >> 8 & 15, destination: key & 255, depth: words[editCount + 1 + i * 2] - 65536}; if (key & 4096) r.bypassed = true; if (key >> 13 & 7) r.curve = key >> 13 & 7; if (key >> 16 & 3) r.range = key >> 16 & 3; return activeSource(r.source) ? r : unused(); })};
   if (!validWavetable(patch)) throw Error('Invalid wavetable patch from the board.');
   return patch;
 }
@@ -475,9 +483,9 @@ export function withRoute(p: WavetablePatch, destination: number, source: number
   if (index >= routeCapacity) return undefined;
   const routes = [...p.routes], was = p.routes[index];
   // A bypassed route keeps its bypass while its depth changes.
-  // A route edited in place keeps its bypass and its curve.
+  // A route edited in place keeps its bypass, its curve and its range.
   const same = was?.source === source && was.destination === destination;
-  routes[index] = depth ? {source, destination, depth, ...(same && was.bypassed ? {bypassed: true} : {}), ...(same && was.curve ? {curve: was.curve} : {})} : unused();
+  routes[index] = depth ? {source, destination, depth, ...(same && was.bypassed ? {bypassed: true} : {}), ...(same && was.curve ? {curve: was.curve} : {}), ...(same && was.range ? {range: was.range} : {})} : unused();
   while(routes.length>legacyRouteCount && routes.at(-1)?.source===sourceCount) routes.pop();
   // A cleared route takes its modifiers with it (WavetableSynth::setRoute).
   const modifiers = depth ? p.modifiers : p.modifiers.map(m => m.source !== sourceCount && m.route === index ? unusedModifier() : m);
@@ -494,6 +502,13 @@ export function bakedWavetable<T extends WavetablePatch & {bypassed?: BypassedRo
   const {bypassed: _, ...baked} = {...p, routes: next.routes, modifiers: next.modifiers};
   return baked as T;
 }
+/** The route as another source takes it over: its depth, bypass, curve, and its range if that source has one. */
+export function withSource(route: WavetableRoute, source: number): WavetableRoute {
+  const {range, ...rest} = route, kept = keptRange(source, range ?? 0);
+  return {...rest, source, ...(kept ? {range: kept} : {})};
+}
+/** Whether a route swings its control both ways. */
+export const routeSwings = (r: WavetableRoute, p?: WavetablePatch & {effects?: FxRack}) => swings(r.range ?? 0, bipolarSource(r.source, p));
 /** Bypass a route, or bring it back; its depth and modifiers stay. */
 export function withBypass(p: WavetablePatch, destination: number, source: number, bypassed: boolean): {patch: WavetablePatch; index: number} | undefined {
   const index = p.routes.findIndex(r => r.source === source && r.destination === destination && routeInUse(r));
@@ -518,9 +533,9 @@ export const rackModifiersUs = (p: WavetablePatch, rack: FxRack | undefined) => 
   return n + (Math.floor((m.route - rackConnection) / fxSourceCount) === rackInputTarget ? charge * wavetableRouteUs : charge);
 }, 0);
 /** Values the board computes per voice: base + sum(source * depth), clamped. */
-export function effectiveWavetable(p: WavetablePatch, sources: number[]): number[] {
+export function effectiveWavetable(p: WavetablePatch, sources: number[], levels?: readonly number[]): number[] {
   const values = p.parameters.map(v => v / 65535);
-  for (const r of p.routes) if (activeSource(r.source) && !r.bypassed && r.destination < parameterCount) values[r.destination] += curvedSource(p, r.curve, sources[r.source] ?? 0) * r.depth / 65536;
+  for (const r of p.routes) if (activeSource(r.source) && !r.bypassed && r.destination < parameterCount) values[r.destination] += routeReading(p, r, sources[r.source] ?? 0, levels) * r.depth / 65536;
   return values.map(v => Math.max(0, Math.min(1, v)));
 }
 

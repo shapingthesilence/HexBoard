@@ -19,6 +19,8 @@ const releaseLeft=(s:number[],seconds:number)=>{const x=Math.min(1,seconds/Math.
 /** Fixed-size visual state. Smoothing keeps its 50 ms response at any frame rate. */
 export class SourcePreview {
   readonly values: [number, number] = [0, 0];
+  /** The LFO's delay and fade so far, smoothed as it is: what its unipolar reading rises with. */
+  level = 0;
   private started: number;
   private off = 0;
   private releaseFrom = 0;
@@ -39,7 +41,8 @@ export class SourcePreview {
     const amount = age < delay ? 0 : fade > 0 ? Math.min(1, (age - delay) / fade) : 1;
     const target = (s[14] ? (wave + 1) / 2 : wave) * amount, smoothing = random ? 0 : .5 * s[15] / 65535;
     const elapsed = Math.max(0, now - this.last) / 1000;
-    this.values[1] += (target - this.values[1]) * (smoothing ? 1 - (smoothing / (.05 + smoothing)) ** (elapsed / .05) : 1);
+    const follow = smoothing ? 1 - (smoothing / (.05 + smoothing)) ** (elapsed / .05) : 1;
+    this.values[1] += (target - this.values[1]) * follow; this.level += (amount - this.level) * follow;
     this.last = now;
     return this.values;
   }

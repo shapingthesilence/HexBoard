@@ -4,7 +4,7 @@ import {describe, expect, it, vi} from 'vitest';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {factoryAttackSamples, AttackEncoding} from './wavetableAttack.ts';
-import {P, S, emptyMatrix, partialBase, wavetableParameters, effectiveWavetable, initialWavetable, option, optionValue, routeKey, routesUsed, sourceCount, validWavetable, wavetableFromUnknown, wavetableFromWords, wavetablePreset, wavetableWords, withRoute, wordCount, editCount, wavetableFormat, wavetableDefaultFx, defaultFilterGain, driveCurve, driveGain, driveMakeup, Warp, warpNames, subNames, driveNames, driveCustom, curveAt, curveNodesOf, curveWordsOf, straightCurve, curveWords, warpShape, resonanceQ, resonanceFromLinear, defaultResonance, openResonance, modulatable as canModulate, parameterCount} from './wavetableSchema.ts';
+import {P, S, emptyMatrix, partialBase, wavetableParameters, effectiveWavetable, initialWavetable, option, optionValue, routeKey, routesUsed, sourceCount, validWavetable, wavetableFromUnknown, wavetableFromWords, wavetablePreset, wavetableWords, withRoute, wordCount, editCount, wavetableFormat, wavetableDefaultFx, defaultFilterGain, driveCurve, driveGain, driveMakeup, Warp, warpNames, subNames, driveNames, driveCustom, curveAt, curveStart, curveNodesOf, curveWordsOf, straightCurve, curveWords, warpShape, resonanceQ, resonanceFromLinear, defaultResonance, openResonance, modulatable as canModulate, parameterCount} from './wavetableSchema.ts';
 import {factoryWavetablePresets} from './assets/factorySounds.ts';
 import {wavetableCapacityUs, wavetableCost, filterOpen} from './wavetableBudget.ts';
 import {defaultFx} from './schema.ts';
@@ -346,6 +346,12 @@ it('reads drawn curves the way the board does', () => {
   expect(curveNodesOf(curveWordsOf([{x: .9, y: .5, bend: 0}, {x: .4, y: 1, bend: 0}])).map(n => n.x)).toEqual([expect.closeTo(.4, 4), 1]);
   expect(warpShape(Warp.Custom, .125, words)).toBeCloseTo(.4);
   // A drawn drive is mirrored for the negative half and level beyond full scale.
+  // The start moves up the left edge; curves from before it could start at zero.
+  const raised = curveWordsOf(nodes, .5);
+  expect(curveStart(words)).toBe(0);expect(curveStart(raised)).toBeCloseTo(.5, 3);expect(curveNodesOf(raised)).toEqual(curveNodesOf(words));
+  expect(curveAt(raised, 0)).toBeCloseTo(.5, 3);expect(curveAt(raised, .125)).toBeCloseTo(.65, 3);expect(curveAt(raised, .6)).toBeCloseTo(.2);
+  const sound = initialWavetable();sound.curves[0] = raised;expect(validWavetable(sound)).toBe(true);expect(wavetableFromWords(wavetableWords(sound)).curves[0]).toEqual(raised);
+  sound.parameters.splice(P.DriveCurve, raised.length, ...raised);expect(validWavetable(sound)).toBe(false);
   const fold = curveWordsOf([{x: .5, y: 1, bend: 0}, {x: 1, y: 0, bend: 0}]);
   expect(driveCurve(driveCustom, .25, fold)).toBeCloseTo(.5);expect(driveCurve(driveCustom, -.25, fold)).toBeCloseTo(-.5);expect(driveCurve(driveCustom, 3, fold)).toBeCloseTo(0);
   for (let id = P.WarpCurve; id < parameterCount; ++id) expect(canModulate(id)).toBe(false);

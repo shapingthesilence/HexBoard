@@ -1,5 +1,6 @@
-import {modulationUsage,routeDepth} from './modulationBudget.ts';
-import {pitchSettingDefaults,pitchSpringUpgrade,pitchWords,springLegacyDirection,springRowDefaults,springUpgrade} from './modSpring.ts';
+import {modulationUsage,routeDepth,routeRange} from './modulationBudget.ts';
+import {Range,fromPhysical,lfoBank,rangeCount,readSource,validWord,wordDepth,wordRange} from './modulation.ts';
+import {pitchSettingDefaults,pitchSpringUpgrade,pitchWords,settingsRangeWords,springLegacyDirection,springRowDefaults,springUpgrade,validSettingsRanges} from './modSpring.ts';
 import {type MonoConfig,validateMono} from "./mono.ts";
 import {validVoiceBudget,type VoiceBudgetProfile} from "./voiceBudget.ts";
 export function releaseSeconds(value:number) { const v=value/65535; return v<=.8 ? .03+.7125*v : .6*Math.exp(14.978661*(v-.8)); }
@@ -168,7 +169,7 @@ export function validateFx(value: unknown): FxRack {
   // and LFO 2 as needed, and new targets are appended.
   const given=f.routes??[],width=!Array.isArray(given)?0:[70,80,100].includes(given.length)?5:given.length===120?6:0;
   const widened=width?Array.from({length:given.length/width},(_,t)=>[...given.slice(t*width,t*width+width),...Array(fxSourceCount-width).fill(0)]).flat():undefined;
-  const routes=widened?[...widened,...Array(fxRouteCount-widened.length).fill(0)]:f.routes??Array(fxRouteCount).fill(0);if(!Array.isArray(routes)||routes.length!==fxRouteCount||routes.some(v=>!Number.isInteger(v)||v<-65536||v>65536))throw Error("Invalid global FX modulation.");
+  const routes=widened?[...widened,...Array(fxRouteCount-widened.length).fill(0)]:f.routes??Array(fxRouteCount).fill(0);if(!Array.isArray(routes)||routes.length!==fxRouteCount||routes.some((v,i)=>!validWord(v,fromPhysical(fxSourceIds[i%fxSourceCount]))))throw Error("Invalid global FX modulation.");
   const convertedRoutes = [...routes];
   if (f.room !== undefined && f.room !== true) throw Error("Invalid reverb settings.");
   if (!f.room) {
@@ -222,9 +223,11 @@ export interface ModulationSources { settings:number[]; routes:number[] }
 // 18-word Modulators layout: words 6/16/17 are attack/decay/release curves (32768 straight).
 // Physical Strings follows them with Pitch, its ten route depths and Mod
 // Spring's 33 (see pitchWords in modSpring.ts).
-export const singleModulationSettingCount=pitchWords.secondMod, modulationSettingCount=148;
+export const singleModulationSettingCount=pitchWords.secondMod, modulationSettingCount=158;
+/** Settings before connections had ranges. */
+const unrangedSettingCount=pitchWords.ranges;
 const modulatorDefaults=[14000,30000,42000,34000,0,0,32768,0,30000,0,65535,0,0,0,0,0,32768,32768];
-const secondModDefaults=[...modulatorDefaults,...Array(68).fill(32768)];
+const secondModDefaults=[...modulatorDefaults,...Array(68).fill(32768),...Array(settingsRangeWords).fill(0)];
 export const defaultModulation = ():ModulationSources => ({
   settings:[...modulatorDefaults,...pitchSettingDefaults(),...secondModDefaults],routes:Array(66).fill(0)
 });
@@ -233,12 +236,13 @@ export function modulationRate(v:number){return .05*Math.exp(5.991465*v/65535);}
 export function validateModulation(value:unknown):ModulationSources {
   const legacy=value as ModulationSources;
   const m=legacy?.settings?.length===singleModulationSettingCount?
-    {...legacy,settings:[...legacy.settings,...secondModDefaults]}:legacy;
+    {...legacy,settings:[...legacy.settings,...secondModDefaults]}:legacy?.settings?.length===unrangedSettingCount?
+    {...legacy,settings:[...legacy.settings,...Array(settingsRangeWords).fill(0)]}:legacy;
   if(!m||!Array.isArray(m.settings)||m.settings.length!==modulationSettingCount||[7,8,21,27,31].some(id=>m.settings[pitchWords.spring+id]!==32768)||m.settings.some(v=>!Number.isInteger(v)||v<0||v>65535)||[7,10,14].some(i=>m.settings[i]!==0&&m.settings[i]!==65535)||m.settings[9]%13107!==0||
     [7,10,14].some(i=>![0,65535].includes(m.settings[pitchWords.secondMod+i]))||
     m.settings[pitchWords.secondMod+9]%13107!==0||
     [8,21,27,31].some(id=>m.settings.slice(pitchWords.secondRoutes+2*id,pitchWords.secondRoutes+2*id+2).some(v=>v!==32768))||
-    !Array.isArray(m.routes)||m.routes.length!==66||m.routes.some(v=>!Number.isInteger(v)||v<-65536||v>65536)||[8,21,27,31].some(id=>m.routes.slice(id*2,id*2+2).some(Boolean)))throw Error("Invalid envelope / LFO modulation.");
+    !Array.isArray(m.routes)||m.routes.length!==66||!validSettingsRanges(m.settings)||m.routes.some((v,i)=>!validWord(v,fromPhysical(5+i%2)))||[8,21,27,31].some(id=>m.routes.slice(id*2,id*2+2).some(Boolean)))throw Error("Invalid envelope / LFO modulation.");
   return {settings:[...m.settings],routes:[...m.routes]};
 }
 export interface SampleLoop {mode:0|1|2;start:number;end:number;crossfade:number}
@@ -265,7 +269,7 @@ export function validateSample(value:unknown):SampleExciter{
 export type BypassedRoutes=Record<string,number>;
 export function validBypassed(value:unknown):BypassedRoutes|undefined{
   if(!value||typeof value!=='object'||Array.isArray(value))return undefined;
-  const entries=Object.entries(value).filter(([key,depth])=>key.length<=24&&/^[a-z0-9:]+$/.test(key)&&typeof depth==='number'&&Number.isFinite(depth)&&depth!==0&&Math.abs(depth)<=65536).slice(0,512);
+  const entries=Object.entries(value).filter(([key,depth])=>key.length<=24&&/^[a-z0-9:]+$/.test(key)&&typeof depth==='number'&&Number.isFinite(depth)&&depth!==0&&Number.isInteger(depth)&&wordRange(depth)>=0&&wordRange(depth)<rangeCount&&Math.abs(wordDepth(depth))<=65536).slice(0,512);
   return entries.length?Object.fromEntries(entries) as BypassedRoutes:undefined;
 }
 export interface PhysicalPreset { bypassed?:BypassedRoutes; mono?:MonoConfig; voiceBudget?:VoiceBudgetProfile; controllerRoutes?:number[]; format: "hexboard.physical.v26"; modulation:ModulationSources; tiltRoutes: number[]; effects: FxRack; sample:SampleExciter; name: string; parameters: number[]; routes: number[]; velocityEngine: PhysicalVelocityEngine }
@@ -335,20 +339,34 @@ export function physicalPresetFromUnknown(value: unknown): PhysicalPreset {
     modulation={...(modulation as ModulationSources),settings:upgraded.settings};effects={...rack,values:upgraded.values};
   }
   const discrete=[7,8,21,27,31];
-  if (!valid(p.tiltRoutes,66,-65536,65536) || discrete.some(id=>(p.tiltRoutes as number[]).slice(id*2,id*2+2).some(Boolean)))throw Error("Invalid tilt modulation routes.");
-  if (!valid(p.parameters,33,0,65535) || !valid(p.routes,99,-65536,65536) || discrete.some(id=>(p.routes as number[]).slice(id*3,id*3+3).some(Boolean)) || !velocityEngines.some(e => e.id === p.velocityEngine))
+  // Depth words: a depth, and a range where the source takes one.
+  const validRoutes=(v:unknown,count:number,source:(i:number)=>number):v is number[]=>Array.isArray(v)&&v.length===count&&v.every((word,i)=>validWord(word,fromPhysical(source(i))));
+  if (!validRoutes(p.tiltRoutes,66,i=>3+i%2) || discrete.some(id=>(p.tiltRoutes as number[]).slice(id*2,id*2+2).some(Boolean)))throw Error("Invalid tilt modulation routes.");
+  if (!valid(p.parameters,33,0,65535) || !validRoutes(p.routes,99,i=>i%3) || discrete.some(id=>(p.routes as number[]).slice(id*3,id*3+3).some(Boolean)) || !velocityEngines.some(e => e.id === p.velocityEngine))
     throw Error("This file is not a supported physical string preset.");
   if(!Array.isArray((p.effects as FxRack)?.steps)||((p.effects as FxRack).values[2][3]>127||(p.effects as FxRack).values[0][2]>4))throw Error("Invalid volume step configuration.");
-  if(p.controllerRoutes!==undefined&&(!valid(p.controllerRoutes,66,-65536,65536)||[8,21,27,31].some(id=>(p.controllerRoutes as number[]).slice(id*2,id*2+2).some(Boolean))))throw Error("Invalid controller modulation routes.");
+  if(p.controllerRoutes!==undefined&&(!validRoutes(p.controllerRoutes,66,i=>7+i%2)||[8,21,27,31].some(id=>(p.controllerRoutes as number[]).slice(id*2,id*2+2).some(Boolean))))throw Error("Invalid controller modulation routes.");
   const result:PhysicalPreset={mono:validateMono(p.mono),controllerRoutes:[...((p.controllerRoutes as number[]|undefined)??Array(66).fill(0))],format:"hexboard.physical.v26",sample:validateSample({...validateSample(p.sample),direct:p.parameters[32]}),modulation:validateModulation(modulation),tiltRoutes:[...(p.tiltRoutes as number[])],effects:validateFx(effects),name:p.name.trim(),parameters:[...p.parameters],routes:[...p.routes],velocityEngine:p.velocityEngine as PhysicalVelocityEngine};
   const bypassed=validBypassed((p as {bypassed?:unknown}).bypassed);if(bypassed)result.bypassed=bypassed;
   const voiceBudget=validVoiceBudget(result,p.voiceBudget);return voiceBudget?{...result,voiceBudget}:result;
 }
 
-export function effectiveParameters(p: PhysicalPreset, sources: number[]): number[] {
+/** What one of a sound's connections reads: levels are the two LFOs' delays and fades so far. */
+export const physicalReading=(p:PhysicalPreset,id:number,source:number,value:number,levels:readonly number[]=[1,1])=>{
+  const bank=lfoBank(fromPhysical(source));
+  return readSource(value,fromPhysical(source),routeRange(p,id,source),bank<0?undefined:{unipolar:!!p.modulation.settings[bank?pitchWords.secondMod+14:14],level:levels[bank]});
+};
+export function effectiveParameters(p: PhysicalPreset, sources: number[], levels?: readonly number[]): number[] {
+  const moved=(id:number,source:number,rest=0)=>routeDepth(p,id,source)/65536*(physicalReading(p,id,source,sources[source]??rest,levels));
   return p.parameters.map((base,id)=>{
-    if(id===7)return Math.max(0,Math.min(1,base/65535*Math.max(0,Math.min(2,1+p.modulation.routes[14]*((sources[5]??0)-1)/65536+p.modulation.routes[15]*(sources[6]??0)/65536+(p.controllerRoutes?.[14]??0)*(sources[7]??0)/65536+(p.controllerRoutes?.[15]??0)*((sources[8]??1)-1)/65536+routeDepth(p,7,10)*((sources[10]??0)-1)/65536+routeDepth(p,7,11)*(sources[11]??0)/65536))));
-    return Math.max(0,Math.min(1,base/65535+sources.reduce((sum,source,i)=>sum+source*routeDepth(p,id,i)/65536,0)));
+    // Level scales the voice about unity; an envelope or pedal read from
+    // nothing up closes it instead of opening it.
+    if(id===7){
+      const gate=(source:number)=>routeRange(p,7,source)===Range.Bipolar?0:routeDepth(p,7,source)/65536;
+      const gain=[5,6,7,8,10,11].reduce((sum,source)=>sum+moved(7,source,source===8?1:0)-([5,8,10].includes(source)?gate(source):0),1);
+      return Math.max(0,Math.min(1,base/65535*Math.max(0,Math.min(2,gain))));
+    }
+    return Math.max(0,Math.min(1,base/65535+sources.reduce((sum,_,i)=>sum+moved(id,i),0)));
   });
 }
 export function encodeLogPitchHz(hz: number): number[] {

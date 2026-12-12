@@ -61,8 +61,8 @@ export function PreviewExpression({children}: {children: (expression: VisualPrev
 }
 
 /** Optional for shared FX controls that are also rendered outside an engine. */
-export function PreviewSelect({select, fallback, children}: {select: (sources: number[]) => number; fallback: number; children: (value: number) => ReactNode}) {
-  const preview = useContext(PreviewContext), read = () => preview ? select(preview.sources) : fallback;
+export function PreviewSelect({select, fallback, children}: {select: (sources: number[], levels: readonly number[]) => number; fallback: number; children: (value: number) => ReactNode}) {
+  const preview = useContext(PreviewContext), read = () => preview ? select(preview.sources, preview.levels) : fallback;
   return children(useSyncExternalStore(preview?.subscribe ?? noSubscription, read, read));
 }
 const noSubscription = () => () => {};

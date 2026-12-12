@@ -1,7 +1,7 @@
 {
  "format": 1,
- "firmware": "17a8f9a-dirty",
- "fingerprint": "9315c509c361a4b6",
+ "firmware": "69422e9",
+ "fingerprint": "37b7283c9a7b8253",
  "sectors": [
   "synth",
   "tuning",
@@ -475,6 +475,44 @@
        },
        "hint": "",
        "then": "Lean the depth back to zero to remove a motion again."
+      }
+     ]
+    },
+    {
+     "id": "range",
+     "title": "One way or both ways",
+     "start": "hold; push synth; flick down; flick right; push filter; flick right; flick right; flick down; flick right; flick right",
+     "begin": "Open the Filter part, hold Cutoff, and add a motion from Velocity.",
+     "text": "A motion usually moves its control one way from where you set it. Its **Range** can make it swing both ways instead: with Velocity, a medium strike leaves Cutoff alone, a soft one closes it and a hard one opens it. Each motion has its own Range, so one LFO can swing one control and only raise another.",
+     "steps": [
+      {
+       "do": "With the new motion still held, flick right once more to open it.",
+       "show": "flick right",
+       "until": {
+        "editor": "Connection"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick down to Range.",
+       "show": "flick down; flick down",
+       "until": {
+        "editor": "Connection",
+        "label": "Range"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right to hold it, then flick up to choose Bipolar. Strike soft and hard to hear the difference.",
+       "show": "flick right; flick up; wait 400; key 60 300",
+       "until": {
+        "label": "Range",
+        "value": "Bipolar"
+       },
+       "hint": "",
+       "then": "Tilt, the joystick and Mod Spring already move both ways, so their motions have no Range row."
       }
      ]
     },
@@ -1734,7 +1772,7 @@
     "Delay": "A wait before it starts.",
     "Restart": "Free-running, or starting again on each note.",
     "Start phase": "Where it starts its cycle when it restarts.",
-    "Positive only": "Moves only upward from the control's setting.",
+    "Positive only": "Moves only upward from the control's setting. A motion can choose its own Range instead.",
     "Smooth": "Rounds off sharp corners in the shape."
    }
   },
@@ -1760,6 +1798,7 @@
    "rows": {
     "On": "Switches the motion on and off, keeping its depth.",
     "Curve": "How the motion reads its source: Linear, or one of four curves drawn in Sync.",
+    "Range": "Unipolar moves the control one way from its setting; Bipolar swings it both ways, so with Velocity a medium strike leaves it alone, a soft one pulls it back and a hard one pushes it on. As LFO follows the LFO's own Positive only switch. Tilt, Joystick, Mod Spring and Key tracking have no range here.",
     "+ Add modifier": "Lets another source scale this motion, such as how firmly you press."
    }
   },
@@ -3813,6 +3852,11 @@
      "kind": "value"
     },
     {
+     "label": "Range",
+     "value": "Unipolar",
+     "kind": "value"
+    },
+    {
      "label": "+ Add modifier",
      "value": "",
      "opens": "Sound editor: Scaled by"
@@ -3848,7 +3892,7 @@
    "key": "Sound editor: Scaled by",
    "page": "SoundEdit",
    "title": "Press\u2192Position",
-   "path": "hold; push synth; flick down; flick right; push wave; flick right; flick right; flick right; flick right; flick down; flick down; flick right",
+   "path": "hold; push synth; flick down; flick right; push wave; flick right; flick right; flick right; flick right; flick down; flick down; flick down; flick right",
    "rows": [
     {
      "label": "Velocity",
@@ -3923,7 +3967,7 @@
    "key": "Sound editor: Modifier",
    "page": "SoundEdit",
    "title": "x Velocity",
-   "path": "hold; push synth; flick down; flick right; push wave; flick right; flick right; flick right; flick right; flick down; flick down; flick right; flick right; flick right",
+   "path": "hold; push synth; flick down; flick right; push wave; flick right; flick right; flick right; flick right; flick down; flick down; flick down; flick right; flick right; flick right",
    "rows": [
     {
      "label": "Source",

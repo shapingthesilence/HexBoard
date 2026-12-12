@@ -1,5 +1,5 @@
 import {VisualPreview} from './visualPreview.ts';
-import {S, activeSource, parameterCount, type WavetablePreset} from './wavetableSchema.ts';
+import {S, effectiveWavetable, parameterCount, type WavetablePreset} from './wavetableSchema.ts';
 
 /** One bounded visual snapshot; MIDI and animation never enter editor/history state. */
 export class WavetablePreview extends VisualPreview {
@@ -14,9 +14,7 @@ export class WavetablePreview extends VisualPreview {
     this.sampleSources(this.preset.mod, now, 0);
     const s = this.sources;
     s[S.KeyTracking] = this.expression?.keyTracking ?? 0;
-    const p = this.parameters;
-    for (let i = 0; i < p.length; ++i) p[i] = this.preset.parameters[i] / 65535;
-    for (const r of this.preset.routes) if (activeSource(r.source) && r.destination < p.length) p[r.destination] += s[r.source] * r.depth / 65536;
-    for (let i = 0; i < p.length; ++i) p[i] = Math.max(0, Math.min(1, p[i]));
+    const values = effectiveWavetable(this.preset, s, this.levels);
+    for (let i = 0; i < values.length; ++i) this.parameters[i] = values[i];
   }
 }

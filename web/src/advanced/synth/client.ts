@@ -12,7 +12,8 @@ import {modulationUsage} from "./modulationBudget.ts";
 import {defaultPerformance,publishPerformanceState,publishPerformanceVelocity,performanceWords,performanceFromWords,type PerformanceConfig,type PerformanceState} from './performanceSchema.ts';
 import {prepareEstimate,engineNames} from "./loadTiming.ts";
 import {attachVoiceBudget,validVoiceBudget,type VoiceBudgetProfile,type VoiceBudgetState} from "./voiceBudget.ts";
-import {P as WavetableParameter,attackCrc,tableCrc,wavetablePreset,wavetableEngine,wavetableSchema,maxWordCount,wavetableWords,wavetableFromWords,validWavetable,wordCount as wavetableWordCount,type WavetablePatch,type WavetablePreset} from './wavetableSchema.ts';
+import {P as WavetableParameter,attackCrc,tableCrc,wavetablePreset,wavetableEngine,wavetableSchema,maxWordCount,wavetableWords,wavetableFromWords,validWavetable,routeKey,wordCount as wavetableWordCount,type WavetablePatch,type WavetablePreset} from './wavetableSchema.ts';
+import {fromPhysical,validWord} from './modulation.ts';
 import type {SynthProgress} from './progress.ts';
 import type { MidiTransport } from "../../midi/types.ts";
 import { decodePresetSyncFrame, encodeDefaultPresetSyncFrame, encodeU14, encodeU21, decodeU14, decodeU21 } from "../../protocol/index.ts";
@@ -303,7 +304,7 @@ export class PhysicalSynthClient {
   async expression() {const e=await this.request<PhysicalExpression>(8);this.motion=await this.request<MotionState>(12);return {...e,tiltX:this.motion.tiltX,tiltY:this.motion.tiltY,rock:this.motion.rock,motionValid:this.motion.valid,motionDetected:this.motion.detected};}
   async zeroMotion(){this.motion=await this.request<MotionState>(15);return this.motion;}
   async tiltRoute(id:number,axis:number,depth:number){this.motion=await this.request<MotionState>(14,[id,axis,...encodeU21(depth+65536)]);return this.request(0);}
-  async modSetting(id:number,value:number){this.modulation=await this.request<ModulationSources>(18,[id,...encodeU21(value)]);return this.request(0);}
+  async modSetting(id:number,value:number){this.modulation=await this.request<ModulationSources>(18,[...encodeU14(id),...encodeU21(value)]);return this.request(0);}
   async modRoute(id:number,source:number,depth:number){this.modulation=await this.request<ModulationSources>(19,[id,source,...encodeU21(depth+65536)]);return this.request(0);}
   async setModulation(value:ModulationSources){const m=validateModulation(value);if(this.dualModulation===undefined)await this.request<ModulationSources>(16);
     if(this.dualModulation===false&&m.settings.slice(singleModulationSettingCount).some((value,i)=>value!==defaultModulation().settings[singleModulationSettingCount+i]))
@@ -527,7 +528,7 @@ export class PhysicalSynthClient {
   }
   editWavetable(index:number,value:number){return this.retryAdvanced(34,[...encodeU21(index),...encodeU21(value),wavetableEngine]);}
   /** One route: a bypassed route keeps its depth (bit 12 of the key). */
-  routeWavetable(index:number,source:number,destination:number,depth:number,bypassed=false,curve=0){return this.retryAdvanced(35,[...encodeU21(index),...encodeU21(source*256+destination+(bypassed?4096:0)+(curve&7)*8192),...encodeU21(depth+65536),wavetableEngine]);}
+  routeWavetable(index:number,source:number,destination:number,depth:number,bypassed=false,curve=0,range=0){return this.retryAdvanced(35,[...encodeU21(index),...encodeU21(routeKey(source,destination,bypassed,curve,range)),...encodeU21(depth+65536),wavetableEngine]);}
   private async retryAdvanced(operation:number,data:number[]){for(let attempt=0;;attempt++){try{return await this.request(operation,data);}catch(error){if(attempt>=30||!(error instanceof Error)||error.message!=="The board rejected this synth operation.")throw error;await new Promise(r=>setTimeout(r,30));}}}
   async voiceBudget(){const s=await this.request<VoiceBudgetState>(37);this.voiceLimit=s.qualified?s.voices:8;return s;}
   resetVoiceBudget(){this.voiceLimit=8;return this.request<VoiceBudgetState>(40);}
@@ -701,7 +702,7 @@ export class PhysicalSynthClient {
           } else if(operation===52&&frame.message===0x40){
             const p=frame.payload;if(p.length!==25||p[0]!==17||p[1]>1||p[2]>2||p[3]>1||p[16]>1||p[17]>1||p[18]>1)throw Error('Invalid controller state.');const numbers=Array.from({length:4},(_,i)=>decodeU21(p.slice(4+i*3,7+i*3)));if(numbers.some(v=>v>4095))throw Error('Invalid pedal ADC state.');const expression=decodeU21(p.slice(19,22)),modulation=decodeU21(p.slice(22,25));if(expression>65535||modulation>65534)throw Error('Invalid controller values.');finish(undefined,{play:!!p[1],pedal:p[2],invert:!!p[3],minimum:numbers[0],maximum:numbers[1],tip:numbers[2],ring:numbers[3],valid:!!p[16],sustain:!!p[17],armed:!!p[18],expression:expression/65535,modulation:(modulation-32767)/32767} as T);
           } else if(operation>=53&&operation<=55&&frame.message===0x41){
-            const p=frame.payload;if(p.length!==199||p[0]!==17)throw Error('Invalid controller routes.');const values=Array.from({length:66},(_,i)=>decodeU21(p.slice(1+i*3,4+i*3))-65536);if(values.some((v,i)=>v< -65536||v>65536||[8,21,27,31].includes(Math.floor(i/2))&&v!==0))throw Error('Invalid controller routes.');this.controllerRoutes=values;finish(undefined,values as T);
+            const p=frame.payload;if(p.length!==199||p[0]!==17)throw Error('Invalid controller routes.');const values=Array.from({length:66},(_,i)=>decodeU21(p.slice(1+i*3,4+i*3))-65536);if(values.some((v,i)=>!validWord(v,fromPhysical(7+i%2))||[8,21,27,31].includes(Math.floor(i/2))&&v!==0))throw Error('Invalid controller routes.');this.controllerRoutes=values;finish(undefined,values as T);
           } else if(operation===69&&frame.message===0x4a){
             const p=frame.payload;if(p.length!==257||p[0]!==17)throw Error('Invalid sampler settings reply.');const bytes=Uint8Array.from({length:128},(_,i)=>{if(p[1+i*2]>1)throw Error('Invalid sampler settings byte.');return p[1+i*2]*128+p[2+i*2];});finish(undefined,bytes as T);
           } else if(operation>=65&&operation<=68&&frame.message===0x49){

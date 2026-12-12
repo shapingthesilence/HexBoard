@@ -274,7 +274,7 @@
 .wavetable-editor .wt-body-movement select { width: 100%; min-width: 0; font-size: 11px; }
 
 /* Modulation matrix window. */
-.physical-editor .synth-popover.matrix-popover {width:min(680px,100%);}
+.physical-editor .synth-popover.matrix-popover {width:min(800px,100%);}
 .matrix-popover header .matrix-count {margin-left:auto;margin-right:10px;font-size:11px;color:var(--text-soft);}
 .matrix-empty {color:var(--text-soft);}
 .matrix-routes {list-style:none;margin:10px 0;padding:0;display:grid;gap:8px;}

@@ -1,4 +1,4 @@
-import {fxRouteDepth} from './fxRouting.ts';import {fxSourceIds,type FxRack} from './schema.ts';
+import {fxReading,fxRouteDepth} from './fxRouting.ts';import {fxSourceIds,type FxRack} from './schema.ts';
 import {useMemo,useRef,type KeyboardEvent,type PointerEvent} from 'react';
 import {PreviewSelect} from './SynthVisualPreview.tsx';
 import {CanvasPlot,plotDot,plotPoint} from './CanvasPlot.tsx';
@@ -19,10 +19,10 @@ export function filterResponse(cutoff:number,resonance:number,mix:number,mode:nu
 /** The rack filter's response. With `onChange` it can be dragged: across for
  * cutoff (the point follows the pointer), up and down for resonance by how far
  * the pointer travels. `onExpand` adds a button that opens a larger view. */
-export function FilterResponse({rack,sources=[],previewSource,width=240,height=68,disabled,onChange,onExpand}:{rack:FxRack;sources?:number[];previewSource?:(source:number)=>number;width?:number;height?:number;disabled?:boolean;onChange?:(rack:FxRack)=>void;onExpand?:()=>void}){
- const value=(i:number,sources:number[])=>Math.max(0,Math.min(1,rack.values[5][i]/65535+fxSourceIds.reduce((sum,s)=>sum+fxRouteDepth(rack,20+i,s)*(sources[previewSource?.(s)??s]??0)/65536,0)));
+export function FilterResponse({rack,sources=[],previewSource,lfoUnipolar,width=240,height=68,disabled,onChange,onExpand}:{rack:FxRack;sources?:number[];previewSource?:(source:number)=>number;lfoUnipolar?:readonly boolean[];width?:number;height?:number;disabled?:boolean;onChange?:(rack:FxRack)=>void;onExpand?:()=>void}){
+ const value=(i:number,sources:number[],levels?:readonly number[])=>Math.max(0,Math.min(1,rack.values[5][i]/65535+fxSourceIds.reduce((sum,s)=>sum+fxRouteDepth(rack,20+i,s)*fxReading(rack,20+i,s,sources[previewSource?.(s)??s]??0,lfoUnipolar,levels)/65536,0)));
  const edit=onChange&&((cutoff:number,resonance:number)=>{if(cutoff===rack.values[5][0]&&resonance===rack.values[5][1])return;const values=rack.values.map(row=>[...row]);values[5][0]=cutoff;values[5][1]=resonance;onChange({...rack,values});});
- const curve=<PreviewSelect fallback={value(0,sources)} select={s=>value(0,s)}>{cutoff => <PreviewSelect fallback={value(1,sources)} select={s=>value(1,s)}>{resonance => <PreviewSelect fallback={value(2,sources)} select={s=>value(2,s)}>{mix => <FilterCurve cutoff={cutoff} resonance={resonance} mix={mix} mode={rack.values[5][3]} width={width} height={height}
+ const curve=<PreviewSelect fallback={value(0,sources)} select={(s,levels)=>value(0,s,levels)}>{cutoff => <PreviewSelect fallback={value(1,sources)} select={(s,levels)=>value(1,s,levels)}>{resonance => <PreviewSelect fallback={value(2,sources)} select={(s,levels)=>value(2,s,levels)}>{mix => <FilterCurve cutoff={cutoff} resonance={resonance} mix={mix} mode={rack.values[5][3]} width={width} height={height}
    point={edit&&{cutoff:rack.values[5][0]/65535,resonance:rack.values[5][1]/65535,mix:rack.values[5][2]/65535}} disabled={disabled} onEdit={edit}/>}</PreviewSelect>}</PreviewSelect>}</PreviewSelect>;
  return onExpand?<div className="fx-filter-plot">{curve}<button type="button" className="fx-filter-expand" disabled={disabled} aria-label="Open a larger filter view" title="Open a larger filter view" onClick={onExpand}>
    <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="6.5" cy="6.5" r="4.5"/><path d="M10 10l4.5 4.5M4.5 6.5h4M6.5 4.5v4"/></svg></button></div>:curve;
