@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "e95057c-dirty",
+ "firmware": "386c7f1-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -868,7 +868,7 @@
       },
       {
        "do": "Flick down to Purity motion and open it.",
-       "show": "flick down; flick down; flick down; flick down; flick down; flick right",
+       "show": "flick down; flick down; flick down; flick down; flick down; flick down; flick right",
        "until": {
         "page": "PurityMotion"
        },
@@ -896,8 +896,8 @@
      "text": "Each sound can bring its own way of moving into tune. If you have one you like, you can use it with every sound instead.",
      "steps": [
       {
-       "do": "The first row says whose settings you hear. Flick right to change From sound to Mine.",
-       "show": "flick right",
+       "do": "Flick down to Settings, which says whose settings you hear, and flick right to change From sound to Mine.",
+       "show": "flick down; flick right",
        "until": {
         "page": "DynamicJi",
         "label": "Settings",
@@ -928,6 +928,27 @@
        },
        "hint": "",
        "then": "Yours are kept for next time. Copy gives them to the sound that is playing, or takes the sound's for yourself."
+      }
+     ]
+    },
+    {
+     "id": "dynamic-ji-ratios",
+     "title": "Choose a tuning's pure intervals",
+     "start": "hold; push tuning; flick right; flick down; flick right",
+     "begin": "Open Tuning from the quick menu, switch Dynamic JI on and open Dynamic JI settings.",
+     "text": "**Ratios** says which pure intervals chords may use. 5-limit has pure thirds and fifths. 7-limit adds the harmonic seventh, which makes a dominant seventh chord lock like a barbershop quartet.",
+     "steps": [
+      {
+       "do": "Flick right on Ratios to edit it, flick up to 7-limit, then flick left. Play a dominant seventh chord and listen to its top note settle lower.",
+       "show": "flick right; flick up; flick left",
+       "until": {
+        "page": "DynamicJi",
+        "label": "Ratios",
+        "value": "7-limit",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": "The choice belongs to this tuning. Other tunings keep their own, and this one has it again when you come back."
       }
      ]
     },
@@ -1259,6 +1280,7 @@
    ],
    "text": "How Dynamic JI moves the notes you play. Each sound has its own settings, which you can change as you play, like the arpeggiator's, and keep by saving the sound. You also have settings of your own, for any sound.",
    "rows": {
+    "Ratios": "Which pure intervals chords may use. 5-limit has pure thirds and fifths; 7-limit and above add the harmonic seventh and wider. A tuning can also bring tables of its own, which follow the limits by name. The choice belongs to the tuning: each one keeps its own, whatever sound you play.",
     "Settings": "From sound uses the settings of the sound that is playing, and another sound brings its own. Mine uses yours with every sound, and leaves the sound's alone.",
     "Movement": "Choir keeps every held note sliding into tune as the harmony changes. Settle lets a new note find its place for a moment, then holds it. Attack only tunes each note as it starts and then leaves it.",
     "Glide": "How long held notes take to slide to their new pitch. Auto follows the sound's attack, from 100 ms to a second.",
@@ -1268,8 +1290,7 @@
     "Drift": "How far the whole harmony may wander from the tuning while you play: Free, Gentle, Medium or Strong, or Reset in silence, which returns home after a second of quiet.",
     "Leader": "Whole chord tunes every note together. Lowest note keeps the bass and tunes the rest to it. First note keeps the note you played first.",
     "Undo changes": "How many of the sound's settings you have changed since it was loaded or saved. Flick right to bring them all back.",
-    "Copy": "To mine makes the sound's settings yours. To sound gives yours to the sound that is playing; save the sound to keep them there. Sampler instruments cannot keep them.",
-    "Prime limit": "Which pure intervals chords may use: 5 for pure thirds and fifths, 7 and above for the harmonic seventh and wider. This one is always yours, with every sound."
+    "Copy": "To mine makes the sound's settings yours. To sound gives yours to the sound that is playing; save the sound to keep them there. A sampler instrument is saved in Sync."
    }
   },
   {
@@ -1965,6 +1986,11 @@
    "path": "hold; push tuning; flick right; flick down; flick right",
    "rows": [
     {
+     "label": "Ratios",
+     "value": "5-limit",
+     "kind": "value"
+    },
+    {
      "label": "Settings",
      "value": "From sound",
      "kind": "switch"
@@ -2011,11 +2037,6 @@
     {
      "label": "Copy",
      "value": "To mine"
-    },
-    {
-     "label": "Prime limit",
-     "value": "5 (mine)",
-     "kind": "value"
     }
    ],
    "kind": "page"
@@ -2062,7 +2083,7 @@
    "key": "GlideMotion",
    "page": "GlideMotion",
    "title": "Glide motion",
-   "path": "hold; push tuning; flick right; flick down; flick right; flick down; flick down; flick down; flick right",
+   "path": "hold; push tuning; flick right; flick down; flick right; flick down; flick down; flick down; flick down; flick right",
    "rows": [
     {
      "label": "Joystick",
@@ -2091,7 +2112,7 @@
    "key": "PurityMotion",
    "page": "PurityMotion",
    "title": "Purity motion",
-   "path": "hold; push tuning; flick right; flick down; flick right; flick down; flick down; flick down; flick down; flick down; flick right",
+   "path": "hold; push tuning; flick right; flick down; flick right; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
    "rows": [
     {
      "label": "Joystick",
