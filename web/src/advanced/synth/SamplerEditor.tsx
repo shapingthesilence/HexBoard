@@ -53,7 +53,11 @@ import { readBank } from "./sampler/bank.mjs";
 import { PatchPreview } from "./sampler/preview.ts";
 import { RegionEnvelope, changeRegionEnvelope } from "./sampler/RegionEnvelope.tsx";
 import { SourceAudition } from "./sampler/sourceAudition.ts";
-import { ArpeggiatorEditor } from "./ArpeggiatorEditor.tsx";
+import { PerformanceRow } from "./PerformanceRow.tsx";
+import { usePerformance, usePerformanceVelocity } from "./performanceSchema.ts";
+import { recallPlaying, samePlaying, useJi, type PlayingSettings } from "./dynamicJi.ts";
+import { defaultJi, storedJi } from "./jiSettings.mjs";
+import type { PhysicalVelocityEngine } from "./schema.ts";
 import { Knob, KnobValue } from "./SynthControls.tsx";
 import { centsText, quantityParser } from "./valueEntry.ts";
 import { SamplerKeyPreview } from "./SamplerKeyPreview.tsx";
@@ -75,6 +79,11 @@ function LoopReviewDialog({children, onClose}: {children: ReactNode; onClose: ()
   useEffect(() => { ref.current?.showModal(); }, []);
   return <dialog ref={ref} className="sampler-review-dialog" aria-labelledby="samplerLoopReviewTitle" onCancel={event => { event.preventDefault(); onClose(); }}>{children}</dialog>;
 }
+/** The Performance row's settings as a sampler sound keeps them. */
+const playingOf = (p: Patch): PlayingSettings => ({ performance: p.performance ?? defaultPerformance(), velocityEngine: (p.velocityEngine ?? 0) as PhysicalVelocityEngine, dynamicJi: p.dynamicJi ?? defaultJi() });
+export const withPlaying = (p: Patch, playing: PlayingSettings): Patch => ({ ...p, performance: playing.performance, velocityEngine: playing.velocityEngine, dynamicJi: storedJi(playing.dynamicJi), preparedSource: undefined });
+/** Edits of one sound share recordings; another sound has its own. */
+const sameSound = (a: Patch, b: Patch) => a.assets.length === 0 ? b.assets.length === 0 : a.assets.some(x => b.assets.some(y => x.channels === y.channels));
 const empty = (): Patch => ({
   name: "New sound",
   assets: [],
@@ -154,7 +163,6 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
     [pressure, setPressure] = useState(1),
     [bend, setBend] = useState(0),
     [octave, setOctave] = useState(4),
-    [arpOpen, setArpOpen] = useState(false),
     [library, setLibrary] = useState<ImportedPatch[]>([]),
     [search, setSearch] = useState("");
   const [workspaceView,setWorkspaceView]=useState("sample");
@@ -239,6 +247,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
       if (!alive || !draft || !draftWorthSaving(draft.patch) || patchRef.current.assets.length) return;
       savedDraft.current={patch:draft.patch,template:draft.template,id:draftId};
       setPatch(draft.patch); setTemplate(draft.template); setSelected(0); setZoneIndex(0);
+      if (!classic && !transport) recallPlaying(playingOf(draft.patch));
       setDraftNotice(`Restored your unsaved sound from ${new Date(draft.savedAt).toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"})}.`);
     }).catch(e => { if (alive) setDraftError(`Couldn’t restore the autosaved sound: ${e instanceof Error ? e.message : e}`); })
       .finally(() => { if(alive)setDraftReady(true); });
@@ -265,6 +274,16 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
     [],
   );
 
+  // The row plays the board, as in the synth editors. What the player changes
+  // there is kept with this sound too; what the board changes by itself (another
+  // instrument, a flick on the stick) is not, so the two can differ.
+  const performance = usePerformance(), velocityEngine = usePerformanceVelocity(), dynamicJi = useJi().sound;
+  const row = useMemo<PlayingSettings>(() => ({ performance, velocityEngine, dynamicJi }), [performance, velocityEngine, dynamicJi]);
+  const differs = useMemo(() => !classic && !samePlaying(playingOf(patch), row), [classic, patch.performance, patch.velocityEngine, patch.dynamicJi, row]);
+  const keepPlaying = (playing: PlayingSettings) => { setPatch(p => withPlaying(p, playing)); setPrepared(undefined); };
+  // A sound without recordings yet has nothing of its own to lose.
+  useEffect(() => { if (differs && !patch.assets.length) keepPlaying(row); }, [differs, patch.assets.length, row]);
+
   const edit = (next: Patch, remember = true) => {
     if (remember) {
       setHistory((h) => [...h.slice(-39), patchRef.current]);
@@ -276,11 +295,17 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
     setPatch({ ...next, preparedSource: undefined });
     setPrepared(undefined);
   };
+  // The row is not part of the sound's history, but another sound brings its own settings back.
+  const broughtBack = (p: Patch) => {
+    if (classic) return p;
+    if (sameSound(p, patch)) return { ...p, performance: patch.performance, velocityEngine: patch.velocityEngine, dynamicJi: patch.dynamicJi };
+    recallPlaying(playingOf(p)); return p;
+  };
   const undo = () => {
     if (!history.length) return;
     preview.current!.clear();
     setRedo((r) => [...r, patch]);
-    const restored=history.at(-1)!;setPatch(restored);setTemplate(restored.zones?.some(z=>z.key!==undefined&&z.key!==65535)?(template==="slices"?"slices":"kit"):"instrument");
+    const restored=broughtBack(history.at(-1)!);setPatch(restored);setTemplate(restored.zones?.some(z=>z.key!==undefined&&z.key!==65535)?(template==="slices"?"slices":"kit"):"instrument");
     setHistory((h) => h.slice(0, -1));
     setPrepared(undefined);
   };
@@ -288,7 +313,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
     if (!redo.length) return;
     preview.current!.clear();
     setHistory((h) => [...h, patch]);
-    const restored=redo.at(-1)!;setPatch(restored);setTemplate(restored.zones?.some(z=>z.key!==undefined&&z.key!==65535)?(template==="slices"?"slices":"kit"):"instrument");
+    const restored=broughtBack(redo.at(-1)!);setPatch(restored);setTemplate(restored.zones?.some(z=>z.key!==undefined&&z.key!==65535)?(template==="slices"?"slices":"kit"):"instrument");
     setRedo((r) => r.slice(0, -1));
     setPrepared(undefined);
   };
@@ -301,6 +326,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
   const restore = (p: ImportedPatch) => {
     preview.current!.clear();
     edit(p);
+    if (!classic) recallPlaying(playingOf(p));
     setReport(p.report ?? []);
     setSelected(0);
     setZoneIndex(0);
@@ -312,7 +338,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
   };
   const newInstrument = () => {
     preview.current!.clear();
-    edit(empty());
+    edit(classic ? empty() : withPlaying(empty(), row));
     setTemplate("instrument"); setSelected(0); setZoneIndex(0); setSelectedKey(0);
     setReport([]); setWorkspaceView("sample"); setError("");
   };
@@ -1143,23 +1169,6 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
                   </div>
                 </fieldset>
               ))}
-              <fieldset>
-                <legend>Patch response</legend>
-                <div className="sampler-fields">
-                  <label>
-                    Velocity engine
-                    <select value={patch.velocityEngine ?? 0} onChange={(e) => edit({ ...patch, velocityEngine: +e.target.value })}>
-                      {["Threshold Strike", "Expressive", "Distance", "Gesture", "Fixed"].map((label, i) => (
-                        <option value={i} key={label}>{label}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <button aria-pressed={!!patch.performance?.values[0]} onClick={() => setArpOpen(true)}>
-                    Arpeggiator · {patch.performance?.values[0] ? "On" : "Off"}
-                  </button>
-                </div>
-                <p className="panel-note">Saved with the sound. Recalled when HexBoard’s Follow preset setting is on.</p>
-              </fieldset>
             </div>
           </div>}
           {!classic && !!settings.pianoDamper && <div className="sampler-sound-focus" hidden={soundPage !== 'piano'}>
@@ -1255,6 +1264,10 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
         <InstrumentResources patch={patch} classic={classic} disabled={!!busy} onSetup={()=>setSetupOpen(true)}/>
         <button className="sampler-toolbar-end" disabled={!!busy} onClick={()=>setExportOpen("export")}>Save / export…</button>
       </div>
+      {!classic && <><PerformanceRow transport={transport} disabled={!!busy} lfo={false} browserAudition onEdit={change => keepPlaying({ ...row, ...change })} onClear={() => preview.current!.clear()}/>
+        {differs && patch.assets.length > 0 && <p className="sampler-playing-note" role="status">The HexBoard has other performance settings than “{patch.name || "this sound"}”.
+          <button type="button" disabled={!!busy} onClick={() => recallPlaying(playingOf(patch))}>Use the sound’s</button>
+          <button type="button" disabled={!!busy} onClick={() => keepPlaying(row)}>Save these with it</button></p>}</>}
       {classic && <section className="sampler-workflow" aria-label="Prepare and send sound">
         <div>
           <strong>{prepared ? "Ready for HexBoard" : preparationMessage || "Add recordings to begin"}</strong>
@@ -1553,21 +1566,6 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
             {error && <p role="alert">{error}</p>}
           </div>
         </div>
-      )}
-      {arpOpen && (
-        <ArpeggiatorEditor
-          config={patch.performance ?? defaultPerformance()}
-          disabled={!!busy}
-          lfo={false}
-          browserAudition
-          connected={false}
-          saved={false}
-          error=""
-          onChange={(performance) => edit({ ...patch, performance }, false)}
-          onClose={() => setArpOpen(false)}
-          onClear={() => preview.current!.clear()}
-          onSave={() => setArpOpen(false)}
-        />
       )}
     </section>
   );

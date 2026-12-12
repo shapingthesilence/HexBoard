@@ -894,3 +894,4 @@
 .mix-fader-cap::after { content: ""; position: absolute; left: 4px; right: 4px; top: 50%; height: 2px; margin-top: -1px; border-radius: 1px; background: var(--fader); }
 .mix-fader:focus-visible .mix-fader-cap, .mix-fader:hover .mix-fader-cap { box-shadow: 0 0 0 3px color-mix(in srgb, var(--fader) 35%, transparent), var(--shadow-sm); }
 @media (max-width: 520px) { .piano-strips { grid-template-columns: repeat(3, minmax(0, 1fr)); } .mix-fader { --level-h: 120px; } .piano-diagram text { font-size: 18px; } }
+.sampler-playing-note{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:-6px 0 14px;font-size:12px;color:var(--text-soft)}.sampler-playing-note button{font-size:11px;padding:5px 9px}

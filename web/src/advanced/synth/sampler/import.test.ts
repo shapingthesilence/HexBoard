@@ -233,9 +233,11 @@ describe("Sampler source conversion", () => {
       ],
       velocityEngine: 1,
       performance: perf,
+      dynamicJi: { movement: 2, drift: 0, leader: 1, purity: 80, glideMs: null, purityRoutes: [0, 0, 0, -500], glideRoutes: [250, 0, 0, 0] },
       settings: { pressureGain: 0.75, fastRelease: 60, pedalRelease: 140 },
     });
     const decoded = readBank(p.bytes);
+    expect(decoded.dynamicJi).toEqual({ movement: 2, drift: 0, leader: 1, purity: 80, glideMs: null, purityRoutes: [0, 0, 0, -500], glideRoutes: [250, 0, 0, 0] });
     expect(new DataView(p.bytes.buffer).getUint16(4, true)).toBe(3);
     expect(decoded.velocityEngine).toBe(1);
     expect(decoded.performance).toEqual(perf);
