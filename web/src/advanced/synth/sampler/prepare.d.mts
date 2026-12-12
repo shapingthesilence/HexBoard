@@ -99,6 +99,8 @@ export interface Patch {
   settings?: Settings;
   velocityEngine?: number;
   performance?: Performance;
+  /** How Dynamic JI moves the sound's notes; absent at the defaults. */
+  dynamicJi?: import("../jiSettings.mjs").JiSettings;
   storage?: "auto" | "resident" | "streaming";
   pitchQuality?: "balanced" | "clean" | "character";
   provenance?: string;

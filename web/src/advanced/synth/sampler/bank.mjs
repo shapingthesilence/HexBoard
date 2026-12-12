@@ -2,7 +2,7 @@ import {decodePianoMix} from "./pianoMix.mjs";
 import { pagedLimits, residentLimits } from "./limits.mjs";
 import {decodeMotion} from "./motion.mjs";
 import { crc32 } from "./prepare.mjs";
-import { decodePerformance, defaults, defaultPerformance } from "./encode.mjs";
+import { decodeJiRecord, decodePerformance, defaults, defaultPerformance, jiRecordBytes } from "./encode.mjs";
 export function readBank(bytes, options = {}) {
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength),
     u16 = (p) => v.getUint16(p, true),
@@ -33,7 +33,7 @@ export function readBank(bytes, options = {}) {
     meta = u32(24),
     pages = u32(40),
     end = 128 + a * 48 + l * 16 + z * 48 + pages * 4;
-  const streaming = (flags & 1) !== 0;
+  const streaming = (flags & 1) !== 0, records = (flags & 2 ? 184 : 0) + (flags & 8 ? jiRecordBytes : 0);
   const descriptor = u32(44);
   if ((descriptor & 1) !== +streaming) throw Error("Sound storage mode differs from its header.");
   const pianoMix = decodePianoMix(descriptor);
@@ -45,8 +45,9 @@ export function readBank(bytes, options = {}) {
     (streaming ? l !== a : l > residentLimits.levels) ||
     !z ||
     z > limits.zones ||
-    flags & ~7 ||
-    end + (flags & 2 ? 184 : 0)+(flags&4?(z+1)*64:0) > meta ||
+    flags & ~15 ||
+    (flags & 10) === 8 ||
+    end + records+(flags&4?(z+1)*64:0) > meta ||
     meta > bytes.length ||
     crc32(bytes.subarray(128, meta)) !== u32(28) ||
     crc32(bytes.subarray(meta)) !== u32(32)
@@ -128,8 +129,9 @@ export function readBank(bytes, options = {}) {
     flags & 2
       ? decodePerformance(bytes.subarray(end, end + 184))
       : { velocityEngine: 0, performance: defaultPerformance() };
+  const dynamicJi = flags & 8 ? decodeJiRecord(bytes.subarray(end + 184, end + records)) : undefined;
   let motion;
-  if(flags&4){let at=end+(flags&2?184:0);motion=decodeMotion(bytes.subarray(at,at+64));for(const zone of zones){at+=64;zone.motion=decodeMotion(bytes.subarray(at,at+64));}}
+  if(flags&4){let at=end+records;motion=decodeMotion(bytes.subarray(at,at+64));for(const zone of zones){at+=64;zone.motion=decodeMotion(bytes.subarray(at,at+64));}}
   const velocityCutoff=v.getInt16(124,true);if(Math.abs(velocityCutoff)>4800)throw Error("Invalid velocity cutoff.");
   const roomDecay=u16(108)||1600;if(roomDecay<200||roomDecay>8000)throw Error("Invalid reverb decay");
   return {
@@ -164,6 +166,7 @@ export function readBank(bytes, options = {}) {
       releaseShape: ((u16(118) << 16) >> 16) / 32767,
     },
     ...performance,
+    dynamicJi,
     preparedSource: bytes,
   };
 }

@@ -1,11 +1,12 @@
 import {validatePerformance,type PerformanceConfig} from './performanceSchema.ts';
+import {storedJi,type JiSettings} from './jiSettings.mjs';
 import {physicalPresetFromUnknown,defaultSample,type PhysicalPreset,type PhysicalVelocityEngine} from './schema.ts';
 import {bakedWavetable,wavetableFromUnknown,wavetableFormat,wavetableReferences,type WavetablePreset} from './wavetableSchema.ts';
 import {wavetableDraftKey} from './editorDraft.ts';
 import {libraryFolder} from './presetFolders.ts';
 import {isAssetId} from './assets/identity.mjs';
 import {savedSound,soundPack,importSoundFile,type PackSound} from './assets/pack.ts';
-export type SoundPreset=(PhysicalPreset|WavetablePreset)&{performance?:PerformanceConfig;velocityEngine?:PhysicalVelocityEngine};
+export type SoundPreset=(PhysicalPreset|WavetablePreset)&{performance?:PerformanceConfig;velocityEngine?:PhysicalVelocityEngine;/** Absent at the defaults. */dynamicJi?:JiSettings};
 export const isWavetablePreset=(p:SoundPreset):p is WavetablePreset=>p.format===wavetableFormat;
 export const isPhysicalPreset=(p:SoundPreset):p is PhysicalPreset=>p.format==='hexboard.physical.v26';
 export const presetDraftKey=(engine:number)=>engine===7?wavetableDraftKey:'hexboard.physical.draft.v1';
@@ -21,16 +22,16 @@ export const presetEngine=(p:SoundPreset):2|7=>isWavetablePreset(p)?7:2;
 // Only the selected exciter owns a resident asset. Editing can retain an import
 // temporarily, but saving/loading a sound never carries an unused PCM buffer.
 export function storedPreset(value:unknown):SoundPreset {
- const data=value as {format?:unknown;performance?:unknown;velocityEngine?:number}|undefined;
- const format=data?.format,performance=data?.performance===undefined?undefined:validatePerformance(data.performance);
+ const data=value as {format?:unknown;performance?:unknown;velocityEngine?:number;dynamicJi?:unknown}|undefined;
+ const format=data?.format,performance=data?.performance===undefined?undefined:validatePerformance(data.performance),dynamicJi=storedJi(data?.dynamicJi);
  if(typeof format==='string'&&format.startsWith('hexboard.wavetable.')){
   const velocity=data?.velocityEngine,velocityEngine=velocity!==undefined&&Number.isInteger(velocity)&&velocity>=0&&velocity<=4?velocity as PhysicalVelocityEngine:undefined;
-  return {...wavetableFromUnknown(value),performance,velocityEngine};
+  return {...wavetableFromUnknown(value),performance,velocityEngine,dynamicJi};
  }
  // Juno and DX7 sounds ('hexboard.advanced.v2') were retired with their engines.
  if(format==='hexboard.advanced.v2')throw Error('Juno and DX7 sounds are no longer supported.');
  const p=physicalPresetFromUnknown(value);
- return {...p,performance,sample:p.sample.enabled&&p.sample.frames.length&&p.parameters[21]<=32767?p.sample:defaultSample()};
+ return {...p,performance,dynamicJi,sample:p.sample.enabled&&p.sample.frames.length&&p.parameters[21]<=32767?p.sample:defaultSample()};
 }
 export {libraryFolder};
 export function libraryEntry(value:unknown):LibraryPreset {

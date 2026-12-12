@@ -3,6 +3,7 @@ import { pagedLimits, residentLimits } from "./limits.mjs";
 import {motionSettings,encodeMotion,pitchBound} from "./motion.mjs";
 import {playbackLimits} from './playback.mjs';
 import { crc32, resample, downsample, rate } from "./prepare.mjs";
+import { decodeJi, encodeJi, storedJi } from "../jiSettings.mjs";
 const align = (n, q = 512) => Math.ceil(n / q) * q;
 const pitch = (n) => Math.round((Math.log2(440) + (n - 69) / 12) * 2 ** 24);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -111,6 +112,20 @@ export function decodePerformance(bytes) {
   });
   performanceRecord(bytes[1], p);
   return { velocityEngine: bytes[1], performance: p };
+}
+/** The optional record after the performance record: the settings, two zero bytes and a CRC-32. */
+export const jiRecordBytes = 28;
+export function jiRecord(value) {
+  const b = new Uint8Array(jiRecordBytes);
+  b.set(encodeJi(value));
+  new DataView(b.buffer).setUint32(24, crc32(b.subarray(0, 24)), true);
+  return b;
+}
+export function decodeJiRecord(bytes) {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (bytes.length !== jiRecordBytes || bytes[22] || bytes[23] || v.getUint32(24, true) !== crc32(bytes.subarray(0, 24)))
+    throw Error("Invalid Dynamic JI record.");
+  return decodeJi(bytes.subarray(0, 22));
 }
 export const defaults = {
   attack: 5,
@@ -371,6 +386,8 @@ export async function preparePatch(input, onProgress = () => {}) {
       input.velocityEngine ?? 0,
       input.performance ?? defaultPerformance(),
     ),
+    ji = storedJi(input.dynamicJi),
+    records = 184 + (ji ? jiRecordBytes : 0),
     warnings = [];
   const quality = input.pitchQuality ?? "balanced";
   if (!["balanced", "clean", "character"].includes(quality))
@@ -625,7 +642,7 @@ export async function preparePatch(input, onProgress = () => {}) {
   if (pages > 65535)
     throw Error("This sound exceeds the 256 MiB SD bank limit.");
   const base = 128 + encoded.length * 48 + count * 16 + zones.length * 48,
-    metadata = align(base + pages * 4 + 184+(hasMotion?(zones.length+1)*64:0), quantum),
+    metadata = align(base + pages * 4 + records+(hasMotion?(zones.length+1)*64:0), quantum),
     total =
       metadata +
       encoded.reduce(
@@ -644,7 +661,7 @@ export async function preparePatch(input, onProgress = () => {}) {
   u16(12, encoded.length);
   u16(14, count);
   u16(16, zones.length);
-  u16(18, 2 | +streaming | (hasMotion?4:0));
+  u16(18, 2 | +streaming | (hasMotion?4:0) | (ji?8:0));
   u32(20, total);
   u32(24, metadata);
   u32(40, pages);
@@ -808,7 +825,8 @@ export async function preparePatch(input, onProgress = () => {}) {
 
   });
   bytes.set(perf, base + pages * 4);
-  if(hasMotion){let at=base+pages*4+184;bytes.set(encodeMotion(globalMotion),at);for(const z of zones){at+=64;bytes.set(encodeMotion(z.motion),at);}}
+  if (ji) bytes.set(jiRecord(ji), base + pages * 4 + 184);
+  if(hasMotion){let at=base+pages*4+records;bytes.set(encodeMotion(globalMotion),at);for(const z of zones){at+=64;bytes.set(encodeMotion(z.motion),at);}}
 
   u32(28, crc32(bytes.subarray(128, metadata)));
   u32(32, crc32(bytes.subarray(metadata)));

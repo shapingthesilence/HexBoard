@@ -6,6 +6,8 @@ import {editorDraft, engineDraftKey, wavetableDraft} from './editorDraft.ts';
 import {PhysicalSynthClient} from './client.ts';
 import {engineNames} from './SynthShell.tsx';
 import {publishPerformanceState,validatePerformance} from './performanceSchema.ts';
+import {publishJi} from './dynamicJi.ts';
+import {storedJi} from './jiSettings.mjs';
 import {isPhysicalPreset,isWavetablePreset,type SoundPreset} from './presetLibrary.ts';
 import './AdvancedSynthEditor.css';
 import './SynthIdentity.css';
@@ -20,9 +22,9 @@ const draft = (engine:Exclude<Engine,6>) => engine===7 ? wavetableDraft() : edit
 
 async function rememberPerformance(client:PhysicalSynthClient, engine:Engine) {
   if(engine===6)return;
-  const state=await client.status(),performance=await client.performance();
+  const state=await client.status(),performance=await client.performance(),ji=await client.dynamicJi();
   try{localStorage.setItem(`${engineDraftKey(engine)}.performance`,JSON.stringify({
-    config:performance.config,velocityEngine:state.preset.velocityEngine
+    config:performance.config,velocityEngine:state.preset.velocityEngine,dynamicJi:storedJi(ji?.sound)
   }));}catch{/* Browser storage can be disabled. */}
 }
 
@@ -32,10 +34,10 @@ async function playDraft(client:PhysicalSynthClient, engine:Engine) {
     const sound=draft(engine);
     if(isWavetablePreset(sound)) await client.loadWavetableSound(sound);
     else if(isPhysicalPreset(sound)) await client.load(sound,false);
-    let saved:Pick<SoundPreset,'performance'|'velocityEngine'>|undefined;
+    let saved:Pick<SoundPreset,'performance'|'velocityEngine'|'dynamicJi'>|undefined;
     try{
       const text=localStorage.getItem(`${engineDraftKey(engine)}.performance`);
-      if(text){const {config,velocityEngine}=JSON.parse(text);saved={performance:validatePerformance(config),velocityEngine};}
+      if(text){const {config,velocityEngine,dynamicJi}=JSON.parse(text);saved={performance:validatePerformance(config),velocityEngine,dynamicJi:storedJi(dynamicJi)};}
     }catch{/* An old or inaccessible draft falls back to the preset settings. */}
     await client.recallPerformance({...sound,...saved});
   }
@@ -78,6 +80,7 @@ export function AdvancedSynthEditor({transport, engines=false, sampler=false}: {
         selectedTab.current=next;setEngine(next);setBoard(next);
         revision=load.revision;
         publishPerformanceState(await client.performance());
+        const ji=await client.dynamicJi();if(ji)publishJi(ji);
       }catch{/* Retry the notification or readback on the next poll. */}
       finally{polling=false;}
     };
