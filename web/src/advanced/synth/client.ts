@@ -11,7 +11,6 @@ import {dspUsage} from "./dspBudget.ts";
 import {modulationUsage} from "./modulationBudget.ts";
 import {defaultPerformance,publishPerformanceState,publishPerformanceVelocity,performanceWords,performanceFromWords,type PerformanceConfig,type PerformanceState} from './performanceSchema.ts';
 import {prepareEstimate,engineNames} from "./loadTiming.ts";
-import {attachVoiceBudget,validVoiceBudget,type VoiceBudgetProfile,type VoiceBudgetState} from "./voiceBudget.ts";
 import {P as WavetableParameter,attackCrc,tableCrc,wavetablePreset,wavetableEngine,wavetableSchema,maxWordCount,wavetableWords,wavetableFromWords,validWavetable,routeKey,wordCount as wavetableWordCount,type WavetablePatch,type WavetablePreset} from './wavetableSchema.ts';
 import {fromPhysical,validWord} from './modulation.ts';
 import type {SynthProgress} from './progress.ts';
@@ -108,7 +107,7 @@ let nextTransaction = 1000;
 const performanceBusy="The board is busy loading a sound. Try again in a moment.";
 export class PhysicalSynthClient {
   private tail: Promise<unknown> = Promise.resolve();
-  private closed = false;private voiceLimit=8;
+  private closed = false;
   private fx = defaultFx();
   private sample=defaultSample();private sampleCrc=0;
   // DAC driver startup takes 1.6 s; a short preview must begin afterward.
@@ -270,8 +269,7 @@ export class PhysicalSynthClient {
       this.sample={...defaultSample(),name:meta.length?"Imported sample":"",frames};this.sampleCrc=meta.crc;
     }
     this.sample={...this.sample,enabled:meta.enabled&&this.sample.frames.length>0,gain:meta.gain,direct:meta.direct,loop:meta.loop};
-    const budget=this.advanced?await this.voiceBudget():undefined;
-    const preset={...state.preset,mono:this.mono,controllerRoutes:this.controllerRoutes,sample:this.sample,modulation:this.modulation,effects:this.fx,tiltRoutes:this.motion.tiltRoutes};return {...state,state:state.state!=="stopped"&&meta.busy&&meta.enabled?"loading":state.state,preset:budget?.qualified&&budget.phase===3?attachVoiceBudget(preset,budget):preset};
+    const preset={...state.preset,mono:this.mono,controllerRoutes:this.controllerRoutes,sample:this.sample,modulation:this.modulation,effects:this.fx,tiltRoutes:this.motion.tiltRoutes};return {...state,state:state.state!=="stopped"&&meta.busy&&meta.enabled?"loading":state.state,preset};
   }
   async setSample(value:SampleExciter,force=false){
     const sample=validateSample(value),crc=sampleChecksum(sample.frames);
@@ -530,30 +528,10 @@ export class PhysicalSynthClient {
   /** One route: a bypassed route keeps its depth (bit 12 of the key). */
   routeWavetable(index:number,source:number,destination:number,depth:number,bypassed=false,curve=0,range=0){return this.retryAdvanced(35,[...encodeU21(index),...encodeU21(routeKey(source,destination,bypassed,curve,range)),...encodeU21(depth+65536),wavetableEngine]);}
   private async retryAdvanced(operation:number,data:number[]){for(let attempt=0;;attempt++){try{return await this.request(operation,data);}catch(error){if(attempt>=30||!(error instanceof Error)||error.message!=="The board rejected this synth operation.")throw error;await new Promise(r=>setTimeout(r,30));}}}
-  async voiceBudget(){const s=await this.request<VoiceBudgetState>(37);this.voiceLimit=s.qualified?s.voices:8;return s;}
-  resetVoiceBudget(){this.voiceLimit=8;return this.request<VoiceBudgetState>(40);}
-  cancelVoiceTest(){return this.request<VoiceBudgetState>(38);}
-  async restoreVoiceBudget(preset:PhysicalPreset){const p=validVoiceBudget(preset,preset.voiceBudget);if(!p){this.voiceLimit=8;return;}try{await this.request<VoiceBudgetState>(39,[p.voices,...u32(p.signature),...encodeU21(p.peakUs),p.revision]);this.voiceLimit=p.voices;}catch{await this.resetVoiceBudget();}}
-  async testVoiceLimit<T extends PhysicalPreset>(preset:T,persist=true):Promise<T&{voiceBudget:VoiceBudgetProfile}>{
-    this.onProgress?.({label:'Preparing voice test…'});
-    try{
-      await this.stopAndWait();
-      await this.apply({...preset,voiceBudget:undefined});
-      let result=await this.request<VoiceBudgetState>(36);const deadline=Date.now()+240000;
-      while(result.phase===1||result.phase===2){
-        this.onProgress?.({label:result.candidate===1?'Testing mono DSP budget…':`Testing ${result.candidate} voices + 2 tails…`});await new Promise(r=>setTimeout(r,500));
-        try{result=await this.voiceBudget();}catch(error){if(Date.now()>=deadline)throw error;continue;}
-        if(Date.now()>=deadline)throw Error('Voice test timed out. Reconnect to retry.');
-      }
-      if(result.phase===5)throw Error('Voice test cancelled. The patch remains unqualified.');
-      const value=attachVoiceBudget(preset,result);if(persist)await this.request(28);return value;
-    }catch(error){try{await this.cancelVoiceTest();}catch{/* Disconnect leaves a bounded, muted device test. */}throw error;}
-    finally{this.onProgress?.();}
-  }
   /** `label` replaces the progress text when the start has a more specific reason than preparing the engine. */
   async start(instrument = 2, samplerSource?:number, label?:string) {
     if(samplerSource!==undefined&&(instrument!==6||!Number.isInteger(samplerSource)||samplerSource<0||samplerSource>=16384||samplerSource%8192>1025||samplerSource===8193))throw Error('Invalid sampler instrument.');
-    this.previewNeedsStartup=true;const startedAt=Date.now();this.onProgress?.({label:label??`Preparing ${engineNames[instrument]??'synth'}…`,startedAt,expectedMs:prepareEstimate(instrument,this.voiceLimit)});
+    this.previewNeedsStartup=true;const startedAt=Date.now();this.onProgress?.({label:label??`Preparing ${engineNames[instrument]??'synth'}…`,startedAt,expectedMs:prepareEstimate(instrument)});
     try{let state=await this.request(1,samplerSource===undefined?[instrument]:[instrument,...encodeU14(samplerSource)]);while(state.state==='loading'){
       if(Date.now()-startedAt>(instrument===6?90000:45000))throw Error('The synth did not become playable. Retry the connection.');await new Promise(r=>setTimeout(r,50));
       try{state=await this.request(0);}catch(error){if(Date.now()-startedAt>(instrument===6?90000:45000))throw error;}
@@ -610,7 +588,7 @@ export class PhysicalSynthClient {
     for(let attempt=0;;++attempt){try{this.motion=await this.request<MotionState>(13,p.tiltRoutes.flatMap(v=>encodeU21(v+65536)));break;}catch(error){if(attempt>=20 || !(error instanceof Error) || error.message!=="The board rejected this synth operation.")throw error;await new Promise(resolve=>setTimeout(resolve,30));}}
     for(let attempt=0;;++attempt){try{await this.setModulation(p.modulation);break;}catch(error){if(attempt>=20||!(error instanceof Error)||error.message!=="The board rejected this synth operation.")throw error;await new Promise(resolve=>setTimeout(resolve,30));}}
     // The model batch may still be draining through SPI. Retry rack backpressure.
-    for(let attempt=0;;++attempt){try{await this.effects(p.effects);if(this.advanced)await retry(()=>this.request(53,(p.controllerRoutes??Array(66).fill(0)).flatMap(v=>encodeU21(v+65536))));const result=withSample?await this.setSample(p.sample,!p.sample.frames.length):await this.request(0);if(this.advanced)await this.restoreVoiceBudget(p);return result;}catch(error){if(attempt>=12 || !(error instanceof Error) || error.message!=="The board rejected this synth operation.")throw error;await new Promise(resolve=>setTimeout(resolve,30));}}
+    for(let attempt=0;;++attempt){try{await this.effects(p.effects);if(this.advanced)await retry(()=>this.request(53,(p.controllerRoutes??Array(66).fill(0)).flatMap(v=>encodeU21(v+65536))));const result=withSample?await this.setSample(p.sample,!p.sample.frames.length):await this.request(0);return result;}catch(error){if(attempt>=12 || !(error instanceof Error) || error.message!=="The board rejected this synth operation.")throw error;await new Promise(resolve=>setTimeout(resolve,30));}}
   }
   private transferBlocks(operation:number,bytes:Uint8Array,progress?:(done:number,total:number)=>void){
     const task=this.tail.catch(()=>undefined).then(async()=>{
@@ -717,8 +695,6 @@ export class PhysicalSynthClient {
             const p=frame.payload;if(p.length!==182||p[0]!==17||p[1]!==1||p[2]>31||p[3]>64||p[4]>1||p[5]>1||p[6]>1)throw Error('Invalid performance response.');
             const config=performanceFromWords(Array.from({length:56},(_,i)=>decodeU21(p.slice(14+i*3,17+i*3))));
             finish(undefined,{config,step:p[2],notes:p[3],running:!!p[4],limited:!!p[5],external:!!p[6],bpm10:decodeU14(p.slice(7,9)),skipped:decodeU21(p.slice(9,12)),full:decodeU14(p.slice(12,14))} as T);
-          } else if(operation>=36&&operation<=40&&frame.message===0x3e){
-            const p=frame.payload,signature=p.slice(8,13).reduce((a,b)=>a*128+b,0),peakUs=decodeU21(p.slice(13,16));if(p.length!==17||p[0]!==17||p[1]>5||p[2]<1||p[2]>18||p[3]<1||p[3]>18||p[4]<1||p[4]>18||p[5]<2||p[5]>5||p[6]>1||signature>0xffffffff||p[16]!==4)throw Error('Invalid voice-budget response.');finish(undefined,{phase:p[1],voices:p[2],candidate:p[3],ceiling:p[4],engine:p[5],qualified:!!p[6],reason:p[7],signature,peakUs,revision:p[16]} as T);
           } else if(operation>=30&&operation<=35&&frame.message===0x3d){
             const p=frame.payload,modern=p[1]===wavetableEngine&&p[8]===wavetableSchema;
             const size=9+p[7]*3,total=modern?decodeU14(p.slice(size,size+2)):undefined;

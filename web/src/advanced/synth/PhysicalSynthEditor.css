@@ -237,7 +237,6 @@
   .physical-workspace .spatial-panel { grid-column: auto; }
 }
 
-
 /* Keep the two character panels aligned as modes and routes change. */
 .physical-editor .material-panel { display: grid; grid-template-rows: 28px 24px 252px; align-content: start; row-gap: 4px; }
 .physical-editor .exciter-mode { width: 100%; max-width: 196px; margin: 0; box-sizing: border-box; }
@@ -421,8 +420,6 @@
 .physical-editor .knob-rings{overflow:hidden;}
 
 .engine-side{min-width:0;display:grid;gap:16px}.engine-side .fx-rack{position:static}.native-source-editor .native-source>label{display:block;margin:10px 0}.native-source-editor select{max-width:100%}.native-source-editor .knob-bank{grid-template-columns:repeat(2,minmax(0,1fr))}
-
-.voice-budget{display:flex;align-items:center;flex-wrap:wrap;gap:12px;padding:12px;margin:12px 0;border:1px solid var(--border);border-radius:12px}.voice-budget>div{flex:1;min-width:220px}.voice-budget small{display:block;color:var(--text-soft);margin-top:5px}
 
 /* Physical Strings layout: character pads and string share two aligned rows. */
 .physical-editor .physical-workspace { grid-template-columns:minmax(0,1fr) 240px;gap:14px; }

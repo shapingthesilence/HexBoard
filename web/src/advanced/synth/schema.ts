@@ -2,7 +2,6 @@ import {modulationUsage,routeDepth,routeRange} from './modulationBudget.ts';
 import {Range,fromPhysical,lfoBank,rangeCount,readSource,validWord,wordDepth,wordRange} from './modulation.ts';
 import {pitchSettingDefaults,pitchSpringUpgrade,pitchWords,settingsRangeWords,springLegacyDirection,springRowDefaults,springUpgrade,validSettingsRanges} from './modSpring.ts';
 import {type MonoConfig,validateMono} from "./mono.ts";
-import {validVoiceBudget,type VoiceBudgetProfile} from "./voiceBudget.ts";
 export function releaseSeconds(value:number) { const v=value/65535; return v<=.8 ? .03+.7125*v : .6*Math.exp(14.978661*(v-.8)); }
 export function releaseDescription(value:number) { const t=releaseSeconds(value); return t<1 ? `${Math.round(t*1000)} ms` : `${t.toFixed(2)} s`; }
 export const physicalParameters = [
@@ -272,7 +271,7 @@ export function validBypassed(value:unknown):BypassedRoutes|undefined{
   const entries=Object.entries(value).filter(([key,depth])=>key.length<=24&&/^[a-z0-9:]+$/.test(key)&&typeof depth==='number'&&Number.isFinite(depth)&&depth!==0&&Number.isInteger(depth)&&wordRange(depth)>=0&&wordRange(depth)<rangeCount&&Math.abs(wordDepth(depth))<=65536).slice(0,512);
   return entries.length?Object.fromEntries(entries) as BypassedRoutes:undefined;
 }
-export interface PhysicalPreset { bypassed?:BypassedRoutes; mono?:MonoConfig; voiceBudget?:VoiceBudgetProfile; controllerRoutes?:number[]; format: "hexboard.physical.v26"; modulation:ModulationSources; tiltRoutes: number[]; effects: FxRack; sample:SampleExciter; name: string; parameters: number[]; routes: number[]; velocityEngine: PhysicalVelocityEngine }
+export interface PhysicalPreset { bypassed?:BypassedRoutes; mono?:MonoConfig; controllerRoutes?:number[]; format: "hexboard.physical.v26"; modulation:ModulationSources; tiltRoutes: number[]; effects: FxRack; sample:SampleExciter; name: string; parameters: number[]; routes: number[]; velocityEngine: PhysicalVelocityEngine }
 export const initialPreset: PhysicalPreset = {
   mono:{flags:0,glideMs:0},format: "hexboard.physical.v26", modulation:defaultModulation(), tiltRoutes: Array(66).fill(0), controllerRoutes:Array(66).fill(0), effects: defaultFx(), sample:defaultSample(), name: "Pressure Sweep", velocityEngine: 0,
   parameters: [56000, 9000, 36000, 30000, 24000, 12000, 14000, 43690, 0, 65535, 30000, 18000, 10000, 18000, 50000, 32768, 32768, 0, 32768, 22000, 16000],
@@ -348,7 +347,7 @@ export function physicalPresetFromUnknown(value: unknown): PhysicalPreset {
   if(p.controllerRoutes!==undefined&&(!validRoutes(p.controllerRoutes,66,i=>7+i%2)||[8,21,27,31].some(id=>(p.controllerRoutes as number[]).slice(id*2,id*2+2).some(Boolean))))throw Error("Invalid controller modulation routes.");
   const result:PhysicalPreset={mono:validateMono(p.mono),controllerRoutes:[...((p.controllerRoutes as number[]|undefined)??Array(66).fill(0))],format:"hexboard.physical.v26",sample:validateSample({...validateSample(p.sample),direct:p.parameters[32]}),modulation:validateModulation(modulation),tiltRoutes:[...(p.tiltRoutes as number[])],effects:validateFx(effects),name:p.name.trim(),parameters:[...p.parameters],routes:[...p.routes],velocityEngine:p.velocityEngine as PhysicalVelocityEngine};
   const bypassed=validBypassed((p as {bypassed?:unknown}).bypassed);if(bypassed)result.bypassed=bypassed;
-  const voiceBudget=validVoiceBudget(result,p.voiceBudget);return voiceBudget?{...result,voiceBudget}:result;
+  return result;
 }
 
 /** What one of a sound's connections reads: levels are the two LFOs' delays and fades so far. */

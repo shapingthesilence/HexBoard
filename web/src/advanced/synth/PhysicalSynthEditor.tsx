@@ -19,8 +19,6 @@ import {ControllerControls} from "./ControllerControls.tsx";
 import {routeDepth,routeRange} from "./modulationBudget.ts";
 import {depthWord,fromPhysical,keptRange,swings} from "./modulation.ts";
 import {PerformanceRow} from './PerformanceRow.tsx';
-import {validVoiceBudget,presetFingerprint} from "./voiceBudget.ts";
-import {VoiceBudgetEditor} from "./VoiceBudgetEditor.tsx";
 import type {SynthProgress as Progress} from './progress.ts';
 import { useEffect, useId, useMemo, useRef, useState, type CSSProperties } from "react";
 import type { MidiTransport } from "../../midi/types.ts";
@@ -109,7 +107,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     if (!client) return () => { alive.current = false; };
     void client.read().then(state => {
       if (disposed) return;
-      lastState = state.state; setDevice(state); if (!retainedDraft.current){const next={...state.preset,name};resetPreset(next.voiceBudget?{...next,voiceBudget:{...next.voiceBudget,fingerprint:presetFingerprint(next)}}:next);}
+      lastState = state.state; setDevice(state); if (!retainedDraft.current)resetPreset({...state.preset,name});
       setBend(state.bend); setReady(true); setFailed(false);
       setMessage(retainedDraft.current ? "Draft retained. Preview draft to hear it, or load Pressure Sweep for the new pressure mapping." : "Connected. Play a key to see pressure move the pickup.");
     }).catch(error => { if (!disposed) fail(error); }).finally(() => { statusPolling = false; });
@@ -284,7 +282,6 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   };
   const budget=dspUsage(preset);
   useBudgetNoticeExpiry(message,budget.units,budgetAlerts,()=>{setMessage('');setFailed(false);});
-  const tested=validVoiceBudget(preset,preset.voiceBudget);
   const previewTarget=budgetTarget??budgetFocus;
   const budgetProjection=fxPreview?dspUsage({...preset,effects:fxPreview}):budgetSource===undefined&&previewTarget!==undefined?dspUsage(tool==="modulate"?routePatch(preset,previewTarget,source,1):parameterPatch(preset,previewTarget,preset.parameters[previewTarget]||65535)):undefined;
   const performanceGated=(id:number)=>[26,28,29].includes(id)&&preset.parameters[id]===0&&!Array.from({length:physicalSources.length},(_,source)=>routeDepth(preset,id,source)).some(Boolean)&&!dspAllows(preset,parameterPatch(preset,id,65535));
@@ -356,8 +353,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
         onSelect={lock => { if(dragged())return; if(sourceClickTool(tool==="modulate"&&source===i,lock)==="value"){setTool("value");setLocked(false);setSourceEditor(undefined);setBlockedTip(undefined);return;} setSource(i); setLocked(lock||(locked&&tool==="modulate")); setTool("modulate"); setSourceEditor(v=>v===i?v:undefined); }}
         onEditor={(i>=3&&i<7)||i===springSource?() => { setSourceEditor(v=>v===i?undefined:i); }:undefined}/>)}
       hint={tool === "modulate" ? `${physicalSources[source]}${locked?" locked":""} → drag knobs${source >= 3 && source<5 ? " · neutral uses the base value; negative depth reverses":""} · ${locked?"click it again or Esc to finish":"Shift-click to lock"}` : `Drag knobs · drag a source onto a knob · ⌥/Alt-drag adds ${sourceShortNames[source]} · drag a route ring or chip for depth`}
-      budget={<><ModulationBudget flash={budgetAlerts} mono={!!((preset.mono?.flags??0)&3)} label="DSP budget" capacity={dspCapacity} testedUs={tested?.peakUs} used={budget.units} connections={budget.connections} projected={budgetProjection?.units} contribution={budgetSource!==undefined?dspSourceContribution(preset,budgetSource):undefined}/>
-        {advanced&&<VoiceBudgetEditor dsp preset={namedPreset} busy={busy} testing={busy&&/voic/.test(progress?.label??operationLabel)} connected={!!client&&ready} onCancel={()=>void client?.cancelVoiceTest().catch(fail)} onInvalidate={()=>{replacePreset(p=>({...p,voiceBudget:undefined}));if(client&&ready)void client.resetVoiceBudget().catch(fail);}} onTest={()=>{replacePreset(p=>({...p,voiceBudget:undefined}));edits.current.clear();clearTimeout(fxTimer.current);void operation(async()=>{const value=await client!.testVoiceLimit({...preset,name});replacePreset(value);return client!.status();},"Testing voice limit…");}}/>}</>}>
+      budget={<ModulationBudget flash={budgetAlerts} mono={!!((preset.mono?.flags??0)&3)} label="DSP budget" capacity={dspCapacity} used={budget.units} connections={budget.connections} projected={budgetProjection?.units} contribution={budgetSource!==undefined?dspSourceContribution(preset,budgetSource):undefined}/>}>
     {sourceEditor!==undefined && (sourceEditor<7||sourceEditor===springSource||secondEditor) && <ModSourceEditor
       source={secondEditor?sourceEditor-5:sourceEditor} title={sourceEditor===5||sourceEditor===10?`Envelope ${secondEditor?2:1}`:sourceEditor===6||sourceEditor===11?`LFO ${secondEditor?2:1}`:undefined}
       settings={sourceSettings} onChange={editSourceSetting}

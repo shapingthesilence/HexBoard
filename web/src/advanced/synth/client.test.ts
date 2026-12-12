@@ -34,7 +34,6 @@ class Transport implements MidiTransport {
     if(frame.payload[1]>=46&&frame.payload[1]<=51){queueMicrotask(()=>this.listeners.forEach(l=>l(Uint8Array.from(encodeDefaultPresetSyncFrame(0x35,frame.transactionId,[17,this.state,...payload().slice(2)])))));return;}
     if(frame.payload[1]===52){const values=frame.payload.length===11?frame.payload.slice(2):[1,2,0,...encodeU21(0),...encodeU21(4095)];const reply=[17,...values,...encodeU21(1000),...encodeU21(2000),1,0,1,...encodeU21(32768),...encodeU21(0)];queueMicrotask(()=>this.listeners.forEach(l=>l(Uint8Array.from(encodeDefaultPresetSyncFrame(0x40,frame.transactionId,reply)))));return;}
     if(frame.payload[1]>=53&&frame.payload[1]<=55){const reply=[17,...(frame.payload[1]===53?frame.payload.slice(2):Array(66).fill(65536).flatMap(encodeU21))];queueMicrotask(()=>this.listeners.forEach(l=>l(Uint8Array.from(encodeDefaultPresetSyncFrame(0x41,frame.transactionId,reply)))));return;}
-    if(frame.payload[1]===37){const reply=[17,0,8,8,8,2,0,0,0,0,0,0,0,...encodeU21(0),4];queueMicrotask(()=>this.listeners.forEach(l=>l(Uint8Array.from(encodeDefaultPresetSyncFrame(0x3e,frame.transactionId,reply)))));return;}
     if(frame.payload[1]===61||frame.payload[1]===62){queueMicrotask(()=>this.listeners.forEach(l=>l(Uint8Array.from(encodeDefaultPresetSyncFrame(0x45,frame.transactionId,[17])))));return;}
     if((frame.payload[1]===57||frame.payload[1]===58)&&this.catalogReplies){const reply=this.catalogReplies.shift()!;queueMicrotask(()=>this.listeners.forEach(l=>l(Uint8Array.from(encodeDefaultPresetSyncFrame(0x43,frame.transactionId,reply)))));return;}
     if(frame.payload[1]===57||frame.payload[1]===58){const phase=frame.payload[1]===58?1:2,reply=[17,2,phase,0,0,0,phase===1?0:2,phase===1?0:100,0,0,0,0,phase===1?0:1,...encodeU21(phase===1?0:100),...encodeU21(phase===1?0:400),2,0,...encodeU14(3072),32,...encodeU21(8000)];queueMicrotask(()=>this.listeners.forEach(l=>l(Uint8Array.from(encodeDefaultPresetSyncFrame(0x43,frame.transactionId,reply)))));return;}
@@ -385,8 +384,6 @@ it('clears an old full graph before a valid replacement even in a fresh client',
 });
 
 it('reads device-owned pedal / joystick values without writing hardware settings',async()=>{const t=new Transport(),c=new PhysicalSynthClient(t);try{const state=await c.controls();expect(state.expression).toBeCloseTo(.5,4);expect(state.modulation).toBe(-1);expect(t.sent.map(decodePresetSyncFrame).filter(f=>f.payload[1]===52).every(f=>f.payload.length===2)).toBe(true);await c.controllerRoute(22,1,40000);expect(t.sent.map(decodePresetSyncFrame).some(f=>f.payload[1]===54&&f.payload[2]===22&&f.payload[3]===1)).toBe(true);}finally{c.close();}});
-
-it("accepts the current DSP qualification revision from the board",async()=>{const transport=new Transport(),client=new PhysicalSynthClient(transport);expect((await client.voiceBudget()).revision).toBe(4);client.close();});
 
 it('explicitly clears a previous device sample even with a fresh browser client',async()=>{const t=new Transport(),c=new PhysicalSynthClient(t);t.state=0;try{await c.apply(initialPreset);const sent=t.sent.map(decodePresetSyncFrame);expect(sent.some(f=>f.payload[1]===21&&f.payload.slice(2,5).every(v=>v===0))).toBe(true);expect(sent.some(f=>f.payload[1]===23)).toBe(true);}finally{c.close();}});
 

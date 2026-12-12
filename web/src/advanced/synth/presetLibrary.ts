@@ -107,12 +107,11 @@ export function browserSaveTarget(rows:LibraryPreset[],engine:number,linked:stri
 }
 /** A short fingerprint of everything a save would store. Two sounds with the
  * same fingerprint save identically, so it tells whether the sound in the
- * editor still matches what was last saved or loaded. A tested voice limit is
- * left out: it is measured, not edited. */
+ * editor still matches what was last saved or loaded. */
 export function soundSignature(value:unknown):string|undefined{
  let text:string;
  // An attack counts by identity, whether the sound holds its audio or not.
- try{const p=storedPreset(value);text=JSON.stringify({...(isWavetablePreset(p)?wavetableReferences(p):p),voiceBudget:undefined});}catch{return undefined;}
+ try{const p=storedPreset(value);text=JSON.stringify(isWavetablePreset(p)?wavetableReferences(p):p);}catch{return undefined;}
  let hash=0x811c9dc5;
  for(let i=0;i<text.length;++i){hash^=text.charCodeAt(i);hash=Math.imul(hash,0x01000193);}
  return `${(hash>>>0).toString(36)}.${text.length.toString(36)}`;
