@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "16c1116-dirty",
+ "firmware": "0ab3173-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -50,7 +50,8 @@
   "SketchIdea",
   "SoundEdit",
   "DynamicJi",
-  "DynamicJiMotion"
+  "GlideMotion",
+  "PurityMotion"
  ],
  "flags": {
   "editing": 1,
@@ -869,8 +870,7 @@
        "do": "Flick down to Purity motion and open it.",
        "show": "flick down; flick down; flick down; flick down; flick right",
        "until": {
-        "page": "DynamicJiMotion",
-        "title": "Purity motion"
+        "page": "PurityMotion"
        },
        "hint": "",
        "then": ""
@@ -879,7 +879,7 @@
        "do": "Flick right on Joystick to edit it, flick down to give it a minus depth, then flick left. Pushing the stick up as you play now takes Purity away, from pure back to the tuning's own pitches.",
        "show": "flick right; flick down; flick left",
        "until": {
-        "page": "DynamicJiMotion",
+        "page": "PurityMotion",
         "label": "Joystick",
         "editing": "no"
        },
@@ -1228,9 +1228,21 @@
   },
   {
    "keys": [
-    "DynamicJiMotion"
+    "GlideMotion"
    ],
-   "text": "What moves Glide or Purity while you play, one row per source. At +100% a source's full reach adds the whole range: a second of glide, or all of Purity. At a minus depth it takes away. Below the rows is the value now.",
+   "text": "What moves Glide while you play, one row per source. At +100% a source's full reach adds a second of glide. At a minus depth it shortens the glide. Below the rows is the glide now.",
+   "rows": {
+    "Joystick": "Pushing the stick up or down as you play.",
+    "X tilt": "Tilting the board left or right.",
+    "Y tilt": "Tilting the board toward you or away.",
+    "Expression": "An expression pedal. With no expression pedal set up it reads as fully forward, so its depth always applies."
+   }
+  },
+  {
+   "keys": [
+    "PurityMotion"
+   ],
+   "text": "What moves Purity while you play, one row per source. At +100% a source's full reach adds all of Purity. At a minus depth it takes Purity away. Below the rows is Purity now.",
    "rows": {
     "Joystick": "Pushing the stick up or down as you play.",
     "X tilt": "Tilting the board left or right.",
@@ -1919,7 +1931,7 @@
     {
      "label": "Glide motion",
      "value": "Off",
-     "opens": "DynamicJiMotion"
+     "opens": "GlideMotion"
     },
     {
      "label": "Purity",
@@ -1929,7 +1941,7 @@
     {
      "label": "Purity motion",
      "value": "Off",
-     "opens": "DynamicJiMotion"
+     "opens": "PurityMotion"
     },
     {
      "label": "Drift",
@@ -1988,10 +2000,39 @@
    ]
   },
   {
-   "key": "DynamicJiMotion",
-   "page": "DynamicJiMotion",
+   "key": "GlideMotion",
+   "page": "GlideMotion",
    "title": "Glide motion",
    "path": "hold; push tuning; flick right; flick down; flick right; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "Joystick",
+     "value": "Off",
+     "kind": "value"
+    },
+    {
+     "label": "X tilt",
+     "value": "Off",
+     "kind": "value"
+    },
+    {
+     "label": "Y tilt",
+     "value": "Off",
+     "kind": "value"
+    },
+    {
+     "label": "Expression",
+     "value": "Off",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "PurityMotion",
+   "page": "PurityMotion",
+   "title": "Purity motion",
+   "path": "hold; push tuning; flick right; flick down; flick right; flick down; flick down; flick down; flick down; flick right",
    "rows": [
     {
      "label": "Joystick",
