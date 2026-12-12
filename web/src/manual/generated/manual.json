@@ -1,7 +1,7 @@
 {
  "format": 1,
- "firmware": "c6db89e-dirty",
- "fingerprint": "5c9842af98ae7473",
+ "firmware": "fe9fcb9-dirty",
+ "fingerprint": "e57d2c169e35dc81",
  "sectors": [
   "synth",
   "tuning",
@@ -561,7 +561,7 @@
      "title": "Shortcuts on the keys",
      "start": "hold; push synth; flick down; flick right",
      "begin": "Open the sound editor.",
-     "text": "While the editor is on screen, sixteen keys light up as shortcuts. The **flower** at the top left of the keys holds the six parts around a white centre: the upper-right key is Wave, then clockwise Mixer, Filter, Amp, FX and Motion. The centre opens the sound menu. The **top row** is a fader for the row you are on: each key sets an eighth of its range. These keys play no notes while the editor is on screen, and the stick still does everything they do. Turn them off with **Key controls** in the sound menu.",
+     "text": "While the editor is on screen, sixteen keys light up as shortcuts. The **flower** at the top left of the keys holds the six parts around a white centre: the upper-right key is Wave, then clockwise Mixer, Filter, Amp, FX and Motion. With a layout that turns the board, the parts move around the flower to match the hexagon on the screen. The centre opens the sound menu. The **top row** is a fader for the row you are on: each key sets an eighth of its range. These keys play no notes while the editor is on screen, and the stick still does everything they do. Turn them off with **Key controls** in the sound menu.",
      "steps": [
       {
        "do": "Press the upper-right key of the flower to jump to Wave.",
@@ -888,7 +888,7 @@
      "text": "Some layouts are played with the board turned on its side. A small turning arrow beside a layout shows which way to turn the board for it. The screen stays as it is while you look through the list. When you choose one, the screen shows how to turn the board, then turns itself to match. The stick turns with it, so up on the stick is up on the screen.",
      "steps": [
       {
-       "do": "Flick down to Harmonic Table. The arrow beside it says to turn the board a quarter turn anticlockwise.",
+       "do": "Flick down to Harmonic Table. The arrow beside it says to turn the board a quarter turn clockwise.",
        "show": "flick down; wait 300",
        "until": {
         "title": "Layout",
@@ -1841,7 +1841,7 @@
     "Undo": "Steps back one gesture at a time.",
     "Surprise me": "Nudges the sound in a new direction. One Undo brings it back.",
     "Save sound": "Saves the sound as a preset.",
-    "Key controls": "Lights sixteen keys as editor shortcuts while the editor is on screen: a flower of seven at the top left (the six parts around the sound menu) and the top row as a fader for the row in focus. On until you turn it off.",
+    "Key controls": "Lights sixteen keys as editor shortcuts while the editor is on screen: a flower of seven at the top left (the six parts around the sound menu, arranged as on the screen however the board is turned) and the top row as a fader for the row in focus. On until you turn it off.",
     "Start fresh": "Returns every setting to a plain starting sound, keeping the table. One Undo brings it back.",
     "Close editor": "Ends editing and returns to Synth."
    }
