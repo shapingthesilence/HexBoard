@@ -1,7 +1,6 @@
 {
  "format": 1,
- "firmware": "c24576b",
- "fingerprint": "c412f86ae59e9c3e",
+ "firmware": "16c1116-dirty",
  "sectors": [
   "synth",
   "tuning",

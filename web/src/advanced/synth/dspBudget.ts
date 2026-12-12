@@ -1,34 +1,82 @@
-import {pitchTarget,pitchWords,routeInSettings,settingsRangePatch,settingsRouteWord,springWord} from './modSpring.ts';
-import {fxRoutingUsage} from './fxRouting.ts';
+import {fxBypassed,fxRouteCount,fxSourceCount,fxSourceIds,type FxRack,type PhysicalPreset} from './schema.ts';
+import {pitchTarget} from './modSpring.ts';
 import {monoEnabled} from './mono.ts';
-import {modulationUsage,physicalSourceCount,physicalTargetCount,routeDepth,routeRange} from './modulationBudget.ts';
-import {depthWord} from './modulation.ts';
-import {fxBypassed,fxRouteCount,fxSourceCount,fxSourceIds,type PhysicalPreset,type FxRack} from './schema.ts';
-export const dspCapacity=2873,dspDeadline=2902;
-export const effectDspCost=(id:number)=>id===1?60:id===2?220:id===3?40:id===4?200:id===5?200:id===6?86:id===7?70:id===8?60:0;
-export function dspUsage(p:PhysicalPreset){
- const mono=monoEnabled(p),routing=modulationUsage(p),fx=fxRoutingUsage(p.effects),bow=p.parameters[21]>32767;
- const enabled=(id:number)=>p.parameters[id]>0||Array.from({length:physicalSourceCount},(_,s)=>routeDepth(p,id,s)).some(Boolean);
- // A source moving Pitch retunes the string as it plays.
- const pitchRouted=[...p.modulation.settings.slice(pitchWords.routes,pitchWords.spring),...p.modulation.settings.slice(pitchWords.secondPitch,pitchWords.ranges)].some(v=>v!==32768);
- // Effects switched off (their bypass bit) run nothing.
- const rack=p.effects.order.reduce((sum,id)=>sum+(id&&fxBypassed(p.effects,id)?0:effectDspCost(id)),(p.effects.values[4][0]>0?80:0)+fx.cost);
- const units=(pitchRouted?(mono?65:200):0)+(mono?650:1250)+rack+(mono?1:3)*routing.units+(bow?(mono?100:350):p.sample.enabled&&p.sample.frames.length?(mono?200:730)+(p.sample.loop?.mode?40:0):0)+(enabled(26)?(mono?40:150):0)+(!bow&&enabled(29)?(mono?55:200):0)+(enabled(28)?(mono?20:60):0)+(p.parameters[8]>0?(mono?25:70):0);
- return {...routing,connections:routing.connections+fx.connections,targetsValid:routing.targetsValid&&fx.valid,units,modulationUnits:routing.units,fits:units<=dspCapacity&&routing.targetsValid&&fx.valid};
+import {physicalSourceCount,physicalTargetCount,routeDepth,routePatch} from './physicalRoutes.ts';
+import {attackEncoding,AttackEncoding} from './wavetableAttack.ts';
+import {P,Warp,openResonance,option,rackConnection,routeActive,sourceCount,unusedModifier,type WavetablePatch} from './wavetableSchema.ts';
+// What a sound costs to play: microseconds of an audio block's 2,902 µs, at the
+// worst moment, for eight held voices and two releasing tails. Each thing a
+// player can switch on has one price. The board checks edits with the same
+// prices (Advanced src/synth/dsp_budget.h), and its dsp_budget suite prices the
+// same sounds with both, so change them together.
+export const dspLimitUs=2873;
+/** Whether an edit fits, or at least makes an over-budget sound no dearer. */
+export const dspAccepts=(before:number,after:number)=>after<=dspLimitUs||after<=before;
+
+// Distortion, Reverb, Delay, Chorus, Filter, Ensemble, EQ, Crusher.
+const effectUs=[0,60,220,40,200,200,86,70,60],rackConnectionUs=3;
+export const rackCost=(rack:FxRack)=>rack.order.reduce((us,id)=>us+(id&&fxBypassed(rack,id)?0:effectUs[id]),0)+rackConnectionUs*(rack.routes??[]).filter(Boolean).length;
+
+export type WavetableStage='oscillator'|'osc2'|'warp'|'unison'|'layers'|'sub'|'resonator'|'drive'|'filter'|'amp'|'fx'|'output';
+export interface WavetableCost {us:number;stages:Record<WavetableStage,number>;fits:boolean}
+const moved=(p:WavetablePatch,id:number)=>p.routes.some(r=>routeActive(r)&&r.destination===id);
+export const wavetableAmountActive=(p:WavetablePatch,id:number)=>p.parameters[id]>0||moved(p,id);
+/** True when the filter is skipped: switched off, or an open low-pass with no resonance or movement. */
+export const filterOpen=(p:WavetablePatch)=>option(P.FilterBypass,p.parameters[P.FilterBypass])===1||option(P.FilterMode,p.parameters[P.FilterMode])===0&&p.parameters[P.Cutoff]>=65470&&p.parameters[P.Resonance]<openResonance&&
+  p.parameters[P.KeyTrack]===0&&p.parameters[P.FilterStereo]===32768&&![P.Cutoff,P.Resonance,P.KeyTrack,P.FilterStereo].some(id=>moved(p,id));
+export function wavetableCost(p:WavetablePatch&{effects?:FxRack}):WavetableCost {
+  const choice=(id:number)=>option(id,p.parameters[id]),on=(id:number)=>wavetableAmountActive(p,id);
+  const copies=choice(P.Unison)+1,warp=choice(P.WarpMode);
+  // Each copy blends two spectral levels unless the table plays fully bright.
+  const copy=p.parameters[P.Brightness]<65470||moved(p,P.Brightness)||warp?275:175;
+  const stereoAttack=choice(P.TransientShape)===3&&attackEncoding(p.parameters[P.AttackFrames])===AttackEncoding.Stereo32;
+  // Routes and their modifiers, and a little more for one read through a drawn curve.
+  const route=(us:number,r:{curve?:number})=>us+(r.curve?10:6);
+  const modifiers=p.modifiers.filter(m=>m.source!==sourceCount&&m.depth!==0&&(m.route<rackConnection?routeActive(p.routes[m.route]):!!p.effects?.routes?.[m.route-rackConnection]));
+  const stages:Record<WavetableStage,number>={
+    oscillator:400+copy,
+    unison:(copies-1)*copy,
+    warp:!warp?0:warp===Warp.Sync||warp===Warp.Pwm?80+40*copies:15+32*copies,
+    osc2:on(P.Osc2Level)||on(P.PhaseMod)?(choice(P.Osc2Shape)===5?225:85)+(on(P.PhaseMod)?95:0):0,
+    sub:on(P.Sub)?[30,30,80,45][choice(P.SubShape)]:0,  // Sine, triangle, square, saw.
+    layers:(on(P.Noise)?20:0)+(on(P.Transient)?stereoAttack?140:75:0),
+    resonator:on(P.ResonatorMix)&&choice(P.Resonator)?choice(P.BodyMotion)===2?890:530:0,
+    filter:filterOpen(p)?0:(choice(P.FilterMode)>=3?210:85)+(p.parameters[P.FilterStereo]!==32768||moved(p,P.FilterStereo)?25:0),
+    drive:[0,240,240,290,290][choice(P.DriveMode)],
+    amp:modifiers.reduce(route,p.routes.filter(routeActive).reduce(route,0)),
+    fx:p.effects?rackCost(p.effects):0,
+    output:0
+  };
+  const us=Object.values(stages).reduce((a,b)=>a+b,0);
+  return {us,stages,fits:us<=dspLimitUs};
 }
-export function dspAllows(before:PhysicalPreset,after:PhysicalPreset){const a=dspUsage(before),b=dspUsage(after);return b.fits||(b.targetsValid&&b.units<=a.units);}
-/** The sound with one connection at a depth. Its range stays as it was unless one is given; one that is removed leaves none behind. */
-export function routePatch(p:PhysicalPreset,id:number,source:number,depth:number,range=routeRange(p,id,source)):PhysicalPreset{
- const word=depthWord(depth,range),put=(values:number[],at:number)=>values.map((v,i)=>i===at?word:v);
- if(routeInSettings(id,source)){
-  const settings=p.modulation.settings.map((v,i)=>i===settingsRouteWord(id,source)?springWord(depth):v),ranged=settingsRangePatch(settings,id,source,depth?range:0);
-  if(ranged)settings[ranged.word]=ranged.value;
-  return {...p,modulation:{...p.modulation,settings}};
- }
- return source<3?{...p,routes:put(p.routes,id*3+source)}:source<5?{...p,tiltRoutes:put(p.tiltRoutes,id*2+source-3)}:source<7?{...p,modulation:{...p.modulation,routes:put(p.modulation.routes,id*2+source-5)}}
-  :{...p,controllerRoutes:put(p.controllerRoutes??Array(66).fill(0),id*2+source-7)};
+/** Share of the estimate attributable to one modulation source's routes. */
+export function wavetableSourceCost(p:WavetablePatch&{effects?:FxRack},source:number){
+  const without={...p,routes:p.routes.map(r=>r.source===source?{source:sourceCount,destination:0,depth:0}:r),modifiers:p.modifiers.map(m=>m.source===source?unusedModifier():m)};
+  return wavetableCost(p).us-wavetableCost(without).us;
 }
-export function dspRouteAllows(p:PhysicalPreset,id:number,source:number,value=2){return dspAllows(p,routePatch(p,id,source,value));}
-export function dspSourceContribution(p:PhysicalPreset,source:number){let next=p;for(let id=0;id<physicalTargetCount;++id)if(routeDepth(next,id,source))next=routePatch(next,id,source,0);const s=fxSourceIds.indexOf(source);if(s>=0)next={...next,effects:{...next.effects,routes:(next.effects.routes??Array(fxRouteCount).fill(0)).map((v,i)=>i%fxSourceCount===s?0:v)}};return dspUsage(p).units-dspUsage(next).units;}
-export const parameterPatch=(p:PhysicalPreset,id:number,value:number):PhysicalPreset=>id===pitchTarget?({...p,modulation:{...p.modulation,settings:p.modulation.settings.map((v,i)=>i===pitchWords.pitch?value:v)}}):({...p,parameters:p.parameters.map((v,i)=>i===id?value:v)});
-export const rackPatch=(p:PhysicalPreset,effects:FxRack):PhysicalPreset=>({...p,effects});
+
+export function physicalCost(p:PhysicalPreset){
+  const mono=monoEnabled(p),price=(poly:number,one:number)=>mono?one:poly,v=p.parameters,bow=v[21]>32767;
+  const moves=Array.from({length:physicalTargetCount},(_,id)=>Array.from({length:physicalSourceCount},(_,s)=>routeDepth(p,id,s)).filter(Boolean).length);
+  const on=(id:number)=>v[id]>0||moves[id]>0;
+  let us=price(1250,650)+(p.effects.values[4][0]?80:0);  // The shared Body.
+  if(bow)us+=price(350,100);
+  else if(p.sample.enabled&&p.sample.frames.length)us+=price(770,200);
+  if(on(26))us+=price(150,40);          // Drive.
+  if(on(29)&&!bow)us+=price(200,55);    // Pin.
+  if(on(28))us+=price(60,20);           // Irregularity.
+  if(v[8])us+=price(70,25);             // Contact mode.
+  // Each control something moves, and each connection to it; Pitch retunes the string.
+  moves.forEach((n,id)=>{if(n)us+=(id===pitchTarget?price(200,65):price(16,5))+price(3,1)*n;});
+  us+=rackCost(p.effects);
+  return {us,connections:moves.reduce((a,b)=>a+b,0)+(p.effects.routes??[]).filter(Boolean).length,fits:us<=dspLimitUs};
+}
+export const dspAllows=(before:PhysicalPreset,after:PhysicalPreset)=>dspAccepts(physicalCost(before).us,physicalCost(after).us);
+export const dspRouteAllows=(p:PhysicalPreset,id:number,source:number,value=2)=>dspAllows(p,routePatch(p,id,source,value));
+export function dspSourceContribution(p:PhysicalPreset,source:number){
+  let next=p;for(let id=0;id<physicalTargetCount;++id)if(routeDepth(next,id,source))next=routePatch(next,id,source,0);
+  const s=fxSourceIds.indexOf(source);
+  if(s>=0)next={...next,effects:{...next.effects,routes:(next.effects.routes??Array(fxRouteCount).fill(0)).map((v,i)=>i%fxSourceCount===s?0:v)}};
+  return physicalCost(p).us-physicalCost(next).us;
+}

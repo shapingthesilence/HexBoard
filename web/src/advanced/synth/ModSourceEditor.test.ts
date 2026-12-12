@@ -2,7 +2,7 @@ import {describe,it,expect} from 'vitest';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
 import {ModSourceEditor,envelopePoints,lfoWave,lfoPicturePath,lfoPictureCaption,lfoStart} from './ModSourceEditor.tsx';
-import {modulationRouteCount,canAssignModulation,defaultModulation,validateModulation,physicalPresetFromUnknown,initialPreset,effectiveParameters} from './schema.ts';
+import {modulationRouteCount,defaultModulation,validateModulation,physicalPresetFromUnknown,initialPreset,effectiveParameters} from './schema.ts';
 import {decodeModulation} from './client.ts';
 import {encodeU21} from '../../protocol/index.ts';
 describe('Editable envelope and LFO sources',()=>{
@@ -18,7 +18,7 @@ describe('Editable envelope and LFO sources',()=>{
   });
   it('shares generated capacity instead of imposing four routes per source',()=>{
     const m=defaultModulation();for(const id of [0,1,5,7,14])m.routes[id*2]=1000;
-    expect(modulationRouteCount(m.routes,0)).toBe(5);expect(canAssignModulation(m.routes,16,0)).toBe(true);expect(validateModulation(m)).toEqual(m);
+    expect(modulationRouteCount(m.routes,0)).toBe(5);expect(validateModulation(m)).toEqual(m);
   });
   it('draws one LFO cycle, from the phase setting, and says how long it lasts',()=>{
     const ys=(path:string)=>path.split(' ').map(point=>Number(point.split(',')[1]));

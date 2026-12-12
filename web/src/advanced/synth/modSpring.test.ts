@@ -1,8 +1,8 @@
 import {describe,it,expect} from 'vitest';
 import {ModSpringPreview,pitchSpringUpgrade,pitchTarget,pitchWords,springHolds,springPatch,springResponse,springReturn,springRise,springSettings,springSource,type SpringSettings} from './modSpring.ts';
 import {defaultFx,initialPreset,physicalPresetFromUnknown,validateFx,validateModulation} from './schema.ts';
-import {dspUsage,routePatch,dspAllows,parameterPatch} from './dspBudget.ts';
-import {routeDepth} from './modulationBudget.ts';
+import {physicalCost,dspAllows} from './dspBudget.ts';
+import {parameterPatch,routeDepth,routePatch} from './physicalRoutes.ts';
 import {canAssignTarget} from './targetModulation.ts';
 const spring=(edit:Partial<SpringSettings>={}):SpringSettings=>({...springSettings(defaultFx()),...edit});
 /** Press at 100 ms into a held note, sampling every 12 ms. */
@@ -22,14 +22,14 @@ describe('Mod Spring',()=>{
  it('gives Physical Strings a Pitch word, ten Pitch routes and 33 spring routes',()=>{const s=initialPreset.modulation.settings;expect(s).toHaveLength(158);expect(s.slice(18,62)).toEqual(Array(44).fill(32768));
   expect(()=>validateModulation({...initialPreset.modulation,settings:s.map((v,i)=>i===pitchWords.spring+8?40000:v)})).toThrow();
   expect(validateModulation({...initialPreset.modulation,settings:s.map((v,i)=>i===pitchWords.spring+2?40000:v)}).settings[pitchWords.spring+2]).toBe(40000);});
- it('counts Pitch and spring routes in the same budget and supports more than four sources',()=>{let p=structuredClone(initialPreset);const before=dspUsage(p);
-  p=routePatch(p,pitchTarget,8,32768);expect(Math.abs(routeDepth(p,pitchTarget,8)-32768)).toBeLessThanOrEqual(2);expect(dspUsage(p).connections).toBe(before.connections+1);expect(dspUsage(p).units).toBeGreaterThan(before.units+190);
+ it('counts Pitch and spring routes in the same budget and supports more than four sources',()=>{let p=structuredClone(initialPreset);const before=physicalCost(p);
+  p=routePatch(p,pitchTarget,8,32768);expect(Math.abs(routeDepth(p,pitchTarget,8)-32768)).toBeLessThanOrEqual(2);expect(physicalCost(p).connections).toBe(before.connections+1);expect(physicalCost(p).us).toBeGreaterThan(before.us+190);
   for(const s of [3,4,6])p=routePatch(p,pitchTarget,s,32768);expect(canAssignTarget(p,pitchTarget,springSource)).toBe(true);expect(dspAllows(p,routePatch(p,pitchTarget,springSource,32768))).toBe(true);p=routePatch(p,pitchTarget,8,0);expect(routeDepth(p,pitchTarget,8)).toBe(0);
   // The Pitch knob alone, and the spring's own response, cost nothing.
-  expect(dspUsage(parameterPatch(structuredClone(initialPreset),pitchTarget,50000)).units).toBe(before.units);
+  expect(physicalCost(parameterPatch(structuredClone(initialPreset),pitchTarget,50000)).us).toBe(before.us);
   // Mod Spring onto a parameter is one more connection, stored in the settings block.
   const routed=routePatch(structuredClone(initialPreset),2,springSource,-20000);expect(routed.modulation.settings[pitchWords.spring+2]).toBeLessThan(32768);expect(Math.abs(routeDepth(routed,2,springSource)+20000)).toBeLessThanOrEqual(2);
-  expect(dspUsage(routed).connections).toBe(before.connections+1);expect(physicalPresetFromUnknown(routed).modulation.settings).toEqual(routed.modulation.settings);});
+  expect(physicalCost(routed).connections).toBe(before.connections+1);expect(physicalPresetFromUnknown(routed).modulation.settings).toEqual(routed.modulation.settings);});
  it('eases into a press, settles, and reverses when the key eases off',()=>{const trace=press(spring()),peak=Math.max(...trace),at=trace.indexOf(peak);
   expect(peak).toBeGreaterThan(.9);expect(peak).toBeLessThan(1);expect(trace[8]).toBeLessThan(.35*peak);for(let i=9;i<=at;++i)expect(trace[i]).toBeGreaterThanOrEqual(trace[i-1]);
   expect(Math.abs(trace[trace.length-1])).toBeLessThan(.025);expect(Math.min(...trace)).toBeGreaterThanOrEqual(0);});

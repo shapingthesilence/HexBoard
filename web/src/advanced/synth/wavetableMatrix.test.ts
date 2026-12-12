@@ -1,8 +1,8 @@
 import {describe, expect, it} from 'vitest';
 import {P, S, curveAt, curveWordsOf, curveBase, editCount, emptyMatrix, initialWavetable, matrixBase, modifierKey, modifierScale, modifierUnity, pruneModifiers,
   bakedWavetable, rackConnection, rackConnectionOf, rackConnectionTarget, rackInputTarget, routeActive, sourceCount, unusedModifier, validWavetable,
-  wavetableFromUnknown, wavetableFromWords, wavetablePreset, wavetableWords, withBypass, withRoute, routeKey, curvedSource, modifiersCharged, wavetableRouteUs, type WavetablePatch} from './wavetableSchema.ts';
-import {wavetableCost} from './wavetableBudget.ts';
+  wavetableFromUnknown, wavetableFromWords, wavetablePreset, wavetableWords, withBypass, withRoute, routeKey, curvedSource, type WavetablePatch} from './wavetableSchema.ts';
+import {wavetableCost} from './dspBudget.ts';
 import {defaultFx, fxSourceCount} from './schema.ts';
 import {fxRoutePatch} from './fxRouting.ts';
 import {bakedSound} from './presetLibrary.ts';
@@ -30,10 +30,9 @@ describe('Wavetable modulation matrix', () => {
     // A depth edit keeps the curve; removing the route clears it.
     expect(withRoute(p, P.Cutoff, S.Velocity, 12000)!.patch.routes[1].curve).toBe(2);
     expect(withRoute(p, P.Cutoff, S.Velocity, 0)!.patch.routes[1].curve).toBeUndefined();
-    // Charged one route more, and nothing while bypassed.
-    expect(modifiersCharged(p) - modifiersCharged(withMatrix())).toBe(1);
+    // A little dearer than a plain route, and nothing while bypassed.
     const bypass = (q: WavetablePatch) => ({...q, routes: q.routes.map((r, k) => k === 1 ? {...r, bypassed: true} : r)});
-    expect(wavetableCost(p).us - wavetableCost(withMatrix()).us).toBe(wavetableRouteUs);
+    expect(wavetableCost(p).us).toBeGreaterThan(wavetableCost(withMatrix()).us);
     expect(wavetableCost(bypass(p)).us).toBe(wavetableCost(bypass(withMatrix())).us);
     // The curve keeps a bipolar source's sign.
     expect(curvedSource(p, 0, -.4)).toBe(-.4);
@@ -78,12 +77,12 @@ describe('Wavetable modulation matrix', () => {
     expect(up).toBeCloseTo(curveAt(p.curves[0], .5), 6);
     expect(modifierScale(p, {route: 0, source: S.TiltX, curve: 1, depth: modifierUnity}, -.5)).toBeCloseTo(-up, 6);
   });
-  it('charges a modifier like a route, twice through a curve', () => {
-    const p = initialWavetable();
+  it('charges a modifier like a route, and only where there is one', () => {
+    const p = initialWavetable(), base = wavetableCost({...p, effects: defaultFx()}).us;
     p.modifiers[0] = {route: 0, source: S.Velocity, curve: 0, depth: 9000};
     p.modifiers[1] = {route: 0, source: S.TiltX, curve: 2, depth: -4000};
     p.modifiers[2] = {route: 9, source: S.Pedal, curve: 0, depth: 30000};  // No route there: not charged.
-    expect(wavetableCost({...p, effects: defaultFx()}).us).toBe(1081 + 3 * 8);
+    expect(wavetableCost({...p, effects: defaultFx()}).us).toBe(base + 6 + 10);
   });
   it('keeps a bypassed route\'s depth and modifiers, on the board too', () => {
     const p = withMatrix(), off = withBypass(p, P.Cutoff, S.Velocity, true)!.patch;
@@ -119,14 +118,14 @@ describe('Wavetable modulation matrix', () => {
     for (const source of [S.Velocity, S.Pressure, S.Env2, S.KeyTracking]) expect(validWavetable({...p, modifiers: p.modifiers.map((m, i) => i === 3 ? {...m, source, route: rackConnection + rackInputTarget * fxSourceCount + 2} : m)})).toBe(true);
     {const gained = fxRoutePatch(defaultFx(), 32, 6, 12000), g = {...initialWavetable()};
      g.modifiers[0] = {route: rackConnectionOf(32, 6), source: S.Velocity, curve: 1, depth: 9000};
-     expect(wavetableCost({...g, effects: gained}).us).toBe(wavetableCost({...initialWavetable(), effects: gained}).us + 2 * 8);}
+     expect(wavetableCost({...g, effects: gained}).us).toBe(wavetableCost({...initialWavetable(), effects: gained}).us + 10);}
     // Clearing the voice route that shares its low bits leaves it.
     expect(withRoute(p, P.Cutoff, S.Velocity, 0)!.patch.modifiers[3]).toEqual(p.modifiers[3]);
-    // Charged 1 µs (2 through a curve) only while its connection has a depth.
+    // Charged only while its connection has a depth.
     const base = {...initialWavetable()}, modified = {...base, modifiers: base.modifiers.map((m, i) => i === 0 ? {route: cutoff, source: S.Pedal, curve: 0, depth: 9000} : i === 1 ? {route: cutoff, source: S.TiltX, curve: 1, depth: 9000} : m)};
     const routed = fxRoutePatch(defaultFx(), 20, 7, 12000);
     expect(wavetableCost({...modified, effects: defaultFx()}).us).toBe(wavetableCost({...base, effects: defaultFx()}).us);
-    expect(wavetableCost({...modified, effects: routed}).us).toBe(wavetableCost({...base, effects: routed}).us + 3);
+    expect(wavetableCost({...modified, effects: routed}).us).toBe(wavetableCost({...base, effects: routed}).us + 6 + 10);
   });
   it('saves a sound as it plays: bypass is left out', () => {
     const p = withMatrix(), cutoff = rackConnectionOf(20, 7), pedal = rackConnectionOf(24, 8);

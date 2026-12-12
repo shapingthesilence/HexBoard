@@ -1,10 +1,5 @@
 import {depthWord,fromPhysical,lfoBank,readSource,wordDepth,wordRange} from './modulation.ts';
 import {fxTargetIds,fxSourceIds,fxSourceCount,fxRouteCount,fxRow,fxShared,fxSharedRow,type FxRack} from './schema.ts';
-export function fxRoutingUsage(rack:FxRack){
- let cost=0,connections=0,valid=true;const routes=rack.routes??Array(fxRouteCount).fill(0);
- for(let t=0;t<fxTargetIds.length;++t){const count=routes.slice(t*fxSourceCount,(t+1)*fxSourceCount).filter(Boolean).length;connections+=count;cost+=count;if(count)cost+=[5,6].includes(fxTargetIds[t])?8:2;}
- return {cost,connections,valid};
-}
 /** A connection's depth word: its depth and its range (modulation.ts). */
 export function fxRouteWord(rack:FxRack,id:number,source:number){const t=fxTargetIds.indexOf(id),s=fxSourceIds.indexOf(source);return t<0||s<0?0:rack.routes?.[t*fxSourceCount+s]??0;}
 export const fxRouteDepth=(rack:FxRack,id:number,source:number)=>wordDepth(fxRouteWord(rack,id,source));

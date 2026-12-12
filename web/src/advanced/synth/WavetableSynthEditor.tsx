@@ -55,7 +55,7 @@ import {
   wavetableParameters, wavetablePreset, wavetableSourceColors, matrixBase, curveBase, modifierKey, rackConnectionOf, matrixCurvePresets, bakedWavetable, routeActive, routeInUse, withBypass, rackConnection, rackConnectionTarget, unusedModifier, type WavetableModifier, wavetableSourceShort, wavetableSourceIds, wavetableSources, withRoute, withSource, routeSwings, bipolarSource, pitchDepthSpan, sourceCount, type WavetablePreset,
   attackFadeText, attackGainText, attackGainWord,
 } from './wavetableSchema.ts';
-import {filterOpen, wavetableAmountActive, wavetableCapacityUs, wavetableCost, wavetableSourceCost, type WavetableStage} from './wavetableBudget.ts';
+import {filterOpen, wavetableAmountActive, dspLimitUs, wavetableCost, wavetableSourceCost, type WavetableStage} from './dspBudget.ts';
 import {DriveScope, FilterCurve, ResonatorPartials, SignalFlow, TableTerrain, UnisonField, WarpScope, type FlowPower} from './WavetableVisuals.tsx';
 import {EffectPower} from './FxRackEditor.tsx';
 import './PhysicalSynthEditor.css';
@@ -257,7 +257,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
     if (!onDevice) return;
     if (modeChanged) void loadOnDevice(next, false); else queue('mono', () => client!.monoSettings(mono));
   };
-  const canUse=(next:WavetablePreset)=>{const before=wavetableCost(preset).us,after=wavetableCost(next).us;if(after>wavetableCapacityUs&&after>before){notify('DSP budget full. Reduce voices or effects before adding this feature.');return false;}return true;};
+  const canUse=(next:WavetablePreset)=>{const before=wavetableCost(preset).us,after=wavetableCost(next).us;if(after>dspLimitUs&&after>before){notify('DSP budget full. Reduce voices or effects before adding this feature.');return false;}return true;};
   const setFields=(fields:Record<number,number>)=>{
     const custom=Object.keys(fields).some(id=>partialField(Number(id))>=0)||(fields[P.Resonator]!==undefined&&option(P.Resonator,fields[P.Resonator])===3);
     const base=custom?customBody(preset):preset,parameters=[...base.parameters];for(const [id,value] of Object.entries(fields))parameters[Number(id)]=value;
@@ -481,7 +481,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
   const busy = loading || Boolean(progress) || (!failed && device?.state === 'loading');
   const activity = failed ? undefined : progress ?? (loading ? {label: operationLabel} : undefined);
   const playing = onDevice && device?.state === 'playing';
-  const pct = (us: number) => Math.round(us / wavetableCapacityUs * 100);
+  const pct = (us: number) => Math.round(us / dspLimitUs * 100);
 
   /** A source reaches a knob when the parameter accepts it and the patch has DSP capacity. */
   const canDrop = (id: number, src: number) => {
@@ -626,7 +626,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
         onEditor={(i >= S.Env1 && i <= S.Lfo2) || i === S.TiltX || i === S.TiltY || i === S.Spring ? () => { setSourceEditor(v => v === i ? undefined : i); } : undefined}/>)}
       tools={<button type="button" className="matrix-open" aria-pressed={matrixOpen} disabled={busy} title="Every connection in the sound, and other sources that scale them" onClick={() => setMatrixOpen(true)}><svg className="matrix-chevron" viewBox="0 0 8 12" aria-hidden="true"><path d="M1.5 1.5 6 6l-4.5 4.5"/></svg><svg viewBox="0 0 14 14" aria-hidden="true"><rect x="0" y="0" width="4" height="4" rx="1"/><rect x="5" y="0" width="4" height="4" rx="1"/><rect x="10" y="0" width="4" height="4" rx="1"/><rect x="0" y="5" width="4" height="4" rx="1"/><rect x="5" y="5" width="4" height="4" rx="1"/><rect x="10" y="5" width="4" height="4" rx="1"/><rect x="0" y="10" width="4" height="4" rx="1"/><rect x="5" y="10" width="4" height="4" rx="1"/><rect x="10" y="10" width="4" height="4" rx="1"/></svg>Matrix<svg className="matrix-chevron" viewBox="0 0 8 12" aria-hidden="true"><path d="M6.5 1.5 2 6l4.5 4.5"/></svg></button>}
       hint={hint}
-      budget={<><ModulationBudget label="DSP budget" capacity={wavetableCapacityUs} used={cost.us} connections={routesUsed(preset)} projected={hoverCost}
+      budget={<><ModulationBudget label="DSP budget" capacity={dspLimitUs} used={cost.us} connections={routesUsed(preset)} projected={hoverCost}
         contribution={budgetSource !== undefined ? wavetableSourceCost(preset, budgetSource) : undefined} blocked={!cost.fits ? 'Over budget · may drop audio' : undefined} flash={budgetAlerts}/>
         <small title="Fitted to measured 8-voice workloads. The board refuses changes that exceed the budget.">8 voices + 2 tails · estimated</small></>}>
       {sourceEditor !== undefined && <ModSourceEditor source={sourceEditor === S.TiltX || sourceEditor === S.TiltY ? sourceEditor : sourceEditor === S.Env1 || sourceEditor === S.Env2 ? 5 : 6} title={wavetableSources[sourceEditor].replace('Env ', 'Envelope ')} settings={preset.mod[editorBank]}

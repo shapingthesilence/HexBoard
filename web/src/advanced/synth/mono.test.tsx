@@ -2,7 +2,7 @@ import {describe,it,expect} from 'vitest';import {renderToStaticMarkup} from 're
 import {ModulationBudget} from './ModulationBudget.tsx';
 import {PerformanceRow} from './PerformanceRow.tsx';import {ControllerControls} from './ControllerControls.tsx';
 import {MonoControls,MonoOptions,glideTime,glidePosition} from './MonoControls.tsx';import {defaultMono,validateMono} from './mono.ts';
-import {initialPreset,physicalPresetFromUnknown} from './schema.ts';import {dspUsage,dspAllows} from './dspBudget.ts';import {samePhysicalSound} from './physicalHistory.ts';
+import {initialPreset,physicalPresetFromUnknown} from './schema.ts';import {physicalCost,dspAllows} from './dspBudget.ts';import {samePhysicalSound} from './physicalHistory.ts';
 describe('Physical mono modes',()=>{
  it('places voice modes beside the arp without a separate settings row',()=>{
   const html=renderToStaticMarkup(<PerformanceRow voiceControls={<MonoControls disabled={false} onChange={()=>{}}/>}/>);
@@ -16,8 +16,8 @@ describe('Physical mono modes',()=>{
  });
  it('reserves fixed rack cost and gives one object a lower DSP cost',()=>{
   const p=physicalPresetFromUnknown(initialPreset),mono={...p,mono:{flags:2,glideMs:1000}};
-  expect(dspUsage(mono).units).toBeLessThan(dspUsage(p).units);expect(dspAllows(p,mono)).toBe(true);expect(renderToStaticMarkup(<ModulationBudget mono label='DSP budget' used={700} capacity={2873} connections={4}/>)).toContain('one string');
-  const rack={...mono,effects:{...mono.effects,order:[1,2,3,4]}};expect(dspUsage(rack).units-dspUsage(mono).units).toBe(520);
+  expect(physicalCost(mono).us).toBeLessThan(physicalCost(p).us);expect(dspAllows(p,mono)).toBe(true);expect(renderToStaticMarkup(<ModulationBudget mono label='DSP budget' used={700} capacity={2873} connections={4}/>)).toContain('one string');
+  const rack={...mono,effects:{...mono.effects,order:[1,2,3,4]}};expect(physicalCost(rack).us-physicalCost(mono).us).toBe(520);
   expect(samePhysicalSound(p,mono)).toBe(false);expect(samePhysicalSound(mono,{...mono,mono:{flags:2,glideMs:2000}})).toBe(false);
  });
  it('keeps poly compact and exposes complete mono playing controls',()=>{

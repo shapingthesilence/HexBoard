@@ -49,8 +49,6 @@ export const curveNodes = 8, curveWords = 1 + 3 * curveNodes;
 export const parameterCount = 158, modSettingCount = 18, legacyRouteCount = 16;
 /** Sounds before the attack words end their parameters here. */
 const attacklessCount = 152;
-export const wavetableCapacityUs = 2873, wavetableRouteUs = 8;
-export const wavetableFixedControlUs = 460;
 // Route slots a sound can hold on the board (WavetableSynth::kRoutes). The DSP
 // estimate is what limits modulation in practice; this is storage.
 const routeCapacity = 64;
@@ -519,19 +517,6 @@ export function withBypass(p: WavetablePatch, destination: number, source: numbe
 }
 /** Routes that move something: a bypassed route costs nothing. */
 export const routesUsed = (p: WavetablePatch) => p.routes.filter(routeActive).length;
-/** Route charges the matrix adds (WavetableBudget::cost): one per modifier on an
- * active route, two through a drawn curve. */
-export const modifiersCharged = (p: WavetablePatch) => p.modifiers.reduce((n, m) => n + (m.source !== sourceCount && m.depth !== 0 && m.route < rackConnection && routeActive(p.routes[m.route]) ? (m.curve ? 2 : 1) : 0), 0)
-  // A route read through a drawn curve is charged once more, as a curved modifier is.
-  + p.routes.filter(r => routeActive(r) && r.curve).length;
-/** Microseconds the rack's modifiers add while their connection has a depth:
- * once a block, 1 µs each (2 through a drawn curve), except input gain's,
- * which each voice applies and are charged like a route. */
-export const rackModifiersUs = (p: WavetablePatch, rack: FxRack | undefined) => p.modifiers.reduce((n, m) => {
-  if (m.source === sourceCount || m.depth === 0 || m.route < rackConnection || !rack?.routes?.[m.route - rackConnection]) return n;
-  const charge = m.curve ? 2 : 1;
-  return n + (Math.floor((m.route - rackConnection) / fxSourceCount) === rackInputTarget ? charge * wavetableRouteUs : charge);
-}, 0);
 /** Values the board computes per voice: base + sum(source * depth), clamped. */
 export function effectiveWavetable(p: WavetablePatch, sources: number[], levels?: readonly number[]): number[] {
   const values = p.parameters.map(v => v / 65535);

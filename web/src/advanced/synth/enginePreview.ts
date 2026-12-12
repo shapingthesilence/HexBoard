@@ -1,5 +1,5 @@
 import {pitchTarget,pitchWords,springSigned} from './modSpring.ts';
-import {routeDepth} from './modulationBudget.ts';
+import {routeDepth} from './physicalRoutes.ts';
 import {VisualPreview} from './visualPreview.ts';
 import {effectiveParameters, physicalReading, type PhysicalPreset} from './schema.ts';
 

@@ -11,12 +11,12 @@ import {synthErrorMessage} from "./requestError.ts";
 import {MonoControls} from './MonoControls.tsx';
 import {type MonoConfig} from './mono.ts';
 import {ModulationBudget,useBudgetNoticeExpiry} from './ModulationBudget.tsx';
-import {dspUsage,dspAllows,dspRouteAllows,dspSourceContribution,dspCapacity,routePatch,parameterPatch} from "./dspBudget.ts";
+import {physicalCost,dspAllows,dspRouteAllows,dspSourceContribution,dspLimitUs} from "./dspBudget.ts";
 import {useEditHistory} from "./useEditHistory.ts";
 import {samePhysicalSound} from "./physicalHistory.ts";
 import {usePerformance,usePerformanceTempo,S as PerformanceSetting} from './performanceSchema.ts';
 import {ControllerControls} from "./ControllerControls.tsx";
-import {routeDepth,routeRange} from "./modulationBudget.ts";
+import {parameterPatch,routeDepth,routePatch,routeRange} from "./physicalRoutes.ts";
 import {depthWord,fromPhysical,keptRange,swings} from "./modulation.ts";
 import {PerformanceRow} from './PerformanceRow.tsx';
 import type {SynthProgress as Progress} from './progress.ts';
@@ -280,10 +280,10 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     setParameter(24,Math.round(Math.max(0,Math.min(1,(e.clientX-rect.left)/rect.width))*65535));
     setParameter(25,Math.round((1-Math.max(0,Math.min(1,(e.clientY-rect.top)/rect.height)))*65535));
   };
-  const budget=dspUsage(preset);
-  useBudgetNoticeExpiry(message,budget.units,budgetAlerts,()=>{setMessage('');setFailed(false);});
+  const budget=physicalCost(preset);
+  useBudgetNoticeExpiry(message,budget.us,budgetAlerts,()=>{setMessage('');setFailed(false);});
   const previewTarget=budgetTarget??budgetFocus;
-  const budgetProjection=fxPreview?dspUsage({...preset,effects:fxPreview}):budgetSource===undefined&&previewTarget!==undefined?dspUsage(tool==="modulate"?routePatch(preset,previewTarget,source,1):parameterPatch(preset,previewTarget,preset.parameters[previewTarget]||65535)):undefined;
+  const budgetProjection=fxPreview?physicalCost({...preset,effects:fxPreview}):budgetSource===undefined&&previewTarget!==undefined?physicalCost(tool==="modulate"?routePatch(preset,previewTarget,source,1):parameterPatch(preset,previewTarget,preset.parameters[previewTarget]||65535)):undefined;
   const performanceGated=(id:number)=>[26,28,29].includes(id)&&preset.parameters[id]===0&&!Array.from({length:physicalSources.length},(_,source)=>routeDepth(preset,id,source)).some(Boolean)&&!dspAllows(preset,parameterPatch(preset,id,65535));
   const driveUnavailable=performanceGated(26);
   /** Whether a source can reach a knob, and why not when it cannot. */
@@ -353,7 +353,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
         onSelect={lock => { if(dragged())return; if(sourceClickTool(tool==="modulate"&&source===i,lock)==="value"){setTool("value");setLocked(false);setSourceEditor(undefined);setBlockedTip(undefined);return;} setSource(i); setLocked(lock||(locked&&tool==="modulate")); setTool("modulate"); setSourceEditor(v=>v===i?v:undefined); }}
         onEditor={(i>=3&&i<7)||i===springSource?() => { setSourceEditor(v=>v===i?undefined:i); }:undefined}/>)}
       hint={tool === "modulate" ? `${physicalSources[source]}${locked?" locked":""} → drag knobs${source >= 3 && source<5 ? " · neutral uses the base value; negative depth reverses":""} · ${locked?"click it again or Esc to finish":"Shift-click to lock"}` : `Drag knobs · drag a source onto a knob · ⌥/Alt-drag adds ${sourceShortNames[source]} · drag a route ring or chip for depth`}
-      budget={<ModulationBudget flash={budgetAlerts} mono={!!((preset.mono?.flags??0)&3)} label="DSP budget" capacity={dspCapacity} used={budget.units} connections={budget.connections} projected={budgetProjection?.units} contribution={budgetSource!==undefined?dspSourceContribution(preset,budgetSource):undefined}/>}>
+      budget={<ModulationBudget flash={budgetAlerts} mono={!!((preset.mono?.flags??0)&3)} label="DSP budget" capacity={dspLimitUs} used={budget.us} connections={budget.connections} projected={budgetProjection?.us} contribution={budgetSource!==undefined?dspSourceContribution(preset,budgetSource):undefined}/>}>
     {sourceEditor!==undefined && (sourceEditor<7||sourceEditor===springSource||secondEditor) && <ModSourceEditor
       source={secondEditor?sourceEditor-5:sourceEditor} title={sourceEditor===5||sourceEditor===10?`Envelope ${secondEditor?2:1}`:sourceEditor===6||sourceEditor===11?`LFO ${secondEditor?2:1}`:undefined}
       settings={sourceSettings} onChange={editSourceSetting}
