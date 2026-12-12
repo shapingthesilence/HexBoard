@@ -1,7 +1,7 @@
 {
  "format": 1,
- "firmware": "69422e9",
- "fingerprint": "37b7283c9a7b8253",
+ "firmware": "c24576b",
+ "fingerprint": "c412f86ae59e9c3e",
  "sectors": [
   "synth",
   "tuning",
@@ -1036,7 +1036,7 @@
      "title": "Find your ideas",
      "start": "hold",
      "begin": "Open the quick menu.",
-     "text": "Each idea you keep with a double-click goes into the **Sketchbook**, newest first, with its own name. It remembers the sound, tuning and layout you played it with. Rest on an idea to hear it once.",
+     "text": "Each idea you keep with a double-click goes into the **Sketchbook**, newest first, with its own name. It remembers the sound, tuning and layout you played it with, even a sound you edited and have not saved. Rest on an idea to hear it once. If the synth is off, it starts for the idea and stops again when you leave.",
      "steps": [
       {
        "do": "Click in the middle of the quick menu, without pushing anywhere.",
@@ -1299,10 +1299,10 @@
    ],
    "text": "One kept idea, with a picture of the notes you played.",
    "rows": {
-    "Play": "Plays the idea with the sound, tuning and layout it was played with.",
+    "Play": "Plays the idea with the sound, tuning and layout it was played with. If the synth is off, it starts for the idea.",
     "Loop": "Plays it over and over.",
     "Change sound": "Plays the idea with another sound: choose one from the sound browser.",
-    "Recall setup": "Keeps the idea's sound, tuning, layout and scale after you leave the Sketchbook.",
+    "Recall setup": "Keeps the idea's sound, tuning, layout and scale after you leave the Sketchbook. A sound you had not saved comes back unsaved: save it as a preset to keep it.",
     "Delete": "Deletes the idea. Flick right once to be asked, and again to delete."
    }
   },
