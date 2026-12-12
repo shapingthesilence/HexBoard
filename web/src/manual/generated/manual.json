@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "386c7f1-dirty",
+ "firmware": "469902d-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -1278,7 +1278,7 @@
    "keys": [
     "DynamicJi"
    ],
-   "text": "How Dynamic JI moves the notes you play. Each sound has its own settings, which you can change as you play, like the arpeggiator's, and keep by saving the sound. You also have settings of your own, for any sound.",
+   "text": "How Dynamic JI moves the notes you play. Each sound has its own settings, which you can change as you play, like the arpeggiator's, and keep by saving the sound. You also have settings of your own, for any sound. Notes the sustain pedal keeps sounding count as held, so you can build a pure chord one key at a time.",
    "rows": {
     "Ratios": "Which pure intervals chords may use. 5-limit has pure thirds and fifths; 7-limit and above add the harmonic seventh and wider. A tuning can also bring tables of its own, which follow the limits by name. The choice belongs to the tuning: each one keeps its own, whatever sound you play.",
     "Settings": "From sound uses the settings of the sound that is playing, and another sound brings its own. Mine uses yours with every sound, and leaves the sound's alone.",
