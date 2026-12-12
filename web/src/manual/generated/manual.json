@@ -1,7 +1,7 @@
 {
  "format": 1,
- "firmware": "8473702-dirty",
- "fingerprint": "fe7b9ddffce101e4",
+ "firmware": "17a8f9a-dirty",
+ "fingerprint": "9315c509c361a4b6",
  "sectors": [
   "synth",
   "tuning",
@@ -885,7 +885,7 @@
      "title": "Turn the board with a layout",
      "start": "hold; push layout",
      "begin": "Open Layout from the quick menu (lower right of the hexagon).",
-     "text": "Some layouts are played with the board turned on its side. A small turning arrow beside a layout shows which way to turn the board for it. The screen stays as it is while you look through the list. When you choose one, the screen shows how to turn the board, then turns itself to match. The stick turns with it, so up on the stick is up on the screen.",
+     "text": "Some layouts are played with the board turned on its side. A small turning arrow beside a layout shows which way to turn the board for it. The screen stays as it is while you look through the list. When you choose one, the screen shows how to turn the board, then turns itself to match. The stick turns with it, so up on the stick is up on the screen, and so does tilting. The tunings list shows the same arrow where a tuning opens with a layout that turns the board.",
      "steps": [
       {
        "do": "Flick down to Harmonic Table. The arrow beside it says to turn the board a quarter turn clockwise.",
@@ -1170,7 +1170,7 @@
    "keys": [
     "ContentFolders: Tuning"
    ],
-   "text": "Tunings, from 12 equal steps per octave to microtonal and just systems. Move through the list and each tuning is tried on the keys as soon as the stick returns to the middle; flick right to keep it, or flick left to leave the tuning you had. The list starts with the **Dynamic JI** switch, which tunes the chords you hold purely in whichever tuning you play. While it is on, **Dynamic JI settings** follows it.",
+   "text": "Tunings, from 12 equal steps per octave to microtonal and just systems. Move through the list and each tuning is tried on the keys as soon as the stick returns to the middle; flick right to keep it, or flick left to leave the tuning you had. A small turning arrow beside a tuning means it opens with a layout played with the board turned that way; choosing it shows how to turn the board. The list starts with the **Dynamic JI** switch, which tunes the chords you hold purely in whichever tuning you play. While it is on, **Dynamic JI settings** follows it.",
    "rows": {}
   },
   {
@@ -1205,7 +1205,7 @@
    "keys": [
     "ContentFolders: Layout"
    ],
-   "text": "How notes are arranged on the keys. As with tunings, each layout is shown on the keys while you rest on it; flick right to keep it. Some layouts are played with the board turned. A small turning arrow beside one shows which way to turn the board compared with the layout you have now. Choosing it shows how to turn the board, then turns the screen and the stick to match, so up is still up once you turn the board.",
+   "text": "How notes are arranged on the keys. As with tunings, each layout is shown on the keys while you rest on it; flick right to keep it. Some layouts are played with the board turned. A small turning arrow beside one shows which way to turn the board compared with the layout you have now. Choosing it shows how to turn the board, then turns the screen and the stick to match, so up is still up once you turn the board. Tilting follows how you hold it too.",
    "rows": {}
   },
   {
@@ -1225,7 +1225,7 @@
     "MIDI": "USB MIDI on or off, and All notes off.",
     "Expression": "Pressure and the velocity curve.",
     "Pedal setup": "The pedal plugged into the pedal jack.",
-    "Turn screen": "On, the screen and stick turn with a layout that is played with the board turned. Off keeps them upright, for playing flat on a table.",
+    "Turn screen": "On, the screen, stick and tilt turn with a layout that is played with the board turned. Off keeps them upright, for playing flat on a table.",
     "Stick dead zone": "How far the stick must move before it counts, 3 to 40%.",
     "Calibrate joystick": "Teaches the board where the stick rests and how far it reaches.",
     "Calibrate keys": "Measures every key at rest and fully pressed, so all of them respond alike.",
