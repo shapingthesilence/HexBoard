@@ -1,7 +1,7 @@
 {
  "format": 1,
- "firmware": "ab10052-dirty",
- "fingerprint": "666a242a047ae1c3",
+ "firmware": "ee46790-dirty",
+ "fingerprint": "e0c8ca67ce49898d",
  "sectors": [
   "synth",
   "tuning",
@@ -888,7 +888,7 @@
      "text": "Some layouts are played with the board turned on its side. A small turning arrow beside a layout shows which way to turn the board for it. The screen stays as it is while you look through the list. When you choose one, the screen shows how to turn the board, then turns itself to match. The stick turns with it, so up on the stick is up on the screen.",
      "steps": [
       {
-       "do": "Flick down to Harmonic Table. The arrow beside it says to turn the board a quarter turn clockwise.",
+       "do": "Flick down to Harmonic Table. The arrow beside it says to turn the board a quarter turn anticlockwise.",
        "show": "flick down; wait 300",
        "until": {
         "title": "Layout",
