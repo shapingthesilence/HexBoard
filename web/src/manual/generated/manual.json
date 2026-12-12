@@ -1,7 +1,7 @@
 {
  "format": 1,
- "firmware": "328549d-dirty",
- "fingerprint": "67c4669450186961",
+ "firmware": "7deb881-dirty",
+ "fingerprint": "1e9d985b431586f6",
  "sectors": [
   "synth",
   "tuning",
@@ -885,7 +885,7 @@
      "title": "Turn the board with a layout",
      "start": "hold; push layout",
      "begin": "Open Layout from the quick menu (lower right of the hexagon).",
-     "text": "Some layouts are played with the board turned on its side. A small turning arrow beside a layout shows which way to turn the board for it. The screen stays as it is while you look through the list, and turns only when you choose one. The stick turns with it, so up on the stick is up on the screen.",
+     "text": "Some layouts are played with the board turned on its side. A small turning arrow beside a layout shows which way to turn the board for it. The screen stays as it is while you look through the list. When you choose one, the screen shows how to turn the board, then turns itself to match. The stick turns with it, so up on the stick is up on the screen.",
      "steps": [
       {
        "do": "Flick down to Harmonic Table. The arrow beside it says to turn the board a quarter turn clockwise.",
@@ -899,7 +899,7 @@
        "then": ""
       },
       {
-       "do": "Flick right to choose it. The screen turns: turn the board until the text reads upright.",
+       "do": "Flick right to choose it, and turn the board the way the screen shows.",
        "show": "flick right",
        "until": {
         "title": "Layout",
@@ -910,8 +910,8 @@
        "then": ""
       },
       {
-       "do": "Flick up to the layout you had and flick right to choose it. The screen turns back.",
-       "show": "flick up; flick right",
+       "do": "Flick up to the layout you had and flick right to choose it. Turn the board back when the screen shows you.",
+       "show": "wait 1600; flick up; flick right",
        "until": {
         "title": "Layout",
         "~label": "Wicki-Hayden",
@@ -1205,7 +1205,7 @@
    "keys": [
     "ContentFolders: Layout"
    ],
-   "text": "How notes are arranged on the keys. As with tunings, each layout is shown on the keys while you rest on it; flick right to keep it. Some layouts are played with the board turned. A small turning arrow beside one shows which way to turn the board compared with the layout you have now. Choosing it turns the screen and the stick to match, so up is still up once you turn the board.",
+   "text": "How notes are arranged on the keys. As with tunings, each layout is shown on the keys while you rest on it; flick right to keep it. Some layouts are played with the board turned. A small turning arrow beside one shows which way to turn the board compared with the layout you have now. Choosing it shows how to turn the board, then turns the screen and the stick to match, so up is still up once you turn the board.",
    "rows": {}
   },
   {
