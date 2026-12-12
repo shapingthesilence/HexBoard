@@ -1,7 +1,7 @@
 {
  "format": 1,
- "firmware": "fe9fcb9-dirty",
- "fingerprint": "e57d2c169e35dc81",
+ "firmware": "fac9ecb-dirty",
+ "fingerprint": "2f495d561a6746e1",
  "sectors": [
   "synth",
   "tuning",
@@ -561,7 +561,7 @@
      "title": "Shortcuts on the keys",
      "start": "hold; push synth; flick down; flick right",
      "begin": "Open the sound editor.",
-     "text": "While the editor is on screen, sixteen keys light up as shortcuts. The **flower** at the top left of the keys holds the six parts around a white centre: the upper-right key is Wave, then clockwise Mixer, Filter, Amp, FX and Motion. With a layout that turns the board, the parts move around the flower to match the hexagon on the screen. The centre opens the sound menu. The **top row** is a fader for the row you are on: each key sets an eighth of its range. These keys play no notes while the editor is on screen, and the stick still does everything they do. Turn them off with **Key controls** in the sound menu.",
+     "text": "While the editor is on screen, sixteen keys light up as shortcuts. The **flower** at the top left of the keys holds the six parts around a white centre: the upper-right key is Wave, then clockwise Mixer, Filter, Amp, FX and Motion. With a layout that turns the board, the parts move around the flower to match the hexagon on the screen. The centre opens the sound menu. The **top row** is a fader for the row you are on: each key sets an eighth of its range, low to high from left to right, or from bottom to top when a layout turns the board on its side. These keys play no notes while the editor is on screen, and the stick still does everything they do. Turn them off with **Key controls** in the sound menu.",
      "steps": [
       {
        "do": "Press the upper-right key of the flower to jump to Wave.",
