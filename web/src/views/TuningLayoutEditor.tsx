@@ -5,6 +5,7 @@ import { withAdvancedContentMaintenance } from "../advanced/contentMaintenance.t
 import { decodeDeviceGeometryBundle, objectReferenceIdHex } from "../catalogs/deviceGeometry.ts";
 import { sameContent, useEditorDrafts } from "../editor/drafts.ts";
 import { resolveLayoutKey } from "../catalogs/layoutKey.ts";
+import { TuningRatiosControls } from "./TuningRatiosControls.tsx";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type FocusEvent, type InputHTMLAttributes, type KeyboardEvent, type MouseEvent, type PointerEvent, type RefObject } from "react";
 import {
   clampScaleDegreeColor,
@@ -1169,6 +1170,7 @@ export function TuningLayoutEditor({ transport, deviceHello = null }: TuningLayo
   const geometryBundleFilesSupported = Boolean(
     deviceHello?.capabilityFlags && (deviceHello.capabilityFlags & CapabilityFlag.GeometryBundleFiles)
   );
+  const dynamicJiSupported = Boolean(deviceHello && (deviceHello.capabilityFlags & CapabilityFlag.AdvancedContentLibrary));
   const runtimeSendSupported = Boolean(deviceHello && (deviceHello.capabilityFlags & CapabilityFlag.UserTuning)
     && (activeBundle.tuning.kind !== "scala" || centsTableRuntimeSupported));
   const client = useMemo(() => new PresetSyncClient(transport,deviceHello?.capabilityFlags), [transport,deviceHello?.capabilityFlags]);
@@ -3189,6 +3191,8 @@ export function TuningLayoutEditor({ transport, deviceHello = null }: TuningLayo
                 setKeyLabelsError("");
               }}
             />
+            {dynamicJiSupported || activeBundle.ratios ? <TuningRatiosControls key={activeBundle.objectIdHex} ratios={activeBundle.ratios} periodCents={tuningPeriodCents(activeBundle.tuning)}
+              onChange={(ratios) => updateActiveBundle(({ ratios: _, ...bundle }) => ratios ? { ...bundle, ratios } : bundle)} /> : null}
           </section>
         ) : null}
 

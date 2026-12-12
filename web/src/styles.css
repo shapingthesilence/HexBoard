@@ -2555,3 +2555,4 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
   .topBarActions { grid-column: 2; grid-row: 1; }
   .deviceMenu button { margin-left: 0; }
 }
+.ratioTable { display: grid; gap: 8px; border-top: 1px solid var(--border); padding-top: 12px; }

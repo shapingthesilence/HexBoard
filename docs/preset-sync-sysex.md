@@ -856,6 +856,7 @@ quantity. Recommended TLVs:
 | `0x2A` | `StepCentsFloat32` | Required positive finite IEEE-754 binary32 cents value for equal step |
 | `0x2B` | `ReferenceHzFloat32` | Required positive finite IEEE-754 binary32 hertz value |
 | `0x2C` | `CentsTableFloat32` | Required for cents lists: exactly `EdoDivisions` strictly increasing positive finite binary32 offsets |
+| `0x2D` | `DynamicJiRatios` | Optional, HexBoard Advanced: the ratios Dynamic JI may use. `u8` choice (a prime limit `3`, `5`, `7`, `11` or `13`, or `0x80` + table index), then each table: `u8` name length (1-12), printable ASCII name, `u8` repeat (`2` or `3`), `u8` ratio count (1-64), then `<numerator-u16-le> <denominator-u16-le>` per ratio, each term 1-16384. At most 8 tables and 1024 bytes. Absent: limit `5`. Classic firmware ignores it |
 
 NaN and infinity are invalid. EDO pitch derives from
 `PeriodCentsFloat32 / EdoDivisions`; no step cache is stored. Equal-step period

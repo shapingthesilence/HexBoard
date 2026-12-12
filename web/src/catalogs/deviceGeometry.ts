@@ -1,3 +1,4 @@
+import { decodeTuningRatios } from "./jiRatios.ts";
 import {
   clampScaleDegreeColor,
   ButtonMapField,
@@ -396,6 +397,7 @@ export function decodeDeviceGeometryBundle(entry: HexBoardGeometryBundleEntry, b
       || [...linkedLayoutIds].some((layoutIdHex) => objectReferences(object, ExplicitButtonMapTlv.LayoutRef, ObjectType.UserLayout, layoutIdHex))
     );
     const tuning = decodeDeviceTuning(entry, tuningObject);
+    const ratios = decodeTuningRatios(tlvValue(tuningObject.records, TuningTlv.DynamicJiRatios));
     const cycleLength = tuningCycleLength(tuning);
     const layouts = linkedLayouts.length > 0
       ? linkedLayouts.map((layout, index) => {
@@ -414,6 +416,7 @@ export function decodeDeviceGeometryBundle(entry: HexBoardGeometryBundleEntry, b
       ...(linkedColorMap ? { colorObjectIdHex: objectIdToHex(linkedColorMap.record.objectId) } : {}),
       folderPath: entry.folderPath,
       tuning,
+      ...(ratios ? { ratios } : {}),
       palette: {
         defaultColorMode: decodeDeviceDefaultColorMode(linkedColorMap),
         degreeColors: decodeDeviceColorMap(linkedColorMap, cycleLength)

@@ -18,6 +18,7 @@ import {
 import type { EncodedCatalogObject, LayoutsDatCatalog, ObjectReferenceInput } from "./types.ts";
 import { deterministicObjectId, objectIdFromHex, objectIdToHex } from "./objectId.ts";
 import { crc32 } from "../protocol/crc32.ts";
+import { encodeTuningRatios, validateTuningRatios, type TuningRatios } from "./jiRatios.ts";
 
 export const TuningBundleFileFormat = "hexboard.tuningBundle.v2";
 export const LegacyTuningBundleFileFormat = "hexboard.tuningBundle.v1";
@@ -92,7 +93,8 @@ export const TuningTlv = {
   PeriodCentsFloat32: 0x29,
   StepCentsFloat32: 0x2a,
   ReferenceHzFloat32: 0x2b,
-  CentsTableFloat32: 0x2c
+  CentsTableFloat32: 0x2c,
+  DynamicJiRatios: 0x2d
 } as const;
 
 export const LayoutTlv = {
@@ -169,6 +171,7 @@ export interface GeneratedEdoTuningInput {
   referenceMidiNote?: number;
   referenceHz?: number;
   keyLabels?: string[];
+  ratios?: TuningRatios;
 }
 
 export interface EqualStepTuningInput {
@@ -182,6 +185,7 @@ export interface EqualStepTuningInput {
   referenceMidiNote?: number;
   referenceHz?: number;
   keyLabels?: string[];
+  ratios?: TuningRatios;
 }
 
 export interface CentsTableTuningInput {
@@ -194,6 +198,7 @@ export interface CentsTableTuningInput {
   referenceMidiNote?: number;
   referenceHz?: number;
   keyLabels?: string[];
+  ratios?: TuningRatios;
 }
 
 export interface VectorLayoutInput {
@@ -362,6 +367,8 @@ export interface TuningBundle {
   catalogOrder?: number;
   folderPath: string;
   tuning: TuningBundleTuning;
+  /** Dynamic JI's ratios, stored in the tuning object. Absent: the usual 5-limit. */
+  ratios?: TuningRatios;
   palette: TuningBundlePalette;
   layouts: TuningBundleLayout[];
   activeLayoutIdHex: string;
@@ -590,6 +597,11 @@ function buildCatalogObject(input: {
   };
 }
 
+function optionalRatiosRecord(ratios: TuningRatios | undefined): TlvRecord[] {
+  const bytes = encodeTuningRatios(ratios);
+  return bytes ? [tlv(TuningTlv.DynamicJiRatios, bytes)] : [];
+}
+
 export function createGeneratedEdoTuning(input: GeneratedEdoTuningInput): EncodedCatalogObject {
   requireTuningDivisionCount(input.edoDivisions, "EDO divisions");
   const periodCents = Math.fround(input.periodCents ?? 1200);
@@ -608,7 +620,8 @@ export function createGeneratedEdoTuning(input: GeneratedEdoTuningInput): Encode
       tlvU8(TuningTlv.ReferenceMidiNote, input.referenceMidiNote ?? 69),
       tlvFloat32LE(TuningTlv.PeriodCentsFloat32, periodCents),
       tlvFloat32LE(TuningTlv.ReferenceHzFloat32, referenceHz),
-      ...optionalKeyLabelRecord(input.keyLabels, input.edoDivisions)
+      ...optionalKeyLabelRecord(input.keyLabels, input.edoDivisions),
+      ...optionalRatiosRecord(input.ratios)
     ]
   });
 }
@@ -630,7 +643,8 @@ export function createEqualStepTuning(input: EqualStepTuningInput): EncodedCatal
       tlvU8(TuningTlv.ReferenceMidiNote, input.referenceMidiNote ?? 69),
       tlvFloat32LE(TuningTlv.StepCentsFloat32, stepCents),
       tlvFloat32LE(TuningTlv.ReferenceHzFloat32, referenceHz),
-      ...optionalKeyLabelRecord(input.keyLabels, input.cycleLength)
+      ...optionalKeyLabelRecord(input.keyLabels, input.cycleLength),
+      ...optionalRatiosRecord(input.ratios)
     ]
   });
 }
@@ -654,7 +668,8 @@ export function createCentsTableTuning(input: CentsTableTuningInput): EncodedCat
       tlvU8(TuningTlv.ReferenceMidiNote, input.referenceMidiNote ?? 69),
       tlvFloat32LE(TuningTlv.ReferenceHzFloat32, referenceHz),
       ...optionalKeyLabelRecord(input.keyLabels, cycleLength),
-      tlv(TuningTlv.CentsTableFloat32, concatBytes(floatTableBytes))
+      tlv(TuningTlv.CentsTableFloat32, concatBytes(floatTableBytes)),
+      ...optionalRatiosRecord(input.ratios)
     ]
   });
 }
@@ -1281,7 +1296,8 @@ export function encodeTuningBundle(bundle: TuningBundle): EncodedTuningBundle {
           defaultKeyDegree: bundle.tuning.defaultKeyDegree,
           referenceMidiNote: bundle.tuning.referenceMidiNote,
           referenceHz: bundle.tuning.referenceHz,
-          keyLabels: bundle.tuning.keyLabels
+          keyLabels: bundle.tuning.keyLabels,
+          ratios: bundle.ratios
         });
       case "equal-step":
         return createEqualStepTuning({
@@ -1294,7 +1310,8 @@ export function encodeTuningBundle(bundle: TuningBundle): EncodedTuningBundle {
           defaultKeyDegree: bundle.tuning.defaultKeyDegree,
           referenceMidiNote: bundle.tuning.referenceMidiNote,
           referenceHz: bundle.tuning.referenceHz,
-          keyLabels: bundle.tuning.keyLabels
+          keyLabels: bundle.tuning.keyLabels,
+          ratios: bundle.ratios
         });
       case "scala":
         return createCentsTableTuning({
@@ -1306,7 +1323,8 @@ export function encodeTuningBundle(bundle: TuningBundle): EncodedTuningBundle {
           defaultKeyDegree: bundle.tuning.defaultKeyDegree,
           referenceMidiNote: bundle.tuning.referenceMidiNote,
           referenceHz: bundle.tuning.referenceHz,
-          keyLabels: bundle.tuning.keyLabels
+          keyLabels: bundle.tuning.keyLabels,
+          ratios: bundle.ratios
         });
     }
   })();
@@ -1640,6 +1658,7 @@ function normalizeTuningBundle(value: unknown, legacyAFirst = false): TuningBund
     degreeColors: source.degreeColors
   };
   const defaultColorMode = numberOr(palette.defaultColorMode, ColorMode.Custom);
+  const ratios = validateTuningRatios(source.ratios);
   return {
     objectIdHex: source.objectIdHex,
     ...(tuningObjectIdHex ? { tuningObjectIdHex } : {}),
@@ -1647,6 +1666,7 @@ function normalizeTuningBundle(value: unknown, legacyAFirst = false): TuningBund
     ...(catalogOrder !== undefined ? { catalogOrder } : {}),
     folderPath: clampGeometryFolderPath(stringOr(source.folderPath, "/")),
     tuning,
+    ...(ratios ? { ratios } : {}),
     palette: {
       defaultColorMode: Object.values(ColorMode).includes(defaultColorMode as ColorModeValue)
         ? defaultColorMode as ColorModeValue
