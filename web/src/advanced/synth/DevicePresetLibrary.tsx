@@ -82,7 +82,7 @@ export function useDeviceLibrary(client:PhysicalSynthClient|undefined,engine:num
 }
 export type DeviceLibrary=ReturnType<typeof useDeviceLibrary>;
 
-export function DevicePresetLibrary({client,library,medium,onMedium,activeSlot,busy=false,run,onLoad,onLoadFavorite,onCopy,onCopyMany,onExportMany,onReplace,onDelete,onOrganize,onFavorite,onUnfavorite}:{onCopyMany?:(rows:DeviceRow[])=>void;onExportMany?:(rows:DeviceRow[])=>void;client?:PhysicalSynthClient;library:DeviceLibrary;medium:DeviceMedium;onMedium:(m:DeviceMedium)=>void;activeSlot?:number;busy?:boolean;run:(fn:()=>Promise<void>)=>void;onLoad:(row:DeviceRow)=>Promise<void>;onLoadFavorite:(favorite:DeviceFavorite)=>Promise<void>;onCopy:(row:DeviceRow)=>Promise<void>;onReplace:(row:DeviceRow)=>Promise<void>;onDelete:(row:DeviceRow)=>Promise<void>;onOrganize:(row:DeviceRow)=>void;onFavorite:(row:DeviceRow)=>Promise<void>;onUnfavorite:(favorite:DeviceFavorite)=>Promise<void>}){
+export function DevicePresetLibrary({client,library,medium,onMedium,activeSlot,busy=false,run,onLoad,onLoadFavorite,onCopy,onCopyMany,onExportMany,onUpdateAll,onReplace,onDelete,onOrganize,onFavorite,onUnfavorite}:{onUpdateAll?:()=>void;onCopyMany?:(rows:DeviceRow[])=>void;onExportMany?:(rows:DeviceRow[])=>void;client?:PhysicalSynthClient;library:DeviceLibrary;medium:DeviceMedium;onMedium:(m:DeviceMedium)=>void;activeSlot?:number;busy?:boolean;run:(fn:()=>Promise<void>)=>void;onLoad:(row:DeviceRow)=>Promise<void>;onLoadFavorite:(favorite:DeviceFavorite)=>Promise<void>;onCopy:(row:DeviceRow)=>Promise<void>;onReplace:(row:DeviceRow)=>Promise<void>;onDelete:(row:DeviceRow)=>Promise<void>;onOrganize:(row:DeviceRow)=>void;onFavorite:(row:DeviceRow)=>Promise<void>;onUnfavorite:(favorite:DeviceFavorite)=>Promise<void>}){
  const [folder,setFolder]=useState<number|'all'|'favorites'>('all'),[query,setQuery]=useState(''),[selected,setSelected]=useState<string[]>([]);
  const rowKey=(r:DeviceRow)=>`${r.medium}:${r.id}`;
  if(!client)return <LibraryColumn title="HexBoard Library" subtitle="Saved on your HexBoard"><p className="libraryEmpty">Connect to see your saved sounds</p></LibraryColumn>;
@@ -93,7 +93,11 @@ export function DevicePresetLibrary({client,library,medium,onMedium,activeSlot,b
  const starred=favorites.filter(f=>(f.engine===2||f.engine===7)&&match(f.name)),count=folder==='favorites'?starred.length:rows.length;
  const chip=(key:typeof folder,label:string,n:string)=><LibraryChip key={String(key)} label={label} count={n} active={folder===key} onClick={()=>setFolder(key)}/>;
  return <LibraryColumn title="HexBoard Library" subtitle={catalog?`${catalog.medium===2?'SD card':'Internal flash'} · ${shown.length}/${deviceFolderLimit} folders`:'Saved on your HexBoard'} count={count}
-  actions={<button type="button" disabled={blocked} title="Read the library from the HexBoard again" onClick={()=>run(()=>library.refresh())}>Refresh</button>}>
+  actions={<>
+   {/* Development only, with assets/boardSoundUpdate.ts. */}
+   {onUpdateAll&&<button type="button" disabled={blocked} title="Rewrite every sound stored on the HexBoard in its current file format. No sound changes and none is loaded." onClick={onUpdateAll}>Update sounds</button>}
+   <button type="button" disabled={blocked} title="Read the library from the HexBoard again" onClick={()=>run(()=>library.refresh())}>Refresh</button>
+  </>}>
   <LibrarySearch label="Search HexBoard Library" placeholder="Search sounds" value={query} onChange={setQuery}><select aria-label="HexBoard storage" value={medium} disabled={blocked} onChange={e=>{onMedium(+e.target.value as DeviceMedium);setFolder('all');}}><option value={0}>SD preferred</option><option value={2}>SD card</option><option value={1}>Internal flash</option></select></LibrarySearch>
   <LibraryChips label="HexBoard Library folders">
    {chip('all','All',String(catalog?.rows.length??0))}

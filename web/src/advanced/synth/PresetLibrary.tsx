@@ -4,6 +4,7 @@ import {useAutosave} from '../../editor/useAutosave.ts';
 import {writeStoredText} from '../../editor/autosave.ts';
 import {EditorBar,EditorBarField,OverwriteDialog,UnsavedMark} from '../../components/EditorBar.tsx';
 import {LibraryChip,LibraryChips,LibraryColumn,LibraryDialog,LibraryEmpty,LibraryList,LibraryRow,LibrarySearch} from '../../components/Library.tsx';
+import {updateBoardSounds} from './assets/boardSoundUpdate.ts';
 import {DevicePresetLibrary,useDeviceLibrary,deviceEngineBase,type DeviceMedium,type DeviceRow} from './DevicePresetLibrary.tsx';
 import {deviceFavoriteLimit,type PhysicalSynthClient,type DeviceFavorite} from './client.ts';
 import {factoryPhysicalPresets} from './schema.ts';
@@ -224,6 +225,12 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
   finally{step('Restoring the sound you were editing',rows.length,rows.length);pendingDevice.current=undefined;await loadLocal(held).catch(()=>{});}
   return out;
  };
+ /** Development only: every stored sound into the board's current file format (assets/boardSoundUpdate.ts). */
+ const updateAll=async()=>{
+  const done=await updateBoardSounds(client!,step);await library.refresh();
+  if(done.failed.length)throw Error(`${done.failed.map(n=>`“${n}”`).join(', ')} could not be updated and ${done.failed.length===1?'is':'are'} stored as before.${done.updated?` ${done.updated} others are up to date.`:''}`);
+  setNotice(done.updated?`${done.updated===1?'The sound':`All ${done.updated} sounds`} on the HexBoard ${done.updated===1?'is':'are'} up to date.`:'The HexBoard has no stored sounds.');
+ };
  const copyDevicesToBrowser=async(rows:DeviceRow[])=>{
   const sounds=await readDeviceSounds(rows,'Reading'),library=await readLibrary(),placed:LibraryPreset[]=[];
   // Each joins its folder; a name already there gets the next free number.
@@ -346,7 +353,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
       </>}/>)}
     </LibraryList>
    </LibraryColumn>
-   <DevicePresetLibrary client={client} library={library} onCopyMany={rows=>run(()=>copyDevicesToBrowser(rows))} onExportMany={rows=>run(()=>exportDevices(rows))} medium={medium} onMedium={setMedium} activeSlot={link.device?.slot} busy={working} run={run} onLoad={loadDevice} onLoadFavorite={loadFavorite} onCopy={copyToBrowser} onReplace={replaceDevice} onDelete={deleteDevice} onOrganize={setOrganizingDevice} onFavorite={favoriteDevice} onUnfavorite={unfavoriteDevice}/>
+   <DevicePresetLibrary client={client} library={library} onCopyMany={rows=>run(()=>copyDevicesToBrowser(rows))} onExportMany={rows=>run(()=>exportDevices(rows))} onUpdateAll={()=>run(updateAll)} medium={medium} onMedium={setMedium} activeSlot={link.device?.slot} busy={working} run={run} onLoad={loadDevice} onLoadFavorite={loadFavorite} onCopy={copyToBrowser} onReplace={replaceDevice} onDelete={deleteDevice} onOrganize={setOrganizingDevice} onFavorite={favoriteDevice} onUnfavorite={unfavoriteDevice}/>
    {engine===7?<AssetLibraryColumn client={client} busy={working} run={run} onRestoreFactory={client?restoreFactory:undefined} onRegister={registerStored} onNotice={setNotice}/>:
    <LibraryColumn title="Factory" subtitle="Read-only starting points" count={visibleFactory.length}>
     <LibrarySearch label="Search Factory" placeholder="Search factory" value={factoryQuery} onChange={setFactoryQuery}/>
