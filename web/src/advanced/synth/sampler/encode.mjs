@@ -113,7 +113,7 @@ export function decodePerformance(bytes) {
   performanceRecord(bytes[1], p);
   return { velocityEngine: bytes[1], performance: p };
 }
-/** The optional record after the performance record: the settings, two zero bytes and a CRC-32. */
+/** The optional record after the performance record: the settings and a CRC-32. */
 export const jiRecordBytes = 28;
 export function jiRecord(value) {
   const b = new Uint8Array(jiRecordBytes);
@@ -123,9 +123,9 @@ export function jiRecord(value) {
 }
 export function decodeJiRecord(bytes) {
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
-  if (bytes.length !== jiRecordBytes || bytes[22] || bytes[23] || v.getUint32(24, true) !== crc32(bytes.subarray(0, 24)))
+  if (bytes.length !== jiRecordBytes || v.getUint32(24, true) !== crc32(bytes.subarray(0, 24)))
     throw Error("Invalid Dynamic JI record.");
-  return decodeJi(bytes.subarray(0, 22));
+  return decodeJi(bytes.subarray(0, 24));
 }
 export const defaults = {
   attack: 5,

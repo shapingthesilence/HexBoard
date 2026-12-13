@@ -12,26 +12,29 @@ import {soundSignature,storedPreset} from './presetLibrary.ts';
 import {factoryPhysicalPresets} from './schema.ts';
 import {decodeJiRecord,jiRecord} from './sampler/encode.mjs';
 
-const tuned:JiSettings={movement:1,drift:4,leader:2,purity:65,glideMs:450,purityRoutes:[0,-300,0,0],glideRoutes:[0,0,0,1000]};
+const tuned:JiSettings={movement:1,drift:4,leader:2,purity:65,glideMs:450,purityRoutes:[0,-300,0,0],glideRoutes:[0,0,0,1000],shareComma:true};
 const pairs=(ji:JiSettings)=>Array.from(encodeJi(ji)).flatMap(v=>[v>>7,v&127]);
 const text=(value:string)=>[value.length,...Array.from(value,c=>c.charCodeAt(0))];
-const reply=(s:JiState)=>[17,1,+s.on|+s.own<<1,s.autoGlideMs>>7,s.autoGlideMs&127,s.changes,...pairs(s.sound),...pairs(s.mine),s.ratios>>7,s.ratios&127,s.tables.length,...text(s.tuning),...s.tables.flatMap(text)];
+const reply=(s:JiState)=>[17,2,+s.on|+s.own<<1,s.autoGlideMs>>7,s.autoGlideMs&127,s.changes,...pairs(s.sound),...pairs(s.mine),s.ratios>>7,s.ratios&127,s.tables.length,...text(s.tuning),...s.tables.flatMap(text)];
 const board=():JiState=>({on:true,own:false,autoGlideMs:300,changes:0,sound:defaultJi(),mine:defaultJi(),ratios:5,tuning:'31 EDO',tables:['Barbershop','Odd']});
 
 describe('Dynamic JI settings',()=>{
- it('keeps the HexBoard’s 22 bytes exactly',()=>{
-  expect(Array.from(encodeJi(tuned))).toEqual([1,4,2,65,0xc2,1,0,0,0xd4,0xfe,0,0,0,0,0,0,0,0,0,0,0xe8,3]);
+ it('keeps the HexBoard’s 24 bytes exactly',()=>{
+  expect(Array.from(encodeJi(tuned))).toEqual([1,4,2,65,0xc2,1,0,0,0xd4,0xfe,0,0,0,0,0,0,0,0,0,0,0xe8,3,1,0]);
   expect(decodeJi(encodeJi(tuned))).toEqual(tuned);expect(decodeJi(encodeJi(defaultJi()))).toEqual(defaultJi());
-  for(const bad of [{...tuned,purity:101},{...tuned,glideMs:1001},{...tuned,drift:5},{...tuned,purityRoutes:[0,0,0]},{...tuned,glideRoutes:[0,0,0,1001]},undefined])expect(()=>validateJi(bad)).toThrow();
+  for(const bad of [{...tuned,purity:101},{...tuned,glideMs:1001},{...tuned,drift:5},{...tuned,purityRoutes:[0,0,0]},{...tuned,glideRoutes:[0,0,0,1001]},{...tuned,shareComma:1},undefined])expect(()=>validateJi(bad)).toThrow();
  });
  it('is carried by a sound, and left out at the defaults so older sounds stay unchanged',()=>{
   const plain=storedPreset(factoryPhysicalPresets[0]),sound=storedPreset({...plain,dynamicJi:tuned});
   expect(sound.dynamicJi).toEqual(tuned);expect(storedPreset(JSON.parse(JSON.stringify(sound))).dynamicJi).toEqual(tuned);
   expect(storedJi(defaultJi())).toBeUndefined();expect(soundSignature({...plain,dynamicJi:defaultJi()})).toBe(soundSignature(plain));expect(soundSignature(sound)).not.toBe(soundSignature(plain));
   expect(()=>storedPreset({...plain,dynamicJi:{...tuned,purity:-1}})).toThrow();
+  const {shareComma:_,...older}=tuned;expect(storedJi(older)).toEqual({...tuned,shareComma:false}); // Saved before Share comma existed.
+  expect(storedJi({...defaultJi(),shareComma:true})).toEqual({...defaultJi(),shareComma:true});
  });
  it('has a checked record in sampler instruments',()=>{
   const record=jiRecord(tuned);expect(record).toHaveLength(28);expect(decodeJiRecord(record)).toEqual(tuned);
+  const earlier=jiRecord({...tuned,shareComma:false});expect(Array.from(earlier.slice(22,24))).toEqual([0,0]); // As records were before Share comma.
   const damaged=record.slice();damaged[3]^=1;expect(()=>decodeJiRecord(damaged)).toThrow();
  });
 });

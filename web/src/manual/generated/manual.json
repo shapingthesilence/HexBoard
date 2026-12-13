@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "469902d-dirty",
+ "firmware": "d83b9ed-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -953,6 +953,47 @@
      ]
     },
     {
+     "id": "dynamic-ji-share-comma",
+     "title": "Share the comma in a crowded chord",
+     "start": "hold; push tuning; flick right; flick down; flick right",
+     "begin": "Open Tuning from the quick menu, switch Dynamic JI on and open Dynamic JI settings.",
+     "text": "Some chords cannot have every interval pure. C, E, G, A and D together is one: however you tune it, something is left over, a small interval called a comma. One fourth can take all of it, or the whole chord can share it.",
+     "steps": [
+      {
+       "do": "Flick down to Share comma, near the end of the list. Hold C, E, G, A and D: the fourth from A to D beats fast and everything else is still.",
+       "show": "flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down",
+       "until": {
+        "page": "DynamicJi",
+        "label": "Share comma"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Keep holding the chord and flick right to share the comma. The sour fourth calms down, and the whole chord shimmers a little instead.",
+       "show": "flick right",
+       "until": {
+        "page": "DynamicJi",
+        "label": "Share comma",
+        "value": "On"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right again to keep the rest of the chord pure.",
+       "show": "flick right",
+       "until": {
+        "page": "DynamicJi",
+        "label": "Share comma",
+        "value": "Off"
+       },
+       "hint": "",
+       "then": "Chords that can be pure, such as majors, sevenths and up to four notes stacked in fourths, sound the same either way."
+      }
+     ]
+    },
+    {
      "id": "layout",
      "title": "Look at a layout",
      "start": "hold; push layout",
@@ -1289,6 +1330,7 @@
     "Purity motion": "The stick, tilting the board or an expression pedal can move Purity as you play, for example to sweep from tempered to pure.",
     "Drift": "How far the whole harmony may wander from the tuning while you play: Free, Gentle, Medium or Strong, or Reset in silence, which returns home after a second of quiet.",
     "Leader": "Whole chord tunes every note together. Lowest note keeps the bass and tunes the rest to it. First note keeps the note you played first.",
+    "Share comma": "Some chords cannot have every interval pure, such as C6/9 or five notes stacked in fourths. Off keeps them pure except for one sour fourth or fifth. On spreads that error over the whole chord, so no interval is sour and none is quite still. Hold a chord and switch it to compare; chords that can be pure sound the same either way.",
     "Undo changes": "How many of the sound's settings you have changed since it was loaded or saved. Flick right to bring them all back.",
     "Copy": "To mine makes the sound's settings yours. To sound gives yours to the sound that is playing; save the sound to keep them there. A sampler instrument is saved in Sync."
    }
@@ -2029,6 +2071,11 @@
      "label": "Leader",
      "value": "Whole chord",
      "kind": "value"
+    },
+    {
+     "label": "Share comma",
+     "value": "Off",
+     "kind": "switch"
     },
     {
      "label": "Undo changes",

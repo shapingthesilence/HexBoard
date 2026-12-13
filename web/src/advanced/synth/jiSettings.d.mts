@@ -1,4 +1,4 @@
-export interface JiSettings {movement:number;drift:number;leader:number;purity:number;glideMs:number|null;purityRoutes:number[];glideRoutes:number[]}
+export interface JiSettings {movement:number;drift:number;leader:number;purity:number;glideMs:number|null;purityRoutes:number[];glideRoutes:number[];shareComma:boolean}
 export const jiBytesLength:number;
 export const jiSources:number;
 export function defaultJi():JiSettings;

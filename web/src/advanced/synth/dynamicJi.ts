@@ -27,7 +27,7 @@ export function applyJiEdit(state:JiState,edit:JiEdit):JiState{
 }
 export function decodeJiState(p:number[]):JiState{
  const bad=()=>Error('Invalid Dynamic JI response.');
- const set=2*jiBytesLength;if(p.length<9+2*set||p[0]!==17||p[1]!==1||p[2]>3)throw bad();
+ const set=2*jiBytesLength;if(p.length<9+2*set||p[0]!==17||p[1]!==2||p[2]>3)throw bad();
  const settings=(at:number)=>decodeJi(Uint8Array.from({length:jiBytesLength},(_,i)=>{if(p[at+2*i]>1)throw bad();return p[at+2*i]*128+p[at+2*i+1];}));
  let at=6+2*set;const ratios=p[at]*128+p[at+1],count=p[at+2];at+=3;
  const text=()=>{const length=p[at++];if(length===undefined||at+length>p.length)throw bad();const value=String.fromCharCode(...p.slice(at,at+length));at+=length;return value;};
