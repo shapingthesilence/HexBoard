@@ -144,7 +144,7 @@ export const osc2Names = ['Sine', 'Triangle', 'Saw', 'Square', 'Noise', 'Current
 export const validModSetting = (id: number, v: number) => Number.isInteger(v) && v >= 0 && v <= 65535 && ((id !== 7 && id !== 10 && id !== 14) || v === 0 || v === 65535) && (id !== 9 || v % 13107 === 0);
 /** Bipolar: signed sources move the target both ways around its base value. */
 /** A tilt source swings both ways unless the sound's rack makes it unipolar. */
-export const bipolarSource = (source: number, p?: WavetablePatch & {effects?: FxRack}) => ((source === S.TiltX || source === S.TiltY) && !p?.effects?.values[fxSharedRow]?.[source === S.TiltX ? fxShared.tiltX : fxShared.tiltY]) || source === S.Joystick || source === S.Spring || source === S.KeyTracking || ((source === S.Lfo1 || source === S.Lfo2) && !p?.mod[source === S.Lfo1 ? 0 : 1][14]);
+export const bipolarSource = (source: number, p?: WavetablePatch & {effects?: FxRack}) => ((source === S.TiltX || source === S.TiltY) && !p?.effects?.values[fxSharedRow]?.[source === S.TiltX ? fxShared.tiltX : fxShared.tiltY]) || source === S.Joystick || source === S.Spring || ((source === S.Lfo1 || source === S.Lfo2) && !p?.mod[source === S.Lfo1 ? 0 : 1][14]);
 
 /** Resonance: Q 0.3 to 8 on an exponential knob (linear from Q 0.5 before v14).
  * An open low-pass at or below Q 0.5 is bypassed. */

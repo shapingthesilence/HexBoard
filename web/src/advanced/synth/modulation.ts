@@ -7,7 +7,7 @@ export const fromPhysical=(id:number)=>[0,1,2,3,4,5,6,9,10,12,7,8][id]??-1;
 export const Range={Source:0,Bipolar:1,Unipolar:2} as const;
 export const rangeCount=3;
 /** Sources a connection may give a range: those that rise from nothing, and the LFOs. Tilt has its own setting for the whole sound. */
-export const ranged=(source:number)=>[0,1,2,5,6,7,8,10].includes(source);
+export const ranged=(source:number)=>[0,1,2,5,6,7,8,10,13].includes(source);
 /** 0 or 1 for an LFO, else -1. */
 export const lfoBank=(source:number)=>source===6?0:source===8?1:-1;
 /** The ranges offered: an LFO can follow its switch; for the rest Unipolar is the source as it comes. */

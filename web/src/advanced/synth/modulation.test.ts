@@ -34,7 +34,7 @@ describe('connection ranges',()=>{
     expect(rangeChoices(S.Velocity).map(c=>c.label)).toEqual(['Unipolar','Bipolar']);expect(rangeChoices(S.Lfo1)).toHaveLength(3);expect(rangeChoices(S.TiltX)).toEqual([]);
     expect(shownRange(S.Velocity,Range.Unipolar)).toBe(Range.Source);expect(keptRange(S.Joystick,Range.Bipolar)).toBe(0);expect(keptRange(S.Lfo2,Range.Unipolar)).toBe(Range.Unipolar);
     const html=(source:number)=>renderToStaticMarkup(createElement(RangeSelect,{label:'range',source,value:0,onChange:()=>{}}));
-    expect(html(S.Pedal)).toContain('Bipolar');expect(html(S.KeyTracking)).toBe('');
+    expect(html(S.Pedal)).toContain('Bipolar');expect(html(S.KeyTracking)).toContain('Bipolar');expect(html(S.Spring)).toBe('');
   });
 });
 describe('ranges in each kind of sound',()=>{

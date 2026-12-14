@@ -168,7 +168,7 @@ export function TrashIcon() {
 }
 
 /** A connection's range, as a menu: which way it reads its source. Nothing is
- * shown for a source without one (tilt, the joystick, Mod Spring, key tracking).
+ * shown for a source without one (tilt, the joystick, Mod Spring).
  * source is Wavetable's id (fromPhysical). */
 export interface RangeEdit { source: number; value: number; onChange: (range: number) => void }
 export function RangeSelect({ label, source, value, disabled, onChange }: RangeEdit & { label: string; disabled?: boolean }) {

@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "d83b9ed-dirty",
+ "firmware": "13e7fee-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -1918,7 +1918,7 @@
    "rows": {
     "On": "Switches the motion on and off, keeping its depth.",
     "Curve": "How the motion reads its source: Linear, or one of four curves drawn in Sync.",
-    "Range": "Unipolar moves the control one way from its setting; Bipolar swings it both ways, so with Velocity a medium strike leaves it alone, a soft one pulls it back and a hard one pushes it on. As LFO follows the LFO's own Positive only switch. Tilt, Joystick, Mod Spring and Key tracking have no range here.",
+    "Range": "Unipolar moves the control one way from its setting; Bipolar swings it both ways, so with Velocity a medium strike leaves it alone, a soft one pulls it back and a hard one pushes it on. As LFO follows the LFO's own Positive only switch. With Key tracking, Unipolar rises from the lowest note to the highest, and Bipolar pulls the control back on low notes and pushes it on with high ones. Tilt, Joystick and Mod Spring have no range here.",
     "+ Add modifier": "Lets another source scale this motion, such as how firmly you press."
    }
   },
@@ -1940,7 +1940,7 @@
     "Joystick": "The stick on Performance, up and down.",
     "Expression": "An expression pedal.",
     "Mod Spring": "A springy source that follows and overshoots how you play.",
-    "Key tracking": "The note you play."
+    "Key tracking": "The note you play, from the lowest MIDI note to the highest."
    }
   },
   {
@@ -1987,7 +1987,7 @@
     "Joystick": "The stick on Performance, up and down.",
     "Expression": "An expression pedal.",
     "Mod Spring": "A springy source that follows and overshoots how you play.",
-    "Key tracking": "The note you play: higher notes move the control further."
+    "Key tracking": "The note you play, across the whole MIDI range: higher notes move the control further."
    }
   },
   {
