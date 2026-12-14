@@ -828,8 +828,12 @@ a new sound without asking, unless another sound in the folder already has
 that name. Sound files can also be dropped
 anywhere on the open Advanced sound library to import them. Choose
 **New folder…** in the Folder field of the tuning and Classic sound editors to
-create a browser folder for the open item; use `/` for subfolders. Advanced
-engines take a typed folder name. The bar stays at the top while you scroll.
+create a browser folder for the open item; use `/` for subfolders. In the
+Advanced engines, click **Folder** to list every folder, with the current one
+first and ticked. Click one, or type: folders that match move to the top, and
+a name no folder has yet is offered as a new one. Escape, or leaving the field
+empty, keeps the current folder. **Rename / Move** in every library chooses
+folders the same way. The bar stays at the top while you scroll.
 
 In SkyBow and LunaWave, the **up** and **down** arrows beside **Library** open
 the previous or next sound without opening the library, and the **shuffle**

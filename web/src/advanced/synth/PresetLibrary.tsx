@@ -6,6 +6,7 @@ import {createPortal} from 'react-dom';
 import {useAutosave} from '../../editor/useAutosave.ts';
 import {writeStoredText} from '../../editor/autosave.ts';
 import {EditorBar,EditorBarField,LeaveSoundDialog,OverwriteDialog,UnsavedMark} from '../../components/EditorBar.tsx';
+import {FolderField} from '../../components/FolderField.tsx';
 import {LibraryChip,LibraryChips,LibraryColumn,LibraryDialog,LibraryEmpty,LibraryList,LibraryRow,LibrarySearch} from '../../components/Library.tsx';
 import {updateBoardSounds} from './assets/boardSoundUpdate.ts';
 import {SoundStepper} from './SoundStepper.tsx';
@@ -96,6 +97,8 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
  const run=(fn:()=>Promise<void>)=>void operation(fn);
  const mine=entries.filter(e=>presetEngine(e.preset)===engine),linked=mine.find(e=>e.id===link.browser);
  const factory=picker==='factory'?factoryRows(engine):[];
+ // Every folder a save could join, in this browser or on the HexBoard.
+ const folders=[...new Set([...folderCounts(mine).map(([f])=>f),...(library.catalog?.folders??[]).filter(f=>f.mask).map(f=>f.name)])].filter(Boolean).sort((a,b)=>a.localeCompare(b));
  const current=()=>bakedSound(storedPreset({...preset,performance,velocityEngine,dynamicJi,name:presetName(preset.name)}));
  // A device audition is only read back (with any PCM) when it is needed.
  const sound=async()=>pendingDevice.current&&client?storedPreset(await client.readSound(pendingDevice.current.name)):current();
@@ -384,7 +387,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
    browse={<SoundStepper list={lists[0]} busy={browsing} disabled={(disabled||working)&&!browsing} loaded={stepped&&!browsing?preset.name:''} onStep={browse}/>}
    identity={<>
     <EditorBarField label="Name" grow mark={unsaved?<UnsavedMark/>:undefined}><input value={preset.name} maxLength={60} disabled={disabled||working} onChange={e=>onRename(e.target.value)}/></EditorBarField>
-    <EditorBarField label="Folder"><input list={`sound-folders-${engine}`} value={folder} maxLength={39} placeholder="Unfiled" disabled={disabled||working} onChange={e=>updateIdentity({folder:e.target.value})}/><datalist id={`sound-folders-${engine}`}>{folderCounts(mine).filter(([f])=>f).map(([f])=><option key={f} value={f}/>)}</datalist></EditorBarField>
+    <EditorBarField label="Folder"><FolderField value={folder} folders={folders} folderLabel={folderName} maxLength={39} disabled={disabled||working} onChange={folder=>updateIdentity({folder})}/></EditorBarField>
    </>}
    status={<>{where}{!open&&status}</>}
    saveBrowser={{onClick:()=>saveCurrentToBrowser(false),disabled:disabled||working}}
