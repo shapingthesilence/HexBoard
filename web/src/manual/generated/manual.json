@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "588fbc1-dirty",
+ "firmware": "3c0ccfb-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -850,7 +850,7 @@
         "value": "Off"
        },
        "hint": "",
-       "then": "With a pedal, choose Glide in Setup, Pedal setup: glide then comes on only while you hold it down. The sound keeps its glide when you save it. Voices, on the same page, chooses between chords (Poly) and playing one note at a time (Mono or Legato)."
+       "then": "With a pedal plugged in, turn on Use pedal on this page to have glide only while you hold it down. The sound keeps its glide when you save it. Voices, on the same page, chooses between chords (Poly) and playing one note at a time (Mono or Legato)."
       }
      ]
     }
@@ -1582,12 +1582,13 @@
    ],
    "text": "Slides each note in from one you played before, instead of starting it at its own pitch. Each sound has its own glide, which you can change as you play and keep by saving the sound. An EmberTape sound is saved in Sync. Glide is heard in the board's own synth, not by instruments you play over MIDI.",
    "rows": {
-    "Enabled": "Turns glide on and off, and remembers the time. A pedal set to Glide in Pedal setup switches it the other way while you hold it down.",
+    "Enabled": "Turns glide on and off, and remembers the time.",
     "Time": "How long the slide takes. Changing it turns glide on.",
     "Slide from": "With Poly voices, Last note slides every new note from the last one you played. Nearest slides each note of a chord from the closest note of the chord before. Mono and Legato always slide from the last note.",
     "When": "Every note always slides. Overlap slides only when you play a note before letting go of the last one.",
     "Timing": "Fixed takes the same time for any slide. Per octave takes the time you set for each octave, so wide leaps take longer.",
-    "Voices": "Poly plays chords. Mono plays one note at a time and strikes each one anew. Legato also plays one note, but overlapping notes keep ringing instead of starting again. Release the keys before changing it. EmberTape sounds are always Poly, and a very heavy SkyBow sound may only fit as Mono or Legato."
+    "Voices": "Poly plays chords. Mono plays one note at a time and strikes each one anew. Legato also plays one note, but overlapping notes keep ringing instead of starting again. Release the keys before changing it. EmberTape sounds are always Poly, and a very heavy SkyBow sound may only fit as Mono or Legato.",
+    "Use pedal": "Your pedal turns glide on while you hold it down, or off for a sound that already glides, instead of doing its usual job. A sustain pedal works without setting it up first; if it works backwards, turn on Reverse in Pedal setup. This is your setting, and stays the same whatever sound you play."
    }
   },
   {
@@ -1640,7 +1641,7 @@
    ],
    "text": "The pedal in the pedal jack.",
    "rows": {
-    "Pedal type": "Off, Sustain, Expression or Glide. Glide turns glide on while you hold the pedal down, or off for a sound that already glides.",
+    "Pedal type": "Off, Sustain or Expression.",
     "Reverse": "Flips the pedal's direction, for pedals that read backwards.",
     "Learn low": "Rock the pedal all the way back and select this to learn its lowest point.",
     "Learn high": "Rock it all the way forward and select this to learn its highest point.",
@@ -2680,6 +2681,11 @@
      "label": "Voices",
      "value": "Poly",
      "kind": "value"
+    },
+    {
+     "label": "Use pedal",
+     "value": "Off",
+     "kind": "switch"
     }
    ],
    "kind": "page"
