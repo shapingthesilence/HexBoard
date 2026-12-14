@@ -191,7 +191,10 @@ material row sits below the other Contact controls and is independent of the mai
 approximate the latest reported key; replay is visual only.
 
 The **Performance** row places Velocity, Arp, Hold, BPM and Tap above the
-modulation tools. The Velocity menu describes each engine; Threshold Strike,
+modulation tools. Select **Performance** or **Modulation** to fold that row.
+Select its name again to reopen it. Sync remembers the choice in this browser
+across both engines. Folding Modulation ends source assignment and keeps
+Undo, Redo and the DSP meter available. The Velocity menu describes each engine; Threshold Strike,
 marked Default, is the fresh-session default. When the board waits to be
 started, **Start synth** pulses. Advanced synth sounds recall
 their saved velocity engine and arpeggiator. Pressure Bow uses Fixed Velocity. Changing detector
@@ -907,8 +910,8 @@ to `Rainbow`.
 
 ## Tuning Libraries
 
-Every library window has the same layout: **Browser Library** and **HexBoard
-Library** side by side (Advanced engines add **Factory**), each with search,
+The tuning library shows **Browser Library** and **HexBoard
+Library** side by side, each with search,
 folder chips and its own list. `New`, `Import files` and `Folders` sit in the
 window's header; **Refresh** sits on the HexBoard Library.
 
@@ -1261,7 +1264,11 @@ played pitch, and Key tracking is bipolar around middle C over two octaves in
 each direction. Osc 2 joins after Osc 1's warp and unison.
 
 
-**Library** opens the sound library with Browser, HexBoard and Factory columns.
+**Library** shows browser and HexBoard sounds side by side. Open **Factory presets**
+to try a sound or copy it to **Factory copies** in your browser. Close the
+picker to return to your sounds. In Wavetable, **Tables & attacks** opens the
+asset library. With a board connected, **Restore factory content** in the
+Wavetable factory picker adds missing sounds and assets, keeping existing sounds.
 Search sounds, organize folders and favorites, rename/move entries, and import or
 export JSON. Save current as new preserves a separate sound; Update
 selected sound explicitly replaces its settings. Active sample excitation is
