@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {ModSourceEditor,envelopePoints,lfoWave,lfoPicturePath,lfoPictureCaption,lfoStart} from './ModSourceEditor.tsx';
+import {ModSourceEditor,envelopePoints,lfoRandomStep,lfoWave,lfoPicturePath,lfoPictureCaption,lfoStart} from './ModSourceEditor.tsx';
 import {modulationRouteCount,defaultModulation,validateModulation,physicalPresetFromUnknown,initialPreset,effectiveParameters} from './schema.ts';
 import {decodeModulation} from './client.ts';
 import {encodeU21} from '../../protocol/index.ts';
@@ -42,6 +42,18 @@ describe('Editable envelope and LFO sources',()=>{
     const square=ys(lfoPicturePath(4,0,true,.05,1));expect(square[0]).toBeCloseTo(86);expect(square[81]).toBeGreaterThan(square[90]);expect(square[160]).toBeLessThan(40);
     expect(new Set(ys(lfoPicturePath(5,0,false)).slice(0,160)).size).toBe(8);
     expect(lfoPictureCaption(0,.5)).toBe('One cycle · 2.00 s');expect(lfoPictureCaption(1,4)).toBe('One cycle · 250 ms');expect(lfoPictureCaption(5,2)).toBe('8 random values · a new one every 500 ms');
+  });
+  it('draws Random as random, not as a sampled sine',()=>{
+    const v=Array.from({length:4096},(_,i)=>lfoRandomStep(i)),mean=v.reduce((a,b)=>a+b)/v.length;
+    expect(Math.min(...v)).toBeGreaterThanOrEqual(-1);expect(Math.max(...v)).toBeLessThanOrEqual(1);expect(Math.abs(mean)).toBeLessThan(.05);
+    // Each tenth of the range is drawn about as often, and no period repeats itself.
+    const bins=Array(10).fill(0);for(const x of v)++bins[Math.min(9,Math.floor((x+1)*5))];for(const n of bins){expect(n).toBeGreaterThan(330);expect(n).toBeLessThan(490);}
+    const power=v.reduce((a,b)=>a+b*b,0)/v.length;
+    for(let lag=1;lag<=40;++lag)expect(Math.abs(v.slice(lag).reduce((a,b,i)=>a+b*v[i],0)/(v.length-lag)/power)).toBeLessThan(.1);
+  });
+  it('says what the previews cannot show',()=>{
+    const render=(shape:number)=>{const settings=[...defaultModulation().settings];settings[9]=shape*13107;return renderToStaticMarkup(createElement(ModSourceEditor,{source:6,settings,onChange:()=>{},onClose:()=>{},onAssign:()=>{},disabled:false,renderControl:(_id:number,label:string)=>createElement('span',{},label)}));};
+    expect(render(0)).toContain('line up exactly with the sound');expect(render(5)).toContain('picks its own random values');
   });
   it('offers compact graphical source editors with every control in view',()=>{
     const props={settings:defaultModulation().settings,onChange:()=>{},onClose:()=>{},onAssign:()=>{},disabled:false,renderControl:(_id:number,label:string)=>createElement('span',{},label)};

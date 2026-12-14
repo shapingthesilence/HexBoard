@@ -786,6 +786,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
         <ExpressionPanel className="wt-expression">
           <PreviewNote>{(key, held) => <p className="panel-note">{client && ready ? key == null ? 'Play a key to see its pressure.' : `Key ${key} · ${held ? 'held' : 'released'}` : 'Offline preview'}</p>}</PreviewNote>
           {wavetableSources.map((label, i) => !label ? null : <div className="source-meter" key={label} style={{'--meter-color': wavetableSourceColors[i]} as CSSProperties}><span className="wt-meter-label" style={{borderColor: wavetableSourceColors[i]}}>{wavetableSourceShort[i]}</span><PreviewSource id={i}>{value => <><meter aria-label={`${label} meter`} min={bipolarSource(i, preset) ? -1 : 0} max={1} value={value}/><output aria-live="off">{i === S.TiltX || i === S.TiltY ? tiltDegrees(value) : `${Math.round(value * 100)}%`}</output></>}</PreviewSource></div>)}
+          <p className="panel-note preview-caution">LFO and envelope meters, and the controls they move, are previews. They won’t line up exactly with the sound.</p>
         </ExpressionPanel>
 
       </aside>

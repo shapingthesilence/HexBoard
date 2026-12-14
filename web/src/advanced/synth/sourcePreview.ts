@@ -1,5 +1,6 @@
 import {modulationRate,modulationSeconds} from './schema.ts';
-import {lfoRandomGlide,lfoWave} from './ModSourceEditor.tsx';
+import {lfoRandomGlide,lfoStart,lfoWave} from './ModSourceEditor.tsx';
+import {tempoLfoHz} from './performanceSchema.ts';
 import {curveBend,envelopeCurve} from './envelopeCurve.ts';
 import type {PhysicalExpression} from './client.ts';
 // Last-key visualization only; the instrument generates independent sources.
@@ -27,17 +28,19 @@ export class SourcePreview {
   private held = false;
   private key: number | null = null;
   private last: number;
+  /** Notes so far: each draws its own random values, as on the board. */
+  private notes = 0;
   constructor(private origin: number) { this.started = this.last = origin; }
   advance(s: number[], e: PhysicalExpression | undefined, now: number) {
     const held = !!e?.held;
-    if (held && (!this.held || e!.key !== this.key)) { this.started = now; this.off = 0; }
+    if (held && (!this.held || e!.key !== this.key)) { this.started = now; this.off = 0; ++this.notes; }
     if (!held && this.held) { this.off = now; this.releaseFrom = this.values[0]; }
     this.held = held; this.key = e?.key ?? null;
     const age = (now - this.started) / 1000;
     this.values[0] = held ? envelopePreview(s, age) : this.off ? this.releaseFrom * releaseLeft(s, (now - this.off) / 1000) : 0;
-    const phase = (now - (s[10] ? this.started : this.origin)) / 1000 * modulationRate(s[8]) + s[11] / 65535;
     const shape = Math.round(s[9] / 13107), random = shape === 5;
-    const wave = random ? lfoRandomGlide(phase, (s[15] ?? 0) / 65535) : lfoWave(shape, phase), delay = modulationSeconds(s[12]), fade = modulationSeconds(s[13]);
+    const phase = (now - (s[10] ? this.started : this.origin)) / 1000 * (tempoLfoHz() ?? modulationRate(s[8])) + s[11] / 65535 + lfoStart(shape, !!s[14]);
+    const wave = random ? lfoRandomGlide(phase + (s[10] ? 4099 * this.notes : 0), (s[15] ?? 0) / 65535) : lfoWave(shape, phase), delay = modulationSeconds(s[12]), fade = modulationSeconds(s[13]);
     const amount = age < delay ? 0 : fade > 0 ? Math.min(1, (age - delay) / fade) : 1;
     const target = (s[14] ? (wave + 1) / 2 : wave) * amount, smoothing = random ? 0 : .5 * s[15] / 65535;
     const elapsed = Math.max(0, now - this.last) / 1000;

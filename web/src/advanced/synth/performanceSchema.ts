@@ -48,6 +48,8 @@ export function setPerformanceEditor(handler?:(next:PerformanceConfig)=>void){pe
 export function editPerformance(next:PerformanceConfig){if(performanceEditor)performanceEditor(next);else publishPerformance(next);}
 /** LFO rate while synced: one cycle per beat at 1/4, doubling per division, up to 50 Hz. */
 export const syncedLfoHz=(bpm10:number,division:number)=>Math.min(50,bpm10/600*2**Math.min(division,5));
+/** Every LFO's rate while Sync to tempo is on. */
+export const tempoLfoHz=()=>snapshot.values[S.lfoSync]?syncedLfoHz(actualTempo10,snapshot.values[S.lfoDivision]):undefined;
 export function usePerformance(){return useSyncExternalStore(subscribePerformance,()=>snapshot,()=>snapshot);}
 
 export function publishPerformanceState(state:PerformanceState){updatePerformance(state.config,state.bpm10);}

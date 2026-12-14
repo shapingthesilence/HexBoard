@@ -20,6 +20,9 @@ export const curveSettings={attack:6,decay:16,release:17} as const;
 export const modSourceHelp=(source:number)=>source===0?"Note-on velocity follows your selected velocity engine. Positive modulation adds more as you strike harder.":source===1?"Continuous key pressure follows the velocity engine’s pressure mode. Route it to a continuous sound control.":source===2?"Note-off velocity acts on release. Useful for damping and release time.":"Signed tilt around your captured neutral position. Tilting either way moves the destination in that direction; negative depth reverses it.";
 /** What a tilt source sends in each polarity (the board applies it to every destination of that tilt). */
 export const tiltPolarityHelp=(mode:number)=>mode===1?"Rises from zero as the board tilts either way from your neutral position.":mode===2?"Rises from zero as the board tilts the positive way; the other way does nothing.":mode===3?"Rises from zero as the board tilts the negative way; the other way does nothing.":"Swings both ways around your captured neutral position. Tilting either way moves the destination in that direction; negative depth reverses it.";
+/** What the app can't show: the board runs its own LFOs and envelopes, and sends only the last key. */
+export const movingPreviewNote="Moving previews show the shape and speed. They won’t line up exactly with the sound.";
+export const randomPreviewNote="Just an example: HexBoard picks its own random values, so these won’t match what you hear.";
 const shapes=["Sine","Triangle","Rise","Fall","Square","Random"];
 export const timeValue=(seconds:number)=>seconds<=.001?0:Math.round(Math.max(0,Math.min(1,Math.log(seconds/.001)/9.903488))*65535);
 export function envelopePoints(s:number[]) {
@@ -70,7 +73,13 @@ export function lfoPictureCaption(shape:number,rateHz:number){
   const seconds=1/rateHz,time=seconds<1?`${Math.round(seconds*1000)} ms`:`${seconds.toFixed(seconds<10?2:1)} s`;
   return shape===5?`8 random values · a new one every ${time}`:`One cycle · ${time}`;
 }
-export function lfoWave(shape:number,phase:number){const p=phase-Math.floor(phase);return shape===0?Math.sin(p*2*Math.PI):shape===1?1-4*Math.abs(p-.5):shape===2?2*p-1:shape===3?1-2*p:shape===4?p<.5?1:-1:Math.sin(Math.floor(phase)*13.7);}
+/** An even spread of values from -1 to 1 with no pattern from step to step: the
+ * example the board's own screen draws (randomStep in sound_editor.cpp). */
+export function lfoRandomStep(step:number){
+  let v=(Math.imul(step,2654435761)+12345)>>>0;v=(v^v>>>13)>>>0;v=Math.imul(v,0x5bd1e995)>>>0;v=(v^v>>>15)>>>0;
+  return (v>>>8)*(2/16777215)-1;
+}
+export function lfoWave(shape:number,phase:number){const p=phase-Math.floor(phase);return shape===0?Math.sin(p*2*Math.PI):shape===1?1-4*Math.abs(p-.5):shape===2?2*p-1:shape===3?1-2*p:shape===4?p<.5?1:-1:lfoRandomStep(Math.floor(phase));}
 /** `tilt` gives a tilt source its polarity choice and `spring` makes this the Mod Spring editor (both stored with the sound's rack). */
 export function ModSourceEditor({source,title:givenTitle,settings:s,onChange,onClose,onAssign,disabled,renderControl,tilt,spring}:{source:number;title?:string;settings:number[];onChange:(id:number,value:number)=>void;onClose:()=>void;onAssign:()=>void;disabled:boolean;renderControl:(id:number,label:string)=>ReactNode;tilt?:{mode:number;onChange:(mode:number)=>void};spring?:SpringEditing}){
   const title=givenTitle??(spring?"Mod Spring":source===5?"Envelope":source===6?"LFO":physicalSources[source]);
@@ -93,7 +102,7 @@ export function ModSourceEditor({source,title:givenTitle,settings:s,onChange,onC
   const envPath=`M${points[0].join(',')} `+points.slice(1).map(([x,y],i)=>{
     const [px,py]=points[i];return Array.from({length:12},(_,j)=>{const t=(j+1)/12;const f=curve>=0?t+curve*(t*t-t):t-curve*((1-(1-t)*(1-t))-t);return `L${(px+(x-px)*t).toFixed(1)},${(py+(y-py)*f).toFixed(1)}`;}).join(' ');
   }).join(' ');
-  const lfoSeconds=lfoPictureCycles(shape)/modulationRate(s[8]);
+  const rateHz=synced?syncedHz:modulationRate(s[8]),lfoSeconds=lfoPictureCycles(shape)/rateHz;
   const lfoPath=lfoPicturePath(shape,s[11]/65535,!!s[14],lfoSmoothingSeconds(s[15]??0),lfoSeconds,shape===5?lfoGlide(s[15]??0):0);
   const move=(e:React.PointerEvent<SVGCircleElement>,id:number)=>{
     if(disabled||!e.currentTarget.hasPointerCapture(e.pointerId))return;
@@ -117,8 +126,8 @@ export function ModSourceEditor({source,title:givenTitle,settings:s,onChange,onC
         bends={{attack:curveBend(s[6]),decay:curveBend(s[16]),release:curveBend(s[17])}}
         onTime={(segment,seconds)=>onChange(segment==="attack"?0:segment==="decay"?1:3,timeValue(seconds))} onSustain={v=>onChange(2,Math.round(v*65535))}
         onBend={(segment,bend)=>onChange(curveSettings[segment],curveWord(bend))}/>:
-      <svg className="mod-source-graph" viewBox="0 0 300 100" aria-label={envelope?"Envelope shape · drag the handles":`LFO waveform: ${lfoPictureCaption(shape,modulationRate(s[8]))}`}>
-        <path className="mod-graph-grid" d="M10 14H290M10 50H290M10 86H290"/>{lfo&&<><text className="mod-graph-label" x="13" y="11">+1</text><text className="mod-graph-label" x="13" y="97">{s[14]?"0":"−1"}</text><text className="mod-graph-label" x="287" y="97" textAnchor="end">{lfoPictureCaption(shape,modulationRate(s[8]))}</text></>}<path className="mod-graph-wave" d={envelope?envPath:lfoPath}/>
+      <svg className="mod-source-graph" viewBox="0 0 300 100" aria-label={envelope?"Envelope shape · drag the handles":`LFO waveform: ${lfoPictureCaption(shape,rateHz)}`}>
+        <path className="mod-graph-grid" d="M10 14H290M10 50H290M10 86H290"/>{lfo&&<><text className="mod-graph-label" x="13" y="11">+1</text><text className="mod-graph-label" x="13" y="97">{s[14]?"0":"−1"}</text><text className="mod-graph-label" x="287" y="97" textAnchor="end">{lfoPictureCaption(shape,rateHz)}</text></>}<path className="mod-graph-wave" d={envelope?envPath:lfoPath}/>
         {envelope&&[[0,2],[1,4],[2,5],[3,6]].map(([id,index])=><circle key={id} cx={points[index][0]} cy={points[index][1]} r="5" className="mod-graph-handle" role="slider" tabIndex={disabled?-1:0} aria-label={`Envelope ${["attack","decay","sustain","release"][id]} handle`} aria-valuemin={0} aria-valuemax={65535} aria-valuenow={s[id]} onKeyDown={e=>{if(!disabled&&["ArrowUp","ArrowRight","ArrowDown","ArrowLeft"].includes(e.key)){e.preventDefault();onChange(id,Math.max(0,Math.min(65535,s[id]+(["ArrowUp","ArrowRight"].includes(e.key)?1:-1)*(e.shiftKey?65:655))));}}} onPointerDown={e=>{if(!disabled)e.currentTarget.setPointerCapture(e.pointerId);}} onPointerMove={e=>move(e,id)} />)}
       </svg>}
       {envelope?<>
@@ -138,7 +147,8 @@ export function ModSourceEditor({source,title:givenTitle,settings:s,onChange,onC
           <div className="source-tabs" role="group" aria-label="LFO timing"><button disabled={disabled} aria-pressed={!!s[10]} title="Every note starts the LFO from its Phase setting." onClick={()=>onChange(10,65535)}>Restart each note</button><button disabled={disabled} aria-pressed={!s[10]} title="One LFO keeps running; every note joins it where it is." onClick={()=>onChange(10,0)}>Free running</button></div>
           <div className="source-tabs" role="group" aria-label="LFO polarity"><button disabled={disabled} aria-pressed={!s[14]} title="Swings both ways around the knob’s setting, −1 to +1." onClick={()=>onChange(14,0)}>Bipolar</button><button disabled={disabled} aria-pressed={!!s[14]} title="Only rises above the knob’s setting, 0 to +1." onClick={()=>onChange(14,65535)}>Unipolar</button></div>
         </div>
-        <small>{(synced?syncedHz:modulationRate(s[8])).toFixed(2)} Hz{synced?" from the tempo":""} · {s[14]?"0 to +1":"−1 to +1"} · generated on the board at block rate.</small>
+        <small>{rateHz.toFixed(2)} Hz{synced?" from the tempo":""} · {s[14]?"0 to +1":"−1 to +1"}</small>
+        <small className="preview-caution">{shape===5?randomPreviewNote:movingPreviewNote}</small>
       </>}
     </>:tilt&&(source===3||source===4)?<>
       <div className="mod-source-options">
