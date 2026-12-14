@@ -70,6 +70,8 @@ export interface Settings {
   releaseCurve?: number;
   pedalRelease?: number;
   pianoDamper?: number;
+  /** Glide as one word: see glide.mjs. */
+  glide?: number;
   pianoKeyNoise?: number;
   pianoPedalNoise?: number;
   pianoStringRelease?: number;

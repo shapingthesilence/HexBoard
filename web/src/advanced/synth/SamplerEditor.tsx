@@ -1,3 +1,5 @@
+import {PolyGlideOptions} from './MonoControls.tsx';
+import {glideFromWord,glideToWord} from './sampler/glide.mjs';
 import {SoundHistory} from "./SynthShell.tsx";
 import {AssetStorageSelector} from "./AssetStorageSelector.tsx";
 import {MotionEditor} from "./sampler/MotionEditor.tsx";
@@ -1169,6 +1171,11 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
                   </div>
                 </fieldset>
               ))}
+              <fieldset className="glide-panel"><legend>Glide</legend>
+                <PolyGlideOptions value={glideFromWord(settings.glide)} disabled={false} onRelease={()=>{gesture.current=false;}}
+                  onChange={next=>(next.ms===glideFromWord(settings.glide).ms?typedGlobal:global)('glide',glideToWord(next))}/>
+                <small>Heard on HexBoard, not in the browser.</small>
+              </fieldset>
             </div>
           </div>}
           {!classic && !!settings.pianoDamper && <div className="sampler-sound-focus" hidden={soundPage !== 'piano'}>

@@ -2,6 +2,8 @@ import {useEffect, useRef, useState, type RefObject} from 'react';
 import type {PhysicalSynthClient, SamplerLoadingState} from '../client.ts';
 import type {MidiTransport} from '../../../midi/types.ts';
 import {PianoMixPanel, SamplerMixKnob} from './PianoMixPanel.tsx';
+import {PolyGlideOptions} from '../MonoControls.tsx';
+import {glideFromWord, glideParameter, glideToWord} from './glide.mjs';
 import {pianoMixDefaults, pianoMixKeys, pianoMixParameter, pianoResonanceSoloParameter} from './pianoMix.mjs';
 import {samplerLoadingLabel} from './loading.ts';
 import {mergeLegacySamplerEdits, outputEffects, readLiveSettings, roomAmount, sameSamplerSession} from './liveSettings.ts';
@@ -204,7 +206,7 @@ function LiveControls({client, loading, settings, disabled, onSaving, onSaved}: 
     }
   }
 
-  const amount = words.get(roomAmount)!;
+  const amount = words.get(roomAmount)!, glideWord = words.get(glideParameter) ?? 0;
   const mix = {...pianoMixDefaults};
   pianoMixKeys.forEach((key, index) => { mix[key] = words.get(pianoMixParameter + index) ?? mix[key]; });
   return <>
@@ -223,6 +225,10 @@ function LiveControls({client, loading, settings, disabled, onSaving, onSaved}: 
           change(roomAmount, amount ? 0 : previousRoom.current);
         },
       }}/>
+    <details className="sampler-live-output" open>
+      <summary>Glide</summary>
+      <div className="glide-panel"><PolyGlideOptions value={glideFromWord(glideWord)} disabled={disabled} onChange={glide => change(glideParameter, glideToWord(glide))}/></div>
+    </details>
     <details className="sampler-live-output">
       <summary>Output effects</summary>
       <fieldset className="sampler-piano-panel" disabled={disabled} aria-label="Output effects">

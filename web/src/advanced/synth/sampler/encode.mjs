@@ -1,3 +1,4 @@
+import {validGlide, writeGlide} from './glide.mjs';
 import {encodePianoMix, pianoMixDefaults} from "./pianoMix.mjs";
 import { pagedLimits, residentLimits } from "./limits.mjs";
 import {motionSettings,encodeMotion,pitchBound} from "./motion.mjs";
@@ -143,6 +144,7 @@ export const defaults = {
   releaseCurve: 1.5,
   pedalRelease: 150,
   pianoDamper: 0,
+  glide: 0,
   ...pianoMixDefaults,
   attackShape: 0,
   decayShape: 0,
@@ -152,7 +154,7 @@ function settingsFor(input) {
   const s = { ...defaults, ...input };
   for (const [k, v] of Object.entries(s)) finite(v, k);
   if (
-    ![0,1].includes(s.pianoDamper)||s.ensemble<0||s.ensemble>1||s.drive<0||s.drive>1||Math.abs(s.velocityCutoff)>4800||s.roomDecay<200||s.roomDecay>8000||s.roomTone<0||s.roomTone>1||s.roomWidth<0||s.roomWidth>1||
+    ![0,1].includes(s.pianoDamper)||!validGlide(s.glide)||s.ensemble<0||s.ensemble>1||s.drive<0||s.drive>1||Math.abs(s.velocityCutoff)>4800||s.roomDecay<200||s.roomDecay>8000||s.roomTone<0||s.roomTone>1||s.roomWidth<0||s.roomWidth>1||
     s.attack < 0 ||
     s.attack > 10000 ||
     s.decay < 0 ||
@@ -691,6 +693,7 @@ export async function preparePatch(input, onProgress = () => {}) {
   if(playback.voices>residentLimits.held)bytes[126]=playback.voices;
   bytes[107] = 4 - playback.tails;
   bytes[127] = settings.pianoDamper;
+  writeGlide(bytes, settings.glide);
   // Bytes 114-119: signed envelope bends x32767 (zero is straight).
   [settings.attackShape, settings.decayShape, settings.releaseShape].forEach((b, i) => u16(114 + i * 2, Math.round(b * 32767) & 0xffff));
   u16(120,Math.round(settings.ensemble*65535));u16(122,Math.round(settings.drive*65535));u16(124,Math.round(settings.velocityCutoff)&0xffff);

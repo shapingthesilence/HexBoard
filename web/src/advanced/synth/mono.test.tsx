@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';import {renderToStaticMarkup} from 'react-dom/server';
 import {ModulationBudget} from './ModulationBudget.tsx';
 import {PerformanceRow} from './PerformanceRow.tsx';import {ControllerControls} from './ControllerControls.tsx';
-import {MonoControls,MonoOptions,glideTime,glidePosition} from './MonoControls.tsx';import {defaultMono,validateMono} from './mono.ts';
+import {MonoControls,MonoOptions,glideTime,glidePosition} from './MonoControls.tsx';import {defaultMono,polyGlide,validateMono,withPolyGlide} from './mono.ts';
 import {initialPreset,physicalPresetFromUnknown} from './schema.ts';import {physicalCost,dspAllows} from './dspBudget.ts';import {samePhysicalSound} from './physicalHistory.ts';
 describe('Physical mono modes',()=>{
  it('places voice modes beside the arp without a separate settings row',()=>{
@@ -34,5 +34,22 @@ describe('Glide time',()=>{
   for(let i=1;i<short.length;++i)expect(short[i]-short[i-1]).toBeLessThanOrEqual(1);
   expect(glideTime(1000)).toBe(5000);expect(glideTime(0)).toBe(0);
   for(const ms of [0,5,13,18,25,40,300,5000])expect(Math.abs(glideTime(glidePosition(ms))-ms)).toBeLessThanOrEqual(Math.max(1,ms*.02));
+ });
+});
+
+describe('Poly glide',()=>{
+ const options=(value:Parameters<typeof polyGlide>[0])=>renderToStaticMarkup(<MonoOptions value={value} disabled={false} onChange={()=>{}}/>);
+ it('offers the two places to slide from only when several notes sound',()=>{
+  const poly=options({flags:16,glideMs:200,poly:2});
+  for(const name of ['Glide time','Last note','Nearest note','Glide trigger','Glide timing'])expect(poly).toContain(name);
+  for(const name of ['Mono note priority','Legato velocity'])expect(poly).not.toContain(name);
+  expect(options({flags:17,glideMs:200,poly:2})).not.toContain('Nearest note');
+  expect(poly.match(/aria-pressed="true"[^>]*>([^<]*)/)?.[1]).toBe('Nearest note');
+ });
+ it('shows an older sound as it plays: its glide time waits for a mono mode',()=>{
+  const old={flags:0,glideMs:300};expect(validateMono(old)).toEqual(old);expect(polyGlide(old)).toEqual({ms:0,nearest:false,always:true,perOctave:false});expect(options(old)).toContain('0 ms');
+  const next=withPolyGlide(old,{...polyGlide(old),ms:80,nearest:true});expect(next).toEqual({flags:16,glideMs:80,poly:2});expect(polyGlide(validateMono(next))).toEqual({ms:80,nearest:true,always:true,perOctave:false});
+  expect(()=>validateMono({...old,poly:3})).toThrow();
+  const p=physicalPresetFromUnknown({...initialPreset,mono:next});expect(p.mono).toEqual(next);expect(samePhysicalSound(p,{...p,mono:{...next,poly:1}})).toBe(false);
  });
 });

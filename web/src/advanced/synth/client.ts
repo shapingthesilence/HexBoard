@@ -262,7 +262,7 @@ export class PhysicalSynthClient {
     }finally{this.onProgress?.();try{await this.request(71,[0]);}finally{if(resume)await this.start(before.instrument);}}
   }
   controls(){return this.request<ControllerState>(52); }
-  monoSettings(config?:MonoConfig){return this.request<MonoConfig>(56,config?[config.flags,...encodeU21(config.glideMs)]:[]);}
+  monoSettings(config?:MonoConfig){return this.request<MonoConfig>(56,config?[config.flags,...encodeU21(config.glideMs),...(config.poly?[config.poly]:[])]:[]);}
   async controllerRoute(id:number,source:number,value:number){await this.request<number[]>(54,[id,source,...encodeU21(value+65536)]);return this.request(0);}
   async read() {
     let state=await this.request(0);if(this.advanced){this.controllerRoutes=await this.request<number[]>(55);this.mono=await this.monoSettings();}this.fx=await this.request<FxRack>(10);this.motion=await this.request<MotionState>(12);this.modulation=await this.request<ModulationSources>(16);
@@ -727,7 +727,7 @@ export class PhysicalSynthClient {
           } else if((operation>=20&&operation<=27||operation===81)&&frame.message===(operation===26?0x3c:0x3b)){
             if(operation===26){const p=frame.payload;if(p[0]!==17||p.length!==2+3*p[1]||p[1]>64)throw Error("Invalid sample chunk.");const values=Array.from({length:p[1]},(_,i)=>decodeU21(p.slice(2+3*i,5+3*i))-32768);if(values.some(v=>v<-32768||v>32767))throw Error("Invalid sample PCM.");finish(undefined,values as T);}
             else finish(undefined,decodeSample(frame.payload) as T);
-          } else if(frame.message===0x42&&operation===56){const p=frame.payload;if(p.length!==5||p[0]!==17)throw Error('Invalid mono response.');this.mono=validateMono({flags:p[1],glideMs:decodeU21(p.slice(2,5))});finish(undefined,this.mono as T);
+          } else if(frame.message===0x42&&operation===56){const p=frame.payload;if((p.length!==5&&p.length!==6)||p[0]!==17)throw Error('Invalid mono response.');this.mono=validateMono({flags:p[1],glideMs:decodeU21(p.slice(2,5)),poly:p[5]});finish(undefined,this.mono as T);
           } else if (frame.message === (operation === 8 ? 0x36 : (operation===28||operation===45||operation===72) ? 0x35 : operation>=16 ? 0x39 : operation>=12 ? 0x38 : operation>=10 ? 0x37 : 0x35)) { if(operation>=16&&operation!==28&&operation!==45&&operation!==72){this.dualModulation=frame.payload.length===1+3*(modulationSettingCount+66);this.modulation=decodeModulation(frame.payload);finish(undefined,this.modulation as T);}else if(operation>=12&&operation!==28&&operation!==45&&operation!==72){this.motion=decodeMotion(frame.payload);finish(undefined,this.motion as T);}else if(operation>=10&&operation!==28&&operation!==45&&operation!==72){this.fx=decodeFx(frame.payload);finish(undefined,this.fx as T);}else if(operation===8){const e=decodePhysicalExpression(frame.payload);publishMeter(e.peak??0,e.limiter??1);finish(undefined,e as T);}else {const state=decodePhysicalState(frame.payload);finish(undefined,{...state,preset:{...state.preset,mono:this.mono,controllerRoutes:this.controllerRoutes,sample:this.sample,modulation:this.modulation,effects:this.fx,tiltRoutes:this.motion.tiltRoutes}} as T);} }
         } catch (error) { finish(error instanceof Error ? error : Error("Invalid synth response.")); }
       });

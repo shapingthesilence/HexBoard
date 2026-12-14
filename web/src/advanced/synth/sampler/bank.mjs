@@ -1,3 +1,4 @@
+import {readGlide} from './glide.mjs';
 import {decodePianoMix} from "./pianoMix.mjs";
 import { pagedLimits, residentLimits } from "./limits.mjs";
 import {decodeMotion} from "./motion.mjs";
@@ -23,8 +24,9 @@ export function readBank(bytes, options = {}) {
     throw Error("Sound header checksum failed.");
   // 114–119 are envelope bends, 126 extends paged voices and 127 enables piano damping.
   const extendedHeld=bytes[126];
-  if(bytes[106]>=residentLimits.held||bytes[107]>4||bytes[127]>1||
-     (extendedHeld&&(!(u16(18)&1)||bytes[106]||extendedHeld<=residentLimits.held||extendedHeld>pagedLimits.held))||
+  const fewerHeld=bytes[106]&15,fewerTails=bytes[107]&7,glide=readGlide(bytes);
+  if(fewerTails>4||
+     (extendedHeld&&(!(u16(18)&1)||fewerHeld||extendedHeld<=residentLimits.held||extendedHeld>pagedLimits.held))||
      [114,116,118].some(at=>u16(at)===0x8000))throw Error("Invalid sound voice reservations.");
   const a = u16(12),
     l = u16(14),
@@ -141,7 +143,7 @@ export function readBank(bytes, options = {}) {
       .replace(/\0.*$/s, ""),
     assets,
     zones,
-    playback:{voices:extendedHeld||residentLimits.held-bytes[106],tails:4-bytes[107]},
+    playback:{voices:extendedHeld||residentLimits.held-fewerHeld,tails:4-fewerTails},
     settings: {
       ...defaults,
       attack: u16(48),
@@ -158,7 +160,7 @@ export function readBank(bytes, options = {}) {
       releaseResponse: u16(98) / 65535,
       releaseCurve: 0.25 + (u16(100) / 65535) * 3.75,
       pedalRelease: u16(102),
-      pianoDamper:bytes[127],
+      pianoDamper:bytes[127]&1,glide,
       ...pianoMix,
       pressureGain: u16(104) / 65535,
       attackShape: ((u16(114) << 16) >> 16) / 32767,
