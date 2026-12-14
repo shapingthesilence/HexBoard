@@ -15,6 +15,7 @@ import {ModulationMatrix} from './ModulationMatrix.tsx';
 import {CurveSelect, ModifierList, newModifier} from './ConnectionEditor.tsx';
 import {bipolar,bodyPartials,unisonPitches,customBody,defaultTuning,type TuningGrid} from './wavetableIntervals.ts';
 import {MonoControls} from './MonoControls.tsx';
+import {useBoardGlide} from './useBoardGlide.ts';
 import {PresetLibrary} from './PresetLibrary.tsx';
 import {isWavetablePreset,presetDraftKey} from './presetLibrary.ts';
 import {defaultMono, type MonoConfig} from './mono.ts';
@@ -251,6 +252,9 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
       if(m.source!==sourceCount&&cell>=0&&!preset.effects.routes?.[cell]&&effects.routes?.[cell]&&!fxHeld(m.route))setModifier(i,unusedModifier());
     });
   };
+  useBoardGlide(client, ready && device?.instrument === wavetableEngine, mono => {
+    if (!edits.current.size && !flushing.current && !libraryBusy.current) setPreset(p => JSON.stringify(p.mono ?? defaultMono()) === JSON.stringify(mono) ? p : {...p, mono});
+  });
   const setMono = (mono: MonoConfig) => {
     const modeChanged = (mono.flags & 3) !== ((preset.mono?.flags ?? 0) & 3), next = {...preset, mono};
     retainedDraft.current = true; setPreset(x => ({...x, mono}));

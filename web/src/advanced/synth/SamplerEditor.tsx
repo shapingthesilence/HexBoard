@@ -1172,8 +1172,8 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
                 </fieldset>
               ))}
               <fieldset className="glide-panel"><legend>Glide</legend>
-                <PolyGlideOptions value={glideFromWord(settings.glide)} disabled={false} onRelease={()=>{gesture.current=false;}}
-                  onChange={next=>(next.ms===glideFromWord(settings.glide).ms?typedGlobal:global)('glide',glideToWord(next))}/>
+                <PolyGlideOptions value={glideFromWord(settings.glide,settings.glideOff)} disabled={false} onRelease={()=>{gesture.current=false;}}
+                  onChange={next=>{const word=glideToWord(next),off=Number(!next.on),sliding=next.ms!==glideFromWord(settings.glide).ms;if(!gesture.current||!sliding){setHistory(h=>[...h.slice(-39),patchRef.current]);setRedo([]);}gesture.current=sliding;edit({...patchRef.current,settings:{...patchRef.current.settings,glide:word,glideOff:off}},false);}}/>
                 <small>Heard on HexBoard, not in the browser.</small>
               </fieldset>
             </div>

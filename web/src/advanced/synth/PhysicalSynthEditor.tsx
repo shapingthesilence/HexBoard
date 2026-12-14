@@ -9,6 +9,7 @@ import {writeStoredText} from '../../editor/autosave.ts';
 import {storedPreset} from './presetLibrary.ts';
 import {synthErrorMessage} from "./requestError.ts";
 import {MonoControls} from './MonoControls.tsx';
+import {useBoardGlide} from './useBoardGlide.ts';
 import {type MonoConfig} from './mono.ts';
 import {ModulationBudget,useBudgetNoticeExpiry} from './ModulationBudget.tsx';
 import {physicalCost,dspAllows,dspRouteAllows,dspSourceContribution,dspLimitUs} from "./dspBudget.ts";
@@ -171,6 +172,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     return()=>{window.removeEventListener("pointerup",finish);window.removeEventListener("pointercancel",finish);window.removeEventListener("keyup",finish);window.removeEventListener("blur",finish);};
   },[endEdit]);
   const admit=(next:PhysicalPreset)=>{if(dspAllows(preset,next))return true;setMessage("DSP budget full · reduce an effect, Drive, Pin or modulation first.");setFailed(true);setAlerts(n=>n+1);setBudgetAlerts(n=>n+1);return false;};
+  useBoardGlide(client,!!advanced&&ready&&device?.instrument===2,mono=>{if(!edits.current.size&&!flushing.current)setPreset(p=>JSON.stringify(p.mono??{flags:0,glideMs:0})===JSON.stringify(mono)?p:{...p,mono});});
   const setMono=(mono:MonoConfig)=>{
     const next={...preset,mono};if(!admit(next))return;
     if((mono.flags&3)!==((preset.mono?.flags??0)&3)){void apply(next).catch(fail);return;}

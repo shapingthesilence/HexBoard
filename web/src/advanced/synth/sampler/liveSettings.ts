@@ -1,6 +1,6 @@
 import {crc32} from './prepare.mjs';
 import {decodePianoMix, encodePianoMix, pianoMixKeys, pianoMixParameter} from './pianoMix.mjs';
-import {glideParameter, readGlide} from './glide.mjs';
+import {glideOffParameter, glideParameter, readGlide} from './glide.mjs';
 import type {SamplerLoadingState} from '../client.ts';
 
 export const roomAmount = 12;
@@ -21,7 +21,8 @@ export function readLiveSettings(header: Uint8Array) {
   const name = new TextDecoder().decode(header.subarray(64, 96)).split('\0')[0];
   const piano = (header[127] & 1) === 1;
   const words = new Map([[roomAmount, view.getUint16(62, true)]]);
-  words.set(glideParameter, readGlide(header));
+  const glide = readGlide(header);
+  words.set(glideParameter, glide.word).set(glideOffParameter, glide.off);
   const mix = decodePianoMix(view.getUint32(44, true));
   pianoMixKeys.forEach((key, index) => words.set(pianoMixParameter + index, mix[key]));
   for (const effect of outputEffects) {

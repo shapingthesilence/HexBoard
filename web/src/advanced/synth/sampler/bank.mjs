@@ -23,7 +23,7 @@ export function readBank(bytes, options = {}) {
   if (crc32(header) !== u32(36))
     throw Error("Sound header checksum failed.");
   // 114–119 are envelope bends, 126 extends paged voices and 127 enables piano damping.
-  const extendedHeld=bytes[126];
+  const extendedHeld=bytes[126]&127;
   const fewerHeld=bytes[106]&15,fewerTails=bytes[107]&7,glide=readGlide(bytes);
   if(fewerTails>4||
      (extendedHeld&&(!(u16(18)&1)||fewerHeld||extendedHeld<=residentLimits.held||extendedHeld>pagedLimits.held))||
@@ -160,7 +160,7 @@ export function readBank(bytes, options = {}) {
       releaseResponse: u16(98) / 65535,
       releaseCurve: 0.25 + (u16(100) / 65535) * 3.75,
       pedalRelease: u16(102),
-      pianoDamper:bytes[127]&1,glide,
+      pianoDamper:bytes[127]&1,glide:glide.word,glideOff:glide.off,
       ...pianoMix,
       pressureGain: u16(104) / 65535,
       attackShape: ((u16(114) << 16) >> 16) / 32767,

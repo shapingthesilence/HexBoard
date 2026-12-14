@@ -3,7 +3,7 @@ import type {PhysicalSynthClient, SamplerLoadingState} from '../client.ts';
 import type {MidiTransport} from '../../../midi/types.ts';
 import {PianoMixPanel, SamplerMixKnob} from './PianoMixPanel.tsx';
 import {PolyGlideOptions} from '../MonoControls.tsx';
-import {glideFromWord, glideParameter, glideToWord} from './glide.mjs';
+import {glideFromWord, glideOffParameter, glideParameter, glideToWord} from './glide.mjs';
 import {pianoMixDefaults, pianoMixKeys, pianoMixParameter, pianoResonanceSoloParameter} from './pianoMix.mjs';
 import {samplerLoadingLabel} from './loading.ts';
 import {mergeLegacySamplerEdits, outputEffects, readLiveSettings, roomAmount, sameSamplerSession} from './liveSettings.ts';
@@ -121,6 +121,23 @@ function LiveControls({client, loading, settings, disabled, onSaving, onSaved}: 
     };
   }, [client, loading.session]);
 
+  // Glide can be changed on HexBoard too: follow it, unless an edit is on its way there.
+  useEffect(() => {
+    let reading = false;
+    const timer = setInterval(() => {
+      const idle = () => active.current && !pending.current.size && !sending.current;
+      if (reading || disabled || document.hidden || !idle()) return;
+      reading = true;
+      void client.playingSamplerSettings(loading.session).then(header => {
+        if (!idle()) return;
+        const live = readLiveSettings(header).words;
+        setWords(old => [glideParameter, glideOffParameter].every(id => live.get(id) === old.get(id)) ? old
+          : new Map(old).set(glideParameter, live.get(glideParameter)!).set(glideOffParameter, live.get(glideOffParameter)!));
+      }).catch(() => {}).finally(() => { reading = false; });
+    }, 1500);
+    return () => clearInterval(timer);
+  }, [client, loading.session, disabled]);
+
   async function toggleSolo() {
     const next = !soloing.current;
     soloing.current = next;
@@ -206,7 +223,7 @@ function LiveControls({client, loading, settings, disabled, onSaving, onSaved}: 
     }
   }
 
-  const amount = words.get(roomAmount)!, glideWord = words.get(glideParameter) ?? 0;
+  const amount = words.get(roomAmount)!, glideWord = words.get(glideParameter) ?? 0, glideOff = words.get(glideOffParameter) ?? 0;
   const mix = {...pianoMixDefaults};
   pianoMixKeys.forEach((key, index) => { mix[key] = words.get(pianoMixParameter + index) ?? mix[key]; });
   return <>
@@ -227,7 +244,10 @@ function LiveControls({client, loading, settings, disabled, onSaving, onSaved}: 
       }}/>
     <details className="sampler-live-output" open>
       <summary>Glide</summary>
-      <div className="glide-panel"><PolyGlideOptions value={glideFromWord(glideWord)} disabled={disabled} onChange={glide => change(glideParameter, glideToWord(glide))}/></div>
+      <div className="glide-panel"><PolyGlideOptions value={glideFromWord(glideWord, glideOff)} disabled={disabled} onChange={glide => {
+        if (glideToWord(glide) !== glideWord) change(glideParameter, glideToWord(glide));
+        if (+!glide.on !== glideOff) change(glideOffParameter, +!glide.on);
+      }}/></div>
     </details>
     <details className="sampler-live-output">
       <summary>Output effects</summary>
@@ -247,8 +267,8 @@ function LiveControls({client, loading, settings, disabled, onSaving, onSaved}: 
       </fieldset>
     </details>
     <div className="sampler-live-actions">
-      {loading.source !== 1 && <button type="button" disabled={disabled || words === settings.words}
-        title="Saving briefly pauses playback." onClick={() => void save()}>Save settings to sound</button>}
+      {loading.source !== 1 && <button type="button" disabled={disabled}
+        title="Keeps these settings, and glide changed on HexBoard. Saving briefly pauses playback." onClick={() => void save()}>Save settings to sound</button>}
       {feedback.text && <span role={feedback.error ? 'alert' : 'status'}>{feedback.text}</span>}
     </div>
   </>;

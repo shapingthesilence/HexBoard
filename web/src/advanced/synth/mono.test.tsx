@@ -1,7 +1,8 @@
 import {describe,it,expect} from 'vitest';import {renderToStaticMarkup} from 'react-dom/server';
 import {ModulationBudget} from './ModulationBudget.tsx';
 import {PerformanceRow} from './PerformanceRow.tsx';import {ControllerControls} from './ControllerControls.tsx';
-import {MonoControls,MonoOptions,glideTime,glidePosition} from './MonoControls.tsx';import {defaultMono,polyGlide,validateMono,withPolyGlide} from './mono.ts';
+import {MonoControls,MonoOptions,glideTime,glidePosition} from './MonoControls.tsx';import {defaultMono,glideOf,validateMono,withGlide,withVoices} from './mono.ts';
+import {boardGlideWatch} from './useBoardGlide.ts';
 import {initialPreset,physicalPresetFromUnknown} from './schema.ts';import {physicalCost,dspAllows} from './dspBudget.ts';import {samePhysicalSound} from './physicalHistory.ts';
 describe('Physical mono modes',()=>{
  it('places voice modes beside the arp without a separate settings row',()=>{
@@ -38,7 +39,7 @@ describe('Glide time',()=>{
 });
 
 describe('Poly glide',()=>{
- const options=(value:Parameters<typeof polyGlide>[0])=>renderToStaticMarkup(<MonoOptions value={value} disabled={false} onChange={()=>{}}/>);
+ const options=(value:Parameters<typeof glideOf>[0])=>renderToStaticMarkup(<MonoOptions value={value} disabled={false} onChange={()=>{}}/>);
  it('offers the two places to slide from only when several notes sound',()=>{
   const poly=options({flags:16,glideMs:200,poly:2});
   for(const name of ['Glide time','Last note','Nearest note','Glide trigger','Glide timing'])expect(poly).toContain(name);
@@ -46,10 +47,25 @@ describe('Poly glide',()=>{
   expect(options({flags:17,glideMs:200,poly:2})).not.toContain('Nearest note');
   expect(poly.match(/aria-pressed="true"[^>]*>([^<]*)/)?.[1]).toBe('Nearest note');
  });
- it('shows an older sound as it plays: its glide time waits for a mono mode',()=>{
-  const old={flags:0,glideMs:300};expect(validateMono(old)).toEqual(old);expect(polyGlide(old)).toEqual({ms:0,nearest:false,always:true,perOctave:false});expect(options(old)).toContain('0 ms');
-  const next=withPolyGlide(old,{...polyGlide(old),ms:80,nearest:true});expect(next).toEqual({flags:16,glideMs:80,poly:2});expect(polyGlide(validateMono(next))).toEqual({ms:80,nearest:true,always:true,perOctave:false});
-  expect(()=>validateMono({...old,poly:3})).toThrow();
-  const p=physicalPresetFromUnknown({...initialPreset,mono:next});expect(p.mono).toEqual(next);expect(samePhysicalSound(p,{...p,mono:{...next,poly:1}})).toBe(false);
+ it('keeps the time while switched off, and an older sound as it plays',()=>{
+  const old={flags:0,glideMs:300};expect(validateMono(old)).toEqual(old);expect(glideOf(old)).toEqual({on:false,ms:300,nearest:false,always:false,perOctave:false});
+  expect(glideOf(defaultMono())).toEqual({on:false,ms:100,nearest:false,always:true,perOctave:false});
+  const next=withGlide(old,{...glideOf(old),on:true,ms:80,nearest:true});expect(next).toEqual({flags:0,glideMs:80,poly:2});
+  const off=withGlide(next,{...glideOf(next),on:false});expect(off).toEqual({flags:0,glideMs:80,poly:6});expect(glideOf(off).on).toBe(false);expect(withGlide(off,{...glideOf(off),on:true})).toEqual(next);
+  expect(options(off)).not.toContain('checked=""');expect(options(next)).toContain('checked=""');
+  for(const poly of [3,7,8])expect(()=>validateMono({...old,poly})).toThrow();
+  const p=physicalPresetFromUnknown({...initialPreset,mono:off});expect(p.mono).toEqual(off);expect(samePhysicalSound(p,{...p,mono:next})).toBe(false);
  });
+ it('carries glide that sounds into another voice mode',()=>{
+  expect(withVoices({flags:1,glideMs:300},0)).toEqual({flags:0,glideMs:300,poly:1});expect(withVoices({flags:1,glideMs:300,poly:4},0)).toEqual({flags:0,glideMs:300,poly:4});
+  expect(withVoices({flags:16,glideMs:80,poly:2},2)).toEqual({flags:18,glideMs:80,poly:2});
+ });
+ it('follows glide changed on the board, but not a sound loaded there',async()=>{
+  let revision=1,mono:ReturnType<typeof defaultMono>={flags:0,glideMs:0};
+  const look=boardGlideWatch({deviceSoundLoad:async()=>({revision,engine:7,name:''}),monoSettings:async()=>mono} as Parameters<typeof boardGlideWatch>[0]);
+  expect(await look()).toBeUndefined();expect(await look()).toBeUndefined();
+  mono={flags:16,glideMs:100,poly:1};expect(await look()).toEqual(mono);expect(await look()).toBeUndefined();
+  ++revision;mono={flags:1,glideMs:0};expect(await look()).toBeUndefined();
+ });
+
 });
