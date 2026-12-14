@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "391b7ec",
+ "firmware": "faf6f05",
  "sectors": [
   "synth",
   "tuning",
@@ -1284,7 +1284,7 @@
    "keys": [
     "Performance"
    ],
-   "text": "The page you play from. It shows the sound, tuning and layout in use and a listening tape of the last 20 seconds. The stick bends the pitch left and right (two semitones each way) and adds modulation up and down. Hold the stick button to open the quick menu; double-click it to keep what you just played in the Sketchbook.",
+   "text": "The page you play from. Look for **HexBoard** at the top. Below it are the sound, tuning and layout in use and a listening tape of the last 20 seconds. The stick bends the pitch left and right (two semitones each way) and adds modulation up and down. Hold the stick button to open the quick menu; double-click it to keep what you just played in the Sketchbook.",
    "rows": {}
   },
   {
@@ -1499,7 +1499,7 @@
    "keys": [
     "Power"
    ],
-   "text": "Sleep, charging and the battery. Below the rows, the battery's level and what it is doing right now.",
+   "text": "Below the settings, the gauge shows the battery level and its status. **At limit** means charging has stopped at your chosen limit. **Saver on** means the board is conserving power.",
    "rows": {
     "Auto sleep": "Minutes without playing before the board sleeps (on battery it turns off), or Off.",
     "Charge limit": "Stops charging at this level, which is kinder to the battery when the board lives on USB.",
@@ -2010,7 +2010,7 @@
   {
    "key": "Performance",
    "page": "Performance",
-   "title": "HEXBOARD",
+   "title": "HexBoard",
    "path": "",
    "rows": [],
    "kind": "hub",

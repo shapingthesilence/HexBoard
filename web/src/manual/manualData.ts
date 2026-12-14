@@ -28,5 +28,5 @@ export function findLesson(id: string): { chapter: ManualChapter; lesson: Manual
 export function referenceTitle(key: string): string {
   const page = manual.outline.find(entry => entry.key === key);
   const name = key.startsWith("Sound editor: ") ? key.slice(14) : page?.title || key;
-  return name === "Hex" ? "Sound editor" : name === "HEXBOARD" ? "Performance" : name === "Quick" || key === "Quick" ? "Quick menu" : name;
+  return name === "Hex" ? "Sound editor" : key === "Performance" ? "Performance" : name === "Quick" || key === "Quick" ? "Quick menu" : name;
 }
