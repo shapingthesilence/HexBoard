@@ -53,7 +53,7 @@ interface LibraryDialogProps {
   actions?: ReactNode;
   hint?: ReactNode;
   status?: ReactNode;
-  columns?: 2 | 3;
+  columns?: 1 | 2;
   /** Blocks closing while a transfer is running. */
   busy?: boolean;
   onClose: () => void;
@@ -70,11 +70,16 @@ export function LibraryDialog({ title, eyebrow, identity, tabs, actions, hint, s
   const [dropping, setDropping] = useState(false);
   const carriesFiles = (event: DragEvent<HTMLDialogElement>) => !!onFiles && [...event.dataTransfer.types].includes("Files");
   const titleId = useId();
+  const closeLabel = columns === 1 ? "Back to sound library" : "Close library";
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
     const previousFocus = document.activeElement;
     dialog.showModal();
+    // Let keyboard users start typing without opening a phone keyboard.
+    if (window.matchMedia("(pointer: fine)").matches) {
+      dialog.querySelector<HTMLInputElement>('.librarySearch input[type="search"]:enabled')?.focus({preventScroll: true});
+    }
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
@@ -108,7 +113,7 @@ export function LibraryDialog({ title, eyebrow, identity, tabs, actions, hint, s
         {tabs}
         <div className="libraryDialogActions">
           {actions}
-          <button className="libraryDialogClose" type="button" aria-label="Close library" title="Close library" disabled={busy} onClick={requestClose}>×</button>
+          <button className="libraryDialogClose" type="button" aria-label={closeLabel} title={closeLabel} disabled={busy} onClick={requestClose}>×</button>
         </div>
       </header>
       {hint || status ? (

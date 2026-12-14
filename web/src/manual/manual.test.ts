@@ -1,11 +1,15 @@
 import { describe, expect, it } from "vitest";
 import { advance, finished, startProgress } from "./lessonProgress.ts";
-import { manual } from "./manualData.ts";
+import { manual, referenceTitle } from "./manualData.ts";
 import { describePath } from "./ManualView.tsx";
 import { HexBoardSimulator } from "./simulator.ts";
 import { decodeWhere, describeWhere, matches, screenCharacter } from "./where.ts";
 
 describe("menu reports", () => {
+  it("keeps the Performance reference under its page name when the screen shows the wordmark", () => {
+    expect(manual.outline.find(page => page.key === "Performance")?.title).toBe("HexBoard");
+    expect(referenceTitle("Performance")).toBe("Performance");
+  });
   it("decodes the board's reply, escaped screen symbols included", () => {
     // As the firmware's web control test sends it: the editor's Filter page, Cutoff held at ±2c, row 200.
     const text = [..."Filter"].map(c => c.charCodeAt(0));

@@ -309,28 +309,6 @@ textarea {
   text-transform: uppercase;
 }
 
-.brandMark {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 36px;
-  height: auto;
-  aspect-ratio: 0.8660254;
-  flex: 0 0 auto;
-  clip-path: polygon(50% 0, 100% 25%, 100% 75%, 50% 100%, 0 75%, 0 25%);
-  /* The mark carries all three engine colors: strings, wavetable, sampler. */
-  background: linear-gradient(145deg, var(--strings-1), var(--wavetable-1) 55%, var(--sampler-1));
-  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28);
-}
-
-.brandMark span {
-  width: 10px;
-  height: auto;
-  aspect-ratio: 0.8660254;
-  clip-path: inherit;
-  background: rgba(255, 255, 255, 0.92);
-}
-
 .topBarActions {
   display: flex;
   align-items: center;
@@ -349,11 +327,6 @@ textarea {
   line-height: 1;
   border-color: var(--border);
   border-radius: 50%;
-}
-
-.themeToggleIcon {
-  display: block;
-  transform: translateY(-1px);
 }
 
 .tabs {
@@ -1760,11 +1733,6 @@ textarea {
   border-color: #6f808c;
 }
 
-:root[data-theme="dark"] .topBar {
-  border-color: var(--border);
-  background: color-mix(in srgb, var(--surface) 92%, transparent);
-}
-
 :root[data-theme="dark"] .deviceStatus span,
 :root[data-theme="dark"] .field span,
 :root[data-theme="dark"] .listItem > span,
@@ -2503,18 +2471,53 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
   grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr);
   gap: 12px;
   min-height: 52px;
-  padding: 6px 8px 6px 12px;
+  padding: 6px 0;
   /* Above sticky editor bars, so the board menu opens over them; below dialogs. */
   position: relative;
   z-index: 30;
 }
-.topBar .brandBlock { gap: 9px; min-width: 0; }
-.topBar .brandMark { width: 28px; }
-.topBar .brandMark span { width: 8px; }
-.topBar h1 { font-size: 1.02rem; white-space: nowrap; }
-.topBar .tabs { justify-self: center; gap: 2px; padding: 3px; border-radius: 10px; }
-.topBar .tabs button { min-height: 2rem; padding: 0 .8rem; border-radius: 7px; font-size: .9rem; }
-:root .topBar .tabs button.active { border-bottom-width: 0; box-shadow: inset 0 -2px 0 var(--brand); }
+/* Keep navigation on the page surface. Only the current mode picks up the instrument colour. */
+:root .topBar {
+  --mode-ink: var(--brand);
+  border: 0;
+  border-bottom: 1px solid var(--border);
+  border-radius: 0;
+  background: transparent;
+  backdrop-filter: none;
+}
+.appShell:has(.strings-editor) .topBar { --mode-ink: var(--strings-1); }
+.appShell:has(.wavetable-editor) .topBar { --mode-ink: var(--wavetable-1); }
+.appShell:has(.sampler-editor) .topBar { --mode-ink: var(--sampler-1); }
+.topBar .brandBlock { gap: 8px; min-width: 0; }
+.topBar .brandMark { width: 26px; flex: none; }
+.topBar h1 { font-size: 1.05rem; font-weight: 750; letter-spacing: -.04em; white-space: nowrap; }
+.topBar .orbitWordmark {
+  display: inline-block;
+  width: 110px;
+  height: 14px;
+  vertical-align: middle;
+  overflow: hidden;
+  text-indent: 100%;
+  background: currentColor;
+  mask: url("./components/orbit-wordmark.svg") center / contain no-repeat;
+}
+@media (forced-colors: active) {
+  .topBar .orbitWordmark { width: auto; height: auto; text-indent: 0; background: none; mask: none; }
+}
+.topBar h1 .syncLabel { vertical-align: middle; margin-left: 2px; color: var(--text-soft); font-size: .72em; text-transform: uppercase; letter-spacing: .12em; }
+.topBar .tabs { justify-self: center; align-self: stretch; gap: 4px; padding: 0; background: none; }
+.topBar .tabs button { min-height: 2rem; padding: 0 .8rem; border: 0; border-radius: 3px; font-size: .875rem; }
+:root .topBar .tabs button:hover { background: var(--surface-muted); color: var(--text); }
+:root .topBar .tabs button.active { background: transparent; color: var(--text); border: 0; box-shadow: inset 0 -2px var(--mode-ink); }
+:root .topBar .topBarActions :is(.themeToggle, .deviceChip, .deviceConnectButton) {
+  border-radius: 4px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-size: .82rem;
+}
+:root .topBar .topBarActions :is(.themeToggle, .deviceChip, .deviceConnectButton):hover { background: var(--surface-raised); border-color: var(--mode-ink); }
+.topBarActions .deviceChip .deviceDot { background: var(--brand); box-shadow: none; }
 .topBarActions { justify-self: end; gap: 6px; padding: 0; border: 0; }
 .topBarActions .themeToggle { width: 2rem; min-width: 2rem; min-height: 2rem; font-size: 1rem; }
 .deviceMenu { position: relative; flex-wrap: nowrap; gap: 8px; }
@@ -2552,7 +2555,26 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 @media (max-width: 760px) {
   .topBar { grid-template-columns: minmax(0, 1fr) auto; }
   .topBar .tabs { grid-column: 1 / -1; grid-row: 2; }
+  .topBar .tabs button { padding-inline: 5px; font-size: .81rem; }
   .topBarActions { grid-column: 2; grid-row: 1; }
   .deviceMenu button { margin-left: 0; }
 }
 .ratioTable { display: grid; gap: 8px; border-top: 1px solid var(--border); padding-top: 12px; }
+@media (max-width: 410px) {
+  .topBar { column-gap: 6px; }
+  .topBar .brandBlock { gap: 5px; }
+  .topBar .brandMark { width: 21px; }
+  .topBar h1 { font-size: .94rem; }
+  .topBar .deviceConnectButton { padding-inline: 7px; }
+  .topBar .deviceChip { max-width: 40vw; }
+}
+
+@media (max-width: 380px) {
+  .topBar h1 .syncLabel { position: absolute; clip-path: inset(50%); }
+}
+
+@media (max-width: 360px) {
+  .topBar .brandMark { display: none; }
+  .topBar .tabs { gap: 0; }
+  .topBar .tabs button { padding-inline: 4px; font-size: .75rem; }
+}

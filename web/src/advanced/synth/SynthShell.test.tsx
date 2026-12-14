@@ -1,6 +1,7 @@
 import {afterAll, beforeAll, describe, expect, it, vi} from 'vitest';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {ExpressionPanel, SoundSyncButtons, SynthHeader} from './SynthShell.tsx';
+import {PerformanceRow} from './PerformanceRow.tsx';
+import {ModulationToolbar, ExpressionPanel, SoundSyncButtons, SynthHeader} from './SynthShell.tsx';
 import {KnobRoutes, SourceMenu} from './modulationGestures.tsx';
 
 describe('engine header', () => {
@@ -82,5 +83,23 @@ describe('knob source menu', () => {
   it('leaves the action out when nothing modulates the control', () => {
     expect(menu([0, 0], () => {})).not.toContain('Remove all modulation');
     expect(menu([1000])).not.toContain('Remove all modulation');
+  });
+});
+
+describe('folded synth controls', () => {
+  it('keeps the names, tempo, history and budget available with both sections folded', () => {
+    vi.stubGlobal('localStorage', {getItem: (key: string) =>
+      ['hexboard.advanced.performance.hidden', 'hexboard.advanced.modulation.hidden'].includes(key) ? '1' : null});
+    try {
+      const html = renderToStaticMarkup(<>
+        <PerformanceRow/>
+        <ModulationToolbar onFold={() => {}} history="Undo" sources="Sources" hint="Drag a source" budget="DSP budget"/>
+      </>);
+      expect(html.match(/aria-expanded="false"/g)).toHaveLength(2);
+      for (const label of ['Performance', 'Modulation', 'BPM', 'Undo', 'DSP budget']) expect(html).toContain(label);
+      for (const label of ['Enable arpeggiator', 'Sources', 'Drag a source']) expect(html).not.toContain(label);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

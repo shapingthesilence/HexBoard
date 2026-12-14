@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "e0967ae-dirty",
+ "firmware": "7078216-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -74,7 +74,7 @@
      "title": "Meet your HexBoard",
      "start": "",
      "begin": "",
-     "text": "The HexBoard Advanced has three things you use all the time:\n\n- **The keys.** 133 hexagonal keys, each lit in its own colour. They feel how hard and how fast you strike, and how firmly you keep pressing.\n- **The stick**, beside the screen. It moves in every direction and it is also a button: press straight down on it.\n- **The screen** above the keys, which shows where you are in the menu.\n\nOn the side, the **rocker** sets the volume (press it to mute) and the **power button** turns the board on and off on battery: hold it for half a second to start, two seconds to turn off.\n\nWhen the board starts, the screen shows **Performance**: the sound, tuning and layout you are playing. Just play. On this page the stick bends the pitch (left and right, two semitones each way) and adds modulation (up and down).",
+     "text": "The HexBoard Advanced has three things you use all the time:\n\n- **The keys.** 133 hexagonal keys, each lit in its own colour. They feel how hard and how fast you strike, and how firmly you keep pressing.\n- **The stick**, beside the screen. It moves in every direction and it is also a button: press straight down on it.\n- **The screen** above the keys, which shows where you are in the menu. In a sound name, a dot inside a zero distinguishes it from the letter O.\n\nOn the side, the **rocker** sets the volume (press it to mute) and the **power button** turns the board on and off on battery: hold it for half a second to start, two seconds to turn off.\n\nWhen the board starts, the screen shows **Performance**: the sound, tuning and layout you are playing. Just play. On this page the stick bends the pitch (left and right, two semitones each way) and adds modulation (up and down).",
      "steps": []
     },
     {
@@ -1348,7 +1348,7 @@
    "keys": [
     "Performance"
    ],
-   "text": "The page you play from. It shows the sound, tuning and layout in use and a listening tape of the last 20 seconds. The stick bends the pitch left and right (two semitones each way) and adds modulation up and down. Hold the stick button to open the quick menu; double-click it to keep what you just played in the Sketchbook.",
+   "text": "The page you play from. Look for **HexBoard** at the top. Below it are the sound, tuning and layout in use and a listening tape of the last 20 seconds. The stick bends the pitch left and right (two semitones each way) and adds modulation up and down. Hold the stick button to open the quick menu; double-click it to keep what you just played in the Sketchbook.",
    "rows": {}
   },
   {
@@ -1578,7 +1578,7 @@
    "keys": [
     "Power"
    ],
-   "text": "Sleep, charging and the battery. Below the rows, the battery's level and what it is doing right now.",
+   "text": "Below the settings, the gauge shows the battery level and its status. **At limit** means charging has stopped at your chosen limit. **Saver on** means the board is conserving power.",
    "rows": {
     "Auto sleep": "Minutes without playing before the board sleeps (on battery it turns off), or Off.",
     "Charge limit": "Stops charging at this level, which is kinder to the battery when the board lives on USB.",
@@ -2089,7 +2089,7 @@
   {
    "key": "Performance",
    "page": "Performance",
-   "title": "HEXBOARD",
+   "title": "HexBoard",
    "path": "",
    "rows": [],
    "kind": "hub",

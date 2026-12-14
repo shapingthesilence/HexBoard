@@ -104,11 +104,12 @@ export function App() {
     <div className="appShell">
       <header className="topBar">
         <div className="brandBlock">
-          <span aria-hidden="true" className="brandMark"><span /></span>
-          <div>
-            <span className="eyebrow">Companion app</span>
-            <h1>HexBoard Sync</h1>
-          </div>
+          <svg className="brandMark" viewBox="0 0 32 30" aria-hidden="true">
+            <path fill="var(--strings-1)" d="M8 1 15 5v8l-7 4-7-4V5Z"/>
+            <path fill="var(--wavetable-1)" d="M24 1 31 5v8l-7 4-7-4V5Z"/>
+            <path fill="var(--sampler-1)" d="M16 14 23 18v8l-7 4-7-4v-8Z"/>
+          </svg>
+          <h1><span className="orbitWordmark">HexBoard</span> <span className="syncLabel">Sync</span></h1>
         </div>
         <nav className="tabs" aria-label="Main views">
           {[...views, ...(advancedConnected ? [{ key: "sketchbook" as const, label: "Sketchbook" }, { key: "calibration" as const, label: "Calibration" }] : [])].map((view) => (
@@ -132,7 +133,11 @@ export function App() {
             type="button"
             onClick={() => setTheme((current) => current === "dark" ? "light" : "dark")}
           >
-            <span aria-hidden="true" className="themeToggleIcon">{theme === "dark" ? "☾" : "☀"}</span>
+            <svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6">
+              {theme === "dark"
+                ? <><circle cx="10" cy="10" r="4"/><path d="M10 1v3m0 12v3M1 10h3m12 0h3M3.6 3.6l2.1 2.1m8.6 8.6 2.1 2.1m-12.8 0 2.1-2.1m8.6-8.6 2.1-2.1"/></>
+                : <path d="M9 2a8 8 0 1 0 9 9A7 7 0 0 1 9 2Z"/>}
+            </svg>
           </button>
           <DeviceConnect connection={connection} />
         </div>
