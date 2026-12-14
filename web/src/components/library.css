@@ -67,8 +67,8 @@
 }
 
 /* Library window */
-.libraryDialog { width: min(1100px, calc(100vw - 32px)); min-height: min(520px, calc(100dvh - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: 0; overflow-y: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font-size: 13px; box-shadow: 0 20px 80px rgb(0 0 0 / 35%); }
-.libraryDialog:has(.libraryColumns[data-columns="3"]) { width: min(1340px, calc(100vw - 32px)); }
+.libraryDialog { width: min(1100px, calc(100vw - 32px)); min-height: min(320px, calc(100dvh - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: 0; overflow-y: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font-size: 13px; box-shadow: 0 20px 80px rgb(0 0 0 / 35%); }
+.libraryDialog:has(> .libraryColumns[data-columns="1"]) { width: min(700px, calc(100vw - 32px)); }
 .libraryDialog::backdrop { background: rgb(7 17 26 / 55%); backdrop-filter: blur(2px); }
 .libraryDialog :is(button, input, select) { min-height: 30px; padding: 4px 10px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--text); font-size: .8rem; font-weight: 550; }
 .libraryDialog button:hover:not(:disabled) { border-color: var(--brand); background: var(--surface-raised); }
@@ -90,7 +90,7 @@
 .libraryDialogStatus { color: var(--text); }
 .libraryDialogInfo .error { color: var(--danger); }
 .libraryColumns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 10px; padding: 10px 12px 12px; }
-.libraryColumns[data-columns="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.libraryColumns[data-columns="1"] { grid-template-columns: minmax(0, 1fr); }
 .libraryColumn { display: grid; align-content: start; gap: 8px; min-width: 0; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-raised); }
 .libraryColumn.dropReady { border-style: dashed; border-color: var(--brand); }
 .libraryColumnHeader { display: flex; align-items: center; gap: 8px; min-height: 30px; }
@@ -138,12 +138,9 @@ p.libraryEmpty { margin: 0; }
 .folderPopoverBody > :is(form, div) { display: flex; gap: 6px; }
 .folderPopoverBody :is(input, select) { flex: 1; min-width: 0; }
 
-@media (max-width: 1100px) {
-  .libraryColumns[data-columns="3"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 @media (max-width: 760px) {
   .libraryDialog { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
-  .libraryColumns, .libraryColumns[data-columns="3"] { grid-template-columns: minmax(0, 1fr); }
+  .libraryColumns { grid-template-columns: minmax(0, 1fr); }
 }
 .libraryBulk .muted { font-size: inherit; }
 /* Inside an instrument card the bar is the first row; it keeps the card's engine color. */
@@ -156,3 +153,6 @@ p.libraryEmpty { margin: 0; }
 .overwriteDialogActions { justify-content: flex-end; gap: 8px; }
 .libraryReading.error { color: var(--danger); }
 .libraryDialog[data-dropping] { outline: 2px dashed var(--brand); outline-offset: -8px; }
+
+.libraryDialog, .libraryDialog .libraryColumn { border-radius: 4px; }
+.libraryDialog .libraryColumns[data-columns="1"] .libraryColumn { background: none; padding: 0; border: 0; }

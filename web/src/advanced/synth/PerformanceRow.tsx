@@ -1,3 +1,4 @@
+import {SectionToggle, usePanelFold} from './SynthShell.tsx';
 import {synthErrorMessage} from "./requestError.ts";
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import type {MidiTransport} from '../../midi/types.ts';
@@ -7,6 +8,7 @@ import {ArpeggiatorEditor} from './ArpeggiatorEditor.tsx';
 import {S,arpModes,arpRates,publishPerformance,publishPerformanceState,publishPerformanceVelocity,setPerformanceEditor,usePerformance,usePerformanceVelocity,type PerformanceConfig,type PerformanceState} from './performanceSchema.ts';
 import './PerformanceRow.css';
 export function PerformanceRow({transport,disabled=false,voiceControls}:{voiceControls?:ReactNode;transport?:MidiTransport;disabled?:boolean;}){
+ const [folded,toggle]=usePanelFold('performance');
  const config=usePerformance(),v=config.values,velocity=usePerformanceVelocity();
  const [open,setOpen]=useState(false),[state,setState]=useState<PerformanceState>(),[error,setError]=useState(''),[ready,setReady]=useState(!transport),[pending,setPending]=useState(false),[saved,setSaved]=useState(false);
  const client=useRef<PhysicalSynthClient|undefined>(undefined),latest=useRef(config),queued=useRef<PerformanceConfig|undefined>(undefined),sending=useRef(false),mounted=useRef(true),epoch=useRef(0),taps=useRef<number[]>([]);
@@ -29,14 +31,18 @@ export function PerformanceRow({transport,disabled=false,voiceControls}:{voiceCo
  const tap=()=>{const now=performance.now();taps.current=taps.current.filter(t=>now-t<3000).slice(-4);taps.current.push(now);if(taps.current.length>=2)set(S.bpm10,Math.max(400,Math.min(2400,Math.round(600000*(taps.current.length-1)/(now-taps.current[0])))));};
  const clear=()=>{if(client.current)void client.current.clearArpeggio().then(setState).catch(fail);};
  return <div className="performance-area">
-  <div className="performance-row" role="group" aria-label="Performance">
-   <span className="performance-caption">Performance</span>
+  <div className="performance-row" data-folded={folded||undefined} role="group" aria-label="Performance">
+   <SectionToggle label="Performance" folded={folded} onToggle={toggle}/>
+   {folded ? <span className="performance-summary">
+    {v[S.enabled] ? 'Arp on · ' : ''}{v[S.latch] ? 'Hold · ' : ''}{tempoText} BPM
+   </span> : <>
    <VelocityPicker value={velocity} disabled={blocked||pending} onChange={kind=>{if(client.current)void client.current.velocityEngine(kind).then(()=>publishPerformanceVelocity(kind)).catch(fail);else publishPerformanceVelocity(kind);}}/>
    <div className={`arp-access${v[S.enabled]?' enabled':''}`}><button type="button" className="arp-power" aria-label="Enable arpeggiator" aria-pressed={!!v[S.enabled]} disabled={blocked||pending} onClick={()=>set(S.enabled,1-v[S.enabled])}><span className="arp-led"/><svg className="arp-icon" viewBox="0 0 16 14" aria-hidden="true"><path d="M4.3 3.4 15.6.8v1.7L4.3 5.1Z"/><path d="M4.6 4.6v6.2M9.6 3.5v4.9M14.6 2.3v3.6" fill="none" stroke="currentColor" strokeWidth="1.1"/><ellipse cx="3" cy="11" rx="2.1" ry="1.5" transform="rotate(-20 3 11)"/><ellipse cx="8" cy="8.6" rx="2.1" ry="1.5" transform="rotate(-20 8 8.6)"/><ellipse cx="13" cy="6.2" rx="2.1" ry="1.5" transform="rotate(-20 13 6.2)"/></svg>Arp</button><button type="button" className="arp-open" aria-haspopup="dialog" aria-expanded={open} disabled={disabled} onClick={()=>setOpen(true)}><span>{arpModes[v[S.mode]]}</span><small>{arpRates[v[S.division]]}{v[S.timing]===1?' · dotted':v[S.timing]===2?' · triplet':''}</small><span aria-hidden="true">⌄</span></button></div>
    <button className="arp-hold" type="button" aria-pressed={!!v[S.latch]} disabled={blocked} onClick={()=>set(S.latch,1-v[S.latch])} title="Keep the chord playing after you release the keys">Hold</button>
    {voiceControls}
    <div className="performance-clock"><span className={`clock-pulse${state?.running?' active':''}`} aria-hidden="true"/><label><span>BPM</span><input aria-label="Performance BPM" type="number" min="40" max="240" step=".1" disabled={blocked||!!v[S.clock]} value={tempoText} onFocus={()=>tempoEditing.current=true} onChange={e=>setTempoText(e.target.value)} onBlur={()=>{tempoEditing.current=false;const bpm=Number(tempoText);if(Number.isFinite(bpm)&&tempoText.trim()){const value=Math.max(400,Math.min(2400,Math.round(bpm*10)));setTempoText(String(value/10));if(value!==v[S.bpm10])set(S.bpm10,value);}else setTempoText(String(v[S.bpm10]/10));}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label><button type="button" disabled={blocked||!!v[S.clock]} onClick={tap}>Tap</button>{!!v[S.clock]&&<small>{state?.external?'USB clock':'Waiting for clock'}</small>}</div>
    <span className="arp-live" aria-live="off">{pending?'Updating…':state?.notes?`${state.notes} notes${state.running?' · playing':''}`:v[S.enabled]?'Play a chord':'Ready'}</span>
+   </>}
   </div>
   {error&&<div className="performance-error" role="alert">{error}</div>}
   {open&&<ArpeggiatorEditor config={config} state={state} disabled={blocked} onChange={change} onClose={()=>setOpen(false)} onClear={clear} onSave={()=>{if(!client.current){setSaved(true);return;}void client.current.savePerformance().then(()=>setSaved(true)).catch(fail);}} saved={saved} connected={!!transport} error={error}/>}

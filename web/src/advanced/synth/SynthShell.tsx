@@ -34,20 +34,35 @@ export const tiltDegrees = (value: number) => `${Math.round(value * 45)}°`;
 /** A source chip's route count: hidden at zero, so a bare number never reads as part of the name. */
 export const routeCount = (count: number, limit?: number): ReactNode => count ? (limit ? `${count}/${limit}` : count) : undefined;
 
-/** The source chips, then the budget and any open source editor. With tools (the Matrix), a row under the chips holds
- * the history at its left, the tools in its exact middle and the hint at its right, so the chips' changing widths never
- * move them; without, the history leads the chips and the hint follows them.
- * Clicking the selected source again, Escape, or a press on anything the
- * source cannot move returns to editing values. */
-export function ModulationToolbar({ history, sources, tools, hint, budget, children }: {
-  history?: ReactNode; sources: ReactNode; tools?: ReactNode; hint: ReactNode; budget?: ReactNode; children?: ReactNode;
+/** Keep the same sections open across engines without changing the sound. */
+export function usePanelFold(panel: "expression" | "performance" | "modulation") {
+  const key = `hexboard.advanced.${panel}.hidden`;
+  const [hidden, setHidden] = useState(() => {
+    try { return localStorage.getItem(key) === "1"; } catch { return false; }
+  });
+  return [hidden, () => {
+    setHidden(!hidden);
+    try { writeStoredText(localStorage, key, hidden ? "0" : "1"); } catch { /* Session only. */ }
+  }] as const;
+}
+
+export function SectionToggle({label, folded, onToggle}: {label: string; folded: boolean; onToggle: () => void}) {
+  return <button type="button" className="section-toggle" aria-expanded={!folded} onClick={onToggle}>
+    <svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 4l4 4 4-4"/></svg>{label}
+  </button>;
+}
+
+export function ModulationToolbar({ history, sources, tools, hint, budget, children, onFold }: {
+  history?: ReactNode; sources: ReactNode; tools?: ReactNode; hint: ReactNode; budget?: ReactNode; children?: ReactNode; onFold: () => void;
 }) {
-  return <div className="modulation-toolbar" role="toolbar" aria-label="Modulation tools">
-    {!tools && history}
-    {sources}
-    {tools ? <div className="modulation-toolbar-center"><div className="modulation-toolbar-start">{history}</div>{tools}<small>{hint}</small></div> : <small>{hint}</small>}
+  const [folded, toggle] = usePanelFold("modulation");
+  return <div className="modulation-toolbar" role="toolbar" aria-label="Modulation tools" data-folded={folded || undefined}>
+    <SectionToggle label="Modulation" folded={folded} onToggle={() => { if (!folded) onFold(); toggle(); }}/>
+    {(!tools || folded) && history}
+    {!folded && sources}
+    {folded ? tools : tools ? <div className="modulation-toolbar-center"><div className="modulation-toolbar-start">{history}</div>{tools}<small>{hint}</small></div> : <small>{hint}</small>}
     {budget && <div className="shell-budget">{budget}</div>}
-    {children}
+    {!folded && children}
   </div>;
 }
 
@@ -118,13 +133,10 @@ export function SynthHeader({ name, detail, activity, message, failed, flash = 0
   </header>;
 }
 
-const expressionHiddenKey = "hexboard.advanced.expression.hidden";
-const readExpressionHidden = () => { try { return localStorage.getItem(expressionHiddenKey) === "1"; } catch { return false; } };
 /** The live Expression meters, which fold down to their title with the − button. The choice is kept in this browser
  * for every engine, and folded meters stop following the preview. */
 export function ExpressionPanel({ className, disabled, children }: { className: string; disabled?: boolean; children: ReactNode }) {
-  const [hidden, setHidden] = useState(readExpressionHidden);
-  const toggle = () => setHidden(was => { const next = !was; try { writeStoredText(localStorage, expressionHiddenKey, next ? "1" : "0"); } catch { /* This visit still follows the choice. */ } return next; });
+  const [hidden, toggle] = usePanelFold("expression");
   return <fieldset className={`${className} expression-fold`} disabled={disabled} data-folded={hidden || undefined}>
     <legend><span>Expression</span><button type="button" className="panel-fold" aria-expanded={!hidden} aria-label={hidden ? "Show the expression meters" : "Hide the expression meters"} title={hidden ? "Show" : "Hide"} onClick={toggle}>
       <svg viewBox="0 0 10 10" aria-hidden="true">{hidden ? <path d="M2 5h6M5 2v6"/> : <path d="M2 5h6"/>}</svg></button></legend>

@@ -1,3 +1,4 @@
+import {EngineMark} from './EngineMark.tsx';
 import {lazy, Suspense, useEffect, useRef, useState} from 'react';
 import type {MidiTransport} from '../../midi/types.ts';
 import {SynthProgress} from './SynthProgress.tsx';
@@ -115,7 +116,7 @@ export function AdvancedSynthEditor({transport, engines=false, sampler=false}: {
   };
   const retry=()=>{if(board!==undefined&&board!==engine)void choose(engine);};
   return <><nav className="engine-selector" aria-label="Synth engine">{tabs.map(([id,identity])=><button key={id} data-engine={identity} data-board={(!!transport&&board===id)||undefined}
-    aria-pressed={engine===id} disabled={checking||changing||(id!==2&&!engines&&!!transport)||(id===6&&!!transport&&!sampler)} onClick={()=>void choose(id)}>{engineNames[id]}</button>)}</nav>
+    aria-pressed={engine===id} disabled={checking||changing||(id!==2&&!engines&&!!transport)||(id===6&&!!transport&&!sampler)} onClick={()=>void choose(id)}><span>{engineNames[id]}</span><EngineMark engine={identity}/></button>)}</nav>
     {progress&&<SynthProgress progress={progress}/>}
     {error&&<p role="alert">{error}{away&&<button type="button" onClick={retry}>Retry loading {engineNames[engine]}</button>}</p>}
     <Suspense fallback={<p role="status">Opening instrument…</p>}>{checking||changing?<p role="status">Connecting instrument…</p>

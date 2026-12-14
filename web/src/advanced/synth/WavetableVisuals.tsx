@@ -121,8 +121,16 @@ export function TableTerrain({frame, live, osc2Position, spread, copies, warpMod
       }
       ctx.fillStyle = c.brand; plotDot(ctx, 18 + frame * 15 * 12, 196 - frame * 15 * 10.5, 6);
       ctx.strokeStyle = c.scope; ctx.stroke();
-      strokeWave(ctx, current, 36 + position * 12, 196 - position * 10.5, 380, 34, currentScale);
+      const left = 36 + position * 12;
+      strokeWave(ctx, current, left, 196 - position * 10.5, 380, 34, currentScale);
       ctx.lineCap = 'butt'; ctx.lineJoin = 'round'; ctx.lineWidth = 2.4; ctx.strokeStyle = c.trace;
+      // Reserve pink for the dashed second oscillator when both are visible.
+      if (osc2Position === undefined || !second) {
+        const trace = ctx.createLinearGradient(left, 0, left + 380, 0);
+        trace.addColorStop(0.5, c.trace);
+        trace.addColorStop(1, c.accent);
+        ctx.strokeStyle = trace;
+      }
       ctx.shadowColor = c.trace; ctx.shadowBlur = 6 * ctx.getTransform().a; ctx.stroke(); ctx.shadowBlur = 0;
       if (osc2Position !== undefined && second) {
         const f = osc2Position * 15, y = 196 - f * 10.5;

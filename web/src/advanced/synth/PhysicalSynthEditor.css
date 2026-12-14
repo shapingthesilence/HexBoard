@@ -1,11 +1,11 @@
 /* A compact instrument surface: spatial/material, excitation/contact, then monitoring. */
-.physical-editor.card { --panel: var(--surface-raised); --edge: var(--border); --muted: var(--text-soft); max-width: none; width: 100%; box-sizing: border-box; margin: 0; padding: 14px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--text); box-shadow: 0 12px 35px #0002; font-size: 12px; }
-.physical-editor button, .physical-editor input, .physical-editor select { font-size: 11px; color: var(--text); background: var(--surface-muted); border: 1px solid var(--border-strong); border-radius: 5px; padding: 5px 8px; min-height: 28px; }
+.physical-editor.card { --panel: var(--surface-raised); --edge: var(--border); --muted: var(--text-soft); max-width: none; width: 100%; box-sizing: border-box; margin: 0; padding: 14px; border: 1px solid var(--border); border-radius: 3px; border-top: 3px solid var(--brand); background: var(--surface); color: var(--text); box-shadow: none; font-size: 12px; }
+.physical-editor button, .physical-editor input, .physical-editor select { font-size: 11px; color: var(--text); background: var(--surface-muted); border: 1px solid var(--border-strong); border-radius: 3px; padding: 5px 8px; min-height: 28px; }
 .physical-editor button:hover:not(:disabled) { background: var(--surface-accent); border-color: var(--border-strong); }
 .physical-editor button:disabled { opacity: .4; }
 .physical-editor button[aria-pressed=true] { background: var(--surface-accent); color: var(--text); border-color: var(--brand); }
 .physical-editor button:focus-visible, .physical-editor select:focus-visible, .physical-editor input:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
-.physical-editor fieldset { min-width: 0; margin: 0; padding: 10px; border: 1px solid var(--edge); border-radius: 8px; background: var(--panel); }
+.physical-editor fieldset { min-width: 0; margin: 0; padding: 10px; border: 1px solid var(--edge); border-radius: 3px; background: var(--panel); }
 .physical-editor legend { padding: 0 5px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .09em; color: var(--text-soft); }
 .physical-editor small, .physical-editor .panel-note { color: var(--muted); font-size: 10px; line-height: 1.5; }
 .physical-editor .panel-note { margin: 7px 0 0; }
@@ -51,7 +51,9 @@
 .physical-editor .material-body { display: grid; grid-template-columns: minmax(120px,1fr) 82px; gap: 6px; align-items: center; }
 .physical-editor .material-body .mini-controls { grid-template-columns: 1fr; }
 .physical-editor .material-surface { min-width: 0; }
-.physical-editor .material-pad { position: relative; width: 100%; max-width: 155px; aspect-ratio: 1; margin: 0 auto; border-radius: 6px; border: 1px solid var(--border-strong); touch-action: none; cursor: crosshair; background: linear-gradient(to bottom,transparent,color-mix(in srgb, #ad795e 55%,var(--surface))),linear-gradient(to right,color-mix(in srgb,var(--brand) 35%,var(--surface)),color-mix(in srgb,#7b92bf 45%,var(--surface))); box-shadow: inset 0 0 25px #101d2633; }
+.physical-editor .material-pad { position: relative; width: 100%; max-width: 155px; aspect-ratio: 1; margin: 0 auto; border-radius: 6px; border: 1px solid var(--border-strong); touch-action: none; cursor: crosshair; background:
+  radial-gradient(circle, color-mix(in srgb, var(--text) 27%, transparent) .7px, transparent 1px) center / 10% 10%,
+  linear-gradient(172deg, var(--sky) 10%, var(--horizon) 61%, var(--dusk)); box-shadow: inset 0 0 25px #101d2633; }
 .physical-editor .material-pad:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
 .physical-editor .material-dot { position: absolute; width: 10px; height: 10px; transform: translate(-50%,-50%); border-radius: 50%; background: var(--surface); border: 2px solid var(--text); box-shadow: 0 0 0 2px #ffffff40; pointer-events: none; }
 .physical-editor .material-axes { display: flex; justify-content: space-between; max-width: 155px; margin: 0 auto 5px; color: var(--muted); font-size: 9px; }
@@ -68,7 +70,8 @@
 .physical-editor .physical-knob { width: 64px; height: 64px; cursor: ns-resize; touch-action: none; position: relative; border-radius: 50%; }
 .physical-editor .physical-knob:focus-visible { outline: 2px solid var(--brand); outline-offset: -1px; }
 .physical-editor .knob-rings { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.physical-editor .knob-face { position: absolute; inset: 13px; border-radius: 50%; border: 1px solid var(--border-strong); background: radial-gradient(circle at 35% 25%,var(--surface),var(--surface-accent) 68%); box-shadow: 0 2px 4px #0006, inset 0 1px 1px #ffffff20; pointer-events: none; }
+.physical-editor .knob-face { position: absolute; inset: 13px; border-radius: 50%; border: 1px solid var(--border-strong); background: var(--surface); box-shadow: 0 2px 4px #0006, inset 0 1px 1px #ffffff20; pointer-events: none; }
+.physical-editor .knob-cap { position: absolute; inset: 0; }
 .physical-editor .knob-pointer { position: absolute; inset: 4px; pointer-events: none; }
 .physical-editor .knob-pointer::before { content: ""; display: block; width: 2px; height: 9px; margin: 0 auto; background: var(--text); border-radius: 1px; }
 .physical-editor .delete-knob { position: absolute; inset: 13px; padding: 0; min-height: 0; border-radius: 50%; opacity: .8; cursor: pointer; }
@@ -221,15 +224,15 @@
 
 /* Dark instrument surface, shared by every engine. Engine colors live in SynthIdentity.css. */
 :root[data-theme="dark"] .physical-editor {
-  --surface: #172129; --surface-raised: #202b34; --surface-muted: #2a3741;
-  --surface-accent: #3b4d59; --text: #e4eaf0; --text-soft: #9cabb6;
-  --border: #3a4853; --border-strong: #637582;
+  --surface: #14171a; --surface-raised: #202428; --surface-muted: #2b3035;
+  --surface-accent: #40484e; --text: #f3f4f2; --text-soft: #aeb8bf;
+  --border: #3e454b; --border-strong: #616c74;
 }
 :root[data-theme="dark"] .physical-editor .modulation-toolbar,
-:root[data-theme="dark"] .physical-editor .mod-delete-menu { background: #111b23; }
-:root[data-theme="dark"] .physical-editor .knob-face { background: radial-gradient(circle at 35% 25%,#526370,#293640 68%); }
+:root[data-theme="dark"] .physical-editor .mod-delete-menu { background: #101315; }
+
 :root[data-theme="dark"] .physical-editor .physical-control > strong { color: #bdcbd5; }
-:root[data-theme="dark"] .physical-editor legend { color: #bac7d0; }
+
 @media(min-width:1280px) {
   .physical-workspace .compact-shaping { grid-template-columns: minmax(230px,1fr) minmax(230px,1fr) minmax(330px,1.5fr); }
   .physical-workspace .spatial-panel { grid-column: auto; }

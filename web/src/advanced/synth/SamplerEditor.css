@@ -108,6 +108,7 @@
   white-space: nowrap;
   font-size: 11px;
 }
+.sampler-editor .sampler-recordings button[aria-pressed=true] small { color: inherit; }
 .sampler-editor .sampler-recordings small {
   display: block;
   margin-top: 3px;
@@ -201,10 +202,9 @@
   color: var(--muted);
   padding: 16px;
 }
-.sampler-editor .sampler-empty > span {
-  color: var(--sample-accent);
-  font-size: 42px;
-  letter-spacing: 4px;
+.sampler-editor .sampler-empty > svg {
+  width: min(170px, 100%);
+  fill: var(--sample-accent);
 }
 .sampler-editor .sampler-empty h3 {
   font-size: 14px;
@@ -620,7 +620,7 @@
 .sampler-editor .sampler-studio { grid-template-columns: minmax(175px, 230px) minmax(0, 1fr); align-items: start; }
 .sampler-editor .sampler-browser { max-height: 72vh; overflow-y: auto; }
 .sampler-editor .sampler-canvas { min-width: 0; }
-.sampler-workspace { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+.sampler-workspace { border: 1px solid var(--border); border-radius: 3px; overflow: hidden; }
 .sampler-workspace-tabs { display:flex; gap:6px; padding:8px; background:var(--surface-muted); }
 .sampler-workspace-tabs [aria-pressed=true] { background:var(--synth-on); color:var(--synth-on-text); border-color:var(--synth-on); }
 .sampler-workspace-body { height:clamp(330px,calc(100dvh - 370px),850px); overflow:auto; padding:16px; scrollbar-gutter:stable; }
@@ -644,8 +644,8 @@
 .sampler-audition-toolbar button { white-space:nowrap; }
 .sampler-audition-toolbar [role=status] { font-size:11px; min-width:140px; }
 .sampler-dock-keyboard { display:flex; height:52px; gap:2px; }
-.sampler-dock-keyboard button { flex:1; min-width:25px; padding:2px; font-size:10px; color:#15242c; background:#d8e7e8; }
-.sampler-dock-keyboard button.black { background:#293e4d; color:#ecf2f4; height:38px; }
+.sampler-dock-keyboard button { flex:1; min-width:25px; padding:2px; font-size:10px; color:#301e13; background:#ffecd4; }
+.sampler-dock-keyboard button.black { background:#382821; color:#fff1de; height:38px; }
 @media(max-width:750px) { .sampler-editor .sampler-studio { grid-template-columns:1fr; } .sampler-editor .sampler-browser { max-height:130px; } .sampler-workspace .sampler-inspector { grid-template-columns:1fr; } .sampler-dock-keyboard { overflow-x:auto; } }
 
 
@@ -678,7 +678,6 @@
 .sampler-inspector-tabs [aria-pressed=true] { border-color:var(--brand); color:var(--brand); }
 .sampler-loop-inspector { padding:0 0 10px; }
 .sampler-empty { max-width:430px; margin:30px auto; text-align:center; }
-.sampler-empty-wave { display:block; font-size:44px; letter-spacing:8px; background:linear-gradient(90deg,var(--synth-1),var(--synth-2)); -webkit-background-clip:text; background-clip:text; color:transparent; }
 .sampler-empty h3 { font-size:22px; }
 .sampler-empty p { line-height:1.7; color:var(--text-soft,#b4c6ce); }
 .sampler-workspace .sampler-analysis { border:0; padding:0; margin:0; }

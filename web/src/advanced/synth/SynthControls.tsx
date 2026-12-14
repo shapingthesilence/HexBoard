@@ -3,6 +3,13 @@ import { modulationRings, knobRingPoint, knobRingViewBox } from "./modulationRin
 import type { ValueParser } from "./valueEntry.ts";
 import { physicalSources } from "./schema.ts";
 import "./SynthControls.css";
+
+// One path for the dial scale, leaving the outer rings free for modulation.
+const dialTicks = Array.from({length: 13}, (_, i) => {
+  const start = knobRingPoint(i / 12, 28);
+  const end = knobRingPoint(i / 12, i % 3 === 0 ? 33 : 30);
+  return `M${start.x} ${start.y}L${end.x} ${end.y}`;
+}).join(" ");
 export const sourceColors = ["#efb86b", "#5cdac6", "#b29aff", "#70b8ff", "#ef8eb8", "#f3cf6e", "#91aaff", "#f39cce", "#a7dc82", "#e9e2a6", "#e7a34b", "#ab92ff"];
 export const sourceShortNames: readonly string[] = physicalSources.map(name => name === "Mod Spring" ? "Spring" : name);
 /** Selects a modulation source. Shift-click locks it; dragging it onto a knob adds a route;
@@ -123,6 +130,7 @@ export function Knob({ label, value, min = 0, max = 65535, disabled, onChange, o
         change(clamp(e.key === 'Home' ? min : e.key === 'End' ? max : value + (['ArrowUp', 'ArrowRight'].includes(e.key) ? 1 : -1) * (keyStep ?? (max - min) / (e.shiftKey ? 1000 : 100))));
     } }} onKeyUp={finish}>
     <svg className="knob-rings" viewBox={knobRingViewBox} aria-hidden="true">
+      {!routes.length && <path d={dialTicks} stroke="var(--text-soft)" strokeWidth="1.5" opacity=".7"/>}
       {routes.flatMap((r, slot) => modulationRings(r.depth, 26 + slot * (routes.length <= 4 ? 3 : 2), base, r.bipolar ?? (r.i === 3 || r.i === 4 || r.i === 6)).map((arc, side) => {
             const depth = side === 0 ? r.depth : -r.depth;
             return <g key={`${r.i}:${side}`} style={{ color: r.color ?? sourceColors[r.i] }} data-source={r.label} data-depth={r.depth}>
@@ -133,7 +141,11 @@ export function Knob({ label, value, min = 0, max = 65535, disabled, onChange, o
         }))}
       {routes.length > 0 && <circle className="modulation-position" cx={Math.round(liveDot.x * 10) / 10} cy={Math.round(liveDot.y * 10) / 10} r="2.6" fill="#f4fbff" stroke="#15232e" strokeWidth="1"/>}
     </svg>
-    <span className="knob-face"><span className="knob-pointer" style={{ transform: `rotate(${-135 + 270 * (baseValue === undefined ? (value - min) / (max - min) : baseValue / 65535)}deg)` }}/></span>
+    <span className="knob-face">
+      <span className="knob-cap" style={{ transform: `rotate(${-135 + 270 * base}deg)` }}>
+        <span className="knob-pointer"/>
+      </span>
+    </span>
   </div>;
 }
 
