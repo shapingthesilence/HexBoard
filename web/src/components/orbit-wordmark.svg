@@ -1,12 +1,12 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 47 7" shape-rendering="crispEdges">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 55 7" shape-rendering="crispEdges">
   <title>HexBoard</title>
-  <!-- Orbit, one path per letter at the display’s six-pixel spacing. -->
-  <path d="M0 0h1v1h-1zM4 0h1v1h-1zM0 1h1v1h-1zM4 1h1v1h-1zM0 2h1v1h-1zM4 2h1v1h-1zM0 3h5v1h-5zM0 4h1v1h-1zM4 4h1v1h-1zM0 5h1v1h-1zM4 5h1v1h-1zM0 6h1v1h-1zM4 6h1v1h-1z"/>
-  <path d="M7 2h3v1h-3zM6 3h1v1h-1zM10 3h1v1h-1zM6 4h5v1h-5zM6 5h1v1h-1zM7 6h4v1h-4z"/>
-  <path d="M12 2h1v1h-1zM16 2h1v1h-1zM13 3h1v1h-1zM15 3h1v1h-1zM14 4h1v1h-1zM13 5h1v1h-1zM15 5h1v1h-1zM12 6h1v1h-1zM16 6h1v1h-1z"/>
-  <path d="M18 0h4v1h-4zM18 1h1v1h-1zM22 1h1v1h-1zM18 2h1v1h-1zM22 2h1v1h-1zM18 3h4v1h-4zM18 4h1v1h-1zM22 4h1v1h-1zM18 5h1v1h-1zM22 5h1v1h-1zM18 6h4v1h-4z"/>
-  <path d="M25 2h3v1h-3zM24 3h1v1h-1zM28 3h1v1h-1zM24 4h1v1h-1zM28 4h1v1h-1zM24 5h1v1h-1zM28 5h1v1h-1zM25 6h3v1h-3z"/>
-  <path d="M31 2h3v1h-3zM34 3h1v1h-1zM31 4h4v1h-4zM30 5h1v1h-1zM34 5h1v1h-1zM31 6h4v1h-4z"/>
-  <path d="M37 2h1v1h-1zM39 2h2v1h-2zM37 3h2v1h-2zM37 4h1v1h-1zM37 5h1v1h-1zM37 6h1v1h-1z"/>
-  <path d="M46 0h1v1h-1zM46 1h1v1h-1zM43 2h4v1h-4zM42 3h1v1h-1zM46 3h1v1h-1zM42 4h1v1h-1zM46 4h1v1h-1zM42 5h1v1h-1zM46 5h1v1h-1zM43 6h4v1h-4z"/>
+  <!-- Orbit bold, double-struck with the display’s seven-pixel advance. -->
+  <path d="M0 0h2v1h-2zM4 0h2v1h-2zM0 1h2v1h-2zM4 1h2v1h-2zM0 2h2v1h-2zM4 2h2v1h-2zM0 3h6v1h-6zM0 4h2v1h-2zM4 4h2v1h-2zM0 5h2v1h-2zM4 5h2v1h-2zM0 6h2v1h-2zM4 6h2v1h-2z"/>
+  <path d="M8 2h4v1h-4zM7 3h2v1h-2zM11 3h2v1h-2zM7 4h6v1h-6zM7 5h2v1h-2zM8 6h5v1h-5z"/>
+  <path d="M14 2h2v1h-2zM18 2h2v1h-2zM15 3h4v1h-4zM16 4h2v1h-2zM15 5h4v1h-4zM14 6h2v1h-2zM18 6h2v1h-2z"/>
+  <path d="M21 0h5v1h-5zM21 1h2v1h-2zM25 1h2v1h-2zM21 2h2v1h-2zM25 2h2v1h-2zM21 3h5v1h-5zM21 4h2v1h-2zM25 4h2v1h-2zM21 5h2v1h-2zM25 5h2v1h-2zM21 6h5v1h-5z"/>
+  <path d="M29 2h4v1h-4zM28 3h2v1h-2zM32 3h2v1h-2zM28 4h2v1h-2zM32 4h2v1h-2zM28 5h2v1h-2zM32 5h2v1h-2zM29 6h4v1h-4z"/>
+  <path d="M36 2h4v1h-4zM39 3h2v1h-2zM36 4h5v1h-5zM35 5h2v1h-2zM39 5h2v1h-2zM36 6h5v1h-5z"/>
+  <path d="M43 2h5v1h-5zM43 3h3v1h-3zM43 4h2v1h-2zM43 5h2v1h-2zM43 6h2v1h-2z"/>
+  <path d="M53 0h2v1h-2zM53 1h2v1h-2zM50 2h5v1h-5zM49 3h2v1h-2zM53 3h2v1h-2zM49 4h2v1h-2zM53 4h2v1h-2zM49 5h2v1h-2zM53 5h2v1h-2zM50 6h5v1h-5z"/>
 </svg>

@@ -2493,7 +2493,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .topBar h1 { font-size: 1.05rem; font-weight: 750; letter-spacing: -.04em; white-space: nowrap; }
 .topBar .orbitWordmark {
   display: inline-block;
-  width: 94px;
+  width: 110px;
   height: 14px;
   vertical-align: middle;
   overflow: hidden;
@@ -2569,8 +2569,12 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
   .topBar .deviceChip { max-width: 40vw; }
 }
 
-@media (max-width: 360px) {
+@media (max-width: 380px) {
   .topBar h1 .syncLabel { position: absolute; clip-path: inset(50%); }
+}
+
+@media (max-width: 360px) {
+  .topBar .brandMark { display: none; }
   .topBar .tabs { gap: 0; }
   .topBar .tabs button { padding-inline: 4px; font-size: .75rem; }
 }
