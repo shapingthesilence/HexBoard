@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "7078216-dirty",
+ "firmware": "588fbc1-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -287,14 +287,14 @@
   {
    "id": "sound-editor",
    "title": "Shape a sound",
-   "summary": "Change the Wavetable sound that is playing, with your keys still live.",
+   "summary": "Change the LunaWave sound that is playing, with your keys still live.",
    "lessons": [
     {
      "id": "open-editor",
      "title": "Open the sound editor",
      "start": "hold; push synth",
-     "begin": "Play a Wavetable sound, then open Synth from the quick menu.",
-     "text": "The sound editor works on the Wavetable sound you are playing. Every change is heard straight away, so keep playing while you edit. With nothing playing, Edit sound starts a plain Wavetable sound for you to build from, even on a board with no saved sounds.",
+     "begin": "Play a LunaWave sound, then open Synth from the quick menu.",
+     "text": "The sound editor works on the LunaWave sound you are playing. Every change is heard straight away, so keep playing while you edit. With nothing playing, Edit sound starts a plain LunaWave sound for you to build from, even on a board with no saved sounds.",
      "steps": [
       {
        "do": "Flick down to Edit sound.",
@@ -313,7 +313,7 @@
         "editor": "Hex"
        },
        "hint": "",
-       "then": "If the row says *Wavetable sounds only*, choose a Wavetable sound under Synth presets first."
+       "then": "If the row says *LunaWave sounds only*, choose a LunaWave sound under Synth presets first."
       }
      ]
     },
@@ -850,7 +850,7 @@
         "value": "Off"
        },
        "hint": "",
-       "then": "The sound keeps its glide when you save it. Voices, on the same page, chooses between chords (Poly) and playing one note at a time (Mono or Legato)."
+       "then": "With a pedal, choose Glide in Setup, Pedal setup: glide then comes on only while you hold it down. The sound keeps its glide when you save it. Voices, on the same page, chooses between chords (Poly) and playing one note at a time (Mono or Legato)."
       }
      ]
     }
@@ -1251,7 +1251,7 @@
   {
    "id": "lights-and-setup",
    "title": "Lights, power and setup",
-   "summary": "Make the board yours: lights, battery and sleep, and keeping it calibrated.",
+   "summary": "Make the board yours: lights, battery and sleep, MIDI to other instruments, and keeping it calibrated.",
    "lessons": [
     {
      "id": "lights",
@@ -1333,6 +1333,34 @@
      ]
     },
     {
+     "id": "midi",
+     "title": "Play another instrument over MIDI",
+     "start": "hold; push setup",
+     "begin": "Open Setup from the quick menu (lower left of the hexagon).",
+     "text": "What you play on the keys, with pressure, the pedal and the stick, can play other instruments too. Over USB it goes to your computer. The **MIDI OUT** jack sends the same notes straight to a synth, with no computer needed: use a 3.5 mm TRS MIDI cable, or a **Type A** adapter if the synth has a round 5-pin MIDI IN.",
+     "steps": [
+      {
+       "do": "Flick down to MIDI and flick right to open it.",
+       "show": "flick down; flick right",
+       "until": {
+        "page": "Midi"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick down to TRS MIDI. This is the MIDI OUT jack; USB MIDI above it has its own switch.",
+       "show": "flick down",
+       "until": {
+        "page": "Midi",
+        "label": "TRS MIDI"
+       },
+       "hint": "",
+       "then": "Flick right turns it off or on. In standard tuning every note plays on channel 1. Other tunings spread the notes over several channels and bend each one into tune, so set the synth to MPE with a bend range of 2 semitones."
+      }
+     ]
+    },
+    {
      "id": "calibrate",
      "title": "Keep the board calibrated",
      "start": "",
@@ -1365,7 +1393,7 @@
    "text": "Sounds and the things that play along with them.",
    "rows": {
     "Synth presets": "Browse and choose sounds: Favorites, All presets, then folders. Rest on a sound to hear it, flick right to choose it.",
-    "Edit sound": "Opens the sound editor for the Wavetable sound that is playing. With nothing playing, it starts a plain Wavetable sound to build from.",
+    "Edit sound": "Opens the sound editor for the LunaWave sound that is playing. With nothing playing, it starts a plain LunaWave sound to build from.",
     "Save synth preset": "Saves the sound that is playing: choose its engine, a folder, then a new slot or one to replace.",
     "Arpeggiator": "Plays the keys you hold as a pattern.",
     "Glide": "Slides each note in from the one before, and chooses how many notes sound.",
@@ -1397,7 +1425,7 @@
     "Leader": "Whole chord tunes every note together. Lowest note keeps the bass and tunes the rest to it. First note keeps the note you played first.",
     "Share comma": "Some chords cannot have every interval pure, such as C6/9 or five notes stacked in fourths. Off keeps them pure except for one sour fourth or fifth. On spreads that error over the whole chord, so no interval is sour and none is quite still. Hold a chord and switch it to compare; chords that can be pure sound the same either way.",
     "Undo changes": "How many of the sound's settings you have changed since it was loaded or saved. Flick right to bring them all back.",
-    "Copy": "To mine makes the sound's settings yours. To sound gives yours to the sound that is playing; save the sound to keep them there. A sampler instrument is saved in Sync."
+    "Copy": "To mine makes the sound's settings yours. To sound gives yours to the sound that is playing; save the sound to keep them there. An EmberTape sound is saved in Sync."
    }
   },
   {
@@ -1445,7 +1473,7 @@
    "text": "Setup: the instrument's own settings.",
    "rows": {
     "Power": "Sleep, charging and battery saving.",
-    "MIDI": "USB MIDI on or off, and All notes off.",
+    "MIDI": "MIDI over USB and from the MIDI OUT jack, each on or off, and All notes off.",
     "Expression": "Pressure and the velocity curve.",
     "Pedal setup": "The pedal plugged into the pedal jack.",
     "Turn screen": "On, the screen, stick and tilt turn with a layout that is played with the board turned. Off keeps them upright, for playing flat on a table.",
@@ -1552,14 +1580,14 @@
    "keys": [
     "Glide"
    ],
-   "text": "Slides each note in from one you played before, instead of starting it at its own pitch. Each sound has its own glide, which you can change as you play and keep by saving the sound. A sampler instrument is saved in Sync. Glide is heard in the board's own synth, not by instruments you play over MIDI.",
+   "text": "Slides each note in from one you played before, instead of starting it at its own pitch. Each sound has its own glide, which you can change as you play and keep by saving the sound. An EmberTape sound is saved in Sync. Glide is heard in the board's own synth, not by instruments you play over MIDI.",
    "rows": {
-    "Enabled": "Turns glide on and off, and remembers the time.",
+    "Enabled": "Turns glide on and off, and remembers the time. A pedal set to Glide in Pedal setup switches it the other way while you hold it down.",
     "Time": "How long the slide takes. Changing it turns glide on.",
     "Slide from": "With Poly voices, Last note slides every new note from the last one you played. Nearest slides each note of a chord from the closest note of the chord before. Mono and Legato always slide from the last note.",
     "When": "Every note always slides. Overlap slides only when you play a note before letting go of the last one.",
     "Timing": "Fixed takes the same time for any slide. Per octave takes the time you set for each octave, so wide leaps take longer.",
-    "Voices": "Poly plays chords. Mono plays one note at a time and strikes each one anew. Legato also plays one note, but overlapping notes keep ringing instead of starting again. Release the keys before changing it. Sampler instruments are always Poly, and a very heavy Physical Strings sound may only fit as Mono or Legato."
+    "Voices": "Poly plays chords. Mono plays one note at a time and strikes each one anew. Legato also plays one note, but overlapping notes keep ringing instead of starting again. Release the keys before changing it. EmberTape sounds are always Poly, and a very heavy SkyBow sound may only fit as Mono or Legato."
    }
   },
   {
@@ -1589,9 +1617,10 @@
    "keys": [
     "Midi"
    ],
-   "text": "MIDI over USB, to and from your computer.",
+   "text": "MIDI over USB, to and from your computer, and out of the MIDI OUT jack to other instruments. What you play goes to each one that is on.",
    "rows": {
     "USB MIDI": "Sends and receives MIDI over USB.",
+    "TRS MIDI": "Sends MIDI from the MIDI OUT jack, with or without a computer. The jack is a 3.5 mm TRS jack, Type A.",
     "All notes off": "Silences every note, here and on anything listening to the board's MIDI."
    }
   },
@@ -1611,7 +1640,7 @@
    ],
    "text": "The pedal in the pedal jack.",
    "rows": {
-    "Pedal type": "Off, Sustain or Expression.",
+    "Pedal type": "Off, Sustain, Expression or Glide. Glide turns glide on while you hold the pedal down, or off for a sound that already glides.",
     "Reverse": "Flips the pedal's direction, for pedals that read backwards.",
     "Learn low": "Rock the pedal all the way back and select this to learn its lowest point.",
     "Learn high": "Rock it all the way forward and select this to learn its highest point.",
@@ -2565,7 +2594,7 @@
    "path": "hold; push synth; flick down; flick down; flick right",
    "rows": [
     {
-     "label": "Wavetable",
+     "label": "LunaWave",
      "value": "",
      "opens": "PresetFolders"
     }
@@ -2716,6 +2745,11 @@
    "rows": [
     {
      "label": "USB MIDI",
+     "value": "On",
+     "kind": "switch"
+    },
+    {
+     "label": "TRS MIDI",
      "value": "On",
      "kind": "switch"
     },
@@ -3202,7 +3236,7 @@
   {
    "key": "PresetFolders",
    "page": "PresetFolders",
-   "title": "Wavetable",
+   "title": "LunaWave",
    "path": "hold; push synth; flick down; flick down; flick right; flick right",
    "rows": [
     {

@@ -169,7 +169,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
           if (!disposed && !retainedDraft.current)
             resetPreset({...wavetablePreset('Device RAM', {...held.patch,attack}), effects, mono, table: found ? {id: found.id, name: found.name} : undefined});
         }
-        setMessage(state.instrument === wavetableEngine ? state.state === 'playing' ? 'Wavetable running. Play the keys.' : 'Wavetable selected. Start the synth to play.' : retainedDraft.current ? 'Draft retained. Start synth to hear it.' : 'Start synth to load this sound.');
+        setMessage(state.instrument === wavetableEngine ? state.state === 'playing' ? 'LunaWave running. Play the keys.' : 'LunaWave selected. Start the synth to play.' : retainedDraft.current ? 'Draft retained. Start synth to hear it.' : 'Start synth to load this sound.');
       } catch (error) { if (!disposed) fail(error); } finally { statusPolling = false; }
     })();
     const poll = setInterval(() => { if (disposed || statusPolling || document.hidden || libraryBusy.current || progressRef.current || flushing.current) return; statusPolling = true; void c.status().then(s => { if (!disposed) { setDevice(s); setReady(true); } }).then(async()=>{const grid=await c.readTuning();if(!disposed)setTuning(grid);}).catch(error => { if (!disposed) fail(error); }).finally(() => { statusPolling = false; }); }, 2000);
@@ -195,7 +195,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
   const queue = (key: string, update: () => Promise<unknown>) => { if (client && deviceRef.current?.instrument === wavetableEngine) edits.current.set(key, update); };
   const operation = async (run: () => Promise<PhysicalState>, label: string) => {
     setOperationLabel(label); setFailed(false); setLoading(true);
-    try { const state = await run(); if (alive.current) { setDevice(state); setMessage(state.state === 'playing' ? 'Sound updated · play the keys.' : 'Wavetable patch loaded.'); } return true; }
+    try { const state = await run(); if (alive.current) { setDevice(state); setMessage(state.state === 'playing' ? 'Sound updated · play the keys.' : 'LunaWave patch loaded.'); } return true; }
     catch (error) { fail(error);return false; } finally { if (alive.current) setLoading(false); }
   };
   const settle = async () => { edits.current.clear(); while (flushing.current && alive.current) await new Promise(r => setTimeout(r, 15)); };
@@ -595,7 +595,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
   const editorBank = sourceEditor === undefined ? 0 : sourceEditor === S.Env1 || sourceEditor === S.Lfo1 ? 0 : 1;
   const hint = tool === 'modulate' ? `${wavetableSources[source]}${locked ? ' locked' : ''} → drag knobs · ${locked ? 'click it again or Esc to finish' : 'Shift-click to lock'}` : `Drag knobs or pictures · drag a source onto a knob · ⌥/Alt-drag adds ${wavetableSourceShort[source]} · drag a route ring or chip for depth`;
 
-  return <PreviewContext.Provider value={preview}><section ref={root} className="card physical-editor wavetable-editor" aria-label="Wavetable synth editor" data-modulating={tool === 'modulate' || undefined}
+  return <PreviewContext.Provider value={preview}><section ref={root} className="card physical-editor wavetable-editor" aria-label="LunaWave synth editor" data-modulating={tool === 'modulate' || undefined}
     data-source-dragging={drag ? true : undefined} data-source-preview={(drag === undefined && budgetSource !== undefined) || undefined}
     style={{'--modulation-cursor': modulationCursor(0, wavetableSourceColors[source], wavetableSourceShort[source]), '--modulation-color': wavetableSourceColors[source], '--highlight-color': wavetableSourceColors[highlight ?? source]} as CSSProperties}
     onPointerDownCapture={() => beginEdit()} onClick={() => endEdit()} onKeyUp={() => endEdit()}
@@ -648,7 +648,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
       hint={playing ? 'Edits apply on the next audio block.' : undefined}
       onStart={() => void loadOnDevice(preset, true)} onStop={() => void operation(() => client!.stop(), 'Stopping…')}>
         {onDevice && <SoundSyncButtons unsaved={unsaved} disabled={busy} onSend={() => void loadOnDevice(preset, false)}
-          onLoad={() => void operation(async()=>{await settle();const sound=await client!.readSound(preset.name);if(!isWavetablePreset(sound))throw Error('Select Wavetable on the board first.');retainedDraft.current=true;setPreset(sound);return client!.status();}, 'Reading the HexBoard’s sound…')}/>}
+          onLoad={() => void operation(async()=>{await settle();const sound=await client!.readSound(preset.name);if(!isWavetablePreset(sound))throw Error('Select LunaWave on the board first.');retainedDraft.current=true;setPreset(sound);return client!.status();}, 'Reading the HexBoard’s sound…')}/>}
         {transport && failed && <button onClick={() => setAttempt(v => v + 1)}>Retry synth connection</button>}
     </SynthHeader>
 
@@ -656,7 +656,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
       osc2Power={osc2Power} layersPower={layersPower} subPower={subPower} playing={held} onSelect={select}/>}</PreviewNote>
 
     <datalist id="wt-ratio-choices">{ratioChoices.map(([v,name])=><option key={v} value={v} label={name}/>)}</datalist>
-    {attackOpen&&<SampleEditor progress={progress} options={{maxWords:maxAttackWords,rate:attackRate,stereo:true,looping:false,title:'Wavetable attack',previewLabel:'Preview in synth',gain:false,fadeIn:0,hint:'Choose a pluck, breath, key click or any short hit'}} sample={{...defaultSample(),name:preset.attack?.name??'',frames:preset.attack?.frames??[],channels:attackChannels(preset.attack?.encoding??0),rate:attackSampleRate(preset.attack?.encoding??0),gain:p[P.Transient]||30000}} onApply={sample=>useAttack(sample)} onPreview={sample=>useAttack(sample,true)} onClose={()=>setAttackOpen(false)}/>}
+    {attackOpen&&<SampleEditor progress={progress} options={{maxWords:maxAttackWords,rate:attackRate,stereo:true,looping:false,title:'LunaWave attack',previewLabel:'Preview in synth',gain:false,fadeIn:0,hint:'Choose a pluck, breath, key click or any short hit'}} sample={{...defaultSample(),name:preset.attack?.name??'',frames:preset.attack?.frames??[],channels:attackChannels(preset.attack?.encoding??0),rate:attackSampleRate(preset.attack?.encoding??0),gain:p[P.Transient]||30000}} onApply={sample=>useAttack(sample)} onPreview={sample=>useAttack(sample,true)} onClose={()=>setAttackOpen(false)}/>}
     {matrixOpen&&<ModulationMatrix patch={preset} rack={preset.effects} fxHeld={fxBypass.depth} disabled={busy} routeText={depthText} onModifier={setModifier} onCurve={setMatrixCurve}
       canRoute={modulatable} onRouteDepth={(target,from,d)=>{setRoute(target,from,d);}} onRouteSource={swapRouteSource} onRouteCurve={setRouteCurve} onRouteRange={setRouteRange} fxHeldRange={fxBypass.range} onFxRange={setFxRange} onFxDepth={setFxDepth} onFxSource={swapFxSource}
       onRouteBypass={setRouteBypass} onFxBypass={(parameter,source,bypassed)=>{

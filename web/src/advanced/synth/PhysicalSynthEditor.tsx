@@ -337,7 +337,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   const sourceOffset=secondEditor?pitchWords.secondMod:0;
   const sourceSettings=preset.modulation.settings.slice(sourceOffset,sourceOffset+18);
   const editSourceSetting=(id:number,value:number)=>setModSetting(sourceOffset+id,value);
-  return <PreviewContext.Provider value={visual}><section ref={root} className="card physical-editor strings-editor" data-modulating={tool === "modulate" || undefined} data-source-dragging={drag?true:undefined} data-source-preview={drag===undefined&&budgetSource!==undefined||undefined} style={{ "--modulation-cursor": modulationCursor(source), "--modulation-color": sourceColors[source], "--highlight-color": sourceColors[highlight??source] } as CSSProperties} aria-label="Physical string editor"
+  return <PreviewContext.Provider value={visual}><section ref={root} className="card physical-editor strings-editor" data-modulating={tool === "modulate" || undefined} data-source-dragging={drag?true:undefined} data-source-preview={drag===undefined&&budgetSource!==undefined||undefined} style={{ "--modulation-cursor": modulationCursor(source), "--modulation-color": sourceColors[source], "--highlight-color": sourceColors[highlight??source] } as CSSProperties} aria-label="SkyBow synth editor"
     onPointerDownCapture={()=>beginEdit()} onClickCapture={()=>beginEdit()} onClick={()=>endEdit()}
     onKeyDownCapture={e=>{
       const direction=historyKey(e);

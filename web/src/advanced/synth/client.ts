@@ -387,7 +387,7 @@ export class PhysicalSynthClient {
       const reply=await this.request<{engine:number;state:number;busy:boolean;words:number[];total?:number}>(33,[...encodeU21(offset),Math.min(64,total-offset),wavetableEngine]);
       if(reply.engine!==wavetableEngine)throw Error('Update Advanced firmware for the wavetable editor.');
       if(offset===0)total=reply.total??wavetableWordCount;
-      else if(reply.total!==undefined&&reply.total!==total)throw Error('Wavetable routes changed during readback. Retry loading the sound.');
+      else if(reply.total!==undefined&&reply.total!==total)throw Error('LunaWave routes changed during readback. Retry loading the sound.');
       state=reply.state;busy=reply.busy;words.push(...reply.words);
     }
     return {patch:wavetableFromWords(words),state,busy};

@@ -1213,7 +1213,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
   return (
     <section
       className="physical-editor card sampler-editor"
-      aria-label="Sampler editor"
+      aria-label={classic?"Sampler editor":"EmberTape editor"}
       aria-busy={!!busy}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
@@ -1224,7 +1224,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
     >
       <div className="instrument-title">
         {onBack && <button type="button" className="sampler-back" onClick={onBack}>← Sounds</button>}
-        <h2>Sampler</h2>
+        <h2>{classic?"Sampler":"EmberTape"}</h2>
         {classic && <span>HexBoard Classic · eight voices</span>}
         {(busy || draftError || draftNotice) && <p role="status" className={!busy && draftError ? "error" : ""}>{busy || draftError || draftNotice}</p>}
       </div>

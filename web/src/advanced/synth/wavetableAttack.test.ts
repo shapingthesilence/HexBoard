@@ -57,8 +57,8 @@ it('bounds the default attack layers: stereo while they fit, mono when longer',(
 });
 it('reuses the import editor with short one-shot controls and preserves the string editor',()=>{
  const props={sample:defaultSample(),onApply:async()=>{},onPreview:async()=>{},onClose:()=>{}};
- const attack=renderToStaticMarkup(createElement(SampleEditor,{...props,options:{maxWords:maxAttackWords,rate:attackRate,stereo:true,looping:false,title:'Wavetable attack',previewLabel:'Preview in synth'}}));
- expect(attack).toContain('256');expect(attack).toContain('Wavetable attack');expect(attack).toContain('Preview in synth');expect(attack).not.toContain('Sustain loop');
+ const attack=renderToStaticMarkup(createElement(SampleEditor,{...props,options:{maxWords:maxAttackWords,rate:attackRate,stereo:true,looping:false,title:'LunaWave attack',previewLabel:'Preview in synth'}}));
+ expect(attack).toContain('256');expect(attack).toContain('LunaWave attack');expect(attack).toContain('Preview in synth');expect(attack).not.toContain('Sustain loop');
  const physical=renderToStaticMarkup(createElement(SampleEditor,props));expect(physical).toContain('up to 4 seconds');expect(physical).toContain('Sustain loop');expect(physical).toContain('Preview in string');
 });
 

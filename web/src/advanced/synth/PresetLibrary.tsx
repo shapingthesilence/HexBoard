@@ -31,7 +31,7 @@ interface OverwriteQuestion {stored:string;where:string;name:string;allowNew:boo
 const identityKey=(engine:number)=>`hexboard.advanced.library.${engine}`;
 function readIdentity(engine:number):Identity{try{const v=JSON.parse(localStorage.getItem(identityKey(engine))??'null');if(v&&typeof v.folder==='string'&&typeof v.link==='object')return {link:v.link,folder:v.folder,saved:typeof v.saved==='string'?v.saved:undefined};}catch{/* Private windows may refuse storage. */}return {link:{},folder:''};}
 function writeIdentity(engine:number,value:Identity){try{writeStoredText(localStorage,identityKey(engine),JSON.stringify(value));}catch{/* The current page still holds the identity. */}}
-const engineName=(engine:number)=>engine===7?'Wavetable':'Physical Strings';
+const engineName=(engine:number)=>engine===7?'LunaWave':'SkyBow';
 const folderOf=(slot:number)=>Math.floor(slot/32)%32;
 const browserFavoriteLimit=32; // Shared across engines, like HexBoard favorites.
 

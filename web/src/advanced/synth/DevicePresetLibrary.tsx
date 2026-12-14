@@ -10,7 +10,7 @@ const occupied=(mask:number)=>{let n=0;for(let m=mask>>>0;m;m&=m-1)n++;return n;
 export type DeviceMedium=0|1|2;
 export const deviceFolderLimit=32,devicePresetsPerFolder=32;
 export interface DeviceRow {id:number;label:DevicePresetLabel;medium:1|2}
-const engineLabel=(engine:number)=>engine===7?'Wavetable':'Physical Strings';
+const engineLabel=(engine:number)=>engine===7?'LunaWave':'SkyBow';
 /** Every HexBoard library holds up to 32 folders of 32 items; explain a save that would exceed either limit. */
 export function deviceFolderProblem(folders:DevicePresetFolder[],path:string){
  const used=folders.filter(f=>f.mask),target=used.find(f=>f.name===path);

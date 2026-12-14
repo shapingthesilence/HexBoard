@@ -107,7 +107,7 @@ export async function replacement(t:LegacyTable,original?:Original):Promise<Repl
 
 async function recall(client:PhysicalSynthClient,s:BoardSound){
  await client.presetCatalog(2,s.slot,s.medium);
- const p=await client.readSound(s.label.name);if(!isWavetablePreset(p))throw Error(`“${s.label.name}” is not a Wavetable sound.`);
+ const p=await client.readSound(s.label.name);if(!isWavetablePreset(p))throw Error(`“${s.label.name}” is not a LunaWave sound.`);
  return p;
 }
 export interface UpdateResult {tables:number;browserSounds:number;boardSounds:number;left:string[];failed:string[]}

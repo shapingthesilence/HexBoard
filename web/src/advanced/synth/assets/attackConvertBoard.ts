@@ -47,7 +47,7 @@ export async function boardClipSounds(client:PhysicalSynthClient,progress?:(text
 async function recall(client:PhysicalSynthClient,s:BoardSound){
  const state=await client.presetCatalog(2,s.slot,s.medium);
  if(state.missing)throw Error(`“${s.label.name}” is missing its attack recording on the HexBoard.`);
- const p=await client.readSound(s.label.name);if(!isWavetablePreset(p))throw Error(`“${s.label.name}” is not a Wavetable sound.`);
+ const p=await client.readSound(s.label.name);if(!isWavetablePreset(p))throw Error(`“${s.label.name}” is not a LunaWave sound.`);
  return p;
 }
 /** What converting the board's sounds would do, with these originals. */

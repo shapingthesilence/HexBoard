@@ -84,7 +84,7 @@ export function LiveSamplerPanel({client, transport, paused, onPlayback, onBrows
     <header className="sampler-live-header">
       <div>
         <h3>Playing on HexBoard</h3>
-        {live?.settings && <strong>{live.settings.name || 'Sampler sound'}</strong>}
+        {live?.settings && <strong>{live.settings.name || 'EmberTape sound'}</strong>}
         <p role={error ? 'alert' : 'status'}>{status}</p>
       </div>
       <button type="button" disabled={paused || saving} onClick={onBrowse}>Browse sounds</button>
