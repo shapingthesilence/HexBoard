@@ -22,10 +22,15 @@ export function deviceFolderProblem(folders:DevicePresetFolder[],path:string){
 interface DeviceCatalog {medium:1|2;folders:DevicePresetFolder[];rows:DeviceRow[];unread:number[]}
 // One read per engine and storage choice per page visit; later changes re-read only their folders.
 const catalogs=new Map<string,DeviceCatalog>();
+// Folders that changed while the library was closed, read again when it is next needed.
+const stale=new Map<string,Set<number>>();
+/** The order the HexBoard Library lists sounds in. */
+export const deviceOrder=(a:DeviceRow,b:DeviceRow)=>a.label.folder.localeCompare(b.label.folder)||a.label.name.localeCompare(b.label.name,undefined,{numeric:true});
 
 /** The HexBoard catalog for one engine, read in full so every folder can be browsed at once.
- * Reading pauses the synth (storage is maintenance work), so it stops once and restarts after. */
-export function useDeviceLibrary(client:PhysicalSynthClient|undefined,engine:number,medium:DeviceMedium){
+ * Reading pauses the synth (storage is maintenance work), so it stops once and restarts after.
+ * It is read when the library opens, or by the first `read` while it is closed. */
+export function useDeviceLibrary(client:PhysicalSynthClient|undefined,engine:number,medium:DeviceMedium,open:boolean){
  const key=`${engine}:${medium}`;
  const [catalog,setCatalog]=useState<DeviceCatalog|undefined>(()=>catalogs.get(key)),[favorites,setFavorites]=useState<DeviceFavorite[]>([]),[reading,setReading]=useState(''),[problem,setProblem]=useState('');
  const live=useRef(true);useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
@@ -38,8 +43,8 @@ export function useDeviceLibrary(client:PhysicalSynthClient|undefined,engine:num
  /** Read the directory, then the given folders (every occupied one when omitted).
   * A folder that cannot be read is noted and the rest are still read: one bad
   * folder must not leave every other folder looking empty. */
- const refresh=async(only?:number[],force=true)=>{
-  if(!client){catalogs.delete(key);return;} // Changed while closed: read again on the next visit.
+ const readNow=async(only?:number[],force=true)=>{
+  if(!client){catalogs.delete(key);return;}
   if(live.current)setProblem('');
   await paused(async()=>{
    if(live.current)setReading('Reading HexBoard folders…');
@@ -52,6 +57,7 @@ export function useDeviceLibrary(client:PhysicalSynthClient|undefined,engine:num
    const wanted=(only??folders.filter(f=>f.mask).map(f=>f.index)).filter(i=>folders[i]?.mask);
    // Nothing could be read and nothing is listed: the storage itself is unavailable.
    if(failure&&!wanted.length)throw failure;
+   if(only)for(const index of only)stale.get(key)?.delete(index);else stale.delete(key);
    const previous=catalogs.get(key),shown=():1|2=>actual??(medium===1?1:previous?.medium??2);
    const keep=only&&previous&&(actual===undefined||previous.medium===actual);
    let rows=keep?previous.rows.filter(r=>!only.includes(Math.floor(r.id/32)%32)):[];
@@ -72,13 +78,26 @@ export function useDeviceLibrary(client:PhysicalSynthClient|undefined,engine:num
   });
   if(live.current)setFavorites(await client.presetFavorites());
  };
+ const refresh=async(only?:number[],force=true)=>{
+  if(open||!client)return readNow(only,force);
+  // Changed while closed: nobody is looking, so leave the synth playing.
+  if(!only)catalogs.delete(key);
+  else if(catalogs.has(key))stale.set(key,new Set([...(stale.get(key)??[]),...only]));
+ };
+ /** The whole catalog, reading only what is not known yet. */
+ const read=async()=>{
+  const changed=stale.get(key);
+  if(!catalogs.has(key))await readNow(undefined,false);
+  else if(changed?.size)await readNow([...changed]);
+  return catalogs.get(key);
+ };
  const refreshFavorites=async()=>{if(client&&live.current)setFavorites(await client.presetFavorites());};
  useEffect(()=>{
-  if(!client)return;
-  if(catalogs.has(key)){setCatalog(catalogs.get(key));void refreshFavorites().catch(()=>{});}
-  else void refresh(undefined,false).catch(error=>{if(live.current){setReading('');setProblem(`Could not read the HexBoard library${error instanceof Error?`: ${error.message}`:'.'}`);}});
- },[client,key]); // eslint-disable-line react-hooks/exhaustive-deps -- one read per engine/storage
- return {catalog,favorites,reading,problem,refresh,refreshFavorites};
+  if(!client||!open)return;
+  if(catalogs.has(key)&&!stale.get(key)?.size){setCatalog(catalogs.get(key));void refreshFavorites().catch(()=>{});}
+  else void read().catch(error=>{if(live.current){setReading('');setProblem(`Could not read the HexBoard library${error instanceof Error?`: ${error.message}`:'.'}`);}});
+ },[client,key,open]); // eslint-disable-line react-hooks/exhaustive-deps -- one read per engine/storage
+ return {catalog,favorites,reading,problem,refresh,read,refreshFavorites};
 }
 export type DeviceLibrary=ReturnType<typeof useDeviceLibrary>;
 
@@ -88,7 +107,7 @@ export function DevicePresetLibrary({client,library,medium,onMedium,activeSlot,b
  if(!client)return <LibraryColumn title="HexBoard Library" subtitle="Saved on your HexBoard"><p className="libraryEmpty">Connect to see your saved sounds</p></LibraryColumn>;
  const {catalog,favorites,reading,problem}=library,blocked=busy||!!reading,unread=catalog?.unread??[],shown=(catalog?.folders??[]).filter(f=>f.mask).sort((a,b)=>a.name.localeCompare(b.name));
  const q=query.trim().toLowerCase(),match=(text:string)=>!q||text.toLowerCase().includes(q);
- const rows=(catalog?.rows??[]).filter(r=>(folder==='all'||Math.floor(r.id/32)%32===folder)&&match(`${r.label.name} ${r.label.folder}`)).sort((a,b)=>a.label.folder.localeCompare(b.label.folder)||a.label.name.localeCompare(b.label.name,undefined,{numeric:true}));
+ const rows=(catalog?.rows??[]).filter(r=>(folder==='all'||Math.floor(r.id/32)%32===folder)&&match(`${r.label.name} ${r.label.folder}`)).sort(deviceOrder);
  const visible=rows.map(rowKey),chosen=(catalog?.rows??[]).filter(r=>selected.includes(rowKey(r)));
  const starred=favorites.filter(f=>(f.engine===2||f.engine===7)&&match(f.name)),count=folder==='favorites'?starred.length:rows.length;
  const chip=(key:typeof folder,label:string,n:string)=><LibraryChip key={String(key)} label={label} count={n} active={folder===key} onClick={()=>setFolder(key)}/>;

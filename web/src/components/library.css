@@ -52,7 +52,9 @@
 .editorBarActions .checkField { font-size: .8rem; white-space: nowrap; }
 .editorBarGroup { display: inline-flex; }
 .editorBar .editorBarGroup button { display: inline-grid; place-items: center; width: 32px; padding: 0; border-radius: 0; }
-.editorBar .editorBarGroup button:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.editorBar .editorBarGroup button + button { margin-left: -1px; }
+.editorBar .editorBarGroup button:hover:not(:disabled) { z-index: 1; }
+.editorBar .editorBarGroup button:first-of-type { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
 .editorBar .editorBarGroup button:last-child { margin-left: -1px; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
 .editorBarExtra { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
 .editorBarExtra > .field { display: flex; flex: 1 1 260px; flex-direction: row; align-items: center; gap: 8px; max-width: 460px; }

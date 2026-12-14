@@ -831,6 +831,15 @@ anywhere on the open Advanced sound library to import them. Choose
 create a browser folder for the open item; use `/` for subfolders. Advanced
 engines take a typed folder name. The bar stays at the top while you scroll.
 
+In SkyBow and LunaWave, the **up** and **down** arrows beside **Library** open
+the previous or next sound without opening the library, and the **shuffle**
+button opens another of your saved sounds at random, playing each once before
+any repeats. They move through the library the open sound came from (HexBoard,
+browser or factory presets; hover to see which), in the order it lists them.
+Press an arrow several times quickly to skip ahead. If the open sound has
+changes that are not saved, Sync asks before dropping them. The first press
+after connecting reads the HexBoard's library, which takes a few seconds.
+
 `Library` opens the tuning library over the editor. Choose a tuning to close
 the library and edit it, or use the **×** button at the top right or Escape to
 return to the current tuning. Switch freely between `Tuning`, `Layout`, and

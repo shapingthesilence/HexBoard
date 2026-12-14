@@ -1,13 +1,16 @@
-import {defaultPerformance,publishPerformance,publishPerformanceVelocity,usePerformance,usePerformanceVelocity} from './performanceSchema.ts';
-import {publishJiSound,useJi} from './dynamicJi.ts';
+import {defaultPerformance,publishPerformance,publishPerformanceState,publishPerformanceVelocity,usePerformance,usePerformanceVelocity} from './performanceSchema.ts';
+import {publishJi,publishJiSound,useJi} from './dynamicJi.ts';
 import {defaultJi} from './jiSettings.mjs';
 import {useEffect,useRef,useState} from 'react';
+import {createPortal} from 'react-dom';
 import {useAutosave} from '../../editor/useAutosave.ts';
 import {writeStoredText} from '../../editor/autosave.ts';
-import {EditorBar,EditorBarField,OverwriteDialog,UnsavedMark} from '../../components/EditorBar.tsx';
+import {EditorBar,EditorBarField,LeaveSoundDialog,OverwriteDialog,UnsavedMark} from '../../components/EditorBar.tsx';
 import {LibraryChip,LibraryChips,LibraryColumn,LibraryDialog,LibraryEmpty,LibraryList,LibraryRow,LibrarySearch} from '../../components/Library.tsx';
 import {updateBoardSounds} from './assets/boardSoundUpdate.ts';
-import {DevicePresetLibrary,useDeviceLibrary,deviceEngineBase,type DeviceMedium,type DeviceRow} from './DevicePresetLibrary.tsx';
+import {SoundStepper} from './SoundStepper.tsx';
+import {soundListName,stepIndex,stepLists,type SoundList,type StepWay} from './soundStepper.ts';
+import {DevicePresetLibrary,useDeviceLibrary,deviceEngineBase,deviceOrder,type DeviceMedium,type DeviceRow} from './DevicePresetLibrary.tsx';
 import {deviceFavoriteLimit,type PhysicalSynthClient,type DeviceFavorite} from './client.ts';
 import {factoryPhysicalPresets} from './schema.ts';
 import {playableSound,missingAssets,savedSound} from './assets/pack.ts';
@@ -24,7 +27,10 @@ import type {PackSound} from './assets/pack.ts';
 import {OrganizeLibraryItemDialog} from '../../components/OrganizeLibraryItemDialog.tsx';
 import {bakedSound,storedPreset,presetEngine,libraryFolder,readLibrary,putLibraryPreset,removeLibraryPreset,downloadPack,importedSounds,isWavetablePreset,isPhysicalPreset,folderName,presetName,favoritesFilter,filterEntries,folderCounts,sameName,sameSoundName,browserSaveTarget,soundSignature,uniqueSoundName,type SoundPreset,type LibraryPreset} from './presetLibrary.ts';
 
-interface Link {browser?:string;device?:{slot:number;folder:string;medium:1|2}}
+/** `list` is where the sound was loaded from, so Previous and Next stay there after it is saved elsewhere too. */
+interface Link {browser?:string;device?:{slot:number;folder:string;medium:1|2};factory?:string;list?:SoundList}
+/** A run of steps: clicks made while a sound loads move `at`, and only the last one is opened in the editor. */
+interface Stepping {waiting:StepWay[];rows?:{key:string;load:()=>Promise<void>}[];at:number}
 /** `saved` is the fingerprint of the sound as it was last saved or loaded. */
 interface Identity {link:Link;folder:string;saved?:string}
 interface OverwriteQuestion {stored:string;where:string;name:string;allowNew:boolean;answer:(choice?:'overwrite'|'new')=>void}
@@ -33,6 +39,9 @@ function readIdentity(engine:number):Identity{try{const v=JSON.parse(localStorag
 function writeIdentity(engine:number,value:Identity){try{writeStoredText(localStorage,identityKey(engine),JSON.stringify(value));}catch{/* The current page still holds the identity. */}}
 const engineName=(engine:number)=>engine===7?'LunaWave':'SkyBow';
 const folderOf=(slot:number)=>Math.floor(slot/32)%32;
+const factoryRows=(engine:number):LibraryPreset[]=>(engine===7?factoryWavetableSounds:factoryPhysicalPresets.map(sound=>({sound,folder:'Factory'})))
+ .map(({sound,folder},i)=>({id:`factory-${i}`,preset:sound,folder,favorite:false,updated:0}));
+const factoryKey=(row:LibraryPreset)=>`${row.folder}/${row.preset.name}`;
 const browserFavoriteLimit=32; // Shared across engines, like HexBoard favorites.
 
 function FolderChips({label,rows,folder,favorites,onFolder}:{label:string;rows:LibraryPreset[];folder:string|null;favorites?:boolean;onFolder:(f:string|null)=>void}){
@@ -51,7 +60,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
  const [picker,setPicker]=useState<'factory'|'assets'>();
  const [open,setOpen]=useState(false),[entries,setEntries]=useState<LibraryPreset[]>([]),[identity,setIdentity]=useState(()=>readIdentity(engine)),[medium,setMedium]=useState<DeviceMedium>(0),[working,setWorking]=useState(false),[notice,setNotice]=useState(''),[error,setError]=useState('');
  const [browserFolder,setBrowserFolder]=useState<string|null>(null),[browserQuery,setBrowserQuery]=useState(''),[factoryQuery,setFactoryQuery]=useState(''),[selected,setSelected]=useState<string[]>([]),[organizing,setOrganizing]=useState<LibraryPreset>(),[organizingDevice,setOrganizingDevice]=useState<DeviceRow>();
- const library=useDeviceLibrary(open?client:undefined,engine,medium);
+ const library=useDeviceLibrary(client,engine,medium,open);
  // Long work (exports, copies, restoring factory content) shows a bar here.
  const [progress,setProgress]=useState<Progress>();
  const step=(label:string,completed:number,total:number)=>{setProgress({label,completed,total});client?.boardProgress({label,completed,total});};
@@ -67,9 +76,10 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
  const {link,folder}=identity;
  const updateIdentity=(next:Partial<Identity>)=>setIdentity(v=>({...v,...next}));
  useAutosave(()=>writeIdentity(engine,identity),[engine,identity]);
+ const fingerprint=()=>soundSignature({...preset,performance,velocityEngine,dynamicJi,name:presetName(preset.name)});
  useEffect(()=>{
   // Fingerprinting reads the whole sound (and any sample): wait for a pause in editing.
-  const timer=setTimeout(()=>{const next=soundSignature({...preset,performance,velocityEngine,dynamicJi,name:presetName(preset.name)});setSignature(next);if(adopt.current&&next){adopt.current=false;setIdentity(v=>({...v,saved:next}));}},adopt.current?0:180);
+  const timer=setTimeout(()=>{const next=fingerprint();setSignature(next);if(adopt.current&&next){adopt.current=false;setIdentity(v=>({...v,saved:next}));}},adopt.current?0:180);
   return()=>clearTimeout(timer);
  },[preset,performance,velocityEngine,dynamicJi,adoptions]);
  const unsaved=identity.saved!==undefined&&signature!==undefined&&signature!==identity.saved;
@@ -85,9 +95,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
  const operation=async(fn:()=>Promise<void>)=>{setWorking(true);setError('');setNotice('');setPulse(undefined);try{await onBusy?.(true);await fn();}catch(e){setError(e instanceof Error?e.message:String(e));}finally{onBusy?.(false);setWorking(false);setProgress(undefined);client?.boardProgress(undefined);}};
  const run=(fn:()=>Promise<void>)=>void operation(fn);
  const mine=entries.filter(e=>presetEngine(e.preset)===engine),linked=mine.find(e=>e.id===link.browser);
- const factory:LibraryPreset[]=picker!=='factory'?[]:
-  (engine===7?factoryWavetableSounds:factoryPhysicalPresets.map(sound=>({sound,folder:'Factory'})))
-   .map(({sound,folder},i)=>({id:`factory-${i}`,preset:sound,folder,favorite:false,updated:0}));
+ const factory=picker==='factory'?factoryRows(engine):[];
  const current=()=>bakedSound(storedPreset({...preset,performance,velocityEngine,dynamicJi,name:presetName(preset.name)}));
  // A device audition is only read back (with any PCM) when it is needed.
  const sound=async()=>pendingDevice.current&&client?storedPreset(await client.readSound(pendingDevice.current.name)):current();
@@ -142,8 +150,8 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
   updateIdentity({folder:path,link:{...link,device:{slot:r.slot,folder:path,medium:r.medium===2?2:1}},saved:soundSignature(p)});await library.refresh([folderOf(r.slot)]);setNotice(`Saved “${p.name}” to the HexBoard ${r.medium===2?'SD card':'internal flash'}.`);saved('device');onSaved?.();
  });
  const loadLocal=async(stored:SoundPreset)=>{const p=await playableSound(stored),missing=await missingAssets(p);await onLoad(p);if(missing.length)setError(`${p.name} needs the ${missing.join(' and ')}, which this browser does not have. Import the pack that carries ${missing.length>1?'them':'it'}.`);if(client)await client.recallPerformance(p);else{publishPerformance(p.performance??defaultPerformance());publishPerformanceVelocity(p.velocityEngine??0);publishJiSound(p.dynamicJi??defaultJi());}};
- const loadBrowser=async(row:LibraryPreset)=>{pendingDevice.current=undefined;setNotice(`Loaded ${row.preset.name}.`);await loadLocal(storedPreset(row.preset));updateIdentity({folder:row.folder,link:{browser:row.id}});adoptLoaded();};
- const loadFactory=async(row:LibraryPreset)=>{pendingDevice.current=undefined;setNotice(`Loaded ${row.preset.name}. Save it to keep your changes.`);await loadLocal(storedPreset(row.preset));updateIdentity({folder:'',link:{}});adoptLoaded();};
+ const loadBrowser=async(row:LibraryPreset,quiet=false)=>{pendingDevice.current=undefined;setNotice(quiet?'':`Loaded ${row.preset.name}.`);await loadLocal(storedPreset(row.preset));updateIdentity({folder:row.folder,link:{browser:row.id,list:'browser'}});adoptLoaded();};
+ const loadFactory=async(row:LibraryPreset,quiet=false)=>{pendingDevice.current=undefined;setNotice(quiet?'':`Loaded ${row.preset.name}. Save it to keep your changes.`);await loadLocal(storedPreset(row.preset));updateIdentity({folder:'',link:{factory:factoryKey(row),list:'factory'}});adoptLoaded();};
  // A sound whose table or attack is not on the board plays without it there; installing it (Copy to HexBoard, or Restore factory content) brings it back.
  const missingOnBoard=async(name:string,missing=0)=>{
   if(!missing||!client)return '';
@@ -152,10 +160,10 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
   const what=[missing&1?`table${quote(names?.table)}`:'',missing&2?`attack recording${quote(names?.attack)}`:''].filter(Boolean).join(' and ');
   return ` ${name} plays without its ${what}: the HexBoard does not have ${missing===3?'them':'it'}. Copy the sound to the HexBoard from a browser that has ${missing===3?'them':'it'}, or restore factory content.`;
  };
- const loadDevice=async(r:DeviceRow)=>{const s=await client!.presetCatalog(2,r.id,r.medium);pendingDevice.current={engine:r.label.engine,name:r.label.name};updateIdentity({folder:r.label.folder,link:{device:{slot:r.id,folder:r.label.folder,medium:r.medium}}});setNotice(`Loaded ${r.label.name} in ${(s.elapsedMs/1000).toFixed(2)} s.${await missingOnBoard(r.label.name,s.missing)}`);};
+ const loadDevice=async(r:DeviceRow,quiet=false)=>{const s=await client!.presetCatalog(2,r.id,r.medium);pendingDevice.current={engine:r.label.engine,name:r.label.name};updateIdentity({folder:r.label.folder,link:{device:{slot:r.id,folder:r.label.folder,medium:r.medium},list:'device'}});const missing=await missingOnBoard(r.label.name,s.missing);setNotice(quiet?missing.trim():`Loaded ${r.label.name} in ${(s.elapsedMs/1000).toFixed(2)} s.${missing}`);};
  const loadFavorite=async(f:DeviceFavorite)=>{
   const s=await client!.presetCatalog(2,f.slot,f.medium);pendingDevice.current={engine:f.engine,name:f.name};
-  const row=library.catalog?.rows.find(r=>r.id===f.slot&&r.medium===f.medium);updateIdentity({folder:row?.label.folder??'',link:{device:{slot:f.slot,folder:row?.label.folder??'',medium:f.medium}}});
+  const row=library.catalog?.rows.find(r=>r.id===f.slot&&r.medium===f.medium);updateIdentity({folder:row?.label.folder??'',link:{device:{slot:f.slot,folder:row?.label.folder??'',medium:f.medium},list:'device'}});
   setNotice(`Loaded ${f.name} in ${(s.elapsedMs/1000).toFixed(2)} s.`);
  };
  /** The HexBoard's folders as they are now: read them first if the library has not been opened. */
@@ -220,7 +228,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
   }
   return added;
  };
- const copyToBrowser=async(r:DeviceRow)=>{await loadDevice(r);const p=storedPreset(await client!.readSound(r.label.name)),entry=await saveBrowser(p,libraryFolder(r.label.folder));if(!entry)return;updateIdentity({folder:entry.folder,link:{browser:entry.id,device:{slot:r.id,folder:r.label.folder,medium:r.medium}}});setNotice(`Copied ${r.label.name} to this browser.`);};
+ const copyToBrowser=async(r:DeviceRow)=>{await loadDevice(r);const p=storedPreset(await client!.readSound(r.label.name)),entry=await saveBrowser(p,libraryFolder(r.label.folder));if(!entry)return;updateIdentity({folder:entry.folder,link:{browser:entry.id,device:{slot:r.id,folder:r.label.folder,medium:r.medium},list:'device'}});setNotice(`Copied ${r.label.name} to this browser.`);};
  /** Reads HexBoard sounds by recalling each in turn, then puts back the sound
   * the editor holds, so the board plays it again. */
  const readDeviceSounds=async(rows:DeviceRow[],verb:string)=>{
@@ -299,12 +307,67 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
   else if(skipped)setError(`No ${label} sounds found. Open the matching engine to import those files.`);
   else if(assetsOnly)setNotice(`Added the file${assetsOnly===1?'':'s'}' tables and attacks to this browser.`);
  });
- const close=()=>run(async()=>{if(pendingDevice.current){const p=pendingDevice.current;await onDeviceLoad(p.engine,p.name);pendingDevice.current=undefined;adoptLoaded();}setOpen(false);});
+ /** Opens the sound the HexBoard was last asked to load in the editor. */
+ const settleDevice=async()=>{const p=pendingDevice.current;if(!p)return;await onDeviceLoad(p.engine,p.name);pendingDevice.current=undefined;
+  // The sound brought its own arpeggiator, velocity and Dynamic JI. Show them now: arriving later, they would count as an edit.
+  if(client){publishPerformanceVelocity((await client.status()).preset.velocityEngine);publishPerformanceState(await client.performance());const ji=await client.dynamicJi();if(ji)publishJi(ji);}
+  adoptLoaded();
+ };
+ const close=()=>run(async()=>{await settleDevice();setOpen(false);});
+
+ // Previous, Next and Shuffle, without opening the library. The name shows what
+ // loaded, so only a problem gets a message: one for every step would move the bar.
+ const stepping=useRef<Stepping|undefined>(undefined),heard=useRef(new Set<string>()),refused=useRef<string|undefined>(undefined);
+ useEffect(()=>{refused.current=undefined;},[link]);
+ const [browsing,setBrowsing]=useState(false),[stepped,setStepped]=useState(false),[leaving,setLeaving]=useState<StepWay>();
+ const deviceKey=(medium:number,slot:number)=>`device:${medium}:${slot}`;
+ const openKey=(list:SoundList)=>list==='browser'?link.browser&&`browser:${link.browser}`:list==='factory'?link.factory&&`factory:${link.factory}`:link.device&&deviceKey(link.device.medium,link.device.slot);
+ const stepRows=async(list:SoundList):Promise<NonNullable<Stepping['rows']>>=>
+  list==='browser'?filterEntries(mine,null,'').map(row=>({key:`browser:${row.id}`,load:()=>loadBrowser(row,true)}))
+  :list==='factory'?filterEntries(factoryRows(engine),null,'').map(row=>({key:`factory:${factoryKey(row)}`,load:()=>loadFactory(row,true)}))
+  :[...(await library.read())?.rows??[]].sort(deviceOrder).map(row=>({key:deviceKey(row.medium,row.id),load:()=>loadDevice(row,true)}));
+ const lists=stepLists(link,{browser:mine.length>0,device:!!client});
+ const startStep=(way:StepWay)=>{
+  const state:Stepping={waiting:[way],at:-1};stepping.current=state;setBrowsing(true);setStepped(false);
+  run(async()=>{
+   let opening:string|undefined,used=lists[0];
+   try{
+    // The first list with a sound to move to.
+    for(const list of lists){
+     const rows=await stepRows(list);if(!rows.length)continue;
+     // A sound that would not load is stepped past, not tried again.
+     const from=refused.current??openKey(list);used=list;
+     state.rows=rows;state.at=rows.findIndex(row=>row.key===from);break;
+    }
+    const rows=state.rows??[],start=state.at;
+    for(const move of state.waiting)state.at=stepIndex(rows.map(r=>r.key),state.at,move,heard.current)??state.at;
+    if(state.at===start&&state.waiting.length===1){setNotice(`This is the only sound in ${soundListName[used]}.`);return;}
+    for(let opened=start;state.at!==opened;){opened=state.at;opening=rows[opened].key;await rows[opened].load();opening=undefined;setStepped(true);}
+   }catch(error){refused.current=opening;throw error;}
+   finally{
+    stepping.current=undefined;
+    try{await settleDevice();}finally{setBrowsing(false);}
+   }
+  });
+ };
+ /** Never saved or loaded, but only a factory sound as it comes: nothing to lose. */
+ const untouched=()=>{
+  if(identity.saved!==undefined)return false;
+  const plain=(p:SoundPreset)=>soundSignature({...p,performance:undefined,velocityEngine:undefined,dynamicJi:undefined}),mark=plain(preset);
+  return factoryRows(engine).some(row=>row.preset.name===preset.name&&plain(row.preset)===mark);
+ };
+ const browse=(way:StepWay)=>{
+  const state=stepping.current;
+  if(state){if(state.rows)state.at=stepIndex(state.rows.map(r=>r.key),state.at,way,heard.current)??state.at;else state.waiting.push(way);return;}
+  if(browsing)return; // The last sound is opening in the editor.
+  // Loading clears Undo, so changes that are not saved are never dropped without asking.
+  if(!adopt.current&&fingerprint()!==identity.saved&&!untouched())setLeaving(way);else startStep(way);
+ };
 
  const visibleBrowser=filterEntries(mine,browserFolder,browserQuery),visibleIds=visibleBrowser.map(r=>r.id),selectedRows=mine.filter(r=>selected.includes(r.id));
  const visibleFactory=filterEntries(factory,null,factoryQuery);
  const fileInput=<input ref={files} className="hiddenFileInput" type="file" multiple accept=".json" onChange={e=>{const list=[...(e.target.files??[])];e.target.value='';if(list.length)importFiles(list);}}/>;
- const status=<>{progress&&<SynthProgress progress={progress}/>}{error&&<p role="alert" className="error">{error}</p>}{!error&&notice&&<p key={pulse?.count??0} role="status" className="muted" data-pulse={(pulse&&/^(Saved|Replaced)/.test(notice))||undefined}>{notice}</p>}</>;
+ const status=<>{library.reading&&!open&&<p role="status" className="muted">{library.reading}</p>}{progress&&<SynthProgress progress={progress}/>}{error&&<p role="alert" className="error">{error}</p>}{!error&&notice&&!(library.reading&&!open)&&<p key={pulse?.count??0} role="status" className="muted" data-pulse={(pulse&&/^(Saved|Replaced)/.test(notice))||undefined}>{notice}</p>}</>;
 
  const where=<span className="saveState">{unsaved&&<span data-state="pending" title="This sound has changed since it was last saved or loaded.">Unsaved changes</span>}<span key={`browser${pulse?.where==='browser'?pulse.count:''}`} data-pulse={pulse?.where==='browser'||undefined} data-state={linked?'ok':'off'}>{linked?`Browser · ${folderName(linked.folder)}`:'Not in browser'}</span><span key={`device${pulse?.where==='device'?pulse.count:''}`} data-pulse={pulse?.where==='device'||undefined} data-state={link.device?'ok':'off'}>{link.device?`HexBoard · ${folderName(link.device.folder)}`:client?'Not on HexBoard':'Offline'}</span></span>;
  const overwrite=question&&<OverwriteDialog itemLabel="sound" stored={question.stored} where={question.where} name={question.name} onOverwrite={()=>answer('overwrite')} onSaveNew={question.allowNew?()=>answer('new'):undefined} onCancel={()=>answer()}/>;
@@ -312,9 +375,13 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
  const feedback=progress?<SynthProgress progress={progress}/>:working?'Working…':error?<span className="error" role="alert">{error}</span>:notice||undefined;
  return <>
   {fileInput}
-  {question&&!open&&<OverwriteDialog itemLabel="sound" stored={question.stored} where={question.where} name={question.name} onOverwrite={()=>answer('overwrite')} onSaveNew={question.allowNew?()=>answer('new'):undefined} onCancel={()=>answer()}/>}
+  {/* Page level: inside the editor, its sticky toolbars would cover them. */}
+  {!open&&(question||leaving)&&createPortal(<div className={libraryIdentity} style={{display:'contents'}}>{overwrite}
+   {leaving&&<LeaveSoundDialog name={presetName(preset.name)} onLeave={()=>{const way=leaving;setLeaving(undefined);startStep(way);}} onCancel={()=>setLeaving(undefined)}/>}
+  </div>,document.body)}
   <EditorBar itemLabel="Sound"
    library={{open,disabled,buttonRef:launcher,onOpen:()=>{setOpen(true);setError('');setNotice('');}}}
+   browse={<SoundStepper list={lists[0]} busy={browsing} disabled={(disabled||working)&&!browsing} loaded={stepped&&!browsing?preset.name:''} onStep={browse}/>}
    identity={<>
     <EditorBarField label="Name" grow mark={unsaved?<UnsavedMark/>:undefined}><input value={preset.name} maxLength={60} disabled={disabled||working} onChange={e=>onRename(e.target.value)}/></EditorBarField>
     <EditorBarField label="Folder"><input list={`sound-folders-${engine}`} value={folder} maxLength={39} placeholder="Unfiled" disabled={disabled||working} onChange={e=>updateIdentity({folder:e.target.value})}/><datalist id={`sound-folders-${engine}`}>{folderCounts(mine).filter(([f])=>f).map(([f])=><option key={f} value={f}/>)}</datalist></EditorBarField>
