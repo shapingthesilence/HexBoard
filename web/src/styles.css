@@ -2491,7 +2491,20 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .topBar .brandBlock { gap: 8px; min-width: 0; }
 .topBar .brandMark { width: 26px; flex: none; }
 .topBar h1 { font-size: 1.05rem; font-weight: 750; letter-spacing: -.04em; white-space: nowrap; }
-.topBar h1 span { margin-left: 2px; color: var(--text-soft); font-size: .72em; text-transform: uppercase; letter-spacing: .12em; }
+.topBar .orbitWordmark {
+  display: inline-block;
+  width: 94px;
+  height: 14px;
+  vertical-align: middle;
+  overflow: hidden;
+  text-indent: 100%;
+  background: currentColor;
+  mask: url("./components/orbit-wordmark.svg") center / contain no-repeat;
+}
+@media (forced-colors: active) {
+  .topBar .orbitWordmark { width: auto; height: auto; text-indent: 0; background: none; mask: none; }
+}
+.topBar h1 .syncLabel { vertical-align: middle; margin-left: 2px; color: var(--text-soft); font-size: .72em; text-transform: uppercase; letter-spacing: .12em; }
 .topBar .tabs { justify-self: center; align-self: stretch; gap: 4px; padding: 0; background: none; }
 .topBar .tabs button { min-height: 2rem; padding: 0 .8rem; border: 0; border-radius: 3px; font-size: .875rem; }
 :root .topBar .tabs button:hover { background: var(--surface-muted); color: var(--text); }
@@ -2557,7 +2570,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 }
 
 @media (max-width: 360px) {
-  .topBar h1 span { position: absolute; clip-path: inset(50%); }
+  .topBar h1 .syncLabel { position: absolute; clip-path: inset(50%); }
   .topBar .tabs { gap: 0; }
   .topBar .tabs button { padding-inline: 4px; font-size: .75rem; }
 }

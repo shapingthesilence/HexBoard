@@ -109,7 +109,7 @@ export function App() {
             <path fill="var(--wavetable-1)" d="M24 1 31 5v8l-7 4-7-4V5Z"/>
             <path fill="var(--sampler-1)" d="M16 14 23 18v8l-7 4-7-4v-8Z"/>
           </svg>
-          <h1>HexBoard <span>Sync</span></h1>
+          <h1><span className="orbitWordmark">HexBoard</span> <span className="syncLabel">Sync</span></h1>
         </div>
         <nav className="tabs" aria-label="Main views">
           {[...views, ...(advancedConnected ? [{ key: "sketchbook" as const, label: "Sketchbook" }, { key: "calibration" as const, label: "Calibration" }] : [])].map((view) => (

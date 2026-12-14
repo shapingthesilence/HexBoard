@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "13e7fee-dirty",
+ "firmware": "391b7ec",
  "sectors": [
   "synth",
   "tuning",
@@ -73,7 +73,7 @@
      "title": "Meet your HexBoard",
      "start": "",
      "begin": "",
-     "text": "The HexBoard Advanced has three things you use all the time:\n\n- **The keys.** 133 hexagonal keys, each lit in its own colour. They feel how hard and how fast you strike, and how firmly you keep pressing.\n- **The stick**, beside the screen. It moves in every direction and it is also a button: press straight down on it.\n- **The screen** above the keys, which shows where you are in the menu.\n\nOn the side, the **rocker** sets the volume (press it to mute) and the **power button** turns the board on and off on battery: hold it for half a second to start, two seconds to turn off.\n\nWhen the board starts, the screen shows **Performance**: the sound, tuning and layout you are playing. Just play. On this page the stick bends the pitch (left and right, two semitones each way) and adds modulation (up and down).",
+     "text": "The HexBoard Advanced has three things you use all the time:\n\n- **The keys.** 133 hexagonal keys, each lit in its own colour. They feel how hard and how fast you strike, and how firmly you keep pressing.\n- **The stick**, beside the screen. It moves in every direction and it is also a button: press straight down on it.\n- **The screen** above the keys, which shows where you are in the menu. In a sound name, a dot inside a zero distinguishes it from the letter O.\n\nOn the side, the **rocker** sets the volume (press it to mute) and the **power button** turns the board on and off on battery: hold it for half a second to start, two seconds to turn off.\n\nWhen the board starts, the screen shows **Performance**: the sound, tuning and layout you are playing. Just play. On this page the stick bends the pitch (left and right, two semitones each way) and adds modulation (up and down).",
      "steps": []
     },
     {
