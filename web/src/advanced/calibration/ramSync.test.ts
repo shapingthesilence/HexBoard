@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defaultConfig, type LabConfig } from "./model.ts";
-import { RAM_EDIT_DELAY_MS, RamSettingsSync, ramUpdates } from "./ramSync.ts";
+import { defaultConfig, denseCurve, type LabConfig } from "./model.ts";
+import { RAM_EDIT_DELAY_MS, RamSettingsSync, curveCommands, ramUpdates } from "./ramSync.ts";
 
 function configuration(): LabConfig {
-  return { ...defaultConfig(), capabilities: ["curve_speed", "pressure_ends", "pressure_curve", "engines"],
-    curves: { on: [10000, 50000, 200000, 1000000].map((speed, i) => ({ speed, velocity: 1 + 42 * i })),
-      off: [10000, 50000, 200000, 1000000].map((speed, i) => ({ speed, velocity: 1 + 42 * i })) } };
+  const handles = [10000, 50000, 200000, 1000000].map((speed, i) => ({ speed, velocity: 1 + 42 * i, bend: 0 }));
+  return { ...defaultConfig(), capabilities: ["curve_speed", "curve_dense", "pressure_ends", "pressure_curve", "engines"],
+    curves: { on: handles, off: handles }, played: { on: denseCurve(handles), off: denseCurve(handles) } };
 }
 function harness(send = vi.fn(async (_command: string) => {})) {
   const acknowledged: LabConfig[] = [], statuses: string[] = [];
@@ -14,12 +14,12 @@ function harness(send = vi.fn(async (_command: string) => {})) {
   return { sync, initial, send, acknowledged, statuses };
 }
 describe("automatic calibration RAM updates", () => {
-  it("previews and acknowledges model settings for all five velocity engines", () => {
+  it("previews and acknowledges model settings for Threshold Strike and Fixed Velocity", () => {
     const initial=configuration();
-    for(let kind=0;kind<5;kind++) {
+    for(const kind of [0,4]) {
       const draft={...initial,engine:initial.engine.map((v,i)=>i===0?kind:i===2?91:v),thresholds:[983,1638,655]};
       const edits=ramUpdates(draft,initial);
-      expect(edits[0].command).toMatch(/^velocity engine /);
+      expect(edits[0].commands[0]).toMatch(/^velocity engine /);
       const acknowledged=edits.reduce((previous,edit)=>edit.acknowledge(previous),initial);
       expect(acknowledged.engine).toEqual(draft.engine);
       expect(acknowledged.thresholds).toEqual(draft.thresholds);
@@ -90,7 +90,7 @@ describe("automatic calibration RAM updates", () => {
     const h = harness();
     h.sync.update({ ...h.initial, pressureCurve: [10000, 32768, 49151] });
     h.sync.update({ ...h.initial, pressureCurve: [12000, 32768, 49151] });
-    expect(h.sync.pendingUpdates().map(p => p.command)).toEqual(["velocity pressure_curve 12000 32768 49151"]);
+    expect(h.sync.pendingUpdates().map(p => p.commands[0])).toEqual(["velocity pressure_curve 12000 32768 49151"]);
     h.sync.update({ ...h.initial, pressureCurve: [60000, 32768, 49151] });
     expect(h.sync.pendingUpdates()).toEqual([]);
   });
@@ -99,7 +99,30 @@ describe("automatic calibration RAM updates", () => {
     expect(ramUpdates(initial, initial)).toEqual([]);
     const changed = { ...initial, customCurves: { ...initial.customCurves, off: true } };
     const updates = ramUpdates(changed, initial);
-    expect(updates).toHaveLength(1); expect(updates[0].command).toMatch(/^velocity curve_speed_xy off /);
+    expect(updates).toHaveLength(1); expect(updates[0].commands[0]).toBe(`velocity curve_begin off ${initial.played.off.length}`);
+  });
+  it("sends a curve as begin, handles, points eight at a time and commit, each under the command limit", () => {
+    const initial = configuration();
+    const handles = initial.curves.on.map((p, i) => ({ ...p, bend: i === 2 ? -40 : 0 }));
+    const draft = { ...initial, curves: { ...initial.curves, on: handles }, played: { ...initial.played, on: denseCurve(handles) }, customCurves: { on: true, off: false } };
+    const [update] = ramUpdates(draft, initial);
+    expect(update.commands).toEqual(curveCommands("on", handles, draft.played.on));
+    expect(update.commands[0]).toBe(`velocity curve_begin on ${draft.played.on.length}`);
+    expect(update.commands[1]).toBe("velocity curve_handles on 4 10000 1 0 50000 43 0 200000 85 -40 1000000 127 0");
+    expect(update.commands.filter(c => c.startsWith("velocity curve_add on "))).toHaveLength(Math.ceil(draft.played.on.length / 8));
+    expect(update.commands.at(-1)).toBe("velocity curve_commit on");
+    const eight = Array.from({ length: 8 }, (_, i) => ({ speed: 1000000 + i * 400000, velocity: 1 + i * 18, bend: -100 }));
+    for (const command of curveCommands("off", eight, denseCurve(eight))) expect(command.length).toBeLessThanOrEqual(191);
+    // Acknowledged only once the whole curve is: the played points come with it.
+    expect(update.acknowledge(initial).played.on).toEqual(draft.played.on);
+    expect(ramUpdates(draft, update.acknowledge(initial))).toEqual([]);
+  });
+  it("plays an older curve as drawn only when asked", () => {
+    const initial = configuration();
+    const legacy = { ...initial, played: { ...initial.played, on: initial.curves.on.map(({ speed, velocity }) => ({ speed, velocity })) } };
+    expect(ramUpdates(legacy, legacy)).toEqual([]);
+    const redraw = { ...legacy, played: { ...legacy.played, on: denseCurve(legacy.curves.on) } };
+    expect(ramUpdates(redraw, legacy)[0].commands[0]).toBe(`velocity curve_begin on ${redraw.played.on.length}`);
   });
 });
 
@@ -108,6 +131,6 @@ describe("raw damper scale", () => {
   it("accepts a scale below the nominal start fraction, leaving per-key span validation to firmware", () => {
     const applied = defaultConfig(); applied.capabilities = ["pressure_ends", "raw_damper"];
     const draft = { ...applied, pressure: [2, 55705, 65535, 50000] };
-    expect(ramUpdates(draft, applied)[0].command).toBe("velocity pressure_config damper 55705 65535 50000");
+    expect(ramUpdates(draft, applied)[0].commands[0]).toBe("velocity pressure_config damper 55705 65535 50000");
   });
 });

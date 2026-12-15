@@ -106,6 +106,9 @@
 .calibrationPage.physical-editor .velocity-curve .curve-presets button { min-height: 24px; padding: 2px 10px; }
 .calibrationPage .velocity-curve-plot { max-height: 420px; }
 .calibrationPage .velocity-strike { fill: var(--ink); }
+.calibrationPage .velocity-played { fill: none; stroke: var(--text-soft); stroke-width: 1.5; stroke-dasharray: 3 3; opacity: .8; }
+.calibrationPage .cal-redraw { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.calibrationPage .cal-redraw button { margin-left: auto; }
 .calibrationPage .velocity-latest line { stroke: var(--ink); stroke-dasharray: 4 4; }
 .calibrationPage .velocity-latest circle { fill: var(--ink); }
 .calibrationPage .velocity-latest .velocity-predicted { fill: none; stroke: var(--ink); stroke-width: 2; }

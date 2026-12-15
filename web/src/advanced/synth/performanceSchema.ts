@@ -55,8 +55,10 @@ export function usePerformance(){return useSyncExternalStore(subscribePerformanc
 export function publishPerformanceState(state:PerformanceState){updatePerformance(state.config,state.bpm10);}
 export function usePerformanceTempo(){return useSyncExternalStore(subscribePerformance,()=>actualTempo10,()=>actualTempo10);}
 
-let velocityEngine:0|1|2|3|4=0;
-export function publishPerformanceVelocity(value:typeof velocityEngine){
+let velocityEngine:0|4=0;
+/** The board's or a sound's engine, as one a player can choose (retired engines read as Threshold Strike). */
+export function publishPerformanceVelocity(reported:number){
+ const value=reported===4?4:0;
  if(velocityEngine===value)return;
  velocityEngine=value;
  listeners.forEach(listener=>listener());

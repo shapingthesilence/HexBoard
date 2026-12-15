@@ -1,9 +1,19 @@
-import { engineCommand, validPoints, type LabConfig } from "./model.ts";
+import { DENSE_POINTS, engineCommand, validPoints, type CurvePoint, type LabConfig } from "./model.ts";
 import { SMOOTHING_MAX_US, THRESHOLD_MAX } from "./smoothing.ts";
 
 export const RAM_EDIT_DELAY_MS = 400;
 export type RamSyncStatus = "synced" | "pending" | "applying" | "held" | "invalid" | "error";
-export interface RamUpdate { command: string; acknowledge: (previous: LabConfig) => LabConfig }
+/** One edit: its commands in order, acknowledged once the last succeeds. */
+export interface RamUpdate { commands: string[]; acknowledge: (previous: LabConfig) => LabConfig }
+/** A curve too long for one command (191 characters): begin, its handles, its points eight at a time, commit. */
+export function curveCommands(kind: "on" | "off", handles: CurvePoint[], played: CurvePoint[]) {
+  const chunks: string[] = [];
+  for (let i = 0; i < played.length; i += 8)
+    chunks.push(`velocity curve_add ${kind} ${played.slice(i, i + 8).flatMap(p => [p.speed, p.velocity]).join(" ")}`);
+  return [`velocity curve_begin ${kind} ${played.length}`,
+    `velocity curve_handles ${kind} ${handles.length} ${handles.flatMap(p => [p.speed, p.velocity, p.bend ?? 0]).join(" ")}`,
+    ...chunks, `velocity curve_commit ${kind}`];
+}
 const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 // Validate the complete edit batch before sending any commands. Acknowledged
@@ -16,33 +26,35 @@ export function ramUpdates(draft: LabConfig, applied: LabConfig): RamUpdate[] {
     if (!draft.capabilities.includes("pressure_smoothing") || ![time, threshold].every(Number.isInteger) ||
         time < 0 || time > SMOOTHING_MAX_US || threshold < 0 || threshold > THRESHOLD_MAX)
       throw Error("Use 0–100 ms of smoothing and a change threshold from 0% to 10%.");
-    updates.push({ command: `velocity pressure_smoothing ${time} ${threshold}`,
+    updates.push({ commands: [`velocity pressure_smoothing ${time} ${threshold}`],
       acknowledge: previous => ({ ...previous, pressureSmoothing: draft.pressureSmoothing }) });
   }
   const model = (c: LabConfig) => [c.engine, c.thresholds, c.minimum, c.maximum];
-  if (!equal(model(draft), model(applied))) updates.push({ command: engineCommand(draft), acknowledge: previous => ({
+  if (!equal(model(draft), model(applied))) updates.push({ commands: [engineCommand(draft)], acknowledge: previous => ({
     ...previous, engine: draft.engine, thresholds: draft.thresholds, minimum: draft.minimum, maximum: draft.maximum
   }) });
   for (const kind of ["on", "off"] as const) {
-    if (equal(draft.curves[kind], applied.curves[kind]) && draft.customCurves[kind] === applied.customCurves[kind]) continue;
-    if (!draft.capabilities.includes("curve_speed") || !validPoints(draft.curves[kind]))
+    if (equal(draft.curves[kind], applied.curves[kind]) && equal(draft.played[kind], applied.played[kind]) &&
+        draft.customCurves[kind] === applied.customCurves[kind]) continue;
+    if (!draft.capabilities.includes("curve_dense") || !validPoints(draft.curves[kind]) || !validPoints(draft.played[kind], DENSE_POINTS))
       throw Error("Use 4–8 curve points with increasing speeds and velocities, and at least 0.1 mm/s between speeds.");
-    updates.push({ command: `velocity curve_speed_xy ${kind} ${draft.curves[kind].length} ${draft.curves[kind].flatMap(p => [p.speed, p.velocity]).join(" ")}`,
-      acknowledge: previous => ({ ...previous, curves: { ...previous.curves, [kind]: draft.curves[kind] }, customCurves: { ...previous.customCurves, [kind]: true } }) });
+    updates.push({ commands: curveCommands(kind, draft.curves[kind], draft.played[kind]),
+      acknowledge: previous => ({ ...previous, curves: { ...previous.curves, [kind]: draft.curves[kind] },
+        played: { ...previous.played, [kind]: draft.played[kind] }, customCurves: { ...previous.customCurves, [kind]: true } }) });
   }
   if (!equal(draft.pressure, applied.pressure)) {
     const [mode, start, fullEnd, damperEnd] = draft.pressure;
     if (!draft.capabilities.includes("pressure_ends") || mode < 0 || mode > 2 ||
         ![mode, start, fullEnd, damperEnd].every(Number.isInteger) || start < 0 || fullEnd < 1 || (draft.capabilities.includes("raw_damper") ? damperEnd < 1 : damperEnd <= start) ||
         Math.max(start, fullEnd, damperEnd) > 65535) throw Error("Check pressure range and endpoint scale.");
-    updates.push({ command: `velocity pressure_config ${["off", "full", "damper"][mode]} ${start} ${fullEnd} ${damperEnd}`,
+    updates.push({ commands: [`velocity pressure_config ${["off", "full", "damper"][mode]} ${start} ${fullEnd} ${damperEnd}`],
       acknowledge: previous => ({ ...previous, pressure: draft.pressure }) });
   }
   if (!equal(draft.pressureCurve, applied.pressureCurve)) {
     if (!draft.capabilities.includes("pressure_curve") || draft.pressureCurve.length !== 3 ||
         draft.pressureCurve.some((p, i) => !Number.isInteger(p) || p < 0 || p > 65535 || (i > 0 && p < draft.pressureCurve[i - 1])))
       throw Error("Pressure response must increase from 0% to 100%.");
-    updates.push({ command: `velocity pressure_curve ${draft.pressureCurve.join(" ")}`,
+    updates.push({ commands: [`velocity pressure_curve ${draft.pressureCurve.join(" ")}`],
       acknowledge: previous => ({ ...previous, pressureCurve: draft.pressureCurve }) });
   }
   return updates;
@@ -100,7 +112,7 @@ export class RamSettingsSync {
       await this.run(async send => {
         for (const update of updates) {
           if (!this.active || this.paused || this.generation !== generation) return;
-          await send(update.command);
+          for (const command of update.commands) await send(command);
           if (!this.active || this.generation !== generation) return;
           this.applied = update.acknowledge(this.applied!); this.acknowledge(this.applied);
         }

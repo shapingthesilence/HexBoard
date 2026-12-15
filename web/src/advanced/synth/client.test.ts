@@ -202,12 +202,12 @@ describe("Advanced physical editor", () => {
     expect(bow.parameters[21]).toBe(65535);expect(effectiveParameters(bow,[.8,1,0])[22]).toBeGreaterThan(effectiveParameters(bow,[.8,0,0])[22]);
     expect(()=>physicalPresetFromUnknown({...bow,routes:bow.routes.map((v,i)=>i===64?1:v)})).toThrow();
   });
-  it("round-trips every saved velocity engine", async () => {
+  it("round-trips the offered velocity engines and opens retired ones as Threshold Strike", async () => {
     expect(factoryPhysicalPresets.find(p=>p.name==="Pressure Bow")!.velocityEngine).toBe(4);
-    for (const velocityEngine of [0,1,2,3,4] as const) {
-      const preset = {...initialPreset,velocityEngine};
-      expect(physicalPresetFromUnknown(JSON.parse(JSON.stringify(preset)))).toEqual(preset);
-      expect(decodePhysicalState([...payload().slice(0,-1),velocityEngine]).preset.velocityEngine).toBe(velocityEngine);
+    for (const saved of [0,1,2,3,4]) {
+      const velocityEngine = saved === 4 ? 4 : 0;
+      expect(physicalPresetFromUnknown(JSON.parse(JSON.stringify({...initialPreset,velocityEngine:saved})))).toEqual({...initialPreset,velocityEngine});
+      expect(decodePhysicalState([...payload().slice(0,-1),saved]).preset.velocityEngine).toBe(velocityEngine);
     }
     for (const velocityEngine of [-1,5,1.5,undefined,"4"]) {
       expect(()=>physicalPresetFromUnknown({...initialPreset,velocityEngine})).toThrow();

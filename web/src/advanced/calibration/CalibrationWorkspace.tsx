@@ -5,7 +5,7 @@ import { CapabilityFlag } from "../../protocol/index.ts";
 import { advancedNoteSurface } from "../../midi/boardContext.ts";
 import { CalibrationClient, record } from "./client.ts";
 import { RamSettingsSync, ramUpdates, type RamSyncStatus } from "./ramSync.ts";
-import { defaultConfig, fields, movePressurePoint, type LabConfig, type PressureSample, type Strike } from "./model.ts";
+import { defaultConfig, denseCurve, fields, movePressurePoint, type LabConfig, type PressureSample, type Strike } from "./model.ts";
 import { mm, to16, rawAt } from "./protocol.mjs";
 import { parseVelocity } from "./live-velocity.mjs";
 import { parsePressure, pressurePercent } from "./pressure.mjs";
@@ -60,7 +60,7 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
   const [confirm, setConfirm] = useState<{ title: string; text: string; action: () => Promise<void> } | null>(null);
   const [ramStatus, setRamStatus] = useState<RamSyncStatus>("synced"), [ramDetail, setRamDetail] = useState("");
   const operation = useRef(false), alive = useRef(false), ledAbort = useRef(false), selected = useRef({ key, paused, filter, step, guided, followKey, smoothing: false, rawDamper: false, hallPeaks: false, hallLive: false });
-  const showSmoothing = SHOW_PRESSURE_SMOOTHING && step === "pressure" && config.engine[0] !== 3 &&
+  const showSmoothing = SHOW_PRESSURE_SMOOTHING && step === "pressure" &&
     config.capabilities.includes("pressure_smoothing") && config.pressure[0] > 0;
   selected.current = { key, paused, filter, step, guided, followKey, smoothing: showSmoothing, rawDamper: config.capabilities.includes("raw_damper"), hallPeaks: config.capabilities.includes("cal_peaks"), hallLive: config.capabilities.includes("cal_live") };
   const supported = Boolean(hello.capabilityFlags & CapabilityFlag.AdvancedCalibrationLab);
@@ -156,7 +156,7 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
       if (!finalEdits.length) { void client.close(); return; }
       void (async () => {
         while (client.busy) await delay(10);
-        try { for (const edit of finalEdits) await client.command(edit.command); }
+        try { for (const edit of finalEdits) for (const command of edit.commands) await client.command(command); }
         catch { /* Held keys or connection loss leave the last acknowledged RAM settings intact. */ }
         finally { await client.close(); }
       })();
@@ -188,18 +188,23 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
   async function applyDraft() {
     let acknowledged = applied;
     for (const edit of ramUpdates(config, applied)) {
-      await client.command(edit.command);
+      for (const command of edit.commands) await client.command(command);
       acknowledged = edit.acknowledge(acknowledged);
       setApplied(acknowledged);
     }
     ramSync.reset(config);
   }
   const canEdit = ready && !locked;
-  const hasSpeedCurve = config.engine[0] !== 3 && config.engine[0] !== 4;
+  const hasSpeedCurve = config.engine[0] !== 4;
   const run = (action: () => Promise<void>) => () => void perform(action);
   const requestConfirm = (title: string, text: string, action: () => Promise<void>) => setConfirm({ title, text, action });
   const changeCurve = (kind: "on" | "off", next: typeof points) => setConfig({ ...config,
-    curves: { ...config.curves, [kind]: next }, customCurves: { ...config.customCurves, [kind]: true } });
+    curves: { ...config.curves, [kind]: next }, played: { ...config.played, [kind]: denseCurve(next) }, customCurves: { ...config.customCurves, [kind]: true } });
+  // Threshold Strike or Fixed Velocity, with the settings a fresh board has for it.
+  const restoreDefaults = (kind: number) => void perform(async () => {
+    await client.command(`velocity defaults ${kind === 4 ? "fixed" : "threshold"}`); await refresh();
+    notify(`${kind === 4 ? "Fixed Velocity" : "Threshold Strike"} settings restored. Save to keep them after restart.`);
+  });
   async function ledTest() {
     if (!Number.isInteger(ledMax) || ledMax < 1 || ledMax > 255) throw Error("Choose a maximum brightness from 1 to 255.");
     ledAbort.current = false; setLedRunning(true); setLedResults([]);
@@ -275,17 +280,19 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
         <div className="calHistory" aria-label="Latest 32 velocities">{strikes.map((s, i) => <div key={i} style={{ height: `${s.velocity / 127 * 100}%` }} data-kind={s.kind} title={`Key ${s.key}: ${s.velocity}, ${engineMeasurement(s)}`}><span>{s.velocity}</span></div>)}</div>
         {!!monitorDropped && <p className="panel-note">The monitor missed {monitorDropped} diagnostic records. This counter is separate from musical output.</p>}
       </fieldset>
-      <div className="calColumns"><VelocityControls config={config} change={setConfig} disabled={!canEdit} supportsEngines={config.capabilities.includes("engines")} live={freshPressure?.travel} />
+      <div className="calColumns"><VelocityControls config={config} change={setConfig} disabled={!canEdit} live={freshPressure?.travel} onDefaults={restoreDefaults} />
       <fieldset className="calCard cal-curve" data-kind={curveKind}><legend>Velocity curve</legend>
-        {!hasSpeedCurve ? <p className="panel-note">{config.engine[0] === 4 ? "Fixed Velocity uses the same velocity for every attack and release. Pressure stays continuous while the key is held." : "Peak Gesture uses peak depth and a fixed note duration. Shape it with the Response settings."}</p> : <>
+        {!hasSpeedCurve ? <p className="panel-note">Fixed Velocity plays every attack and release at the same velocity. Pressure stays continuous while the key is held.</p> : <>
         <div className="cal-curve-head"><div className="cal-segmented" role="group" aria-label="Curve"><button type="button" disabled={config.engine[0] !== 0} aria-pressed={curveKind === "on"} onClick={() => setCurveKind("on")}>Attack</button><button type="button" aria-pressed={curveKind === "off"} onClick={() => setCurveKind("off")}>Release</button></div>
           <button type="button" disabled={!canEdit || config.engine[0] !== 0} title="Give the release the attack's curve" onClick={() => { changeCurve("off", config.curves.on.map(p => ({ ...p }))); setCurveKind("off"); }}>Copy attack to release</button></div>
-        <VelocityCurve key={curveKind} points={points} onChange={next => changeCurve(curveKind, next)} strikes={curveStrikes} disabled={!canEdit}
+        {JSON.stringify(config.played[curveKind]) !== JSON.stringify(denseCurve(points)) && <p className="calStatus cal-redraw">This curve was set before curves were drawn on this scale, so the board plays it slightly differently from the line: the faint line is what it plays now.
+          <button type="button" disabled={!canEdit} onClick={() => setConfig({ ...config, played: { ...config.played, [curveKind]: denseCurve(points) }, customCurves: { ...config.customCurves, [curveKind]: true } })}>Play as drawn</button></p>}
+        <VelocityCurve key={curveKind} points={points} played={config.played[curveKind]} onChange={next => changeCurve(curveKind, next)} strikes={curveStrikes} disabled={!canEdit}
           distance16={curveKind === "on" ? config.thresholds[1] - config.thresholds[0] : config.thresholds[1] - config.thresholds[2]}
           interval={curveKind === "on" ? `${config.engine[0] === 0 ? "Start" : "Arm"} → End` : `${config.engine[0] === 0 ? "End" : "Trigger"} → Release`} />
-        <p className="panel-note">{curveKind === "on" ? "Attack velocity comes from the average speed between Start and End." : `Release velocity comes from the average speed between ${config.engine[0] === 0 ? "End" : "Trigger"} and Release; editing this curve turns it on.`} Speeds double at each step across, so soft and hard playing get equal room, and moving a threshold slides your strikes along the curve without bending it. Drag a point; double-click empty space to add one (up to 8) and a point to remove it. Arrow keys nudge the focused point, Shift for finer steps. Dots are your recent strikes; the gold one is the latest, and a ring shows what your edits would give it.</p></>}
+        <p className="panel-note">{curveKind === "on" ? "Attack velocity comes from the average speed between Start and End." : `Release velocity comes from the average speed between ${config.engine[0] === 0 ? "End" : "Trigger"} and Release; editing this curve turns it on.`} Speeds double at each step across, so soft and hard playing get equal room, and moving a threshold slides your strikes along the curve without bending it. Drag a point; double-click empty space to add one (up to 8) and a point to remove it. Drag a diamond to bend the stretch it sits on; double-click it to straighten it. Arrow keys nudge the focused point or diamond, Shift for finer steps. Dots are your recent strikes; the gold one is the latest, and a ring shows what your edits would give it.</p></>}
       </fieldset></div>
-      <fieldset className="calCard"><legend>Guided soft-to-hard calibration</legend><p className="panel-note">For Threshold Strike, play several strikes at each requested strength. The board averages their speeds into an attack curve.</p>
+      {config.engine[0] === 0 && <fieldset className="calCard"><legend>Guided soft-to-hard calibration</legend><p className="panel-note">For Threshold Strike, play several strikes at each requested strength. The board averages their speeds into an attack curve.</p>
         <div className="calFields"><NumberField label="Strength levels" value={guidedPoints} min={4} max={8} disabled={locked} onChange={setGuidedPoints} /><NumberField label="Strikes per level" value={guidedSamples} min={1} max={8} disabled={locked} onChange={setGuidedSamples} /></div>
         {guided && <p className="calStatus">Level {velocityStatus.manual_point}/{guidedPoints} · target velocity {velocityStatus.manual_target_vel} · {velocityStatus.manual_left} strikes remaining. Start softly and increase strength at each level.</p>}
         <div className="calActions"><button type="button" disabled={!canEdit || config.engine[0] !== 0 || dirty} onClick={run(async () => {
@@ -294,10 +301,9 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
           setVelocityStatus(record(await client.command("velocity status"), "velocity,status,")); setGuided(true); notify("Play the requested strength from softest to hardest. Release between strikes.");
         })}>Start guided calibration</button><button type="button" disabled={!guided || busy} onClick={run(async () => { await client.command("velocity cal cancel"); setGuided(false); await refresh(); notify("Guided calibration cancelled."); })}>Cancel guided calibration</button></div>
         <p className="panel-note">Wait for pending edits before starting. Guided calibration updates the board’s attack curve in memory; it does not save automatically.</p>
-      </fieldset>
+      </fieldset>}
     </>}
-    {step === "pressure" && config.engine[0] === 3 && <section className="calCard"><h3>Pressure</h3><p>Peak Gesture produces timed notes and has no held-note pressure.</p></section>}
-    {step === "pressure" && config.engine[0] !== 3 && <section className="calCard"><h3>Held-note pressure</h3><p>Full-travel pressure follows linearized distance from rest to each key’s calibrated maximum press. Selecting an engine defaults to Damper for Threshold Strike and Full Travel for the other held-note engines. Damper pressure uses raw Hall movement and each key’s captured firm endpoint, preserving expression past the travel ceiling. Output is relative movement, not measured force.</p>
+    {step === "pressure" && <section className="calCard"><h3>Held-note pressure</h3><p>Full-travel pressure follows linearized distance from rest to each key’s calibrated maximum press. Choosing an engine starts Threshold Strike on Damper and Fixed Velocity on Full Travel. Damper pressure uses raw Hall movement and each key’s captured firm endpoint, preserving expression past the travel ceiling. Output is relative movement, not measured force.</p>
       <div className="calReadings"><strong>{freshPressure ? `${(freshPressure.pressure / 65535 * 100).toFixed(1)}%` : "—"}<small>board pressure</small></strong><strong>{freshPressure ? mm(freshPressure.travel).toFixed(2) : "—"}<small>travel in mm</small></strong></div>
       <meter min={0} max={100} value={freshPressure ? freshPressure.pressure / 65535 * 100 : 0} aria-label="Selected key pressure" />
       <Plot series={[{ label: "Pressure", points: pressureHistory.map(p => ({ ...p, x: p.x - pressureHistory[0].x })) }]} xLabel="Recent time (seconds)" yLabel="Pressure (%)" yRange={[0, 100]} />

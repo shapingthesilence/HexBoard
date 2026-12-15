@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { KnobValue } from "../synth/SynthControls.tsx";
-import { addPoint, curveValue, curveVelocity, movePoint, removePoint, respacePoints, type CurvePoint, type Strike } from "./model.ts";
+import { bendAtHandle, bendHandle } from "../synth/envelopeCurve.ts";
+import { addPoint, bendPoint, curveValue, curveVelocity, denseCurve, movePoint, removePoint, respacePoints, type CurvePoint, type Strike } from "./model.ts";
 import { parseSpeed, speedAt, speedPosition, speedRange, speedText, speedTicks, timeText, travelTime } from "./speedAxis.ts";
 
 const width = 640, height = 312, left = 38, right = 628, top = 14, bottom = 262;
@@ -9,17 +10,22 @@ const yOf = (velocity: number) => bottom - (velocity - 1) / 126 * rise;
 const velocityAt = (y: number) => 1 + (bottom - y) / rise * 126;
 const velocityTicks = [1, 32, 64, 96, 127];
 
-/** The velocity curve on a logarithmic speed axis, drawn as the board plays it.
- * Drag a point, double-click empty space to add one and a point to remove it.
- * Recent strikes show as dots so points can go where the playing is. */
-export function VelocityCurve({ points, onChange, strikes, distance16, interval, disabled }: {
+/** The velocity curve on a logarithmic speed axis. Stretches between points are
+ * straight on this axis, or bent with the diamond between them, as the synth
+ * curves are; the board plays them as up to 32 short straight pieces, drawn
+ * here. Drag a point, double-click empty space to add one and a point to remove
+ * it. Recent strikes show as dots so points can go where the playing is. */
+export function VelocityCurve({ points, played, onChange, strikes, distance16, interval, disabled }: {
   points: CurvePoint[]; onChange: (points: CurvePoint[]) => void;
+  /** What the board plays for this curve now, when it differs from the drawn one. */
+  played: CurvePoint[];
   /** Recent strikes of this curve's kind, oldest first. */
   strikes: Strike[];
   /** Travel measured for this curve, 0…65535 = 0…4 mm, to show speeds as times. */
   distance16: number; interval: string; disabled?: boolean;
 }) {
-  const svg = useRef<SVGSVGElement>(null), dragging = useRef(false), pressed = useRef<number | null>(null), frozen = useRef<[number, number] | null>(null);
+  const svg = useRef<SVGSVGElement>(null), dragging = useRef<"node" | "bend" | null>(null), pressed = useRef<{ kind: "node" | "bend"; index: number } | null>(null), frozen = useRef<[number, number] | null>(null);
+  const [bending, setBending] = useState<number>();
   const [selected, setSelected] = useState(0), [hover, setHover] = useState<number>();
   const measured = strikes.filter(s => s.speed);
   const latest = measured.at(-1);
@@ -31,15 +37,26 @@ export function VelocityCurve({ points, onChange, strikes, distance16, interval,
     const r = svg.current!.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * width, y = (e.clientY - r.top) / r.height * height;
     return { speed: speedAt(Math.max(0, Math.min(1, (x - left) / span)), range), velocity: velocityAt(Math.max(top, Math.min(bottom, y))) };
   };
-  const path = useMemo(() => {
-    const samples: Array<[number, number]> = [];
-    for (let i = 0; i <= 160; ++i) samples.push([speedAt(i / 160, range), 0]);
-    points.forEach(p => samples.push([p.speed, 0]));
-    return "M" + samples.filter(([s]) => s >= range[0] && s <= range[1]).sort((a, b) => a[0] - b[0])
-      .map(([s]) => `${(left + speedPosition(s, range) * span).toFixed(1)} ${yOf(curveValue(points, s)).toFixed(1)}`).join("L");
-  }, [points, range[0], range[1]]);
+  // Every point the board would play, sampled finely enough to show each straight piece.
+  const trace = (curve: CurvePoint[]) => {
+    const samples: number[] = [];
+    for (let i = 0; i <= 200; ++i) samples.push(speedAt(i / 200, range));
+    curve.forEach(p => samples.push(p.speed));
+    return "M" + samples.filter(s => s >= range[0] && s <= range[1]).sort((a, b) => a - b)
+      .map(s => `${(left + speedPosition(s, range) * span).toFixed(1)} ${yOf(curveValue(curve, s)).toFixed(1)}`).join("L");
+  };
+  const drawn = useMemo(() => denseCurve(points), [points]);
+  const path = useMemo(() => trace(drawn), [drawn, range[0], range[1]]);
+  const differs = JSON.stringify(played) !== JSON.stringify(drawn);
+  const playedPath = useMemo(() => differs ? trace(played) : "", [played, differs, range[0], range[1]]);
+  // A stretch's bend diamond, where the synth curve editors put it.
+  const bendAt = (i: number) => {
+    const a = points[i - 1], b = points[i], h = bendHandle((b.bend ?? 0) / 100);
+    return { x: xOf(a.speed) + h.x * (xOf(b.speed) - xOf(a.speed)), y: yOf(a.velocity) + h.y * (yOf(b.velocity) - yOf(a.velocity)) };
+  };
+  const bendable = (i: number) => i > 0 && points[i].velocity - points[i - 1].velocity >= 3 && xOf(points[i].speed) - xOf(points[i - 1].speed) >= 24;
   const index = Math.min(selected, points.length - 1), point = points[index];
-  const shown = hover ?? (dragging.current ? index : undefined);
+  const shown = hover ?? (dragging.current === "node" ? index : undefined);
   const set = (next: CurvePoint[]) => { if (!disabled) onChange(next); };
   const nudge = (i: number, e: React.KeyboardEvent) => {
     const p = points[i], fine = e.shiftKey;
@@ -54,19 +71,30 @@ export function VelocityCurve({ points, onChange, strikes, distance16, interval,
     <div className="curve-presets">
       <span className="velocity-curve-count">{points.length}/8 points</span>
       <button type="button" disabled={disabled} title="Keep the softest and hardest points and spread the rest evenly between them" onClick={() => set(respacePoints(points, points.length))}>Even spacing</button>
+      <button type="button" disabled={disabled || points.every(p => !p.bend)} title="Make every stretch straight on this scale" onClick={() => set(points.map(p => ({ ...p, bend: 0 })))}>Straighten</button>
     </div>
     <svg ref={svg} className="curve-plot velocity-curve-plot" viewBox={`0 0 ${width} ${height}`} role="group" aria-label="Velocity curve · drag points"
       onPointerMove={e => {
         if (!dragging.current || disabled) return;
+        if (dragging.current === "bend" && bending !== undefined) {
+          const r = svg.current!.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * width, y = (e.clientY - r.top) / r.height * height;
+          const a = points[bending - 1], b = points[bending];
+          set(bendPoint(points, bending, 100 * bendAtHandle((x - xOf(a.speed)) / (xOf(b.speed) - xOf(a.speed)), (y - yOf(a.velocity)) / (yOf(b.velocity) - yOf(a.velocity)))));
+          return;
+        }
         const p = at(e); set(movePoint(points, index, p.speed, p.velocity));
       }}
-      onPointerUp={() => { dragging.current = false; frozen.current = null; setHover(undefined); }}
-      onPointerCancel={() => { dragging.current = false; frozen.current = null; }}
+      onPointerUp={() => { dragging.current = null; frozen.current = null; setHover(undefined); setBending(undefined); }}
+      onPointerCancel={() => { dragging.current = null; frozen.current = null; setBending(undefined); }}
       onPointerDown={() => { pressed.current = null; }}
       onDoubleClick={e => {
         if (disabled) return;
-        // A press on a point captures the pointer, so its double-click arrives here.
-        if (pressed.current !== null) { set(removePoint(points, pressed.current)); setSelected(Math.max(0, pressed.current - 1)); pressed.current = null; return; }
+        // A press on a point or diamond captures the pointer, so its double-click arrives here:
+        // a point is removed, a bend straightened.
+        const target = pressed.current;
+        pressed.current = null;
+        if (target?.kind === "bend") { set(bendPoint(points, target.index, 0)); return; }
+        if (target) { set(removePoint(points, target.index)); setSelected(Math.max(0, target.index - 1)); return; }
         const p = at(e), next = addPoint(points, p.speed, p.velocity);
         if (next !== points) { set(next); setSelected(next.findIndex(q => q.speed === Math.round(p.speed))); }
       }}>
@@ -77,11 +105,28 @@ export function VelocityCurve({ points, onChange, strikes, distance16, interval,
       <text className="curve-axis" x={right} y={height - 2} textAnchor="end">Key speed (mm/s) · softer ← → harder</text>
       {measured.map((s, i) => i === measured.length - 1 ? null :
         <circle key={i} className="velocity-strike" cx={xOf(s.speed!)} cy={yOf(Math.max(1, s.velocity))} r="3" style={{ opacity: .2 + .55 * i / Math.max(1, measured.length - 1) }}/>)}
+      {differs && <path className="velocity-played" d={playedPath}><title>What the board plays now</title></path>}
       <path className="curve-line" d={path}/>
+      {points.map((b, i) => {
+        if (!bendable(i)) return null;
+        const h = bendAt(i);
+        return <rect key={`b${i}`} className="curve-bend" data-bend={i} role="slider" tabIndex={disabled ? -1 : 0}
+          aria-label={`Bend between points ${i} and ${i + 1}`} aria-valuemin={-100} aria-valuemax={100} aria-valuenow={b.bend ?? 0}
+          x={h.x - 5} y={h.y - 5} width="10" height="10" transform={`rotate(45 ${h.x} ${h.y})`}
+          onPointerDown={e => {
+            if (disabled || e.button !== 0) return;
+            e.preventDefault(); e.stopPropagation(); svg.current!.setPointerCapture(e.pointerId);
+            frozen.current = range; dragging.current = "bend"; pressed.current = { kind: "bend", index: i }; setBending(i);
+          }}
+          onKeyDown={e => {
+            if (disabled || !["ArrowUp", "ArrowDown"].includes(e.key)) return;
+            e.preventDefault(); set(bendPoint(points, i, (b.bend ?? 0) + (e.key === "ArrowUp" ? -5 : 5)));
+          }}><title>Drag to bend this stretch · double-click to straighten it</title></rect>;
+      })}
       {latest && <g className="velocity-latest">
         <line x1={xOf(latest.speed!)} x2={xOf(latest.speed!)} y1={top} y2={bottom}/>
         <circle cx={xOf(latest.speed!)} cy={yOf(Math.max(1, latest.velocity))} r="4.5"/>
-        {curveVelocity(points, latest.speed!) !== latest.velocity && <circle className="velocity-predicted" cx={xOf(latest.speed!)} cy={yOf(curveVelocity(points, latest.speed!))} r="8"><title>This strike with your edits: velocity {curveVelocity(points, latest.speed!)}</title></circle>}
+        {curveVelocity(played, latest.speed!) !== latest.velocity && <circle className="velocity-predicted" cx={xOf(latest.speed!)} cy={yOf(curveVelocity(played, latest.speed!))} r="8"><title>This strike with your edits: velocity {curveVelocity(played, latest.speed!)}</title></circle>}
       </g>}
       {points.map((p, i) => <circle key={i} className="curve-node" data-node={i} data-active={i === index || undefined} role="slider" tabIndex={disabled ? -1 : 0}
         aria-label={`Point ${i + 1} of ${points.length}`} aria-valuemin={1} aria-valuemax={127} aria-valuenow={p.velocity}
@@ -89,7 +134,7 @@ export function VelocityCurve({ points, onChange, strikes, distance16, interval,
         onPointerDown={e => {
           if (disabled || e.button !== 0) return;
           e.preventDefault(); e.stopPropagation(); svg.current!.setPointerCapture(e.pointerId);
-          frozen.current = range; dragging.current = true; pressed.current = i; setSelected(i);
+          frozen.current = range; dragging.current = "node"; pressed.current = { kind: "node", index: i }; setSelected(i);
         }}
         onPointerEnter={() => setHover(i)} onPointerLeave={() => { if (!dragging.current) setHover(undefined); }}
         onFocus={() => setSelected(i)} onKeyDown={e => { if (!disabled) nudge(i, e); }}/>)}
