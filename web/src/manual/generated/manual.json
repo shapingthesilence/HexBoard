@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "237ceeb-dirty",
+ "firmware": "ef442ae-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -756,7 +756,7 @@
      "title": "Let the arpeggiator play",
      "start": "hold; push synth",
      "begin": "Open Synth from the quick menu.",
-     "text": "The arpeggiator plays the keys you hold as a pattern. Its tempo is shared with the metronome.",
+     "text": "The arpeggiator plays the keys you hold as a pattern. Its tempo is shared with the metronome. Each sound is saved with its own arpeggiator settings and tempo, and brings them as soon as you rest on it in the sound list.",
      "steps": [
       {
        "do": "Flick down to Arpeggiator and open it.",
@@ -1565,7 +1565,7 @@
    "keys": [
     "Arpeggiator"
    ],
-   "text": "Plays the keys you hold as a repeating pattern.",
+   "text": "Plays the keys you hold as a repeating pattern. Each sound brings the settings it was saved with, even while you are only trying it.",
    "rows": {
     "Enabled": "Turns the arpeggiator on and off.",
     "Hold": "Keeps the pattern going after you let go of the keys.",
