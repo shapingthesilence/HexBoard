@@ -115,7 +115,7 @@ describe("curves drawn on the log axis, played as straight pieces", () => {
   });
   it("reads handles back from the board, or makes them from a curve without any", () => {
     const lines = (handles: string[], played: CurvePoint[]) => ["tr,c,7864,45875,3277", "tr,p,1288889,58000,2,1,1,127,8",
-      "tr,cap,curve_speed,curve_dense,pressure_ends,pressure_curve", `tr,engine,${defaultConfig().engine.join(",")}`, "tr,pressure,2,57343,59801,65535",
+      "tr,cap,curve_speed,curve_dense,engine_settings,pressure_ends,pressure_curve", `tr,engine,${defaultConfig().engine.join(",")}`, "tr,pressure,2,57343,59801,65535",
       "tr,pressure_curve,2191,7967,24789", ...(["on", "off"] as const).flatMap(kind => [`tr,curve,${kind},${played.length}`,
         ...played.map((p, i) => `tr,xy,${kind},${i},${p.speed},${p.velocity}`), ...handles.map(h => h.replace("KIND", kind))]), "tr,config_end"];
     const drawn = bendPoint(boardB, 4, 30), played = denseCurve(drawn);

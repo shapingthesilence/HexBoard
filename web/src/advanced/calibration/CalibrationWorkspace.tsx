@@ -208,8 +208,16 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
   const requestConfirm = (title: string, text: string, action: () => Promise<void>) => setConfirm({ title, text, action });
   const changeCurve = (kind: "on" | "off", next: typeof points) => setConfig({ ...config,
     curves: { ...config.curves, [kind]: next }, played: { ...config.played, [kind]: denseCurve(next) }, customCurves: { ...config.customCurves, [kind]: true } });
+  // Each engine keeps its own thresholds and pressure on the board; switching brings them back.
+  const useEngine = (kind: number) => void perform(async () => {
+    await applyDraft();
+    await client.command(`velocity use ${kind === 4 ? "fixed" : "threshold"}`); await refresh();
+    notify(`${kind === 4 ? "Fixed Velocity" : "Threshold Strike"} plays with its own thresholds and pressure. The velocity curves stay as they are.`);
+  });
   // Threshold Strike or Fixed Velocity, with the settings a fresh board has for it.
-  const restoreDefaults = (kind: number) => void perform(async () => {
+  const restoreDefaults = (kind: number) => requestConfirm(`Restore ${kind === 4 ? "Fixed Velocity" : "Threshold Strike"}’s suggested settings?`,
+    kind === 4 ? "This returns Fixed Velocity’s thresholds, level and pressure to a fresh board’s. Threshold Strike’s settings and the velocity curves stay."
+      : "This returns Threshold Strike’s thresholds, pressure and both velocity curves to a fresh board’s. Fixed Velocity’s settings stay.", async () => {
     await client.command(`velocity defaults ${kind === 4 ? "fixed" : "threshold"}`); await refresh();
     notify(`${kind === 4 ? "Fixed Velocity" : "Threshold Strike"} settings restored. Save to keep them after restart.`);
   });
@@ -288,7 +296,7 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
         <div className="calHistory" aria-label="Latest 32 velocities">{strikes.map((s, i) => <div key={i} style={{ height: `${s.velocity / 127 * 100}%` }} data-kind={s.kind} title={`Key ${s.key}: ${s.velocity}, ${engineMeasurement(s)}`}><span>{s.velocity}</span></div>)}</div>
         {!!monitorDropped && <p className="panel-note">The monitor missed {monitorDropped} diagnostic records. This counter is separate from musical output.</p>}
       </fieldset>
-      <div className="calColumns"><VelocityControls config={config} change={setConfig} disabled={!canEdit} live={freshPressure?.travel} onDefaults={restoreDefaults} />
+      <div className="calColumns"><VelocityControls config={config} change={setConfig} disabled={!canEdit} live={freshPressure?.travel} onEngine={useEngine} onDefaults={restoreDefaults} />
       <fieldset className="calCard cal-curve" data-kind={curveKind}><legend>Velocity curve</legend>
         {!hasSpeedCurve ? <p className="panel-note">Fixed Velocity plays every attack and release at the same velocity. Pressure stays continuous while the key is held.</p> : <>
         <div className="cal-curve-head"><div className="cal-segmented" role="group" aria-label="Curve"><button type="button" disabled={config.engine[0] !== 0} aria-pressed={curveKind === "on"} onClick={() => setCurveKind("on")}>Attack</button><button type="button" aria-pressed={curveKind === "off"} onClick={() => setCurveKind("off")}>Release</button></div>

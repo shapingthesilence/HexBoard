@@ -4,7 +4,7 @@ import { ramUpdates } from "./ramSync.ts";
 import { appendTrace, noiseRatio, parseTrace, riseMs, smoothingAlpha, traceStats, type TraceFrame } from "./smoothing.ts";
 
 const config = ["tr,c,7864,45875,3277", "tr,p,1288889,58000,2,0,1,127,4", "tr,v,0,1000", "tr,v,1,2000", "tr,v,2,3000", "tr,v,3,4000",
-  "tr,cap,curve_speed,curve_dense,pressure_ends,pressure_curve,pressure_smoothing", "tr,pressure,2,55705,65535,65535", "tr,pressure_curve,16384,32768,49151",
+  "tr,cap,curve_speed,curve_dense,engine_settings,pressure_ends,pressure_curve,pressure_smoothing", "tr,pressure,2,55705,65535,65535", "tr,pressure_curve,16384,32768,49151",
   "tr,engine,0,3,64,0,492,8028,328,16384,1638,49151,3277,30000", "tr,curve,on,0", "tr,curve,off,0"];
 
 describe("pressure smoothing settings", () => {

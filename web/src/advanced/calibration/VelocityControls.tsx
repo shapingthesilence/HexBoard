@@ -34,19 +34,21 @@ export function NumberField({ label, value, onChange, min, max, step = 1, unit =
 }
 export const thresholdLabels = (kind: number): [string, string, string] =>
   kind === 4 ? ["Re-arm", "Trigger", "Release"] : ["Start", "End", "Release"];
-export function VelocityControls({ config, change, disabled, live, onDefaults }: {
+export function VelocityControls({ config, change, disabled, live, onEngine, onDefaults }: {
   config: LabConfig; change: (config: LabConfig) => void; disabled: boolean;
   /** The monitored key's depth now, 0…65535. */
   live?: number;
   /** Switch to an engine with a fresh board's settings for it. */
   onDefaults: (kind: number) => void;
+  /** Play with an engine and its own thresholds and pressure. */
+  onEngine: (kind: number) => void;
 }) {
   const kind = config.engine[0] === 4 ? 4 : 0;
   return <fieldset className="calCard cal-response">
     <legend>Response</legend>
     <div className="cal-response-head">
-      <VelocityPicker value={kind} disabled={disabled} onChange={onDefaults} />
-      <button type="button" disabled={disabled} title="Return this engine's thresholds, curves and pressure to a fresh board's" onClick={() => onDefaults(kind)}>Suggested settings</button>
+      <VelocityPicker value={kind} disabled={disabled} onChange={next => { if (next !== kind) onEngine(next); }} />
+      <button type="button" disabled={disabled} title={kind === 4 ? "Return Fixed Velocity's thresholds, level and pressure to a fresh board's" : "Return Threshold Strike's thresholds, velocity curves and pressure to a fresh board's"} onClick={() => onDefaults(kind)}>Suggested settings</button>
     </div>
     <p className="panel-note">{engineDescriptions[kind]}</p>
     <KeyTravel thresholds={config.thresholds} labels={thresholdLabels(kind)} live={live} disabled={disabled}

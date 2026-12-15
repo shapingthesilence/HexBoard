@@ -25,6 +25,8 @@ export class PreviewBoard implements MidiTransport {
   private engine = [0, 3, 64, 0, 492, 8028, 328, 16384, 1638, 49151, 3277, 30000];
   private pressure = [2, 57343, 59801, 65535];
   private pressureCurve = [1997, 15507, 33990];
+  // The engine not in use keeps its own thresholds and pressure, as the board does.
+  private waiting = { thresholds: [983, 1638, 655], pressure: [1, 57343, 59801, 65535], pressureCurve: [2191, 7967, 24789] };
   private saved = true;
   private nextStrike = performance.now() + 800;
   private frame = 1000;
@@ -47,7 +49,7 @@ export class PreviewBoard implements MidiTransport {
     const words = command.split(" ");
     if (command === "capture config") return [
       `tr,c,${this.thresholds.join(",")}`, "tr,p,1288889,58000,2,0,1,127,0",
-      "tr,cap,curve_speed,curve_dense,release_velocity,pressure_watch,pressure_ends,pressure_curve,engines,raw_damper,cal_peaks,cal_live,cal_peak_edit,pressure_smoothing",
+      "tr,cap,curve_speed,curve_dense,engine_settings,release_velocity,pressure_watch,pressure_ends,pressure_curve,engines,raw_damper,cal_peaks,cal_live,cal_peak_edit,pressure_smoothing",
       `tr,pressure,${this.pressure.join(",")}`, `tr,pressure_curve,${this.pressureCurve.join(",")}`, "tr,pressure_smoothing,12000,192,893,8000",
       `tr,engine,${this.engine.join(",")}`,
       ...(["on", "off"] as const).flatMap(kind => [`tr,curve,${kind},${this.curves[kind].length}`,
@@ -82,12 +84,27 @@ export class PreviewBoard implements MidiTransport {
       }
       return `velocity,${words[1]}`;
     }
+    if (words[0] === "velocity" && words[1] === "use") {
+      const kind = words[2] === "fixed" ? 4 : 0;
+      if (kind !== this.engine[0]) {
+        const now = { thresholds: this.thresholds, pressure: this.pressure, pressureCurve: this.pressureCurve };
+        ({ thresholds: this.thresholds, pressure: this.pressure, pressureCurve: this.pressureCurve } = this.waiting);
+        this.waiting = now; this.engine = [kind, ...this.engine.slice(1)];
+      }
+      return "velocity,use";
+    }
     if (words[0] === "velocity" && words[1] === "defaults") {
-      this.engine = [words[2] === "fixed" ? 4 : 0, 3, 64, 0, 492, 8028, 328, 16384, 1638, 49151, 3277, 30000];
-      this.thresholds = words[2] === "fixed" ? [983, 1638, 655] : [7864, 45875, 3277];
-      this.handles = { on: xy([11600, 1, 13572, 4, 77550, 38, 134356, 60, 318119, 93, 464139, 110, 701121, 122, 1006769, 127]),
-        off: xy([18376, 1, 22289, 6, 72510, 43, 80718, 50, 114991, 67, 172841, 86, 305132, 113, 458637, 127]) };
-      this.curves = { on: denseCurve(this.handles.on), off: denseCurve(this.handles.off) };
+      // Only that engine's settings; Threshold Strike's include the curves.
+      const fixed = words[2] === "fixed";
+      this.command(`velocity use ${fixed ? "fixed" : "threshold"}`);
+      this.engine = [fixed ? 4 : 0, 3, fixed ? 64 : this.engine[2], 0, 492, 8028, 328, 16384, 1638, 49151, 3277, 30000];
+      this.thresholds = fixed ? [983, 1638, 655] : [7864, 45875, 3277];
+      this.pressure = [fixed ? 1 : 2, 57343, 59801, 65535]; this.pressureCurve = [2191, 7967, 24789];
+      if (!fixed) {
+        this.handles = { on: xy([11600, 1, 13572, 4, 77550, 38, 134356, 60, 318119, 93, 464139, 110, 701121, 122, 1006769, 127]),
+          off: xy([18376, 1, 22289, 6, 72510, 43, 80718, 50, 114991, 67, 172841, 86, 305132, 113, 458637, 127]) };
+        this.curves = { on: denseCurve(this.handles.on), off: denseCurve(this.handles.off) };
+      }
       return "velocity,defaults";
     }
     if (words[0] === "velocity" && words[1] === "engine") {

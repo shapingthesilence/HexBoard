@@ -15,8 +15,13 @@ restart; starting a sweep replaces current RAM measurements.
 Continue to **Velocity** and choose **Threshold Strike** or **Fixed Velocity**
 from the Velocity menu (the same menu as the synth's Performance row; sounds saved
 with the retired Expressive Strike, Distance Window or Peak Gesture open with
-Threshold Strike). Choosing an engine, or **Suggested settings**, gives it a fresh
-board's thresholds, curves and pressure: board B's calibration from December 15.
+Threshold Strike). Each engine keeps its own thresholds and pressure, and a saved
+profile keeps both, so switching engines (here, on the device or by loading a
+sound) brings back that engine's settings; the velocity curves stay as they are.
+A sound chooses only its engine: your calibration for that engine plays.
+**Suggested settings** asks, then returns the current engine to a fresh board's
+settings (board B's calibration from December 15): Threshold Strike's include
+both velocity curves, Fixed Velocity's its level. The other engine's stay.
 The thresholds sit on a picture of the key's travel, top of the key at the left
 (the first millimetre when they are all shallow, as Fixed Velocity's are): drag a
 marker or click its depth to type one. The bright line is the monitored key's

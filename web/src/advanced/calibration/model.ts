@@ -168,7 +168,7 @@ export function parseConfig(lines: string[]): LabConfig {
       result.engine.length !== 12 || result.pressure.length !== 4 || result.pressureCurve.length !== 3 || result.pressureSmoothing.length !== 2 ||
       [...result.thresholds, ...result.engine, ...result.pressure, ...result.pressureCurve, ...result.pressureSmoothing, result.minimum, result.maximum].some(n => !Number.isInteger(n) || n < 0))
     throw Error("The board returned incomplete calibration settings. Refresh or reconnect.");
-  if (!result.capabilities.includes("curve_speed") || !result.capabilities.includes("curve_dense"))
+  if (!["curve_speed", "curve_dense", "engine_settings"].every(c => result.capabilities.includes(c)))
     throw Error("Update the board firmware to edit velocity curves.");
   const complete = (points: CurvePoint[]) => Object.keys(points).length === points.length;
   for (const kind of ["on", "off"] as const) {
