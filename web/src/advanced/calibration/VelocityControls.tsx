@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { engineDescriptions, engineNames, engineMagnitude } from "./engines.mjs";
+import { VelocityPicker } from "../synth/VelocityPicker.tsx";
+import { KeyTravel } from "./KeyTravel.tsx";
 import { mm, to16 } from "./protocol.mjs";
 import { Plot } from "./Charts.tsx";
 import type { LabConfig } from "./model.ts";
@@ -32,8 +34,12 @@ export function NumberField({ label, value, onChange, min, max, step = 1, unit =
       }
     }} /></label>;
 }
-export function VelocityControls({ config, change, disabled, supportsEngines }: {
+export const thresholdLabels = (kind: number): [string, string, string] =>
+  [kind === 0 ? "Start" : kind === 4 ? "Re-arm" : "Arm", kind === 0 ? "End" : kind === 3 ? "Minimum peak" : "Trigger", "Release"];
+export function VelocityControls({ config, change, disabled, supportsEngines, live }: {
   config: LabConfig; change: (config: LabConfig) => void; disabled: boolean; supportsEngines: boolean;
+  /** The monitored key's depth now, 0…65535. */
+  live?: number;
 }) {
   const kind = config.engine[0];
   const field = (i: number, label: string, min: number, max: number, display?: "depth" | "time", step = 1) =>
@@ -46,15 +52,17 @@ export function VelocityControls({ config, change, disabled, supportsEngines }: 
       minimum: 1, maximum: 127, thresholds: thresholds.map(to16), pressure: config.pressure.map((p, i) => i === 0 ? next === 0 ? 2 : next === 3 ? 0 : 1 : p) });
   };
   const soft = config.engine[kind === 1 ? 4 : kind === 2 ? 6 : 8], hard = config.engine[kind === 1 ? 5 : kind === 2 ? 7 : 9];
-  return <section className="calCard">
-    <h3>Response model & thresholds</h3>
-    <label className="calField"><span>Velocity model</span><select value={kind} disabled={disabled || !supportsEngines}
-      onChange={e => defaults(Number(e.target.value))}>{engineNames.map((name, i) => <option key={name} value={i}>{name}</option>)}</select></label>
-    <p className="calHint">{engineDescriptions[kind]}</p>
-    <div className="calFields">
-      {config.thresholds.map((value, i) => <NumberField key={i} label={i === 2 ? "Release" : i === 0 ? kind === 0 ? "Start" : kind === 4 ? "Re-arm" : "Arm" : kind === 0 ? "End" : kind === 3 ? "Minimum peak" : "Trigger"}
-        value={Number(mm(value).toFixed(3))} min={0} max={4} step={.01} unit="mm" disabled={disabled}
-        onChange={n => change({ ...config, thresholds: config.thresholds.map((v, j) => i === j ? to16(n) : v) })} />)}
+  const detail = [1, 2, 3, 4].includes(kind);
+  return <fieldset className="calCard cal-response">
+    <legend>Response</legend>
+    <div className="cal-response-head">
+      {supportsEngines ? <VelocityPicker value={kind} disabled={disabled} onChange={defaults} /> : <span className="velocity-picker"><span>Velocity</span><strong>{engineNames[kind]}</strong></span>}
+      <button type="button" disabled={disabled} title="Return this engine's thresholds and settings to their defaults" onClick={() => defaults(kind)}>Suggested settings</button>
+    </div>
+    <p className="panel-note">{engineDescriptions[kind]}</p>
+    <KeyTravel thresholds={config.thresholds} labels={thresholdLabels(kind)} live={live} disabled={disabled}
+      onChange={thresholds => change({ ...config, thresholds })} />
+    {detail && <div className="calFields">
       {(kind === 1 || kind === 2) && field(1, "Measurement window", 1, 4)}
       {kind === 4 && field(2, "Fixed velocity", 1, 127)}
       {kind === 1 && <>{field(4, "Soft speed", .0001, 4000, "depth", .01)}{field(5, "Hard speed", .0002, 4000, "depth", .01)}</>}
@@ -64,10 +72,9 @@ export function VelocityControls({ config, change, disabled, supportsEngines }: 
       {[1, 2, 3].includes(kind) && <>{field(3, "Response shape · 0 linear, 8 curved", 0, 8)}
         <NumberField label="Minimum velocity" value={config.minimum} min={1} max={127} disabled={disabled} onChange={minimum => change({ ...config, minimum })} />
         <NumberField label="Maximum velocity" value={config.maximum} min={1} max={127} disabled={disabled} onChange={maximum => change({ ...config, maximum })} /></>}
-    </div>
-    {[1, 2, 3].includes(kind) && hard > soft && <Plot xLabel={kind === 1 ? "Speed (mm/ms)" : "Movement (mm)"} yLabel="Draft velocity"
+    </div>}
+    {[1, 2, 3].includes(kind) && hard > soft && <Plot xLabel={kind === 1 ? "Speed (mm/ms)" : "Movement (mm)"} yLabel="Velocity"
       series={[{ label: "Response", points: Array.from({ length: 41 }, (_, i) => ({ x: mm(hard * i / 40), y: engineMagnitude(hard * i / 40, soft, hard, config.engine[3], config.minimum, config.maximum) })) }]} />}
-    <div className="calActions"><button type="button" disabled={disabled} onClick={() => defaults(kind)}>Suggested settings</button></div>
-    <p className="calHint">Finish a number with Enter or by leaving the field; arrow keys adjust by one step. Changes then apply automatically after a short pause. Held keys must be released first. Start or Arm must be above Release and below End or Trigger.</p>
-  </section>;
+    <p className="panel-note">Depths run from the top of the key (left) to the bottom. Drag a marker or click its depth to type one; arrow keys move a focused marker, Shift for finer steps. The bright line is the monitored key. Edits apply after a short pause once keys are released.</p>
+  </fieldset>;
 }

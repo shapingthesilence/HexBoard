@@ -1,5 +1,6 @@
 import {useEffect,useId,useRef,useState} from 'react';
 import {velocityEngines,type PhysicalVelocityEngine} from './schema.ts';
+import './VelocityPicker.css';
 
 /** The velocity engine, chosen from a list that says what each one does: a
  * plain select cannot show a description per option on every browser. */

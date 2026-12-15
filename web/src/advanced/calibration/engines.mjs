@@ -1,4 +1,5 @@
-export const engineNames=['Threshold Strike','Expressive Strike','Short-window Distance','Peak Gesture','Fixed Velocity + Pressure'];
+// Player-facing names match the synth's Velocity menu (synth/schema.ts velocityEngines).
+export const engineNames=['Threshold Strike','Expressive Strike','Distance Window','Peak Gesture','Fixed Velocity'];
 export const engineDescriptions=[
  'Velocity comes from average Start → End speed. Notes sustain until Release; pressure remains available.',
  'Maximum positive speed across 1–4 recent samples, measured between Arm and Trigger. Trigger at a shallow depth for early response; short windows are more noise-sensitive.',

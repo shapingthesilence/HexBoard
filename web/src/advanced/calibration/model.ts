@@ -40,14 +40,17 @@ export function validPoints(points: CurvePoint[]) {
     Number.isInteger(p.velocity) && p.velocity >= 1 && p.velocity <= 127 &&
     (!i || (Boolean(points[i-1]) && p.speed >= points[i-1].speed+100 && p.velocity >= points[i-1].velocity)));
 }
-export function curveVelocity(points: CurvePoint[], speed: number): number {
+/** The curve's velocity before the board rounds it to a whole number. */
+export function curveValue(points: CurvePoint[], speed: number): number {
   if (!points.length) return 0;
   if (speed <= points[0].speed) return points[0].velocity;
   for (let i=1; i<points.length; i++) if (speed <= points[i].speed)
-    return Math.round(points[i-1].velocity + (speed-points[i-1].speed) *
-      (points[i].velocity-points[i-1].velocity)/(points[i].speed-points[i-1].speed));
+    return points[i-1].velocity + (speed-points[i-1].speed) *
+      (points[i].velocity-points[i-1].velocity)/(points[i].speed-points[i-1].speed);
   return points.at(-1)!.velocity;
 }
+/** The velocity the board plays for a speed: straight lines between points, in speed. */
+export const curveVelocity = (points: CurvePoint[], speed: number) => Math.round(curveValue(points, speed));
 export function movePoint(points: CurvePoint[], index: number, speed: number, velocity: number) {
   return points.map((p, i) => i !== index ? p : ({
     speed: Math.max(index ? points[index-1].speed+100 : 1,
@@ -56,15 +59,28 @@ export function movePoint(points: CurvePoint[], index: number, speed: number, ve
       Math.min(index === points.length-1 ? 127 : points[index+1].velocity, Math.round(velocity)))
   }));
 }
+/** Spread `count` points evenly by ratio between the first and last speeds, on the current curve. */
 export function respacePoints(points: CurvePoint[], count: number) {
   if (!points.length) return [];
-  const soft = Math.min(points[0].speed, 4000000-(count-1)*100);
+  const soft = Math.max(1, Math.min(points[0].speed, 4000000-(count-1)*100));
   const hard = Math.max(points.at(-1)!.speed, soft+(count-1)*100);
   return Array.from({ length: count }, (_, i) => {
-    const speed = Math.round(soft+(hard-soft)*i/(count-1));
+    const speed = Math.max(soft+i*100, Math.min(hard-(count-1-i)*100, Math.round(soft*Math.pow(hard/soft, i/(count-1)))));
     return { speed, velocity: curveVelocity(points, speed) };
   });
 }
+/** Insert a point where the curve allows one (at most 8, 0.1 mm/s from its neighbours); otherwise unchanged. */
+export function addPoint(points: CurvePoint[], speed: number, velocity: number) {
+  const at = points.findIndex(p => p.speed > speed);
+  if (points.length >= 8 || at <= 0) return points;
+  const before = points[at-1], after = points[at], s = Math.round(speed);
+  if (s < before.speed+100 || s > after.speed-100) return points;
+  const v = Math.max(before.velocity, Math.min(after.velocity, Math.round(velocity)));
+  return [...points.slice(0, at), { speed: s, velocity: v }, ...points.slice(at)];
+}
+/** Remove a point, keeping at least four. */
+export const removePoint = (points: CurvePoint[], index: number) =>
+  points.length > 4 ? points.filter((_, i) => i !== index) : points;
 export function movePressurePoint(curve: number[], i: number, value: number) {
   return curve.map((p, j) => j !== i ? p : Math.max(i ? curve[i - 1] : 0,
     Math.min(i < 2 ? curve[i + 1] : 65535, Math.round(value))));

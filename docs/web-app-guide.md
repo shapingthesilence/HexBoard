@@ -12,11 +12,30 @@ instruction, sweep keys firmly, then release and finish. Check coverage before
 Only calibrated keys play or generate lesson input. Saved measurements load at
 restart; starting a sweep replaces current RAM measurements.
 
-Continue to **Velocity**, choose a model, adjust its controls, and play while
-comparing live velocities. Valid edits automatically apply to RAM after about
-400 ms without another change. Held keys defer updates until release; the status
-shows pending and acknowledged settings. Threshold Strike supports guided soft-to-hard strikes
-and independently editable attack/release curves. **Pressure** sets comfortable
+Continue to **Velocity**, choose a model from the Velocity menu (the same menu,
+names and descriptions as the synth's Performance row), adjust its controls, and
+play while comparing live velocities. The thresholds sit on a picture of the key's
+travel, top of the key at the left: drag a marker or click its depth to type one.
+The bright line is the monitored key's depth now. Valid edits automatically apply
+to RAM after about 400 ms without another change. Held keys defer updates until
+release; the status shows pending and acknowledged settings. Threshold Strike
+supports guided soft-to-hard strikes and independently editable attack/release
+curves.
+
+The **Velocity curve** maps a strike's average speed between two thresholds to its
+velocity. Its speed axis is logarithmic: each step across doubles the speed, so
+soft and hard strikes get equal room, and moving a threshold slides strikes along
+the curve instead of bending it. The line is drawn exactly as the board plays it
+(straight between points in speed, so it bows on this axis). Drag a point;
+double-click empty space to add one (up to eight) and a point to remove it (at
+least four). Arrow keys move the focused point by 5% of its speed or 4 velocity
+steps (Shift: 1% and 1). **Even spacing** keeps the end points and spreads the rest
+evenly by ratio. The selected point's velocity and speed can be typed; a speed may
+be typed in mm/s or as a time such as `12 ms`, read across the current thresholds.
+**Use last strike** moves the selected point to the latest strike's speed. Recent
+strikes show as dots (gold for attacks, violet for releases); the latest has a
+dashed line, and a ring where the current edits would put it. The axis fits the
+points and recent strikes and holds still while a point is dragged. **Pressure** sets comfortable
 travel endpoints and a response curve, also applied automatically. **Save applied
 settings** writes one of eight response profiles after pending edits are acknowledged.
 Hall saves are separate. Release keys before saving; explicit saves briefly pause

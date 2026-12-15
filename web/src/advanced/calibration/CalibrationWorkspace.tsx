@@ -5,24 +5,28 @@ import { CapabilityFlag } from "../../protocol/index.ts";
 import { advancedNoteSurface } from "../../midi/boardContext.ts";
 import { CalibrationClient, record } from "./client.ts";
 import { RamSettingsSync, ramUpdates, type RamSyncStatus } from "./ramSync.ts";
-import { defaultConfig, fields, movePoint, movePressurePoint, respacePoints, type LabConfig, type PressureSample, type Strike } from "./model.ts";
+import { defaultConfig, fields, movePressurePoint, type LabConfig, type PressureSample, type Strike } from "./model.ts";
 import { mm, to16, rawAt } from "./protocol.mjs";
 import { parseVelocity } from "./live-velocity.mjs";
 import { parsePressure, pressurePercent } from "./pressure.mjs";
 import { engineMeasurement } from "./engines.mjs";
-import { CurveChart, PressureCurveChart, Plot } from "./Charts.tsx";
+import { PressureCurveChart, Plot } from "./Charts.tsx";
 import { NumberField, VelocityControls } from "./VelocityControls.tsx";
+import { VelocityCurve } from "./VelocityCurve.tsx";
 import { HallPeakMap, parseHallPeaks, parseHallRests, parseHallRaw, parseHallLimits } from "./HallPeakMap.tsx";
 import { CapStudyPanel } from "./CapStudyPanel.tsx";
 import { PressureSmoothingPanel } from "./PressureSmoothingPanel.tsx";
 import { appendTrace, parseTrace, SHOW_PRESSURE_SMOOTHING, type TraceFrame } from "./smoothing.ts";
+import "../synth/PhysicalSynthEditor.css";
+import "../synth/SynthIdentity.css";
+import "../synth/SynthShell.css";
 import "./calibration.css";
 
 type Step = "hall" | "velocity" | "pressure" | "diagnostics" | "caps";
 const steps: Array<{ id: Step; label: string; description: string }> = [
-  { id: "hall", label: "1. Hall setup", description: "Capture each key’s rest position and firm endpoint." },
-  { id: "velocity", label: "2. Velocity", description: "Play, choose a response, and tune soft-to-hard strikes." },
-  { id: "pressure", label: "3. Pressure", description: "Set the travel range and response for held notes." },
+  { id: "hall", label: "Hall setup", description: "Capture each key’s rest position and firm endpoint." },
+  { id: "velocity", label: "Velocity", description: "Play, choose a response, and tune soft-to-hard strikes." },
+  { id: "pressure", label: "Pressure", description: "Set the travel range and response for held notes." },
   { id: "caps", label: "Cap study", description: "Collect raw Hall readings at fixture-controlled distances, cap by cap." },
   { id: "diagnostics", label: "Diagnostics", description: "Inspect live readings, LEDs, and scanner timing." }
 ];
@@ -49,7 +53,7 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
   const [pressure, setPressure] = useState<PressureSample | null>(null), [pressureHistory, setPressureHistory] = useState<Array<{ x: number; y: number }>>([]);
   const sentBefore = useRef(0);
   const [trace, setTrace] = useState<TraceFrame[]>([]), [traceDropped, setTraceDropped] = useState(0), [followKey, setFollowKey] = useState(true);
-  const [curveKind, setCurveKind] = useState<"on" | "off">("on"), [windowSpeed, setWindowSpeed] = useState(1500);
+  const [curveKind, setCurveKind] = useState<"on" | "off">("on");
   const [guided, setGuided] = useState(false), [guidedPoints, setGuidedPoints] = useState(4), [guidedSamples, setGuidedSamples] = useState(3);
   const [scan, setScan] = useState<Record<string, string>>({}), [monitorDropped, setMonitorDropped] = useState(0);
   const [ledResults, setLedResults] = useState<Array<Record<string, string>>>([]), [ledRunning, setLedRunning] = useState(false), [ledMax, setLedMax] = useState(4), [ledDuration, setLedDuration] = useState(2000), [ledSuite, setLedSuite] = useState("brightness");
@@ -70,14 +74,12 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
   }, next => { if (alive.current) setApplied(next); }, (status, detail = "") => {
     if (alive.current) { setRamStatus(status); setRamDetail(detail); }
   }), [client]);
-  const points = config.curves[curveKind], latest = [...strikes].reverse().find(s => s.kind === curveKind && !s.engine) ?? null;
-  const measurement = latest?.speed;
+  const points = config.curves[curveKind], curveStrikes = strikes.filter(s => s.kind === curveKind && !s.engine && s.speed);
   const freshPressure = pressure?.key === key && pressure.valid ? pressure : null;
   const notify = (text: string, failed = false) => { if (alive.current) { setMessage(text); setError(failed); } };
   async function refresh() {
     const next = await client.config(); if (!alive.current) return;
     ramSync.reset(next); setConfig(next); setApplied(next);
-    setWindowSpeed(Math.min(4000, Math.max(50, Math.ceil(Math.max(...next.curves.on.map(p => p.speed), ...next.curves.off.map(p => p.speed)) / 50000) * 50)));
     setHall(record(await client.command("cal status"), "cal,status="));
     setVelocityStatus(record(await client.command("velocity status"), "velocity,status,"));
   }
@@ -222,23 +224,24 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
       notify(ledAbort.current ? "LED check stopped. LEDs off." : "LED check complete. LEDs off; preview a layout to restore its colors.");
     } finally { if (!client.busy) await client.command("led power off").catch(() => {}); if (alive.current) setLedRunning(false); }
   }
-  return <div className="calibrationPage">
-    <div className="calHeading"><div><span className="eyebrow">Connected board</span><h2>Calibration</h2><p>Set up your keys, shape their response, then save the settings that feel right.</p></div>
-      <div className="calSummary"><strong>{hall.valid ?? "—"}/133 keys ready</strong><span>{dirty ? ramStatus === "applying" ? "Applying to RAM…" : "Edits pending" : "Settings applied to RAM"}</span></div></div>
-    <div className="calStatus" role="status" data-error={error}>{message}</div>
+  return <div className="calibrationPage physical-editor card">
+    <header className="synth-header cal-header"><h2>Calibration</h2>
+      <p role="status" className={error ? "error" : ""}><i className="synth-state-dot" data-ready={ready || undefined} aria-hidden="true"/><span>{message}</span></p>
+      <div className="calSummary"><strong>{hall.valid ?? "—"}/133 keys ready</strong><span>{dirty ? ramStatus === "applying" ? "Applying…" : "Edits pending" : "Applied to the board"}</span></div></header>
     {!ready && supported && error && <button type="button" disabled={busy} onClick={() => {
       setBusy(true); void client.close().finally(() => { setBusy(false); setSessionEpoch(n => n + 1); });
     }}>Reconnect Calibration</button>}
-    <p className="calHint" role="status">{ramDetail || (dirty ? "Edits apply to RAM automatically after a short pause. Response edits stay in RAM; Save keeps them after restart." : "Response edits apply to RAM automatically. Save to a profile to keep them after restart.")}</p>
     {validationError && <p className="calStatus" role="alert" data-error={true}>{validationError}</p>}
-    <nav className="sectionTabs" aria-label="Calibration steps">{steps.map(item => <button type="button" key={item.id} aria-current={step === item.id ? "step" : undefined}
-      disabled={hallActive || guided || ledRunning || busy || capStudyActive} onClick={() => setStep(item.id)}>{item.label}</button>)}</nav>
-    <p className="calHint">{steps.find(item => item.id === step)!.description} {step === "caps" ? "Measurements do not change calibration." : "Changes apply to all keys; the selected key is for measurements."}</p>
-    {step !== "hall" && step !== "caps" && <section className="calKeySelector"><div className="calActions"><NumberField label="Monitor key" value={key} min={0} max={132} disabled={locked}
-      onChange={value => { if (Number.isInteger(value) && value >= 0 && value < 133) setKey(value); }} /><button type="button" aria-expanded={showKeys} onClick={() => setShowKeys(!showKeys)}>Choose on board</button>
-      {freshPressure && <span>{mm(freshPressure.travel).toFixed(2)} mm · {(freshPressure.pressure / 65535 * 100).toFixed(1)}% pressure</span>}</div>
-      {showKeys && <div className="calKeyGrid" aria-label="Choose a Hall key">{advancedNoteSurface.map(k => <button type="button" key={k.hallKey} disabled={locked} aria-pressed={key === k.hallKey}
-        style={{ gridRow: k.row + 1, gridColumn: k.coordCol + 2 }} onClick={() => setKey(k.hallKey)}>{k.hallKey}</button>)}</div>}</section>}
+    <div className="modulation-toolbar cal-steps">
+      <nav className="cal-segmented" aria-label="Calibration steps">{steps.map(item => <button type="button" key={item.id} aria-pressed={step === item.id}
+        disabled={hallActive || guided || ledRunning || busy || capStudyActive} title={item.description} onClick={() => setStep(item.id)}>{item.label}</button>)}</nav>
+      {step !== "hall" && step !== "caps" && <div className="cal-monitor"><NumberField label="Monitor key" value={key} min={0} max={132} disabled={locked}
+        onChange={value => { if (Number.isInteger(value) && value >= 0 && value < 133) setKey(value); }} /><button type="button" aria-expanded={showKeys} onClick={() => setShowKeys(!showKeys)}>Choose on board</button>
+        {freshPressure && <small>{mm(freshPressure.travel).toFixed(2)} mm · {(freshPressure.pressure / 65535 * 100).toFixed(1)}% pressure</small>}</div>}
+      <small>{ramDetail || (step === "caps" ? `${steps.find(item => item.id === step)!.description} Measurements do not change calibration.` : `${steps.find(item => item.id === step)!.description} Edits apply to every key after a short pause; Save keeps them after restart.`)}</small>
+    </div>
+    {showKeys && step !== "hall" && step !== "caps" && <div className="calKeyGrid" aria-label="Choose a Hall key">{advancedNoteSurface.map(k => <button type="button" key={k.hallKey} disabled={locked} aria-pressed={key === k.hallKey}
+      style={{ gridRow: k.row + 1, gridColumn: k.coordCol + 2 }} onClick={() => setKey(k.hallKey)}>{k.hallKey}</button>)}</div>}
     <div hidden={step !== "caps"}><CapStudyPanel sample={pressure} available={ready && !busy && !ledRunning && !hallActive && !guided} onTarget={setKey} onActive={setCapStudyActive} boardLabel={transport.label} /></div>
     {step === "hall" && <section className="calCard calHall"><h3>Rest position & firm press</h3>
       <p>Release every key before starting. Keep them untouched while rest readings are captured. Then press each key firmly and release it. Finish after sweeping the whole board.</p>
@@ -265,26 +268,24 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
         <button type="button" disabled={!canEdit} onClick={() => requestConfirm("Erase saved Hall calibration?", "This removes the saved copy from the board. Current measurements remain in memory until restart.", async () => { await client.command("cal erase"); notify("Saved Hall calibration erased."); })}>Erase saved calibration</button></details>
     </section>}
     {step === "velocity" && <>
-      <section className="calCard"><div className="calHeading"><h3>Play & compare</h3><div className="calActions"><label>Monitor <select value={filter} onChange={e => setFilter(e.target.value)}><option value="all">All keys</option><option value="selected">Selected key</option></select></label>
-        <button type="button" aria-pressed={paused} onClick={() => setPaused(!paused)}>{paused ? "Resume" : "Pause"}</button><button type="button" onClick={() => setStrikes([])}>Clear</button></div></div>
-        <div className="calReadings"><strong>{strikes.at(-1)?.velocity ?? "—"}<small>last velocity</small></strong><span>{strikes.at(-1) ? `Key ${strikes.at(-1)!.key} · ${strikes.at(-1)!.kind === "on" ? "press" : "release"} · ${engineMeasurement(strikes.at(-1)! )}` : "Play a calibrated key to see its response."}</span></div>
+      <fieldset className="calCard cal-play"><legend>Play</legend>
+        <div className="calReadings"><strong>{strikes.at(-1)?.velocity ?? "—"}<small>last velocity</small></strong><span>{strikes.at(-1) ? `Key ${strikes.at(-1)!.key} · ${strikes.at(-1)!.kind === "on" ? "press" : "release"} · ${engineMeasurement(strikes.at(-1)!)}` : "Play a calibrated key to see its response."}</span>
+          <div className="cal-play-actions"><div className="cal-segmented" role="group" aria-label="Keys to monitor"><button type="button" aria-pressed={filter === "all"} onClick={() => setFilter("all")}>All keys</button><button type="button" aria-pressed={filter === "selected"} onClick={() => setFilter("selected")}>Key {key}</button></div>
+            <button type="button" aria-pressed={paused} onClick={() => setPaused(!paused)}>{paused ? "Resume" : "Pause"}</button><button type="button" onClick={() => setStrikes([])}>Clear</button></div></div>
         <div className="calHistory" aria-label="Latest 32 velocities">{strikes.map((s, i) => <div key={i} style={{ height: `${s.velocity / 127 * 100}%` }} data-kind={s.kind} title={`Key ${s.key}: ${s.velocity}, ${engineMeasurement(s)}`}><span>{s.velocity}</span></div>)}</div>
-        {!!monitorDropped && <p className="calHint">The monitor missed {monitorDropped} diagnostic records. This counter is separate from musical output.</p>}
-      </section>
-      <div className="calColumns"><VelocityControls config={config} change={setConfig} disabled={!canEdit} supportsEngines={config.capabilities.includes("engines")} />
-      <section className="calCard"><h3>{config.engine[0] === 0 ? "Attack & release curves" : "Release curve"}</h3>
-        {!hasSpeedCurve ? <p>{config.engine[0] === 4 ? "Fixed Velocity uses the same configured velocity for attack and release. Pressure remains continuous while the key is held." : "Peak Gesture uses peak depth and a fixed note duration. Its response is adjusted in the model controls."}</p> : <><div className="sectionTabs"><button type="button" disabled={config.engine[0] !== 0} aria-current={curveKind === "on" ? "step" : undefined} onClick={() => setCurveKind("on")}>Attack</button><button type="button" aria-current={curveKind === "off" ? "step" : undefined} onClick={() => setCurveKind("off")}>Release</button></div>
-        <p className="calHint">{config.engine[0] === 0 ? "Attack uses average speed from Start → End. " : "Attack is shaped in the model controls. "}Release uses End → Release; editing its curve enables release velocity. Higher speeds give higher velocities. Threshold edits keep the speed curve fixed, but moving the interval can still change the measured gesture. Gold shows the board’s last strike; the ring predicts the draft.</p>
-        <div className="calFields"><NumberField label="Graph speed range" value={windowSpeed} min={50} max={4000} step={50} unit="mm/s" onChange={value => { if (value >= 50 && value <= 4000) setWindowSpeed(value); }} />
-          <label className="calField"><span>Curve points</span><select value={points.length || 4} disabled={locked} onChange={e => changeCurve(curveKind, respacePoints(points, Number(e.target.value)))}>{[4, 5, 6, 7, 8].map(n => <option key={n}>{n}</option>)}</select></label></div>
-        <CurveChart points={points} onChange={next => changeCurve(curveKind, next)} windowSpeed={windowSpeed} last={latest} disabled={!canEdit} />
-        <p className="calHint">{measurement ? `${(measurement / 1000).toFixed(3)} mm/s available from the latest live strike. Choose Use speed at the intended velocity.` : "Play a strike to assign a measured speed."}</p>
-        <details className="calDetails"><summary>Edit points & assign measured speeds</summary><div className="calPoints">{points.map((p, i) => <div key={i}><NumberField label={`Point ${i + 1} velocity`} value={p.velocity} min={1} max={127} disabled={!canEdit} onChange={value => changeCurve(curveKind, movePoint(points, i, p.speed, value))} />
-          <NumberField label="Average speed" value={p.speed / 1000} unit="mm/s" min={.001} max={4000} step={.1} disabled={!canEdit} onChange={value => changeCurve(curveKind, movePoint(points, i, value * 1000, p.velocity))} />
-          <button type="button" disabled={!canEdit || !measurement} onClick={() => changeCurve(curveKind, movePoint(points, i, measurement!, p.velocity))}>Use speed</button></div>)}</div></details>
-        <div className="calActions"><button type="button" disabled={!canEdit} onClick={() => { changeCurve("off", config.curves.on.map(p => ({ ...p }))); setCurveKind("off"); }}>Copy attack to release</button></div></>}
-      </section></div>
-      <section className="calCard"><h3>Guided soft-to-hard calibration</h3><p>For Threshold Strike, play several strikes at each requested strength. The board averages their speeds into an attack curve.</p>
+        {!!monitorDropped && <p className="panel-note">The monitor missed {monitorDropped} diagnostic records. This counter is separate from musical output.</p>}
+      </fieldset>
+      <div className="calColumns"><VelocityControls config={config} change={setConfig} disabled={!canEdit} supportsEngines={config.capabilities.includes("engines")} live={freshPressure?.travel} />
+      <fieldset className="calCard cal-curve" data-kind={curveKind}><legend>Velocity curve</legend>
+        {!hasSpeedCurve ? <p className="panel-note">{config.engine[0] === 4 ? "Fixed Velocity uses the same velocity for every attack and release. Pressure stays continuous while the key is held." : "Peak Gesture uses peak depth and a fixed note duration. Shape it with the Response settings."}</p> : <>
+        <div className="cal-curve-head"><div className="cal-segmented" role="group" aria-label="Curve"><button type="button" disabled={config.engine[0] !== 0} aria-pressed={curveKind === "on"} onClick={() => setCurveKind("on")}>Attack</button><button type="button" aria-pressed={curveKind === "off"} onClick={() => setCurveKind("off")}>Release</button></div>
+          <button type="button" disabled={!canEdit || config.engine[0] !== 0} title="Give the release the attack's curve" onClick={() => { changeCurve("off", config.curves.on.map(p => ({ ...p }))); setCurveKind("off"); }}>Copy attack to release</button></div>
+        <VelocityCurve key={curveKind} points={points} onChange={next => changeCurve(curveKind, next)} strikes={curveStrikes} disabled={!canEdit}
+          distance16={curveKind === "on" ? config.thresholds[1] - config.thresholds[0] : config.thresholds[1] - config.thresholds[2]}
+          interval={curveKind === "on" ? `${config.engine[0] === 0 ? "Start" : "Arm"} → End` : `${config.engine[0] === 0 ? "End" : "Trigger"} → Release`} />
+        <p className="panel-note">{curveKind === "on" ? "Attack velocity comes from the average speed between Start and End." : `Release velocity comes from the average speed between ${config.engine[0] === 0 ? "End" : "Trigger"} and Release; editing this curve turns it on.`} Speeds double at each step across, so soft and hard playing get equal room, and moving a threshold slides your strikes along the curve without bending it. Drag a point; double-click empty space to add one (up to 8) and a point to remove it. Arrow keys nudge the focused point, Shift for finer steps. Dots are your recent strikes; the gold one is the latest, and a ring shows what your edits would give it.</p></>}
+      </fieldset></div>
+      <fieldset className="calCard"><legend>Guided soft-to-hard calibration</legend><p className="panel-note">For Threshold Strike, play several strikes at each requested strength. The board averages their speeds into an attack curve.</p>
         <div className="calFields"><NumberField label="Strength levels" value={guidedPoints} min={4} max={8} disabled={locked} onChange={setGuidedPoints} /><NumberField label="Strikes per level" value={guidedSamples} min={1} max={8} disabled={locked} onChange={setGuidedSamples} /></div>
         {guided && <p className="calStatus">Level {velocityStatus.manual_point}/{guidedPoints} · target velocity {velocityStatus.manual_target_vel} · {velocityStatus.manual_left} strikes remaining. Start softly and increase strength at each level.</p>}
         <div className="calActions"><button type="button" disabled={!canEdit || config.engine[0] !== 0 || dirty} onClick={run(async () => {
@@ -292,8 +293,8 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
           await client.command(`velocity points ${guidedPoints}`); await client.command(`velocity samples ${guidedSamples}`); await client.command("velocity cal start");
           setVelocityStatus(record(await client.command("velocity status"), "velocity,status,")); setGuided(true); notify("Play the requested strength from softest to hardest. Release between strikes.");
         })}>Start guided calibration</button><button type="button" disabled={!guided || busy} onClick={run(async () => { await client.command("velocity cal cancel"); setGuided(false); await refresh(); notify("Guided calibration cancelled."); })}>Cancel guided calibration</button></div>
-        <p className="calHint">Wait for pending edits before starting. Guided calibration updates the board’s attack curve in memory; it does not save automatically.</p>
-      </section>
+        <p className="panel-note">Wait for pending edits before starting. Guided calibration updates the board’s attack curve in memory; it does not save automatically.</p>
+      </fieldset>
     </>}
     {step === "pressure" && config.engine[0] === 3 && <section className="calCard"><h3>Pressure</h3><p>Peak Gesture produces timed notes and has no held-note pressure.</p></section>}
     {step === "pressure" && config.engine[0] !== 3 && <section className="calCard"><h3>Held-note pressure</h3><p>Full-travel pressure follows linearized distance from rest to each key’s calibrated maximum press. Selecting an engine defaults to Damper for Threshold Strike and Full Travel for the other held-note engines. Damper pressure uses raw Hall movement and each key’s captured firm endpoint, preserving expression past the travel ceiling. Output is relative movement, not measured force.</p>
