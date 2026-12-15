@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "ef442ae-dirty",
+ "firmware": "e579404-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -1882,10 +1882,10 @@
    "keys": [
     "Sound editor: Volume Steps"
    ],
-   "text": "Rhythmic volume steps in time. Pad: Tempo and Depth. The step pattern is set in Sync.",
+   "text": "Rhythmic volume steps in time. Pad: Depth and Smoothing. The step pattern is set in Sync.",
    "rows": {
     "On": "Turns it on and off.",
-    "Tempo": "Its speed in beats per minute.",
+    "Tempo": "The shared tempo in beats per minute, as on the Arpeggiator and Metronome pages.",
     "Depth": "How far the volume drops between steps.",
     "Smoothing": "Softens the edges of each step."
    }
