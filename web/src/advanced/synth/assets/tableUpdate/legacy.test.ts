@@ -34,7 +34,9 @@ describe('Tables from before HWT2 (development only)',()=>{
    const byId=factoryReplacement({id:old.id}),byCrc=factoryReplacement({crc:old.crc});
    expect(byId).toBeDefined();expect(byCrc).toBe(byId);expect(byId!.file).toBe(old.file);expect(byId!.crc).not.toBe(old.crc);
   }
-  expect((factoryTables as unknown[]).length).toBe((legacyFactory as unknown[]).length);
+  // Tables added since HWT2 have no earlier version to replace.
+  const legacyFiles=new Set((legacyFactory as {file:string}[]).map(r=>r.file));
+  expect((factoryTables as {file:string}[]).filter(t=>legacyFiles.has(t.file)).length).toBe(legacyFiles.size);
  });
  it('moves a sound to a new table and keeps its other words',()=>{
   const sound=structuredClone(factoryWavetablePresets.find(p=>tableCrc(p as WavetablePreset))!) as WavetablePreset,next={id:'a'.repeat(32),name:'New',crc:0x12345678};

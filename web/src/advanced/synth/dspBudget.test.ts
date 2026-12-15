@@ -13,7 +13,7 @@ const us=(p:Parameters<typeof wavetableCost>[0])=>wavetableCost(p).us;
 describe('DSP estimate',()=>{
  it('fits every factory sound',()=>{for(const p of factoryWavetablePresets)expect(wavetableCost(p).fits,p.name).toBe(true);for(const p of factoryPhysicalPresets)expect(physicalCost(p).fits,p.name).toBe(true);});
  // Render peaks measured on the board, December 8: the estimate stays above them.
- it.each([['Wishful Trees',2665],['Icicle Tears',2645],['Snowmelt',2505],['SYN SuperSawce',2313],['Titanium Tunnel',2250],['Ice Mallet',1981],['Init Patch',570]])('stays above the measured peak of %s',(name,peak)=>{
+ it.each([['Wishful Trees',2665],['Icicle Tears',2645],['Snowmelt',2505],['SuperSawce',2313],['Titanium Tunnel',2250],['Ice Mallet',1981],['Init Patch',570]])('stays above the measured peak of %s',(name,peak)=>{
   expect(us(factoryWavetablePresets.find(sound=>sound.name===name)!)).toBeGreaterThanOrEqual(peak);
  });
  it('lets an over-budget sound be edited only towards a lower cost',()=>{expect(dspAccepts(1000,dspLimitUs)).toBe(true);expect(dspAccepts(1000,dspLimitUs+1)).toBe(false);expect(dspAccepts(3400,3000)).toBe(true);});

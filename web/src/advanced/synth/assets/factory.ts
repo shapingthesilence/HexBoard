@@ -8,7 +8,7 @@ import {validateAsset,tableFormat,type TableOptions} from '../wavetable/prepare.
 import {attackAsset,defaultDescriptor,unpackAsset,type Asset,type AssetKind,type StoredAsset} from './assets.ts';
 import type {AttackEncoding} from '../wavetableAttack.ts';
 export interface FactoryAssetRow {id:string;kind:AssetKind;name:string;collection?:string;crc:number;descriptor:number}
-const tableRows=tables as {id:string;name:string;group:string;crc:number;file:string;options:object}[];
+const tableRows=tables as {id:string;name:string;group:string;crc:number;file:string;source:string|null;options:object}[];
 const attacks:Asset[]=[
  ...(recordings as {name:string;frames:number[];encoding:number;source:{collection?:string}}[]).map(r=>attackAsset({name:r.name,frames:r.frames,encoding:r.encoding as AttackEncoding},r.source.collection)),
  ...(factoryPack as {assets:unknown[]}).assets.map(unpackAsset).filter(a=>a.kind==='attack')
@@ -18,6 +18,8 @@ export const factoryAssets:FactoryAssetRow[]=[
  ...tableRows.map(t=>({id:t.id,kind:'table' as const,name:t.name,collection:t.group,crc:t.crc,descriptor:tableFormat})),
  ...attacks.map(({data:_,...a})=>a)
 ].filter((a,i,all)=>all.findIndex(b=>b.id===a.id)===i);
+/** A factory table whose original WAV ships with Sync, so its import settings can be edited. */
+export const hasFactorySource=(id:string|undefined)=>!!id&&tableRows.some(t=>t.id===id&&!!t.source);
 export const isFactoryAsset=(id:string|undefined)=>!!id&&factoryAssets.some(a=>a.id===id);
 /** A factory attack recording (Attack Layers), as opposed to a clip the factory
  * pack carries. Clips stay factory assets so sounds that name them still play. */
@@ -34,7 +36,8 @@ export function findFactoryAsset(kind:AssetKind,crc:number,descriptor?:number){c
 const fetched=new Map<string,Promise<StoredAsset>>();
 async function fetchTable(row:typeof tableRows[number],source:boolean):Promise<StoredAsset>{
  const base=`${import.meta.env.BASE_URL}advanced-wavetables/${row.file}`;
- const responses=await Promise.all([fetch(`${base}.hwt`),...(source?[fetch(`${base}.wav`)]:[])]);
+ // A table that arrived prepared has no WAV to fetch.
+ const responses=await Promise.all([fetch(`${base}.hwt`),...(source&&row.source?[fetch(`${base}.wav`)]:[])]);
  if(responses.some(r=>!r.ok))throw Error('Could not load the default table. Check your connection and retry.');
  const [data,wav]=await Promise.all(responses.map(async r=>new Uint8Array(await r.arrayBuffer())));
  if(validateAsset(data)!==row.crc)throw Error('The default table failed its integrity check. Reload Sync and retry.');

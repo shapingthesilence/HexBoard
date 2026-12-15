@@ -93,6 +93,16 @@
     "options": {}
   },
   {
+    "id": "3686d0702a56eafcec6b175805dc80ed",
+    "name": "AdventureTime Tri",
+    "group": "Matthew Parker",
+    "crc": 1696611817,
+    "file": "adventuretime-tri",
+    "source": null,
+    "sourcePrecision": "prepared table as its author made it; no source WAV",
+    "options": {}
+  },
+  {
     "id": "b2fa078e4c401f40ce52fcdf596171a6",
     "name": "Bob The Ripper",
     "group": "Matthew Parker",
@@ -157,6 +167,16 @@
     }
   },
   {
+    "id": "1f94e285441e58bd5662005cd1f194f6",
+    "name": "MultiplicationStation2",
+    "group": "Matthew Parker",
+    "crc": 3958405425,
+    "file": "multiplicationstation2",
+    "source": null,
+    "sourcePrecision": "prepared table as its author made it; no source WAV",
+    "options": {}
+  },
+  {
     "id": "00996e46100449a67f6eae92f8d486ec",
     "name": "ObjektBell",
     "group": "Matthew Parker",
@@ -187,5 +207,25 @@
       "reduction": "blend",
       "smoothFrames": false
     }
+  },
+  {
+    "id": "4a45b8b0a837d726cac987301403aa3a",
+    "name": "Sine2SquareMorph",
+    "group": "Matthew Parker",
+    "crc": 617716643,
+    "file": "sine2squaremorph",
+    "source": null,
+    "sourcePrecision": "prepared table as its author made it; no source WAV",
+    "options": {}
+  },
+  {
+    "id": "c5d5242a611ecb5edb98afbba225c938",
+    "name": "ThornDream",
+    "group": "Matthew Parker",
+    "crc": 442774068,
+    "file": "thorndream",
+    "source": null,
+    "sourcePrecision": "prepared table as its author made it; no source WAV",
+    "options": {}
   }
 ]
