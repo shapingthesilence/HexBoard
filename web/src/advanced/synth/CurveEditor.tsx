@@ -1,5 +1,5 @@
 import {useMemo, useRef, useState} from 'react';
-import {bendAtHandle, bendHandle} from './envelopeCurve.ts';
+import {bendAtMiddle, curveMiddle} from './envelopeCurve.ts';
 import {curveAt, curveNodes, curveNodesOf, curveStart, curveWordsOf, straightCurve, type CurveNode} from './wavetableSchema.ts';
 import {SynthPopover} from './SynthPopover.tsx';
 
@@ -44,12 +44,12 @@ export function CurveEditor({title, words, presets = [], note, across, up, fixed
       <text className="curve-axis" x={10} y={size / 2} textAnchor="middle" transform={`rotate(-90 10 ${size / 2})`}>{up}</text>
       {nodes.map((n, i) => {
         // The handle sits at the middle of the stretch's visible curve.
-        const from = starts[i], to = i === nodes.length - 1 ? 1 : Math.max(from.x, n.x), h = bendHandle(n.bend);
+        const from = starts[i], to = i === nodes.length - 1 ? 1 : Math.max(from.x, n.x), w = (to - from.x) * span, rise = (n.y - from.y) * span, h = curveMiddle(n.bend, w, rise);
         const hx = xOf(from.x + h.x * (to - from.x)), hy = yOf(from.y + h.y * (n.y - from.y));
         return Math.abs(n.y - from.y) < .02 || to - from.x < .03 ? null : <rect key={`b${i}`} className="curve-bend" data-bend={i} role="slider" tabIndex={disabled ? -1 : 0} aria-label={`Bend of stretch ${i + 1}`} aria-valuemin={-100} aria-valuemax={100} aria-valuenow={Math.round(n.bend * 100)}
           x={hx - 5} y={hy - 5} width="10" height="10" transform={`rotate(45 ${hx} ${hy})`}
           onPointerDown={e => { if (disabled || e.button !== 0) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); }}
-          onPointerMove={e => { if (!e.currentTarget.hasPointerCapture(e.pointerId)) return; const p = point(e); commit(nodes.map((m, j) => j === i ? {...m, bend: bendAtHandle((p.x - from.x) / (to - from.x), (p.y - from.y) / (n.y - from.y))} : m)); }}
+          onPointerMove={e => { if (!e.currentTarget.hasPointerCapture(e.pointerId)) return; const p = point(e); commit(nodes.map((m, j) => j === i ? {...m, bend: bendAtMiddle((p.x - from.x) / (to - from.x), (p.y - from.y) / (n.y - from.y), w, rise)} : m)); }}
           onDoubleClick={() => { if (!disabled) commit(nodes.map((m, j) => j === i ? {...m, bend: 0} : m)); }}
           onKeyDown={e => { if (disabled || !['ArrowUp', 'ArrowDown'].includes(e.key)) return; e.preventDefault(); commit(nodes.map((m, j) => j === i ? {...m, bend: Math.max(-1, Math.min(1, m.bend + (e.key === 'ArrowUp' ? -.05 : .05) * Math.sign(n.y - from.y || 1)))} : m)); }}/>;
       })}

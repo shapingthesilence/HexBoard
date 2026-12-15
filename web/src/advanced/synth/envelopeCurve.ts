@@ -9,19 +9,37 @@ export function envelopeCurve(x: number, bend: number) {
   const k = Math.exp(4 * bend);
   return x / (x + k * (1 - x));
 }
-/** A stretch's bend handle, as fractions of the box between its two points:
- * where the curve crosses the box's anti-diagonal. Every bend is symmetric
- * about that diagonal, so this is the middle of the visible curve. */
-export function bendHandle(bend: number) {
-  const s = Math.exp(2 * bend);
-  return {x: s / (1 + s), y: 1 / (1 + s)};
+/** A stretch's bend handle in a box `width` × `height` on screen, as fractions
+ * of the box: halfway along the drawn curve, so it stays in the middle of the
+ * line however wide or tall the box is. Every bend is symmetric about the
+ * box's anti-diagonal, so in a square box this is where the curve crosses it. */
+export function curveMiddle(bend: number, width: number, height: number) {
+  const steps = 128, w = Math.abs(width), h = Math.abs(height), along: number[] = [0];
+  let x = 0, y = 0;
+  for (let i = 1; i <= steps; ++i) {
+    const nx = i / steps, ny = envelopeCurve(nx, bend);
+    along.push(along[i - 1] + Math.hypot((nx - x) * w, (ny - y) * h)); x = nx; y = ny;
+  }
+  const half = along[steps] / 2;
+  let i = 1; while (i < steps && along[i] < half) ++i;
+  const share = along[i] > along[i - 1] ? (half - along[i - 1]) / (along[i] - along[i - 1]) : 0;
+  // Refine within the step so the handle sits on the curve, not on its chord.
+  const t = (i - 1 + share) / steps;
+  return {x: t, y: envelopeCurve(t, bend)};
 }
-/** The bend whose handle lies nearest a point given as box fractions: the
- * point is projected onto the anti-diagonal, so a dragged handle stays under
- * the pointer. */
-export function bendAtHandle(x: number, y: number) {
-  const u = Math.max(.01, Math.min(.99, (x - y + 1) / 2));
-  return Math.max(-1, Math.min(1, Math.log(u / (1 - u)) / 2));
+/** The bend whose middle handle (curveMiddle) lies nearest a point given as
+ * fractions of a `width` × `height` box, so a dragged handle stays under the pointer. */
+export function bendAtMiddle(x: number, y: number, width: number, height: number) {
+  const w = Math.abs(width), h = Math.abs(height);
+  const miss = (bend: number) => { const m = curveMiddle(bend, width, height); return Math.hypot((m.x - x) * w, (m.y - y) * h); };
+  let best = 0, least = Infinity;
+  for (let i = -20; i <= 20; ++i) { const d = miss(i / 20); if (d < least) { least = d; best = i / 20; } }
+  let low = Math.max(-1, best - .05), high = Math.min(1, best + .05);
+  for (let i = 0; i < 24; ++i) {
+    const a = low + (high - low) / 3, b = high - (high - low) / 3;
+    if (miss(a) <= miss(b)) high = b; else low = a;
+  }
+  return Math.max(-1, Math.min(1, (low + high) / 2));
 }
 /** The bend whose curve passes through `fraction` of the segment at its midpoint. */
 export function bendThrough(fraction: number) {

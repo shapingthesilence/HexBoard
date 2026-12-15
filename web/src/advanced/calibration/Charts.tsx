@@ -1,5 +1,4 @@
 import { useId, useRef, useState } from "react";
-import { movePressurePoint } from "./model.ts";
 
 export const chartColors = ["var(--brand)", "#bc7e19", "#bc527d", "#5d82ce", "#9370ca", "#789854", "#c37e4c"];
 export interface Series { label: string; points: Array<{ x: number; y: number }>; color?: string }
@@ -40,29 +39,5 @@ export function Plot({ series, xLabel, yLabel, range, yRange, lines = [], onRang
       onPointerMove={e => { if (drag.current !== null) setSelection([drag.current, position(e)]); }}
       onPointerUp={e => { if (drag.current !== null) { const end = position(e); if (Math.abs(end - drag.current) > .2) onRange([Math.min(end, drag.current), Math.max(end, drag.current)]); } drag.current = null; setSelection(null); }}
       onPointerCancel={() => { drag.current = null; setSelection(null); }} />}
-  </svg>;
-}
-export function PressureCurveChart({ points, onChange, disabled }: {
-  points: number[]; onChange: (points: number[]) => void; disabled?: boolean;
-}) {
-  const drag = useRef<number | null>(null);
-  const y = (value: number) => 210 - value / 65535 * 185;
-  return <svg className="calPlot calCurve" viewBox="0 0 660 250" role="group" aria-label="Pressure response curve" style={{ touchAction: "none" }}
-    onPointerMove={e => {
-      if (drag.current === null || disabled) return;
-      const box = e.currentTarget.getBoundingClientRect();
-      onChange(movePressurePoint(points, drag.current, (210 - (e.clientY - box.top) / box.height * 250) / 185 * 65535));
-    }} onPointerUp={() => { drag.current = null; }} onPointerCancel={() => { drag.current = null; }}>
-    {[0, 1, 2, 3, 4].map(i => <g key={i}><line className="calGrid" x1="50" x2="630" y1={y(i * 65535 / 4)} y2={y(i * 65535 / 4)} />
-      <text x="42" y={y(i * 65535 / 4) + 4} textAnchor="end">{i * 25}</text><text x={50 + i * 145} y="232" textAnchor="middle">{i * 25}</text></g>)}
-    <text x="50" y="14">Pressure output (%)</text><text x="630" y="249" textAnchor="end">Position in pressure range (%)</text>
-    <path d={[0, ...points, 65535].map((value, i) => `${i ? "L" : "M"}${50 + i * 145},${y(value)}`).join(" ")} fill="none" stroke="var(--brand)" strokeWidth="2" />
-    {points.map((value, i) => <circle key={i} cx={50 + (i + 1) * 145} cy={y(value)} r="7" fill="var(--surface)" stroke="var(--brand)" strokeWidth="2"
-      tabIndex={disabled ? -1 : 0} role="slider" aria-label={`Pressure output at ${(i + 1) * 25}% travel`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(value / 65535 * 100)}
-      onPointerDown={e => { if (disabled || e.button !== 0) return; e.preventDefault(); drag.current = i; e.currentTarget.ownerSVGElement!.setPointerCapture(e.pointerId); }}
-      onKeyDown={e => {
-        if (disabled || !["ArrowUp", "ArrowDown"].includes(e.key)) return;
-        e.preventDefault(); onChange(movePressurePoint(points, i, value + (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 3277 : 655)));
-      }} />)}
   </svg>;
 }

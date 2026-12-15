@@ -29,7 +29,7 @@ The **Velocity curve** maps a strike's average speed between two thresholds to i
 velocity. Its speed axis is logarithmic: each step across doubles the speed, so
 soft and hard strikes get equal room, and moving a threshold slides strikes along
 the curve instead of bending it. Stretches between points are straight on this
-axis; drag the diamond between two points to bend the stretch as the synth curves
+axis; drag the diamond halfway along a stretch to bend it as the synth curves
 bend, double-click it (or **Straighten**) to make it straight again. The board
 plays the drawn curve as up to 32 short straight pieces, within about half a
 velocity step. Drag a point; double-click empty space to add one (up to eight) and
@@ -46,11 +46,26 @@ before curves were drawn this way (or by guided calibration) plays slightly
 differently from its line; a dashed line shows what the board plays, and **Play as
 drawn** sends the drawn one.
 
-**Pressure** sets comfortable
-travel endpoints and a response curve, also applied automatically. **Save applied
-settings** writes one of eight response profiles after pending edits are acknowledged.
-Hall saves are separate. Release keys before saving; explicit saves briefly pause
-scanning. Invalid edits keep the last valid RAM settings until corrected.
+**Pressure** follows the Velocity step's layout. **Play** shows the monitored
+key's pressure, depth and how far it is into the pressure range, with its last
+few seconds as a line. **Range** chooses **Off**, **Full travel** (pressure from
+the top of the key, full at **Full** or at the key's firmest press if that comes
+first) or **Damper zone** (pressure from **Start**, below where notes play). The
+depths sit on the same travel picture as the thresholds, with the note depth as a
+faint mark; drag a marker, click its value to type one, or set it to the monitored
+key's depth. In Damper zone each key is full at its own firm press from Hall
+setup; **Full at** lowers that share. **Pressure curve** shapes what a key sends
+across its range with three points at a quarter, half and three quarters, joined
+by straight lines exactly as the board plays them: drag a point up or down, type
+its value, or choose **Linear**, **Soft start** or **Fast start**. The upright
+line and dot are the monitored key now.
+
+**Save settings** writes one of eight response profiles after pending edits are
+acknowledged. The board starts with profile 1, so the header and the Save panel
+say when the board plays edits that are not saved, or are saved only to another
+profile, and a restart would bring back profile 1. Hall saves are separate.
+Release keys before saving; explicit saves briefly pause scanning. Invalid edits
+keep the last valid RAM settings until corrected.
 
 **Diagnostics** retains live Hall, velocity and pressure readings, scanner
 timing/fault telemetry and LED baseline/recovery checks. Recorded strikes,
@@ -1249,9 +1264,9 @@ endpoint. Run Hall setup with untouched rest followed by a firm sweep and save
 Hall calibration after the update. Legacy Hall data lacks raw endpoints; missing
 or insufficient spans produce a readiness warning and zero damper output.
 
-In Pressure, choose Damper zone, set its shared nominal start, and adjust
-**Firm endpoint scale**. At 100%, saturation is each key's captured firm press;
-a smaller scale reaches full output earlier. The raw range shown is above rest.
+In Pressure, choose Damper zone, set its shared nominal Start, and adjust
+**Full at**. At 100%, saturation is each key's captured firm press; a smaller
+share reaches full output earlier.
 The response curve adjusts feel after normalization. Full Travel is normalized to each key’s captured maximum pressed distance; its depth cap can make pressure saturate earlier. Missing maximum calibration gives zero full-travel output. Older response profiles reset damper saturation
 to 100% during migration, while retaining their supported settings and curves.
 Save explicitly to retain edits; no endpoint learning or flash writes occur

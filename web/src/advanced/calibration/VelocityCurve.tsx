@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { KnobValue } from "../synth/SynthControls.tsx";
-import { bendAtHandle, bendHandle } from "../synth/envelopeCurve.ts";
+import { bendAtMiddle, curveMiddle } from "../synth/envelopeCurve.ts";
 import { addPoint, bendPoint, curveValue, curveVelocity, denseCurve, movePoint, removePoint, respacePoints, type CurvePoint, type Strike } from "./model.ts";
 import { parseSpeed, speedAt, speedPosition, speedRange, speedText, speedTicks, timeText, travelTime } from "./speedAxis.ts";
 
@@ -49,10 +49,11 @@ export function VelocityCurve({ points, played, onChange, strikes, distance16, i
   const path = useMemo(() => trace(drawn), [drawn, range[0], range[1]]);
   const differs = JSON.stringify(played) !== JSON.stringify(drawn);
   const playedPath = useMemo(() => differs ? trace(played) : "", [played, differs, range[0], range[1]]);
-  // A stretch's bend diamond, where the synth curve editors put it.
+  // A stretch's bend diamond, halfway along its line, as in the synth curve editors.
+  const box = (i: number) => { const a = points[i - 1], b = points[i]; return { x: xOf(a.speed), y: yOf(a.velocity), w: xOf(b.speed) - xOf(a.speed), h: yOf(b.velocity) - yOf(a.velocity) }; };
   const bendAt = (i: number) => {
-    const a = points[i - 1], b = points[i], h = bendHandle((b.bend ?? 0) / 100);
-    return { x: xOf(a.speed) + h.x * (xOf(b.speed) - xOf(a.speed)), y: yOf(a.velocity) + h.y * (yOf(b.velocity) - yOf(a.velocity)) };
+    const r = box(i), m = curveMiddle((points[i].bend ?? 0) / 100, r.w, r.h);
+    return { x: r.x + m.x * r.w, y: r.y + m.y * r.h };
   };
   const bendable = (i: number) => i > 0 && points[i].velocity - points[i - 1].velocity >= 3 && xOf(points[i].speed) - xOf(points[i - 1].speed) >= 24;
   const index = Math.min(selected, points.length - 1), point = points[index];
@@ -77,9 +78,9 @@ export function VelocityCurve({ points, played, onChange, strikes, distance16, i
       onPointerMove={e => {
         if (!dragging.current || disabled) return;
         if (dragging.current === "bend" && bending !== undefined) {
-          const r = svg.current!.getBoundingClientRect(), x = (e.clientX - r.left) / r.width * width, y = (e.clientY - r.top) / r.height * height;
-          const a = points[bending - 1], b = points[bending];
-          set(bendPoint(points, bending, 100 * bendAtHandle((x - xOf(a.speed)) / (xOf(b.speed) - xOf(a.speed)), (y - yOf(a.velocity)) / (yOf(b.velocity) - yOf(a.velocity)))));
+          const view = svg.current!.getBoundingClientRect(), x = (e.clientX - view.left) / view.width * width, y = (e.clientY - view.top) / view.height * height;
+          const r = box(bending);
+          set(bendPoint(points, bending, 100 * bendAtMiddle((x - r.x) / r.w, (y - r.y) / r.h, r.w, r.h)));
           return;
         }
         const p = at(e); set(movePoint(points, index, p.speed, p.velocity));

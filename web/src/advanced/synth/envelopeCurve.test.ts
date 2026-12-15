@@ -1,7 +1,7 @@
 import {describe, expect, it} from 'vitest';
 import {createElement} from 'react';
 import {renderToStaticMarkup} from 'react-dom/server';
-import {bendAtHandle, bendHandle, bendThrough, curveBend, curveWord, envelopeCurve, envelopeLevel, linearCurveWord} from './envelopeCurve.ts';
+import {bendAtMiddle, bendThrough, curveMiddle, curveBend, curveWord, envelopeCurve, envelopeLevel, linearCurveWord} from './envelopeCurve.ts';
 import {CurvedEnvelope} from './CurvedEnvelope.tsx';
 import {defaultModulation, validateModulation} from './schema.ts';
 import {P, curveAt, curveWordsOf, editCount, initialWavetable, wavetableFromUnknown, wavetableFromWords, wavetableWords, wordCount} from './wavetableSchema.ts';
@@ -22,19 +22,26 @@ describe('shared envelope curves', () => {
     for (const b of [-1, -.4, 0, .25, 1]) expect(curveBend(curveWord(b))).toBeCloseTo(b, 4);
     for (const f of [.1, .3, .5, .8]) expect(envelopeCurve(.5, bendThrough(f))).toBeCloseTo(f, 6);
   });
-  it('keeps a drawn stretch\'s bend handle on the middle of its curve', () => {
-    expect(bendHandle(0)).toEqual({x: .5, y: .5});
+  it('keeps a drawn stretch\'s bend handle halfway along its curve', () => {
+    const length = (b: number, w: number, h: number, to = 1) => {
+      let sum = 0; for (let i = 1; i <= 4000; ++i) { const x0 = (i - 1) / 4000 * to, x1 = i / 4000 * to; sum += Math.hypot((x1 - x0) * w, (envelopeCurve(x1, b) - envelopeCurve(x0, b)) * h); } return sum;
+    };
+    expect(curveMiddle(0, 57, 43).x).toBeCloseTo(.5, 9);
     for (let b = -1; b <= 1.0001; b += .1) {
-      const h = bendHandle(b);
-      expect(envelopeCurve(h.x, b)).toBeCloseTo(h.y, 6);
-      expect(h.x + h.y).toBeCloseTo(1, 9);
-      expect(bendAtHandle(h.x, h.y)).toBeCloseTo(b, 6);
-      // Dragging off the diagonal keeps the bend of the nearest handle.
-      expect(bendAtHandle(h.x + .05, h.y + .05)).toBeCloseTo(b, 6);
+      // A square box: where the curve crosses the anti-diagonal.
+      const s = Math.exp(2 * b), square = curveMiddle(b, 100, 100);
+      expect(square.x).toBeCloseTo(s / (1 + s), 2);
+      for (const [w, h] of [[100, 100], [57, -43], [200, 40], [40, 200]]) {
+        const m = curveMiddle(b, w, h);
+        expect(envelopeCurve(m.x, b)).toBeCloseTo(m.y, 9);
+        expect(length(b, w, Math.abs(h), m.x) / length(b, w, Math.abs(h))).toBeCloseTo(.5, 1);
+        // Dragging the handle gives back its bend, short of the extremes where it barely moves.
+        if (Math.abs(b) < .85) expect(bendAtMiddle(m.x, m.y, w, h)).toBeCloseTo(b, 2);
+      }
     }
     // A falling stretch: the handle lies on the drawn curve too.
     const words = curveWordsOf([{x: .3, y: .9, bend: .4}, {x: 1, y: .2, bend: -.7}]);
-    const h = bendHandle(curveBend(words[6]));
+    const h = curveMiddle(curveBend(words[6]), .7 * 284, -.7 * 284);
     expect(curveAt(words, .3 + h.x * .7)).toBeCloseTo(.9 + h.y * (.2 - .9), 4);
   });
   it('evaluates held levels per segment', () => {

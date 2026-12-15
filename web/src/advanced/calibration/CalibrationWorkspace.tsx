@@ -5,12 +5,12 @@ import { CapabilityFlag } from "../../protocol/index.ts";
 import { advancedNoteSurface } from "../../midi/boardContext.ts";
 import { CalibrationClient, record } from "./client.ts";
 import { RamSettingsSync, ramUpdates, type RamSyncStatus } from "./ramSync.ts";
-import { defaultConfig, denseCurve, fields, movePressurePoint, type LabConfig, type PressureSample, type Strike } from "./model.ts";
-import { mm, to16, rawAt } from "./protocol.mjs";
+import { defaultConfig, denseCurve, type LabConfig, type PressureSample, type Strike } from "./model.ts";
+import { mm, rawAt } from "./protocol.mjs";
 import { parseVelocity } from "./live-velocity.mjs";
 import { parsePressure, pressurePercent } from "./pressure.mjs";
 import { engineMeasurement } from "./engines.mjs";
-import { PressureCurveChart, Plot } from "./Charts.tsx";
+import { PressureCurve, PressureRange, PressureTrace } from "./Pressure.tsx";
 import { NumberField, VelocityControls } from "./VelocityControls.tsx";
 import { VelocityCurve } from "./VelocityCurve.tsx";
 import { HallPeakMap, parseHallPeaks, parseHallRests, parseHallRaw, parseHallLimits } from "./HallPeakMap.tsx";
@@ -59,6 +59,8 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
   const [ledResults, setLedResults] = useState<Array<Record<string, string>>>([]), [ledRunning, setLedRunning] = useState(false), [ledMax, setLedMax] = useState(4), [ledDuration, setLedDuration] = useState(2000), [ledSuite, setLedSuite] = useState("brightness");
   const [confirm, setConfirm] = useState<{ title: string; text: string; action: () => Promise<void> } | null>(null);
   const [ramStatus, setRamStatus] = useState<RamSyncStatus>("synced"), [ramDetail, setRamDetail] = useState("");
+  // The settings last saved to the profile the board starts with, when the board has them now.
+  const [saved, setSaved] = useState<{ config: LabConfig; profile: number } | null>(null);
   const operation = useRef(false), alive = useRef(false), ledAbort = useRef(false), selected = useRef({ key, paused, filter, step, guided, followKey, smoothing: false, rawDamper: false, hallPeaks: false, hallLive: false });
   const showSmoothing = SHOW_PRESSURE_SMOOTHING && step === "pressure" &&
     config.capabilities.includes("pressure_smoothing") && config.pressure[0] > 0;
@@ -66,6 +68,9 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
   const supported = Boolean(hello.capabilityFlags & CapabilityFlag.AdvancedCalibrationLab);
   const hallActive = ["rest", "running"].includes(hall.status), locked = busy || ledRunning || hallActive || guided || capStudyActive;
   const dirty = JSON.stringify(config) !== JSON.stringify(applied);
+  // Profiles keep everything but the developer smoothing settings.
+  const kept = (c: LabConfig) => JSON.stringify({ ...c, pressureSmoothing: undefined });
+  const unsaved = !saved || kept(saved.config) !== kept(applied), startupSaved = !unsaved && saved?.profile === 1;
   const ramSync = useMemo(() => new RamSettingsSync(async action => {
     while ((operation.current || client.busy) && alive.current) await delay(10);
     if (!alive.current) return;
@@ -81,7 +86,9 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
     const next = await client.config(); if (!alive.current) return;
     ramSync.reset(next); setConfig(next); setApplied(next);
     setHall(record(await client.command("cal status"), "cal,status="));
-    setVelocityStatus(record(await client.command("velocity status"), "velocity,status,"));
+    const status = record(await client.command("velocity status"), "velocity,status,");
+    setVelocityStatus(status);
+    setSaved(status.manual_saved === "1" ? { config: next, profile: Number(status.profile) } : null);
   }
   async function perform(action: () => Promise<void>) {
     setBusy(true);
@@ -193,6 +200,7 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
       setApplied(acknowledged);
     }
     ramSync.reset(config);
+    return acknowledged;
   }
   const canEdit = ready && !locked;
   const hasSpeedCurve = config.engine[0] !== 4;
@@ -232,7 +240,7 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
   return <div className="calibrationPage physical-editor card">
     <header className="synth-header cal-header"><h2>Calibration</h2>
       <p role="status" className={error ? "error" : ""}><i className="synth-state-dot" data-ready={ready || undefined} aria-hidden="true"/><span>{message}</span></p>
-      <div className="calSummary"><strong>{hall.valid ?? "—"}/133 keys ready</strong><span>{dirty ? ramStatus === "applying" ? "Applying…" : "Edits pending" : "Applied to the board"}</span></div></header>
+      <div className="calSummary"><strong>{hall.valid ?? "—"}/133 keys ready</strong><span data-unsaved={!dirty && !startupSaved || undefined}>{dirty ? ramStatus === "applying" ? "Applying…" : "Edits pending" : startupSaved ? "Saved · plays after a restart" : unsaved ? "Not saved · a restart loses these" : `Saved to profile ${saved!.profile} · a restart plays profile 1`}</span></div></header>
     {!ready && supported && error && <button type="button" disabled={busy} onClick={() => {
       setBusy(true); void client.close().finally(() => { setBusy(false); setSessionEpoch(n => n + 1); });
     }}>Reconnect Calibration</button>}
@@ -303,23 +311,30 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
         <p className="panel-note">Wait for pending edits before starting. Guided calibration updates the board’s attack curve in memory; it does not save automatically.</p>
       </fieldset>}
     </>}
-    {step === "pressure" && <section className="calCard"><h3>Held-note pressure</h3><p>Full-travel pressure follows linearized distance from rest to each key’s calibrated maximum press. Choosing an engine starts Threshold Strike on Damper and Fixed Velocity on Full Travel. Damper pressure uses raw Hall movement and each key’s captured firm endpoint, preserving expression past the travel ceiling. Output is relative movement, not measured force.</p>
-      <div className="calReadings"><strong>{freshPressure ? `${(freshPressure.pressure / 65535 * 100).toFixed(1)}%` : "—"}<small>board pressure</small></strong><strong>{freshPressure ? mm(freshPressure.travel).toFixed(2) : "—"}<small>travel in mm</small></strong></div>
-      <meter min={0} max={100} value={freshPressure ? freshPressure.pressure / 65535 * 100 : 0} aria-label="Selected key pressure" />
-      <Plot series={[{ label: "Pressure", points: pressureHistory.map(p => ({ ...p, x: p.x - pressureHistory[0].x })) }]} xLabel="Recent time (seconds)" yLabel="Pressure (%)" yRange={[0, 100]} />
-      <div className="calFields"><label className="calField"><span>Pressure range</span><select value={config.pressure[0]} disabled={!canEdit} onChange={e => setConfig({ ...config, pressure: config.pressure.map((p, i) => i === 0 ? Number(e.target.value) : p) })}><option value="0">Off</option><option value="1">Total key travel</option><option value="2">Damper zone</option></select></label>
-        {config.pressure[0] === 2 && <NumberField label="Damper start" value={Number(mm(config.pressure[1]).toFixed(3))} min={0} max={3.99} step={.01} unit="mm" disabled={!canEdit} onChange={n => setConfig({ ...config, pressure: config.pressure.map((p, i) => i === 1 ? to16(n) : p) })} />}
-        {rawDamper && config.pressure[0] === 2 && <NumberField label="Firm endpoint scale" value={Number((config.pressure[3] / 65535 * 100).toFixed(1))} min={1} max={100} step={1} unit="%" disabled={!canEdit} onChange={n => setConfig({ ...config, pressure: config.pressure.map((p, i) => i === 3 ? Math.round(n / 100 * 65535) : p) })} />}
-        {config.pressure[0] > 0 && !(rawDamper && config.pressure[0] === 2) && <NumberField label={config.pressure[0] === 1 ? "Earlier saturation depth cap" : "100% pressure depth"} value={Number(mm(config.pressure[config.pressure[0] === 2 ? 3 : 2]).toFixed(3))} min={.01} max={4} step={.01} unit="mm" disabled={!canEdit} onChange={n => setConfig({ ...config, pressure: config.pressure.map((p, i) => i === (config.pressure[0] === 2 ? 3 : 2) ? to16(n) : p) })} />}</div>
-      <div className="calActions"><button type="button" disabled={!canEdit || !freshPressure || config.pressure[0] !== 2} onClick={() => setConfig({ ...config, pressure: config.pressure.map((p, i) => i === 1 ? Math.min(65534, freshPressure!.travel) : p) })}>Use current depth as start</button>
-        <button type="button" disabled={!canEdit || !freshPressure || !config.pressure[0] || (rawDamper && config.pressure[0] === 2)} onClick={() => setConfig({ ...config, pressure: config.pressure.map((p, i) => i === (config.pressure[0] === 2 ? 3 : 2) ? Math.max(1, freshPressure!.travel) : p) })}>Use current depth as end</button></div>
-      <p className="calHint">At the current depth, the draft range gives {freshPressure ? draftPressure.toFixed(1) : "—"}% before the response curve. Full travel reaches 100% at the key’s calibrated maximum or the earlier depth cap. Missing maximum calibration gives zero full-travel pressure.</p>
-      <h3>Pressure response</h3><p className="calHint">Drag the three intermediate points or enter their output below. Endpoints stay at 0% and 100%.</p>
-      {rawDamper && config.pressure[0] === 2 && <p className="calHint" role="status">{damperReady ? `Key ${key}: raw damper range ${damperDraftStart}–${damperDraftEnd} ADC counts above rest. 100% scale uses this key’s measured firm press.` : "This key has no usable raw damper span. Run Hall setup with a firm sweep, then save Hall calibration; or reduce the damper start."} Start depth is a shared nominal travel reference. Firm endpoint scale changes saturation without changing note travel.</p>}
-      <PressureCurveChart points={config.pressureCurve} disabled={!canEdit} onChange={next => setConfig({ ...config, pressureCurve: next })} />
-      <div className="calFields">{config.pressureCurve.map((p, i) => <NumberField key={i} label={`${(i + 1) * 25}% range → output`} value={Number((p / 65535 * 100).toFixed(1))} min={0} max={100} step={.1} unit="%" disabled={!canEdit} onChange={n => setConfig({ ...config, pressureCurve: movePressurePoint(config.pressureCurve, i, n / 100 * 65535) })} />)}</div>
-      <div className="calActions"><button type="button" disabled={!canEdit} onClick={() => setConfig({ ...config, pressureCurve: [16384, 32768, 49151] })}>Reset to linear</button></div>
-    </section>}
+    {step === "pressure" && <>
+      <fieldset className="calCard cal-play"><legend>Play</legend>
+        <div className="calReadings"><strong>{freshPressure ? `${(freshPressure.pressure / 65535 * 100).toFixed(1)}%` : "—"}<small>pressure sent</small></strong>
+          <strong>{freshPressure ? mm(freshPressure.travel).toFixed(2) : "—"}<small>depth in mm</small></strong>
+          <strong>{freshPressure && config.pressure[0] ? `${Math.round(draftPressure)}%` : "—"}<small>into the pressure range</small></strong>
+          <span>{freshPressure ? `Key ${key}` : `Hold key ${key}, or choose another on the board, to see its pressure.`}</span></div>
+        <PressureTrace history={pressureHistory} />
+      </fieldset>
+      <div className="calColumns">
+        <fieldset className="calCard cal-response"><legend>Range</legend>
+          <PressureRange pressure={config.pressure} rawDamper={rawDamper} disabled={!canEdit} live={freshPressure?.travel}
+            noteDepth={config.thresholds[1]} noteLabel={config.engine[0] === 4 ? "Trigger" : "End"}
+            onChange={pressure => setConfig({ ...config, pressure })} />
+          {rawDamper && config.pressure[0] === 2 && !damperReady && <p className="calStatus" role="status">Key {key} has no firm press measured below Start, so it sends no pressure here. Run Hall setup with a firm sweep and save it, or move Start up.</p>}
+          <p className="panel-note">Depths run from the top of the key (left) to the bottom; the faint mark is where notes play and the bright line is the monitored key. Drag a marker or click its value to type one.{rawDamper && config.pressure[0] === 2 ? " Each key is full at its own firmest press from Hall setup; lower Full at to get there with a lighter press." : ""} Pressure is relative key movement, not measured force.</p>
+        </fieldset>
+        <fieldset className="calCard cal-curve cal-pressure-curve"><legend>Pressure curve</legend>
+          {config.pressure[0] ? <PressureCurve curve={config.pressureCurve} disabled={!canEdit} onChange={pressureCurve => setConfig({ ...config, pressureCurve })}
+            input={freshPressure ? draftPressure : undefined} sent={freshPressure?.pressure} />
+            : <p className="panel-note">Pressure is off. Choose Full travel or Damper zone to shape it.</p>}
+          {!!config.pressure[0] && <p className="panel-note">Across is how far a key is into the pressure range; up is the pressure it sends. Drag a point up or down, or click its value to type one; arrow keys nudge the focused point, Shift for finer steps. The dashed line is linear; the upright line and dot are the monitored key now.</p>}
+        </fieldset>
+      </div>
+    </>}
     {showSmoothing &&
       <PressureSmoothingPanel settings={config.pressureSmoothing} onChange={next => setConfig({ ...config, pressureSmoothing: next })}
         frames={trace} dropped={traceDropped} keyLabel={`key ${key}`} disabled={!canEdit} followKey={followKey} onFollowKey={setFollowKey} />}
@@ -335,14 +350,16 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
         <p className="calHint">Tests end with LED power off. Firmware expires unattended LED power after ten seconds. Hall statistics reveal interference; they do not measure supply voltage.</p>
       </details>
     </>}
-    {step !== "hall" && <section className="calCard calProfile"><div><h3>Save your response</h3><p className="calHint">Profiles store applied velocity models, thresholds, attack/release curves, and pressure settings. Hall measurements are saved separately.</p>{dirty && <p className="calHint">Save applies valid pending edits first, then stores the acknowledged settings. Release held keys before applying edits.</p>}</div>
-      <div className="calActions"><label className="calField"><span>Board profile</span><select value={profile} disabled={locked} onChange={e => setProfile(Number(e.target.value))}>{[1, 2, 3, 4, 5, 6, 7, 8].map(n => <option key={n}>{n}</option>)}</select></label>
-        <button type="button" className="primary" disabled={!canEdit || Boolean(validationError)} title={validationError || "Apply your draft and save it to this board profile"} onClick={() => requestConfirm(`Save settings to profile ${profile}?`, "This writes the board’s current response settings. Saving briefly pauses scanning.", async () => { await applyDraft(); await client.command(`velocity save ${profile}`); notify(`Applied settings saved to profile ${profile}.`); })}>Save settings</button>
+    {step !== "hall" && <section className="calCard calProfile"><div><h3>Save your response</h3><p className="calHint">Profiles store applied velocity models, thresholds, attack/release curves, and pressure settings. Hall measurements are saved separately.</p>{dirty && <p className="calHint">Save applies valid pending edits first, then stores the acknowledged settings. Release held keys before applying edits.</p>}
+        {!startupSaved && ready && <p className="calStatus" data-warn={true} role="status">{unsaved ? "The board plays your edits now, but they are not saved: a restart brings back profile 1. Save to profile 1 to keep them." : `These settings are saved to profile ${saved!.profile}, but the board starts with profile 1. Save them to profile 1 to play them after a restart.`}</p>}</div>
+      <div className="calActions"><label className="calField"><span>Board profile</span><select value={profile} disabled={locked} onChange={e => setProfile(Number(e.target.value))}>{[1, 2, 3, 4, 5, 6, 7, 8].map(n => <option key={n} value={n}>{n === 1 ? "1 · at startup" : n}</option>)}</select></label>
+        <button type="button" className="primary" disabled={!canEdit || Boolean(validationError)} title={validationError || "Apply your draft and save it to this board profile"} onClick={() => requestConfirm(`Save settings to profile ${profile}?`, "This writes the board’s current response settings. Saving briefly pauses scanning.", async () => { const kept = await applyDraft(); await client.command(`velocity save ${profile}`); setSaved({ config: kept, profile });
+          notify(profile === 1 ? "Saved to profile 1. The board starts with these settings." : `Saved to profile ${profile}. The board starts with profile 1: load profile ${profile} after a restart to play these.`); })}>Save settings</button>
         <button type="button" disabled={!canEdit || !dirty || Boolean(validationError)} title={validationError || "Apply to RAM without saving to flash"} onClick={run(async () => { await applyDraft(); notify("Preview applied. Play to try it; Save settings keeps it after restart."); })}>Preview now</button>
         <button type="button" disabled={!canEdit} onClick={() => requestConfirm(`Load profile ${profile}?`, "This replaces current board settings and any unapplied edits.", async () => { await client.command(`velocity load ${profile}`); await refresh(); notify(`Profile ${profile} loaded.`); })}>Load profile</button>
         <button type="button" disabled={!canEdit} onClick={run(refresh)}>Discard edits & refresh</button>
         <button type="button" disabled={!ready} onClick={() => download("hexboard-response-settings.json", applied)}>Export applied settings</button></div>
-      <details className="calDetails"><summary>Erase a saved profile</summary><button type="button" disabled={!canEdit} onClick={() => requestConfirm(`Erase profile ${profile}?`, "This removes the saved profile. Applied settings remain in memory until replaced or restarted.", async () => { await client.command(`velocity erase ${profile}`); notify(`Profile ${profile} erased.`); })}>Erase profile {profile}</button></details>
+      <details className="calDetails"><summary>Erase a saved profile</summary><button type="button" disabled={!canEdit} onClick={() => requestConfirm(`Erase profile ${profile}?`, "This removes the saved profile. Applied settings remain in memory until replaced or restarted.", async () => { await client.command(`velocity erase ${profile}`); if (saved?.profile === profile) setSaved(null); notify(`Profile ${profile} erased.`); })}>Erase profile {profile}</button></details>
     </section>}
     {confirm && <div className="calModalBackdrop"><section className="calModal" role="dialog" aria-modal="true" aria-labelledby="cal-confirm-title" onKeyDown={e => {
       if (e.key === "Escape") setConfirm(null);

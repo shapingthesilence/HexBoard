@@ -1,6 +1,8 @@
 import type { MidiMessageListener, MidiTransport } from "../../midi/types.ts";
 import { decodePresetSyncFrame, encodeDefaultPresetSyncFrame, encodeU14 } from "../../protocol/index.ts";
 import { curveVelocity, denseCurve, type CurvePoint } from "./model.ts";
+import { pressureOut } from "./Pressure.tsx";
+import { rawAt } from "./protocol.mjs";
 
 /** A simulated board for `calibration-preview.html`: it answers Calibration's
  * requests the way the firmware does and plays a soft-to-hard strike every
@@ -21,6 +23,9 @@ export class PreviewBoard implements MidiTransport {
   constructor(legacy = false) { if (legacy) this.curves.on = this.handles.on.map(({ speed, velocity }) => ({ speed, velocity })); }
   private thresholds = [7864, 45875, 3277];
   private engine = [0, 3, 64, 0, 492, 8028, 328, 16384, 1638, 49151, 3277, 30000];
+  private pressure = [2, 57343, 59801, 65535];
+  private pressureCurve = [1997, 15507, 33990];
+  private saved = true;
   private nextStrike = performance.now() + 800;
   private frame = 1000;
   subscribe(fn: MidiMessageListener) { this.listeners.add(fn); return () => { this.listeners.delete(fn); }; }
@@ -43,14 +48,22 @@ export class PreviewBoard implements MidiTransport {
     if (command === "capture config") return [
       `tr,c,${this.thresholds.join(",")}`, "tr,p,1288889,58000,2,0,1,127,0",
       "tr,cap,curve_speed,curve_dense,release_velocity,pressure_watch,pressure_ends,pressure_curve,engines,raw_damper,cal_peaks,cal_live,cal_peak_edit,pressure_smoothing",
-      "tr,pressure,2,57343,59801,65535", "tr,pressure_curve,2191,7967,24789", "tr,pressure_smoothing,12000,192,893,8000",
+      `tr,pressure,${this.pressure.join(",")}`, `tr,pressure_curve,${this.pressureCurve.join(",")}`, "tr,pressure_smoothing,12000,192,893,8000",
       `tr,engine,${this.engine.join(",")}`,
       ...(["on", "off"] as const).flatMap(kind => [`tr,curve,${kind},${this.curves[kind].length}`,
         ...this.curves[kind].map((p, i) => `tr,xy,${kind},${i},${p.speed},${p.velocity}`),
         ...this.handles[kind].map((p, i) => `tr,handle,${kind},${i},${p.speed},${p.velocity},${p.bend ?? 0}`)]),
       "tr,config_end"].join("\n");
     if (command === "cal status") return "cal,status=idle,valid=133";
-    if (command === "velocity status") return "velocity,status,manual_status=idle";
+    if (command === "velocity status") return `velocity,status,profile=1,manual_saved=${this.saved ? 1 : 0},manual_status=idle`;
+    if (words[0] === "velocity" && ["save", "load"].includes(words[1])) { this.saved = true; return `velocity,${words[1]},ok`; }
+    // Every other change to the board's settings leaves them unsaved.
+    if (words[0] === "velocity" && !["status", "pressure_trace"].includes(words[1])) this.saved = false;
+    if (words[0] === "velocity" && words[1] === "pressure_config") {
+      this.pressure = [["off", "full", "damper"].indexOf(words[2]), ...words.slice(3).map(Number)];
+      return "velocity,pressure_config";
+    }
+    if (words[0] === "velocity" && words[1] === "pressure_curve") { this.pressureCurve = words.slice(2).map(Number); return "velocity,pressure_curve"; }
     if (words[0] === "velocity" && words[1] === "curve_speed_xy") {
       const kind = words[2] as "on" | "off", n = words.slice(4).map(Number);
       this.curves[kind] = Array.from({ length: Number(words[3]) }, (_, i) => ({ speed: n[2 * i], velocity: n[2 * i + 1] }));
@@ -86,8 +99,14 @@ export class PreviewBoard implements MidiTransport {
   private live(monitored: number): string {
     const now = performance.now();
     // The monitored key rises and falls slowly, so the travel strip has a live depth to show.
-    const travel = Math.round(30000 + 29000 * Math.sin(now / 1400)), pressure = Math.max(0, Math.round((travel - 57343) / 2458 * 65535));
-    const held = `pressure,${monitored},${this.frame},${Math.round(now * 1000) >>> 0},2000,${travel},${Math.min(65535, pressure)},1,2,57343,59801,65535`;
+    // It presses past the damper start, as a player leaning into a held note does.
+    const travel = Math.round(33000 + 32000 * Math.sin(now / 1400)), [mode, start, fullEnd, damperEnd] = this.pressure;
+    const channel = { key: 0, baseline: 0, polarity: 1, valid: true, rest: 0, points: [] }, firm = 1319;
+    const delta = Math.round(rawAt(travel * 4 / 65535, channel)), from = rawAt(start * 4 / 65535, channel), to = firm * damperEnd / 65535;
+    const input = mode === 1 ? Math.min(1, travel / fullEnd) : mode === 2 ? Math.max(0, Math.min(1, (delta - from) / (to - from))) : 0;
+    const pressure = mode ? Math.round(pressureOut(this.pressureCurve, input * 100)) : 0;
+    const held = `pressure,${monitored},${this.frame},${Math.round(now * 1000) >>> 0},${2000 + delta},${travel},${pressure},1,${this.pressure.join(",")}\n` +
+      `pressure_raw,key=${monitored},start=${Math.round(from)},end=${Math.round(to)},firm=${firm},baseline=2000,polarity=1,ready=1`;
     if (now < this.nextStrike) return held;
     this.nextStrike = now + 700 + Math.random() * 900;
     // Log-uniform speeds, as soft-to-hard playing spreads them.

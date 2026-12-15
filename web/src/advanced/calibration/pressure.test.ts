@@ -19,3 +19,19 @@ describe("live pressure endpoint semantics", () => {
     expect(parsePressure(line.replace(/52428$/, "0"), true)).toBeNull();
   });
 });
+
+describe("pressure curve editor", () => {
+  // The firmware's hallPressureCurve16 (src/scanner/pressure_mapping.h).
+  const board = (input: number, curve: number[]) => {
+    if (curve[0] === 16384 && curve[1] === 32768 && curve[2] === 49151) return input;
+    const knots = [0, 16384, 32768, 49151, 65535], i = input < 16384 ? 0 : input < 32768 ? 1 : input < 49151 ? 2 : 3;
+    const low = i ? curve[i - 1] : 0, high = i < 3 ? curve[i] : 65535, span = knots[i + 1] - knots[i];
+    return low + Math.floor(((input - knots[i]) * (high - low) + Math.floor(span / 2)) / span);
+  };
+  it("draws what the board sends, within a hundredth of a percent", async () => {
+    const { pressureOut } = await import("./Pressure.tsx");
+    for (const curve of [[1997, 15507, 33990], [16384, 32768, 49151], [4096, 16384, 36864], [28672, 49152, 61440]])
+      for (let input = 0; input <= 65535; input += 257)
+        expect(Math.abs(pressureOut(curve, input / 65535 * 100) - board(input, curve))).toBeLessThan(7);
+  });
+});
