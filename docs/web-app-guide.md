@@ -844,6 +844,14 @@ Press an arrow several times quickly to skip ahead. If the open sound has
 changes that are not saved, Sync asks before dropping them. The first press
 after connecting reads the HexBoard's library, which takes a few seconds.
 
+Every sound and tuning library has selection boxes. **Select shown** ticks
+what the current folder and search show; tick or untick rows to adjust. With
+something selected, copy it to the other library, export it as one file, or
+choose **Delete selected**. Sync then names what will be deleted and where
+from, and deletes only when you confirm; Enter or Escape keeps everything. In
+SkyBow and LunaWave, a folder that loses its last sound disappears and the
+library shows **All**. The Browser tuning library keeps at least one tuning.
+
 `Library` opens the tuning library over the editor. Choose a tuning to close
 the library and edit it, or use the **×** button at the top right or Escape to
 return to the current tuning. Switch freely between `Tuning`, `Layout`, and
@@ -945,7 +953,8 @@ actions also require confirmation.
 
 Selection boxes provide the same batch workflow as the synth preset library.
 Select the tunings shown by the current folder filter, then copy them together
-to the other library or export them as one tuning-library file. `Import
+to the other library, export them as one tuning-library file, or delete them
+after one confirmation that lists them. `Import
 files` accepts several individual tuning files and bulk tuning-library files in
 one selection. A single warning summarizes any destination tunings that a batch
 copy or import will replace.

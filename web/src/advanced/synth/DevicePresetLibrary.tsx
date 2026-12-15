@@ -101,11 +101,13 @@ export function useDeviceLibrary(client:PhysicalSynthClient|undefined,engine:num
 }
 export type DeviceLibrary=ReturnType<typeof useDeviceLibrary>;
 
-export function DevicePresetLibrary({client,library,medium,onMedium,activeSlot,busy=false,run,onLoad,onLoadFavorite,onCopy,onCopyMany,onExportMany,onUpdateAll,onReplace,onDelete,onOrganize,onFavorite,onUnfavorite}:{onUpdateAll?:()=>void;onCopyMany?:(rows:DeviceRow[])=>void;onExportMany?:(rows:DeviceRow[])=>void;client?:PhysicalSynthClient;library:DeviceLibrary;medium:DeviceMedium;onMedium:(m:DeviceMedium)=>void;activeSlot?:number;busy?:boolean;run:(fn:()=>Promise<void>)=>void;onLoad:(row:DeviceRow)=>Promise<void>;onLoadFavorite:(favorite:DeviceFavorite)=>Promise<void>;onCopy:(row:DeviceRow)=>Promise<void>;onReplace:(row:DeviceRow)=>Promise<void>;onDelete:(row:DeviceRow)=>Promise<void>;onOrganize:(row:DeviceRow)=>void;onFavorite:(row:DeviceRow)=>Promise<void>;onUnfavorite:(favorite:DeviceFavorite)=>Promise<void>}){
- const [folder,setFolder]=useState<number|'all'|'favorites'>('all'),[query,setQuery]=useState(''),[selected,setSelected]=useState<string[]>([]);
+export function DevicePresetLibrary({client,library,medium,onMedium,activeSlot,busy=false,run,onLoad,onLoadFavorite,onCopy,onCopyMany,onExportMany,onDeleteMany,onUpdateAll,onReplace,onDelete,onOrganize,onFavorite,onUnfavorite}:{onUpdateAll?:()=>void;onCopyMany?:(rows:DeviceRow[])=>void;onExportMany?:(rows:DeviceRow[])=>void;onDeleteMany?:(rows:DeviceRow[])=>void;client?:PhysicalSynthClient;library:DeviceLibrary;medium:DeviceMedium;onMedium:(m:DeviceMedium)=>void;activeSlot?:number;busy?:boolean;run:(fn:()=>Promise<void>)=>void;onLoad:(row:DeviceRow)=>Promise<void>;onLoadFavorite:(favorite:DeviceFavorite)=>Promise<void>;onCopy:(row:DeviceRow)=>Promise<void>;onReplace:(row:DeviceRow)=>Promise<void>;onDelete:(row:DeviceRow)=>Promise<void>;onOrganize:(row:DeviceRow)=>void;onFavorite:(row:DeviceRow)=>Promise<void>;onUnfavorite:(favorite:DeviceFavorite)=>Promise<void>}){
+ const [chosenFolder,setFolder]=useState<number|'all'|'favorites'>('all'),[query,setQuery]=useState(''),[selected,setSelected]=useState<string[]>([]);
  const rowKey=(r:DeviceRow)=>`${r.medium}:${r.id}`;
  if(!client)return <LibraryColumn title="HexBoard Library" subtitle="Saved on your HexBoard"><p className="libraryEmpty">Connect to see your saved sounds</p></LibraryColumn>;
  const {catalog,favorites,reading,problem}=library,blocked=busy||!!reading,unread=catalog?.unread??[],shown=(catalog?.folders??[]).filter(f=>f.mask).sort((a,b)=>a.name.localeCompare(b.name));
+ // A folder emptied by deleting or moving its sounds is gone: show them all.
+ const folder=typeof chosenFolder==='number'&&catalog&&!shown.some(f=>f.index===chosenFolder)?'all':chosenFolder;
  const q=query.trim().toLowerCase(),match=(text:string)=>!q||text.toLowerCase().includes(q);
  const rows=(catalog?.rows??[]).filter(r=>(folder==='all'||Math.floor(r.id/32)%32===folder)&&match(`${r.label.name} ${r.label.folder}`)).sort(deviceOrder);
  const visible=rows.map(rowKey),chosen=(catalog?.rows??[]).filter(r=>selected.includes(rowKey(r)));
@@ -125,7 +127,8 @@ export function DevicePresetLibrary({client,library,medium,onMedium,activeSlot,b
   </LibraryChips>
   {folder!=='favorites'&&(onCopyMany||onExportMany)&&<LibraryBulkActions selectedCount={chosen.length} visibleCount={visible.length} allVisibleSelected={visible.length>0&&visible.every(k=>selected.includes(k))} transferLabel="Copy to Browser" busy={blocked}
    onSelectVisible={on=>setSelected(v=>on?[...new Set([...v,...visible])]:v.filter(k=>!visible.includes(k)))} onClear={()=>setSelected([])}
-   onTransfer={()=>{onCopyMany?.(chosen);setSelected([]);}} onExport={()=>onExportMany?.(chosen)}/>}
+   onTransfer={()=>{onCopyMany?.(chosen);setSelected([]);}} onExport={()=>onExportMany?.(chosen)}
+   deletion={onDeleteMany?{noun:'sound',plural:'sounds',library:'HexBoard Library',from:'your HexBoard',names:[...chosen].sort(deviceOrder).map(r=>r.label.name),onDelete:()=>{const rows=[...chosen].sort(deviceOrder);setSelected(v=>v.filter(k=>!rows.some(r=>rowKey(r)===k)));onDeleteMany(rows);}}:undefined}/>}
   {reading&&<p className="libraryReading" role="status">{reading}</p>}
   {!reading&&problem&&<p className="libraryReading error" role="alert">{problem}</p>}
   <LibraryList busy={blocked}>

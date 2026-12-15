@@ -288,6 +288,22 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
  };
  const deleteDevice=async(r:DeviceRow)=>{if(!window.confirm(`Delete “${r.label.name}” from the HexBoard?`))return;await client!.presetCatalog(3,r.id,r.medium);if(link.device?.slot===r.id)updateIdentity({link:{...link,device:undefined}});await library.refresh([folderOf(r.id)]);setNotice(`Deleted ${r.label.name} from the HexBoard.`);};
  const deleteBrowser=async(row:LibraryPreset)=>{if(!window.confirm(`Delete “${row.preset.name}” from this browser?`))return;await removeLibraryPreset(row.id);if(link.browser===row.id)updateIdentity({link:{...link,browser:undefined}});setSelected(v=>v.filter(id=>id!==row.id));await refreshEntries();setNotice(`Deleted ${row.preset.name}.`);};
+ /** Deletes the selected HexBoard sounds; the player confirmed them by name. */
+ const deleteDevices=async(rows:DeviceRow[])=>{
+  const touched=new Set<number>();let deleted=0;
+  try{for(const r of rows){step('Deleting sounds from the HexBoard',deleted,rows.length);await client!.presetCatalog(3,r.id,r.medium);touched.add(folderOf(r.id));deleted++;}}
+  finally{
+   if(link.device&&rows.slice(0,deleted).some(r=>r.id===link.device?.slot))updateIdentity({link:{...link,device:undefined}});
+   if(touched.size)await library.refresh([...touched]);
+  }
+  setNotice(`Deleted ${deleted===1?`“${rows[0].label.name}”`:`${deleted} sounds`} from the HexBoard.`);
+ };
+ const deleteBrowserMany=async(rows:LibraryPreset[])=>{
+  const ids=rows.map(r=>r.id);
+  try{for(const [i,r] of rows.entries()){step('Deleting sounds from this browser',i,rows.length);await removeLibraryPreset(r.id);}}
+  finally{if(link.browser&&ids.includes(link.browser))updateIdentity({link:{...link,browser:undefined}});setSelected(v=>v.filter(id=>!ids.includes(id)));await refreshEntries();}
+  setNotice(`Deleted ${rows.length===1?`“${rows[0].preset.name}”`:`${rows.length} sounds`} from this browser.`);
+ };
  const importFiles=(list:File[])=>run(async()=>{
   let added=0,skipped=0,assetsOnly=0;const placed:LibraryPreset[]=[];
   for(const file of list){
@@ -367,7 +383,9 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
   if(!adopt.current&&fingerprint()!==identity.saved&&!untouched())setLeaving(way);else startStep(way);
  };
 
- const visibleBrowser=filterEntries(mine,browserFolder,browserQuery),visibleIds=visibleBrowser.map(r=>r.id),selectedRows=mine.filter(r=>selected.includes(r.id));
+ // A folder emptied by deleting or moving its sounds is gone: show them all.
+ const shownFolder=browserFolder===null||mine.some(r=>browserFolder===favoritesFilter?r.favorite:r.folder===browserFolder)?browserFolder:null;
+ const visibleBrowser=filterEntries(mine,shownFolder,browserQuery),visibleIds=visibleBrowser.map(r=>r.id),selectedRows=mine.filter(r=>selected.includes(r.id));
  const visibleFactory=filterEntries(factory,null,factoryQuery);
  const fileInput=<input ref={files} className="hiddenFileInput" type="file" multiple accept=".json" onChange={e=>{const list=[...(e.target.files??[])];e.target.value='';if(list.length)importFiles(list);}}/>;
  const status=<>{library.reading&&!open&&<p role="status" className="muted">{library.reading}</p>}{progress&&<SynthProgress progress={progress}/>}{error&&<p role="alert" className="error">{error}</p>}{!error&&notice&&!(library.reading&&!open)&&<p key={pulse?.count??0} role="status" className="muted" data-pulse={(pulse&&/^(Saved|Replaced)/.test(notice))||undefined}>{notice}</p>}</>;
@@ -421,8 +439,9 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
    <LibraryColumn title="Browser Library" subtitle="Saved in this browser" count={visibleBrowser.length}>
     {mine.length>0&&<>
     <LibrarySearch label="Search Browser Library" placeholder="Search sounds" value={browserQuery} onChange={setBrowserQuery}/>
-    <FolderChips label="Browser Library" rows={mine} folder={browserFolder} favorites onFolder={setBrowserFolder}/>
-    <LibraryBulkActions selectedCount={selectedRows.length} visibleCount={visibleIds.length} allVisibleSelected={visibleIds.length>0&&visibleIds.every(id=>selected.includes(id))} transferLabel="Copy to HexBoard" transferDisabled={!client} busy={working} onSelectVisible={on=>setSelected(v=>on?[...new Set([...v,...visibleIds])]:v.filter(id=>!visibleIds.includes(id)))} onClear={()=>setSelected([])} onTransfer={()=>run(()=>copyToHexBoard(selectedRows))} onExport={()=>run(()=>downloadPack(selectedRows.map(r=>({folder:r.folder,favorite:r.favorite,sound:r.preset})),`${label} sounds`,(done,total)=>step('Exporting sounds',done,total)))}/>
+    <FolderChips label="Browser Library" rows={mine} folder={shownFolder} favorites onFolder={setBrowserFolder}/>
+    <LibraryBulkActions selectedCount={selectedRows.length} visibleCount={visibleIds.length} allVisibleSelected={visibleIds.length>0&&visibleIds.every(id=>selected.includes(id))} transferLabel="Copy to HexBoard" transferDisabled={!client} busy={working} onSelectVisible={on=>setSelected(v=>on?[...new Set([...v,...visibleIds])]:v.filter(id=>!visibleIds.includes(id)))} onClear={()=>setSelected([])} onTransfer={()=>run(()=>copyToHexBoard(selectedRows))} onExport={()=>run(()=>downloadPack(selectedRows.map(r=>({folder:r.folder,favorite:r.favorite,sound:r.preset})),`${label} sounds`,(done,total)=>step('Exporting sounds',done,total)))}
+     deletion={{noun:'sound',plural:'sounds',library:'Browser Library',from:'this browser',names:filterEntries(selectedRows,null,'').map(r=>r.preset.name),onDelete:()=>run(()=>deleteBrowserMany(filterEntries(selectedRows,null,'')))}}/>
     </>}
     <LibraryList>
      {visibleBrowser.length===0?<LibraryEmpty>{mine.length&&browserQuery.trim()?`No sounds match “${browserQuery.trim()}”`:mine.length?'No sounds in this folder':'Use Save to Browser to keep your first sound, or start from Factory presets.'}</LibraryEmpty>:visibleBrowser.map(row=><LibraryRow key={row.id} name={row.preset.name} meta={`${folderName(row.folder)}${isPhysicalPreset(row.preset)&&row.preset.sample.enabled?' · Sample':''}`} active={row.id===link.browser} disabled={working} openVerb="Load" onOpen={()=>run(()=>loadBrowser(row))}
@@ -436,7 +455,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
       </>}/>)}
     </LibraryList>
    </LibraryColumn>
-   <DevicePresetLibrary client={client} library={library} onCopyMany={rows=>run(()=>copyDevicesToBrowser(rows))} onExportMany={rows=>run(()=>exportDevices(rows))} onUpdateAll={()=>run(updateAll)} medium={medium} onMedium={setMedium} activeSlot={link.device?.slot} busy={working} run={run} onLoad={loadDevice} onLoadFavorite={loadFavorite} onCopy={copyToBrowser} onReplace={replaceDevice} onDelete={deleteDevice} onOrganize={setOrganizingDevice} onFavorite={favoriteDevice} onUnfavorite={unfavoriteDevice}/>
+   <DevicePresetLibrary client={client} library={library} onCopyMany={rows=>run(()=>copyDevicesToBrowser(rows))} onExportMany={rows=>run(()=>exportDevices(rows))} onDeleteMany={rows=>run(()=>deleteDevices(rows))} onUpdateAll={()=>run(updateAll)} medium={medium} onMedium={setMedium} activeSlot={link.device?.slot} busy={working} run={run} onLoad={loadDevice} onLoadFavorite={loadFavorite} onCopy={copyToBrowser} onReplace={replaceDevice} onDelete={deleteDevice} onOrganize={setOrganizingDevice} onFavorite={favoriteDevice} onUnfavorite={unfavoriteDevice}/>
   </LibraryDialog>}
   {open&&picker&&<LibraryDialog title={picker==='factory'?'Factory presets':'Tables & attacks'} eyebrow={label}
    identity={libraryIdentity} columns={1} busy={working} status={feedback} overlays={overwrite}

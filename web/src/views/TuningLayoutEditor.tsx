@@ -1689,6 +1689,50 @@ export function TuningLayoutEditor({ transport, deviceHello = null }: TuningLayo
     }
   }
 
+  /** Deletes the selected tunings; the player confirmed them by name. */
+  async function deleteSelectedGeometry(space: GeometryLibrarySpace) {
+    const selected = new Set(selectedGeometryIds[space]);
+    if (space === "computer") {
+      const doomed = bundles.filter((bundle) => selected.has(bundle.objectIdHex));
+      const kept = bundles.filter((bundle) => !selected.has(bundle.objectIdHex));
+      if (doomed.length === 0) return;
+      if (kept.length === 0) {
+        setStatus("Keep at least one tuning in the library");
+        return;
+      }
+      for (const bundle of doomed) drafts.forget(bundle.objectIdHex);
+      setBundlesAndPersist(kept);
+      if (selected.has(activeBundle.objectIdHex)) {
+        setActiveBundleId(kept[0].objectIdHex);
+        selectOnlyButton(kept[0].layouts[0]?.centerButton ?? 65);
+      }
+      clearGeometrySelection(space);
+      setStatus(`Deleted ${doomed.length === 1 ? doomed[0].tuning.name : `${doomed.length} tunings`} from Browser Library`);
+      return;
+    }
+    const entries = hexboardBundles.filter((entry) => selected.has(entry.objectIdHex));
+    if (entries.length === 0) return;
+    setSyncBusy(true);
+    let deleted = 0;
+    try {
+      await geometryMaintenance(async () => {
+        for (const entry of entries) {
+          setStatus(`Deleting tuning ${deleted + 1}/${entries.length}: ${entry.name}`);
+          await client.deleteGeometryObject(ObjectType.UserTuning, entry.deviceHandle);
+          deleted += 1;
+        }
+      });
+      clearGeometrySelection(space);
+    } catch (error) {
+      setStatus(`Deleted ${deleted} of ${entries.length}. ${error instanceof Error ? error.message : "Failed to delete HexBoard tunings"}`);
+      if (deleted) await refreshHexBoardGeometryLibrary(`Deleted ${deleted} of ${entries.length} selected tunings from HexBoard`).catch(() => {});
+      return;
+    } finally {
+      setSyncBusy(false);
+    }
+    await refreshHexBoardGeometryLibrary(`Deleted ${deleted === 1 ? entries[0].name : `${deleted} tunings`} from HexBoard`);
+  }
+
   async function transferSelectedGeometry(space: GeometryLibrarySpace) {
     const selected = new Set(selectedGeometryIds[space]);
     if (space === "hexboard") {
@@ -3870,6 +3914,7 @@ export function TuningLayoutEditor({ transport, deviceHello = null }: TuningLayo
                 onClearSelection={clearGeometrySelection}
                 onBulkTransfer={(space) => void transferSelectedGeometry(space)}
                 onBulkExport={(space) => void exportSelectedGeometry(space)}
+                onBulkDelete={(space) => void deleteSelectedGeometry(space)}
                 onUpload={(bundle) => void saveBundleToHexBoard(bundle)}
                 onExport={downloadBundleFile}
                 onErase={deleteBundle}
@@ -3890,6 +3935,7 @@ export function TuningLayoutEditor({ transport, deviceHello = null }: TuningLayo
                 onClearSelection={clearGeometrySelection}
                 onBulkTransfer={(space) => void transferSelectedGeometry(space)}
                 onBulkExport={(space) => void exportSelectedGeometry(space)}
+                onBulkDelete={(space) => void deleteSelectedGeometry(space)}
                 onDownload={(entry) => void downloadHexBoardGeometryBundle(entry)}
                 onExport={(entry) => void exportHexBoardGeometryBundle(entry)}
                 onErase={(entry) => void eraseHexBoardGeometryBundle(entry)}
@@ -3982,6 +4028,7 @@ interface GeometryLibrarySpacePanelProps {
   onClearSelection: (space: GeometryLibrarySpace) => void;
   onBulkTransfer: (space: GeometryLibrarySpace) => void;
   onBulkExport: (space: GeometryLibrarySpace) => void;
+  onBulkDelete: (space: GeometryLibrarySpace) => void;
   onUpload: (bundle: TuningBundle) => void;
   onExport: (bundle: TuningBundle) => void;
   onErase: (bundle: TuningBundle) => void;
@@ -4008,6 +4055,7 @@ function GeometryLibrarySpacePanel({
   onClearSelection,
   onBulkTransfer,
   onBulkExport,
+  onBulkDelete,
   onUpload,
   onExport,
   onErase,
@@ -4049,6 +4097,15 @@ function GeometryLibrarySpacePanel({
         onClear={() => onClearSelection(space)}
         onTransfer={() => onBulkTransfer(space)}
         onExport={() => onBulkExport(space)}
+        deletion={{
+          noun: "tuning",
+          plural: "tunings",
+          library: title,
+          from: "this browser",
+          names: bundles.filter((bundle) => selectedIdSet.has(bundle.objectIdHex)).map((bundle) => bundle.tuning.name),
+          blocked: validSelectedIds.length < bundles.length ? undefined : bundles.length === 1 ? "The library keeps at least one tuning." : "The library keeps at least one tuning. Leave one unselected to delete the rest.",
+          onDelete: () => onBulkDelete(space)
+        }}
       />
 
       <LibraryList>
@@ -4110,6 +4167,7 @@ interface HexBoardGeometryLibraryPanelProps {
   onClearSelection: (space: GeometryLibrarySpace) => void;
   onBulkTransfer: (space: GeometryLibrarySpace) => void;
   onBulkExport: (space: GeometryLibrarySpace) => void;
+  onBulkDelete: (space: GeometryLibrarySpace) => void;
   onDownload: (entry: HexBoardGeometryBundleEntry) => void;
   onExport: (entry: HexBoardGeometryBundleEntry) => void;
   onErase: (entry: HexBoardGeometryBundleEntry) => void;
@@ -4133,6 +4191,7 @@ function HexBoardGeometryLibraryPanel({
   onClearSelection,
   onBulkTransfer,
   onBulkExport,
+  onBulkDelete,
   onDownload,
   onExport,
   onErase,
@@ -4193,6 +4252,14 @@ function HexBoardGeometryLibraryPanel({
         onClear={() => onClearSelection("hexboard")}
         onTransfer={() => onBulkTransfer("hexboard")}
         onExport={() => onBulkExport("hexboard")}
+        deletion={{
+          noun: "tuning",
+          plural: "tunings",
+          library: "HexBoard Library",
+          from: "your HexBoard",
+          names: entries.filter((entry) => selectedIdSet.has(entry.objectIdHex)).map((entry) => entry.name),
+          onDelete: () => onBulkDelete("hexboard")
+        }}
       />
 
       <LibraryList>

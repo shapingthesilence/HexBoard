@@ -161,6 +161,8 @@ p.libraryEmpty { margin: 0; }
 .unsavedMark { color: var(--accent); font-size: .9rem; font-weight: 800; letter-spacing: 0; }
 .overwriteDialog { max-width: 440px; }
 .overwriteDialogActions { justify-content: flex-end; gap: 8px; }
+.deleteSelectedNames { margin: 0; padding: 8px 12px 8px 28px; max-height: 12rem; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm, 4px); font-size: .86rem; }
+.deleteSelectedNames li { overflow-wrap: anywhere; }
 .libraryReading.error { color: var(--danger); }
 .libraryDialog[data-dropping] { outline: 2px dashed var(--brand); outline-offset: -8px; }
 
