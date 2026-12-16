@@ -73,7 +73,7 @@ export class PreviewBoard implements MidiTransport {
     if (command === "velocity status") return `velocity,status,profile=1,manual_saved=${this.saved ? 1 : 0},manual_status=idle`;
     if (words[0] === "velocity" && ["save", "load"].includes(words[1])) { this.saved = true; return `velocity,${words[1]},ok`; }
     // Every other change to the board's settings leaves them unsaved.
-    if (words[0] === "velocity" && !["status", "pressure_trace"].includes(words[1])) this.saved = false;
+    if (words[0] === "velocity" && !["status", "pressure_trace", "use"].includes(words[1])) this.saved = false;
     if (words[0] === "velocity" && words[1] === "pressure_config") {
       this.pressure = [["off", "full", "damper"].indexOf(words[2]), ...words.slice(3).map(Number)];
       return "velocity,pressure_config";

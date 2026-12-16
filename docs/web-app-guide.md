@@ -19,6 +19,7 @@ Threshold Strike). Each engine keeps its own thresholds and pressure, and a save
 profile keeps both, so switching engines (here, on the device or by loading a
 sound) brings back that engine's settings; the velocity curves stay as they are.
 A sound chooses only its engine: your calibration for that engine plays.
+Switching engines changes no setting, so saved settings stay saved.
 **Suggested settings** asks, then returns the current engine to a fresh board's
 settings (board B's calibration from December 15): Threshold Strike's include
 both velocity curves, Fixed Velocity's its level. The other engine's stay.
