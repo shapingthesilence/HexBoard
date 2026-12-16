@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "528ebcf",
+ "firmware": "06ff2a2-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -1482,7 +1482,8 @@
     "Calibrate keys": "Measures every key at rest and fully pressed, so all of them respond alike.",
     "Save settings now": "Writes your settings at once, instead of a few seconds after the last change.",
     "Scanner diagnostics": "Timing of the key scanner, for checking the board.",
-    "Firmware": "The version on the board. Choosing it gets the board ready for an update from your computer: it shows what to do, then restarts as a USB drive to copy the update file onto."
+    "Firmware": "The version on the board. Choosing it gets the board ready for an update from your computer: it shows what to do, then restarts as a USB drive to copy the update file onto.",
+    "Serial no.": "This board's own number. It never changes, and firmware updates keep it."
    }
   },
   {
@@ -2459,8 +2460,12 @@
     },
     {
      "label": "Firmware",
-     "value": "1.0.0",
+     "value": "1.0.1",
      "kind": "switch"
+    },
+    {
+     "label": "Serial no.",
+     "value": "7BFC-EF25"
     }
    ],
    "kind": "page"
