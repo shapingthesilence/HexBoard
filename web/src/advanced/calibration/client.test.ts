@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import { CalibrationClient } from "./client.ts";
 import { decodePresetSyncFrame, encodeDefaultPresetSyncFrame, encodeU14 } from "../../protocol/index.ts";
 import type { MidiMessageListener, MidiTransport } from "../../midi/types.ts";
-import { defaultConfig, parseConfig, respacePoints, validPoints, curveVelocity, movePoint } from "./model.ts";
+import { EACH_SOUND, defaultConfig, parseConfig, respacePoints, validPoints, curveVelocity, movePoint } from "./model.ts";
 import { parseVelocity } from "./live-velocity.mjs";
 import { CaptureParser } from "./protocol.mjs";
+import { PreviewBoard } from "./previewBoard.ts";
 
 class Board implements MidiTransport {
   label = "test";
@@ -67,8 +68,8 @@ describe("Calibration SysEx client", () => {
 });
 const configLines = () => {
   const c = defaultConfig();
-  return ["tr,c,7864,45874,3277", "tr,p,1288889,58000,2,0,1,127,4", "tr,cap,curve_speed,engines,pressure_watch,pressure_ends,pressure_curve",
-    `tr,engine,${c.engine.join(",")}`, `tr,pressure,${c.pressure.join(",")}`, `tr,pressure_curve,${c.pressureCurve.join(",")}`,
+  return ["tr,c,7864,45874,3277", "tr,p,1288889,58000,2,0,1,127,4", "tr,cap,curve_speed,curve_dense,engine_settings,pressure_dense,engines,pressure_watch,pressure_ends,pressure_curve",
+    `tr,engine,${c.engine.join(",")}`, `tr,pressure,${c.pressure.join(",")}`, `tr,pressure_curve,${c.pressurePlayed.length}`, ...c.pressurePlayed.map((p, i) => `tr,pxy,${i},${p.input},${p.output}`),
     ...["on", "off"].flatMap(kind => [`tr,curve,${kind},4`, ...[10000, 50000, 200000, 1000000].map((us, i) => `tr,xy,${kind},${i},${us},${1 + i * 42}`)]), "tr,config_end"];
 };
 describe("Calibration records and curves", () => {
@@ -78,6 +79,19 @@ describe("Calibration records and curves", () => {
     expect(validPoints(respacePoints(c.curves.on, 8))).toBe(true);
     expect(() => parseConfig(configLines().slice(0, -1))).toThrow("incomplete");
     expect(() => parseConfig(configLines().filter(line => !line.startsWith("tr,xy,on,2")))).toThrow("invalid velocity curve");
+  });
+  it("reads who chooses the engine, which profiles and suggested settings leave alone", async () => {
+    const client = new CalibrationClient(new PreviewBoard()); await client.open();
+    let c = await client.config();
+    expect([c.engineChoice, c.soundEngine, c.engine[0]]).toEqual([EACH_SOUND, 0, 0]);
+    await client.command("velocity use fixed"); c = await client.config();
+    expect([c.engineChoice, c.soundEngine, c.engine[0], c.thresholds[1]]).toEqual([4, 0, 4, 1758]);
+    await client.command("velocity defaults threshold"); c = await client.config();
+    expect(c.engine[0]).toBe(4);
+    await client.command("velocity use sound"); c = await client.config();
+    expect([c.engineChoice, c.engine[0], c.thresholds[1]]).toEqual([EACH_SOUND, 0, 45875]);
+    expect(parseConfig(configLines()).engineChoice).toBe(EACH_SOUND); // Firmware before the choice: each sound's.
+    await client.close();
   });
   it("validates capture continuity across SysEx pages and rejects missing samples", () => {
     const parser = new CaptureParser();

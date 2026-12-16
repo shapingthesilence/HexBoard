@@ -12,15 +12,77 @@ instruction, sweep keys firmly, then release and finish. Check coverage before
 Only calibrated keys play or generate lesson input. Saved measurements load at
 restart; starting a sweep replaces current RAM measurements.
 
-Continue to **Velocity**, choose a model, adjust its controls, and play while
-comparing live velocities. Valid edits automatically apply to RAM after about
-400 ms without another change. Held keys defer updates until release; the status
-shows pending and acknowledged settings. Threshold Strike supports guided soft-to-hard strikes
-and independently editable attack/release curves. **Pressure** sets comfortable
-travel endpoints and a response curve, also applied automatically. **Save applied
-settings** writes one of eight response profiles after pending edits are acknowledged.
-Hall saves are separate. Release keys before saving; explicit saves briefly pause
-scanning. Invalid edits keep the last valid RAM settings until corrected.
+Continue to **Velocity**. Its Velocity menu says who chooses the engine:
+**From sound** (the default) plays the engine each sound was saved with, and
+**Threshold Strike** or **Fixed Velocity** plays that one for every sound (sounds
+saved with the retired Expressive Strike, Distance Window or Peak Gesture name
+Threshold Strike). The board keeps the choice with your other preferences, and
+the settings below it are those of the engine that plays. To calibrate the
+engine your sound doesn't use, choose it, then choose **From sound** again.
+Each engine keeps its own thresholds and pressure, and a saved profile keeps
+both, so switching engines brings back that engine's settings; the velocity
+curves stay as they are. A sound chooses only its engine: your calibration for
+that engine plays. Loading a profile never changes the engine, and switching
+engines changes no setting, so saved settings stay saved.
+**Suggested settings** asks, then returns the engine that plays to a fresh board's
+settings (board B's calibration from December 15): Threshold Strike's include
+both velocity curves, Fixed Velocity's its level. The other engine's stay.
+The thresholds sit on a picture of the key's travel, top of the key at the left
+(the first millimetre when they are all shallow, as Fixed Velocity's are): drag a
+marker or click its depth to type one. The bright line is the monitored key's
+depth now. Valid edits automatically apply to RAM after about 400 ms without
+another change. Held keys defer updates until release; the status shows pending
+and acknowledged settings. Threshold Strike supports guided soft-to-hard strikes
+and independently editable attack/release curves. Guided strikes replace the
+attack curve only when every level is finished; **Cancel** keeps the curve you had.
+
+The **Velocity curve** maps a strike's average speed between two thresholds to its
+velocity. Its speed axis is logarithmic: each step across doubles the speed, so
+soft and hard strikes get equal room, and moving a threshold slides strikes along
+the curve instead of bending it. Stretches between points are straight on this
+axis; drag the diamond on a stretch across its line to bend it as the synth
+curves bend (Shift for finer), double-click it (or **Straighten**) to make it
+straight again. The diamond sits on the curve as far from one end as from the
+other, and stays under the pointer while dragged. The board
+plays the drawn curve as up to 32 short straight pieces, within about half a
+velocity step. Drag a point; double-click empty space to add one (up to eight) and
+a point to remove it (at least four). Arrow keys move the focused point by 5% of
+its speed or 4 velocity steps (Shift: 1% and 1), or a focused diamond's bend.
+**Even spacing** keeps the end points and spreads the rest evenly by ratio,
+unbent. The selected point's velocity and speed can be typed; a speed may be typed
+in mm/s or as a time such as `12 ms`, read across the current thresholds. **Use
+last strike** moves the selected point to the latest strike's speed. Recent
+strikes show as dots (gold for attacks, violet for releases); the latest has a
+dashed line, and a ring where the current edits would put it. The axis fits the
+points and recent strikes and holds still while a point is dragged. A curve set
+before curves were drawn this way (or by guided calibration) plays slightly
+differently from its line; a dashed line shows what the board plays, and **Play as
+drawn** sends the drawn one.
+
+**Pressure** follows the Velocity step's layout. **Play** shows the monitored
+key's pressure, depth and how far it is into the pressure range, with its last
+few seconds as a line. **Range** chooses **Off**, **Full travel** (pressure from
+the top of the key, full at **Full** or at the key's firmest press if that comes
+first) or **Damper zone** (pressure from **Start**, below where notes play). The
+depths sit on the same travel picture as the thresholds, with the note depth as a
+faint mark; drag a marker, click its value to type one, or set it to the monitored
+key's depth. In Damper zone each key is full at its own firm press from Hall
+setup; **Full at** lowers that share. **Pressure curve** shapes what a key sends
+across its range, in the same editor as the velocity curve: points and diamonds,
+added, removed, bent and nudged the same way, played by the board as up to 32
+straight pieces. It always runs from none at the start of the range to full at
+its end, so those two points stay put; up to six more go between. The axis names
+where the range starts and ends on the key. Type a point's place in the range or
+the pressure it sends, move it to the monitored key's place, or choose
+**Linear**, **Soft start** or **Fast start**. Each engine keeps its own pressure
+curve. The upright line and dot are the monitored key now.
+
+**Save settings** writes one of eight response profiles after pending edits are
+acknowledged. The board starts with profile 1, so the header and the Save panel
+say when the board plays edits that are not saved, or are saved only to another
+profile, and a restart would bring back profile 1. Hall saves are separate.
+Release keys before saving; explicit saves briefly pause scanning. Invalid edits
+keep the last valid RAM settings until corrected.
 
 **Diagnostics** retains live Hall, velocity and pressure readings, scanner
 timing/fault telemetry and LED baseline/recovery checks. Recorded strikes,
@@ -45,7 +107,7 @@ Original HexBoard command navigation remains unchanged; command slots are fixed.
 Stop in Learn. For an abandoned Advanced lesson, use Web stop in Main Bring-up,
 Serial `web stop`, or restart. Connected identity selects synth controls.
 
-The Advanced **Physical Strings** editor appears only while an Advanced main
+The Advanced **SkyBow** editor appears only while an Advanced main
 board is connected. Leave Calibration, open Synth Editor and choose **Start
 synth**. Playback shows stopped, starting or running status. **Retry synth
 connection** recovers interrupted synth communication.
@@ -54,7 +116,7 @@ The compact **Poly / Mono / Legato** selector sits beside Arp. Its chevron opens
 note priority, glide time/timing, and legato velocity options. Mono retriggers the
 attack; Legato preserves the vibrating string and envelopes while keys overlap.
 Releasing the selected key returns to another held key. These modes affect the
-onboard Physical Strings engine; outgoing MIDI stays polyphonic. Mono has its
+onboard SkyBow engine; outgoing MIDI stays polyphonic. Mono has its
 own one-string DSP allowance. Reduce processing before returning to Poly if its
 eight-voice budget would be exceeded.
 
@@ -99,7 +161,7 @@ the top quarter of Drive lowers the ceiling. Level compensation is not drawn.
 and Wood–Metal Color, Intensity blends the EQ, and Focus sharpens its bands. Try Wooden Cabinet, Glass Chamber,
 Pinned Piano and Drifting Wire.
 
-The Advanced Wavetable Attack dropdown includes six CC0 impact recordings and
+The Advanced LunaWave Attack dropdown includes six CC0 impact recordings and
 three generated textures, plus Click, Tonal pop and Air puff. Import audio or
 Edit attack opens the shared sample editor for trimming, normalization and
 fades; drop an audio file on it or choose one. Clips are 32 kHz and at most
@@ -123,9 +185,9 @@ to use another (`7.5`, `1 st`, `2k`, `300 ms`, `-6 dB`, `3/2`). The knob moves t
 the nearest value it can show, so cents offsets land within a tenth of a cent.
 While a source is armed, typing sets that route's depth: percent of the range,
 or cents swing on pitch knobs (Offset, Fine, Detune and partial offsets). The
-chips under a Wavetable pitch knob, its right-click source list and a route's
+chips under a LunaWave pitch knob, its right-click source list and a route's
 Depth box read in the same pitch units instead of percent. The sticky toolbar
-keeps sources visible in Physical Strings and Wavetable. Click a source to arm
+keeps sources visible in SkyBow and LunaWave. Click a source to arm
 it: available destinations glow faintly in its color, and unavailable or
 full-route targets do not glow. Drag a destination knob for signed modulation
 depth, then release to return to editing values. Double-click (or Shift-click)
@@ -151,7 +213,7 @@ to type, or use the chevrons beside it for one step (Shift for ten). With a chip
 focused, arrow keys adjust depth and Delete removes it.
 A knob with several modulations shows one chip at a time and a colored dot for
 each source above it: click a dot to choose which modulation the chip edits. A
-route you have just added is the one shown. In Wavetable the source at the top
+route you have just added is the one shown. In LunaWave the source at the top
 of that popup is a menu: pick another source to hand it the connection with its
 depth and modifiers. **Curve** reads the source through one of the sound's
 four curves instead of linearly (the pen draws that curve; a chip shows ∿ and
@@ -168,12 +230,12 @@ way, the positive way only or the negative way only. The Expression meters
 show which way is positive. The choice applies to everything that tilt is
 routed to in the sound, including FX.
 
-Physical Strings shares a DSP budget across Velocity, Pressure, Release, tilt,
+SkyBow shares a DSP budget across Velocity, Pressure, Release, tilt,
 Env, LFO, Joystick, Expression, sample loops and sound/FX processing.
 Each target permits four sources, with 32 connections total. The small budget
 bar previews proposed additions. It fills along a fixed gradient: the engine's
 own colour for most of the bar, warming (toward the Strike handle's orange in
-Physical Strings, toward pink in Wavetable) and reaching red only at the very
+SkyBow, toward pink in LunaWave) and reaching red only at the very
 end, so a colour always marks the same share of the budget. It flashes with the status line when a change is refused; that notice clears after a few seconds, or sooner once the budget comes back down. Reduce processing or remove an assignment when
 it is full. Its estimate describes render work; Test DSP budget measures the
 complete patch on the board while muted.
@@ -197,7 +259,9 @@ across both engines. Folding Modulation ends source assignment and keeps
 Undo, Redo and the DSP meter available. The Velocity menu describes each engine; Threshold Strike,
 marked Default, is the fresh-session default. When the board waits to be
 started, **Start synth** pulses. Advanced synth sounds recall
-their saved velocity engine and arpeggiator. Pressure Bow uses Fixed Velocity. Changing detector
+their saved velocity engine and arpeggiator. The Performance row's Velocity menu
+is the sound's engine, saved with it; it plays unless Calibration's Velocity menu
+chose one engine for every sound. Pressure Bow uses Fixed Velocity. Changing detector
 still requires released keys and uses its remembered thresholds. Calibration
 keeps its separate explicit save workflow; full-travel pressure reaches 100%
 at each calibrated firm endpoint.
@@ -206,7 +270,7 @@ Click **Arp** to enable it, and the adjacent direction/rate control to edit it.
 **Play** chooses direction, division, range, gate and swing. **Pattern** edits
 up to 32 steps with rests, ties, accents, chance, repeats and Euclidean rhythm
 fills. **Behavior** selects source-key or fixed expression, MIDI/synth routing,
-internal or USB MIDI clock, and tempo sync. **Sync LFO rate** uses the Performance BPM and division for the active synth, including both Wavetable LFOs. Hold keeps
+internal or USB MIDI clock, and tempo sync. **Sync LFO rate** uses the Performance BPM and division for the active synth, including both LunaWave LFOs. Hold keeps
 the released chord; Clear held notes forgets it. The next chord replaces a held
 chord after all previous keys have been released. Settings apply immediately;
 Escape/Done closes the popup. Arrow keys move between tabs and steps.
@@ -223,9 +287,9 @@ A gain sits on each side of the FX rack card, from silence through 0 dB to
 how hard each voice drives the rack. Drag a source to Input gain, or right-click it to assign one. LFO and a Pressure-driven Mod Spring can give each voice a different input level. Other available sources include tilt, joystick and expression. **Output gain**, below the card, follows the
 last effect and is followed only by the linked output limiter, so turning a
 sound down there never changes how hard its effects are driven; it is a plain
-setting and cannot be modulated. Physical Strings keeps its own
+setting and cannot be modulated. SkyBow keeps its own
 **Level** as the level of each note going into the rack, where it can be
-modulated per note; Wavetable's Amp section no longer shows one, since Input
+modulated per note; LunaWave's Amp section no longer shows one, since Input
 gain does the same job (a sound that stored a Level or routes onto it still
 plays with them). The volume rocker
 changes the DAC's analog level for headphones and
@@ -828,8 +892,29 @@ a new sound without asking, unless another sound in the folder already has
 that name. Sound files can also be dropped
 anywhere on the open Advanced sound library to import them. Choose
 **New folder…** in the Folder field of the tuning and Classic sound editors to
-create a browser folder for the open item; use `/` for subfolders. Advanced
-engines take a typed folder name. The bar stays at the top while you scroll.
+create a browser folder for the open item; use `/` for subfolders. In the
+Advanced engines, click **Folder** to list every folder, with the current one
+first and ticked. Click one, or type: folders that match move to the top, and
+a name no folder has yet is offered as a new one. Escape, or leaving the field
+empty, keeps the current folder. **Rename / Move** in every library chooses
+folders the same way. The bar stays at the top while you scroll.
+
+In SkyBow and LunaWave, the **up** and **down** arrows beside **Library** open
+the previous or next sound without opening the library, and the **shuffle**
+button opens another of your saved sounds at random, playing each once before
+any repeats. They move through the library the open sound came from (HexBoard,
+browser or factory presets; hover to see which), in the order it lists them.
+Press an arrow several times quickly to skip ahead. If the open sound has
+changes that are not saved, Sync asks before dropping them. The first press
+after connecting reads the HexBoard's library, which takes a few seconds.
+
+Every sound and tuning library has selection boxes. **Select shown** ticks
+what the current folder and search show; tick or untick rows to adjust. With
+something selected, copy it to the other library, export it as one file, or
+choose **Delete selected**. Sync then names what will be deleted and where
+from, and deletes only when you confirm; Enter or Escape keeps everything. In
+SkyBow and LunaWave, a folder that loses its last sound disappears and the
+library shows **All**. The Browser tuning library keeps at least one tuning.
 
 `Library` opens the tuning library over the editor. Choose a tuning to close
 the library and edit it, or use the **×** button at the top right or Escape to
@@ -932,7 +1017,8 @@ actions also require confirmation.
 
 Selection boxes provide the same batch workflow as the synth preset library.
 Select the tunings shown by the current folder filter, then copy them together
-to the other library or export them as one tuning-library file. `Import
+to the other library, export them as one tuning-library file, or delete them
+after one confirmation that lists them. `Import
 files` accepts several individual tuning files and bulk tuning-library files in
 one selection. A single warning summarizes any destination tunings that a batch
 copy or import will replace.
@@ -987,7 +1073,7 @@ with up to 32 presets in each folder. A save, move or batch copy that would
 exceed a limit is stopped before anything is sent, and the status line names
 the full folder or limit. A batch copy that would not fit copies nothing.
 
-The editor uses the same violet Wavetable look as the Advanced editor. Playback
+The editor uses the same violet Wavetable look as the Advanced LunaWave editor. Playback
 sits on top; `Arpeggiator rate`, `Arpeggiator direction`, `Note length` and
 `Tempo` appear only in the two arp modes, and `Portamento` only in the two mono
 modes. Below it are the **Oscillator**, **Volume envelope** and **Drive**
@@ -1139,7 +1225,7 @@ clears every one of them at once (one Undo brings them back).
 Both sources can shape voice level before the voices are mixed. Source settings
 and assignments save with the sound. Their meters show a labeled last-key
 preview; the instrument generates modulation independently for every note.
-Envelope and LFO share Physical Strings’ DSP budget with the other sources and
+Envelope and LFO share SkyBow’s DSP budget with the other sources and
 sound processing. At capacity, existing routes remain editable; remove an assignment to make room
 for another destination.
 
@@ -1197,9 +1283,9 @@ endpoint. Run Hall setup with untouched rest followed by a firm sweep and save
 Hall calibration after the update. Legacy Hall data lacks raw endpoints; missing
 or insufficient spans produce a readiness warning and zero damper output.
 
-In Pressure, choose Damper zone, set its shared nominal start, and adjust
-**Firm endpoint scale**. At 100%, saturation is each key's captured firm press;
-a smaller scale reaches full output earlier. The raw range shown is above rest.
+In Pressure, choose Damper zone, set its shared nominal Start, and adjust
+**Full at**. At 100%, saturation is each key's captured firm press; a smaller
+share reaches full output earlier.
 The response curve adjusts feel after normalization. Full Travel is normalized to each key’s captured maximum pressed distance; its depth cap can make pressure saturate earlier. Missing maximum calibration gives zero full-travel output. Older response profiles reset damper saturation
 to 100% during migration, while retaining their supported settings and curves.
 Save explicitly to retain edits; no endpoint learning or flash writes occur
@@ -1216,11 +1302,11 @@ handles remain draggable.
 
 ## Advanced synths and preset voice tests
 
-Choose Physical Strings or Wavetable in Synth. Both have Env 1, Env 2,
+Choose SkyBow or LunaWave in Synth. Both have Env 1, Env 2,
 LFO 1 and LFO 2 in the modulation toolbar and a side FX rack on desktop.
 The DSP budget governs modulation assignments.
 
-Use **Test voice limit** after finishing a patch and its effects. Playback is muted while the device finds the largest passing count within the 99% render budget, including two release-tail slots. The result saves with the preset. Any edit returns to eight voices until you test again. Physical Strings currently stops at eight because of its allocation ceiling. **Cancel voice test** stops the measurement.
+Use **Test voice limit** after finishing a patch and its effects. Playback is muted while the device finds the largest passing count within the 99% render budget, including two release-tail slots. The result saves with the preset. Any edit returns to eight voices until you test again. SkyBow currently stops at eight because of its allocation ceiling. **Cancel voice test** stops the measurement.
 
 Every engine editor shares one frame: Undo and Redo, the modulation sources (Velocity, Pressure, Release, X tilt, Y tilt, Env 1–2, LFO 1–2, Joystick, Expression and Mod Spring), with the budget on the row beneath, then one header row: the engine's name, a single status line (a dot shows whether it is playing), the output meter, the audio storage choice, **Start synth** / **Stop synth** and **Load sound**. A source shows how many controls it modulates once it has any. Tilt meters read in degrees.
 
@@ -1231,12 +1317,12 @@ to choose the input, which side of rest it may reach, and its **Return**,
 **Weight** and **Bounce**; the picture shows its answer to a standard gesture
 and a meter beside it follows the displayed note. Those settings belong to the
 sound. Assign it like any other source. Pressure can drive Input gain per voice. Rock and Shake drive the shared effects. It replaces
-Physical Strings' Pitch Spring panel: Physical Strings now has a **Pitch** knob
+SkyBow's Pitch Spring panel: SkyBow now has a **Pitch** knob
 in String response (±200 cents) that every source can move, so Mod Spring on
 Pitch is the old pitch spring and the LFO on Pitch is vibrato. Sounds that
 used the Pitch Spring open with that route already made.
 
-In Wavetable, **Frame spread** now sits with the other Unison controls.
+In LunaWave, **Frame spread** now sits with the other Unison controls.
 
 Connection starts the selected synth. Choosing another engine tab loads that
 engine's draft onto the HexBoard and starts playback. Each engine keeps its
@@ -1254,7 +1340,7 @@ tempo**; synced, its Rate knob steps through note divisions (1/4 to 1/128)
 instead of hertz. It is the same setting as **Sync LFO rate** under
 Performance, applies to every LFO in the sound and is saved with it.
 
-In Wavetable, the pencil on the resonator picture opens the saved custom
+In LunaWave, the pencil on the resonator picture opens the saved custom
 partials; **Bell** and **Wood** there copy those partials in as a starting
 point. Its **Pitch movement** menu is beside Air, and the knob that moves the partials is **Pitch**. The signal flow has an on/off switch
 on each stage, and on Osc 2, Attack & noise and Sub for comparing a sound with
@@ -1274,7 +1360,7 @@ export JSON. Save current as new preserves a separate sound; Update
 selected sound explicitly replaces its settings. Active sample excitation is
 stored with the preset, while dormant imports are discarded on a sound switch.
 
-HexBoard groups sounds by engine and folder: 32 folders of up to 32 presets for each of Physical Strings and Wavetable (2,048 presets per medium, subject to free storage bytes). SD is preferred
+HexBoard groups sounds by engine and folder: 32 folders of up to 32 presets for each of SkyBow and LunaWave (2,048 presets per medium, subject to free storage bytes). SD is preferred
 when available, with internal flash fallback; the storage selector can choose
 either library. Load leaves the library open for auditioning. The last audition is
 read into the editor when closing, so browsing does not repeatedly download PCM. Names appear from top to bottom in small batches while a folder loads; rows keep their saved order.
@@ -1285,7 +1371,7 @@ side rack.
 
 ### Advanced sampler experiment
 
-A device advertising Sampler support adds **Sampler** to the Advanced engine
+A device advertising Sampler support adds **EmberTape**, its sampler, to the Advanced engine
 selector. After connecting, **Playing on HexBoard** shows the active sampler
 sound. Turn a knob to hear changes immediately on the board. Piano sounds
 show a **Piano mix** with independent **Room** and **Sympathetic resonance**
@@ -1370,9 +1456,9 @@ modulation. Drag its point across for cutoff and up or down for resonance; the
 magnifier at its lower right opens a larger graph with the same controls. The
 limiter remains last.
 
-Physical Strings and Wavetable share the FX rack: Distortion, Reverb, Volume
-Steps, Chorus, Filter, Ensemble, EQ and Bitcrusher. Wavetable's signal flow shows the rack
-as its own stage with its share of the DSP budget. Wavetable places it after the voice mix; the clean sub
+SkyBow and LunaWave share the FX rack: Distortion, Reverb, Volume
+Steps, Chorus, Filter, Ensemble, EQ and Bitcrusher. LunaWave's signal flow shows the rack
+as its own stage with its share of the DSP budget. LunaWave places it after the voice mix; the clean sub
 joins afterward and stays dry. Rack settings save with the wavetable preset.
 Sampler Room uses the same stereo-reverb network, with Decay in milliseconds,
 Tone and Width controls. Browser audition follows the same delay network.
@@ -1381,7 +1467,7 @@ Click a selected modulation source again to deselect it in every engine.
 Shift-click locks assignment until another click or Escape; source settings
 remain available through their separate caret buttons.
 
-In Physical Strings or Wavetable, select X/Y tilt, Joystick, Expression or LFO 1 in the
+In SkyBow or LunaWave, select X/Y tilt, Joystick, Expression or LFO 1 in the
 source toolbar and drag an FX knob to set signed modulation depth. Release
 returns to editing values. Available FX knobs glow while a global source is selected. FX use a shared LFO clock even
 when individual notes restart their own LFO. Per-note sources cannot control the
@@ -1392,7 +1478,7 @@ In any synth with an FX rack, click a source label below an effect knob and
 choose **Remove**. You can also focus the label and press **Delete** or
 **Backspace**. Removing a route frees its capacity.
 
-FX assignments share the Physical Strings DSP/connection budget and save with the
+FX assignments share the SkyBow DSP/connection budget and save with the
 patch. Removing an effect clears all routes to that effect. Expression pedal input
 uses slower noise filtering appropriate to foot control; configure type and
 travel under the device's **Settings → Pedal setup**.

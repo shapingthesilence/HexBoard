@@ -6,6 +6,7 @@ import type {SynthProgress as Progress} from './progress.ts';
 import {editorDraft, engineDraftKey, wavetableDraft} from './editorDraft.ts';
 import {PhysicalSynthClient} from './client.ts';
 import {engineNames} from './SynthShell.tsx';
+import {offeredVelocityEngine} from './schema.ts';
 import {publishPerformanceState,validatePerformance} from './performanceSchema.ts';
 import {publishJi} from './dynamicJi.ts';
 import {storedJi} from './jiSettings.mjs';
@@ -38,7 +39,7 @@ async function playDraft(client:PhysicalSynthClient, engine:Engine) {
     let saved:Pick<SoundPreset,'performance'|'velocityEngine'|'dynamicJi'>|undefined;
     try{
       const text=localStorage.getItem(`${engineDraftKey(engine)}.performance`);
-      if(text){const {config,velocityEngine,dynamicJi}=JSON.parse(text);saved={performance:validatePerformance(config),velocityEngine,dynamicJi:storedJi(dynamicJi)};}
+      if(text){const {config,velocityEngine,dynamicJi}=JSON.parse(text);saved={performance:validatePerformance(config),velocityEngine:velocityEngine===undefined?undefined:offeredVelocityEngine(velocityEngine),dynamicJi:storedJi(dynamicJi)};}
     }catch{/* An old or inaccessible draft falls back to the preset settings. */}
     await client.recallPerformance({...sound,...saved});
   }

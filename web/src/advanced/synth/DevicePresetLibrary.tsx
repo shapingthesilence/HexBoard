@@ -10,7 +10,7 @@ const occupied=(mask:number)=>{let n=0;for(let m=mask>>>0;m;m&=m-1)n++;return n;
 export type DeviceMedium=0|1|2;
 export const deviceFolderLimit=32,devicePresetsPerFolder=32;
 export interface DeviceRow {id:number;label:DevicePresetLabel;medium:1|2}
-const engineLabel=(engine:number)=>engine===7?'Wavetable':'Physical Strings';
+const engineLabel=(engine:number)=>engine===7?'LunaWave':'SkyBow';
 /** Every HexBoard library holds up to 32 folders of 32 items; explain a save that would exceed either limit. */
 export function deviceFolderProblem(folders:DevicePresetFolder[],path:string){
  const used=folders.filter(f=>f.mask),target=used.find(f=>f.name===path);
@@ -22,10 +22,15 @@ export function deviceFolderProblem(folders:DevicePresetFolder[],path:string){
 interface DeviceCatalog {medium:1|2;folders:DevicePresetFolder[];rows:DeviceRow[];unread:number[]}
 // One read per engine and storage choice per page visit; later changes re-read only their folders.
 const catalogs=new Map<string,DeviceCatalog>();
+// Folders that changed while the library was closed, read again when it is next needed.
+const stale=new Map<string,Set<number>>();
+/** The order the HexBoard Library lists sounds in. */
+export const deviceOrder=(a:DeviceRow,b:DeviceRow)=>a.label.folder.localeCompare(b.label.folder)||a.label.name.localeCompare(b.label.name,undefined,{numeric:true});
 
 /** The HexBoard catalog for one engine, read in full so every folder can be browsed at once.
- * Reading pauses the synth (storage is maintenance work), so it stops once and restarts after. */
-export function useDeviceLibrary(client:PhysicalSynthClient|undefined,engine:number,medium:DeviceMedium){
+ * Reading pauses the synth (storage is maintenance work), so it stops once and restarts after.
+ * It is read when the library opens, or by the first `read` while it is closed. */
+export function useDeviceLibrary(client:PhysicalSynthClient|undefined,engine:number,medium:DeviceMedium,open:boolean){
  const key=`${engine}:${medium}`;
  const [catalog,setCatalog]=useState<DeviceCatalog|undefined>(()=>catalogs.get(key)),[favorites,setFavorites]=useState<DeviceFavorite[]>([]),[reading,setReading]=useState(''),[problem,setProblem]=useState('');
  const live=useRef(true);useEffect(()=>{live.current=true;return()=>{live.current=false;};},[]);
@@ -38,8 +43,8 @@ export function useDeviceLibrary(client:PhysicalSynthClient|undefined,engine:num
  /** Read the directory, then the given folders (every occupied one when omitted).
   * A folder that cannot be read is noted and the rest are still read: one bad
   * folder must not leave every other folder looking empty. */
- const refresh=async(only?:number[],force=true)=>{
-  if(!client){catalogs.delete(key);return;} // Changed while closed: read again on the next visit.
+ const readNow=async(only?:number[],force=true)=>{
+  if(!client){catalogs.delete(key);return;}
   if(live.current)setProblem('');
   await paused(async()=>{
    if(live.current)setReading('Reading HexBoard folders…');
@@ -52,6 +57,7 @@ export function useDeviceLibrary(client:PhysicalSynthClient|undefined,engine:num
    const wanted=(only??folders.filter(f=>f.mask).map(f=>f.index)).filter(i=>folders[i]?.mask);
    // Nothing could be read and nothing is listed: the storage itself is unavailable.
    if(failure&&!wanted.length)throw failure;
+   if(only)for(const index of only)stale.get(key)?.delete(index);else stale.delete(key);
    const previous=catalogs.get(key),shown=():1|2=>actual??(medium===1?1:previous?.medium??2);
    const keep=only&&previous&&(actual===undefined||previous.medium===actual);
    let rows=keep?previous.rows.filter(r=>!only.includes(Math.floor(r.id/32)%32)):[];
@@ -72,23 +78,38 @@ export function useDeviceLibrary(client:PhysicalSynthClient|undefined,engine:num
   });
   if(live.current)setFavorites(await client.presetFavorites());
  };
+ const refresh=async(only?:number[],force=true)=>{
+  if(open||!client)return readNow(only,force);
+  // Changed while closed: nobody is looking, so leave the synth playing.
+  if(!only)catalogs.delete(key);
+  else if(catalogs.has(key))stale.set(key,new Set([...(stale.get(key)??[]),...only]));
+ };
+ /** The whole catalog, reading only what is not known yet. */
+ const read=async()=>{
+  const changed=stale.get(key);
+  if(!catalogs.has(key))await readNow(undefined,false);
+  else if(changed?.size)await readNow([...changed]);
+  return catalogs.get(key);
+ };
  const refreshFavorites=async()=>{if(client&&live.current)setFavorites(await client.presetFavorites());};
  useEffect(()=>{
-  if(!client)return;
-  if(catalogs.has(key)){setCatalog(catalogs.get(key));void refreshFavorites().catch(()=>{});}
-  else void refresh(undefined,false).catch(error=>{if(live.current){setReading('');setProblem(`Could not read the HexBoard library${error instanceof Error?`: ${error.message}`:'.'}`);}});
- },[client,key]); // eslint-disable-line react-hooks/exhaustive-deps -- one read per engine/storage
- return {catalog,favorites,reading,problem,refresh,refreshFavorites};
+  if(!client||!open)return;
+  if(catalogs.has(key)&&!stale.get(key)?.size){setCatalog(catalogs.get(key));void refreshFavorites().catch(()=>{});}
+  else void read().catch(error=>{if(live.current){setReading('');setProblem(`Could not read the HexBoard library${error instanceof Error?`: ${error.message}`:'.'}`);}});
+ },[client,key,open]); // eslint-disable-line react-hooks/exhaustive-deps -- one read per engine/storage
+ return {catalog,favorites,reading,problem,refresh,read,refreshFavorites};
 }
 export type DeviceLibrary=ReturnType<typeof useDeviceLibrary>;
 
-export function DevicePresetLibrary({client,library,medium,onMedium,activeSlot,busy=false,run,onLoad,onLoadFavorite,onCopy,onCopyMany,onExportMany,onUpdateAll,onReplace,onDelete,onOrganize,onFavorite,onUnfavorite}:{onUpdateAll?:()=>void;onCopyMany?:(rows:DeviceRow[])=>void;onExportMany?:(rows:DeviceRow[])=>void;client?:PhysicalSynthClient;library:DeviceLibrary;medium:DeviceMedium;onMedium:(m:DeviceMedium)=>void;activeSlot?:number;busy?:boolean;run:(fn:()=>Promise<void>)=>void;onLoad:(row:DeviceRow)=>Promise<void>;onLoadFavorite:(favorite:DeviceFavorite)=>Promise<void>;onCopy:(row:DeviceRow)=>Promise<void>;onReplace:(row:DeviceRow)=>Promise<void>;onDelete:(row:DeviceRow)=>Promise<void>;onOrganize:(row:DeviceRow)=>void;onFavorite:(row:DeviceRow)=>Promise<void>;onUnfavorite:(favorite:DeviceFavorite)=>Promise<void>}){
- const [folder,setFolder]=useState<number|'all'|'favorites'>('all'),[query,setQuery]=useState(''),[selected,setSelected]=useState<string[]>([]);
+export function DevicePresetLibrary({client,library,medium,onMedium,activeSlot,busy=false,run,onLoad,onLoadFavorite,onCopy,onCopyMany,onExportMany,onDeleteMany,onUpdateAll,onReplace,onDelete,onOrganize,onFavorite,onUnfavorite}:{onUpdateAll?:()=>void;onCopyMany?:(rows:DeviceRow[])=>void;onExportMany?:(rows:DeviceRow[])=>void;onDeleteMany?:(rows:DeviceRow[])=>void;client?:PhysicalSynthClient;library:DeviceLibrary;medium:DeviceMedium;onMedium:(m:DeviceMedium)=>void;activeSlot?:number;busy?:boolean;run:(fn:()=>Promise<void>)=>void;onLoad:(row:DeviceRow)=>Promise<void>;onLoadFavorite:(favorite:DeviceFavorite)=>Promise<void>;onCopy:(row:DeviceRow)=>Promise<void>;onReplace:(row:DeviceRow)=>Promise<void>;onDelete:(row:DeviceRow)=>Promise<void>;onOrganize:(row:DeviceRow)=>void;onFavorite:(row:DeviceRow)=>Promise<void>;onUnfavorite:(favorite:DeviceFavorite)=>Promise<void>}){
+ const [chosenFolder,setFolder]=useState<number|'all'|'favorites'>('all'),[query,setQuery]=useState(''),[selected,setSelected]=useState<string[]>([]);
  const rowKey=(r:DeviceRow)=>`${r.medium}:${r.id}`;
  if(!client)return <LibraryColumn title="HexBoard Library" subtitle="Saved on your HexBoard"><p className="libraryEmpty">Connect to see your saved sounds</p></LibraryColumn>;
  const {catalog,favorites,reading,problem}=library,blocked=busy||!!reading,unread=catalog?.unread??[],shown=(catalog?.folders??[]).filter(f=>f.mask).sort((a,b)=>a.name.localeCompare(b.name));
+ // A folder emptied by deleting or moving its sounds is gone: show them all.
+ const folder=typeof chosenFolder==='number'&&catalog&&!shown.some(f=>f.index===chosenFolder)?'all':chosenFolder;
  const q=query.trim().toLowerCase(),match=(text:string)=>!q||text.toLowerCase().includes(q);
- const rows=(catalog?.rows??[]).filter(r=>(folder==='all'||Math.floor(r.id/32)%32===folder)&&match(`${r.label.name} ${r.label.folder}`)).sort((a,b)=>a.label.folder.localeCompare(b.label.folder)||a.label.name.localeCompare(b.label.name,undefined,{numeric:true}));
+ const rows=(catalog?.rows??[]).filter(r=>(folder==='all'||Math.floor(r.id/32)%32===folder)&&match(`${r.label.name} ${r.label.folder}`)).sort(deviceOrder);
  const visible=rows.map(rowKey),chosen=(catalog?.rows??[]).filter(r=>selected.includes(rowKey(r)));
  const starred=favorites.filter(f=>(f.engine===2||f.engine===7)&&match(f.name)),count=folder==='favorites'?starred.length:rows.length;
  const chip=(key:typeof folder,label:string,n:string)=><LibraryChip key={String(key)} label={label} count={n} active={folder===key} onClick={()=>setFolder(key)}/>;
@@ -106,7 +127,8 @@ export function DevicePresetLibrary({client,library,medium,onMedium,activeSlot,b
   </LibraryChips>
   {folder!=='favorites'&&(onCopyMany||onExportMany)&&<LibraryBulkActions selectedCount={chosen.length} visibleCount={visible.length} allVisibleSelected={visible.length>0&&visible.every(k=>selected.includes(k))} transferLabel="Copy to Browser" busy={blocked}
    onSelectVisible={on=>setSelected(v=>on?[...new Set([...v,...visible])]:v.filter(k=>!visible.includes(k)))} onClear={()=>setSelected([])}
-   onTransfer={()=>{onCopyMany?.(chosen);setSelected([]);}} onExport={()=>onExportMany?.(chosen)}/>}
+   onTransfer={()=>{onCopyMany?.(chosen);setSelected([]);}} onExport={()=>onExportMany?.(chosen)}
+   deletion={onDeleteMany?{noun:'sound',plural:'sounds',library:'HexBoard Library',from:'your HexBoard',names:[...chosen].sort(deviceOrder).map(r=>r.label.name),onDelete:()=>{const rows=[...chosen].sort(deviceOrder);setSelected(v=>v.filter(k=>!rows.some(r=>rowKey(r)===k)));onDeleteMany(rows);}}:undefined}/>}
   {reading&&<p className="libraryReading" role="status">{reading}</p>}
   {!reading&&problem&&<p className="libraryReading error" role="alert">{problem}</p>}
   <LibraryList busy={blocked}>

@@ -9,6 +9,7 @@ import {writeStoredText} from '../../editor/autosave.ts';
 import {storedPreset} from './presetLibrary.ts';
 import {synthErrorMessage} from "./requestError.ts";
 import {MonoControls} from './MonoControls.tsx';
+import {useBoardGlide} from './useBoardGlide.ts';
 import {type MonoConfig} from './mono.ts';
 import {ModulationBudget,useBudgetNoticeExpiry} from './ModulationBudget.tsx';
 import {physicalCost,dspAllows,dspRouteAllows,dspSourceContribution,dspLimitUs} from "./dspBudget.ts";
@@ -171,6 +172,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     return()=>{window.removeEventListener("pointerup",finish);window.removeEventListener("pointercancel",finish);window.removeEventListener("keyup",finish);window.removeEventListener("blur",finish);};
   },[endEdit]);
   const admit=(next:PhysicalPreset)=>{if(dspAllows(preset,next))return true;setMessage("DSP budget full · reduce an effect, Drive, Pin or modulation first.");setFailed(true);setAlerts(n=>n+1);setBudgetAlerts(n=>n+1);return false;};
+  useBoardGlide(client,!!advanced&&ready&&device?.instrument===2,mono=>{if(!edits.current.size&&!flushing.current)setPreset(p=>JSON.stringify(p.mono??{flags:0,glideMs:0})===JSON.stringify(mono)?p:{...p,mono});});
   const setMono=(mono:MonoConfig)=>{
     const next={...preset,mono};if(!admit(next))return;
     if((mono.flags&3)!==((preset.mono?.flags??0)&3)){void apply(next).catch(fail);return;}
@@ -335,7 +337,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   const sourceOffset=secondEditor?pitchWords.secondMod:0;
   const sourceSettings=preset.modulation.settings.slice(sourceOffset,sourceOffset+18);
   const editSourceSetting=(id:number,value:number)=>setModSetting(sourceOffset+id,value);
-  return <PreviewContext.Provider value={visual}><section ref={root} className="card physical-editor strings-editor" data-modulating={tool === "modulate" || undefined} data-source-dragging={drag?true:undefined} data-source-preview={drag===undefined&&budgetSource!==undefined||undefined} style={{ "--modulation-cursor": modulationCursor(source), "--modulation-color": sourceColors[source], "--highlight-color": sourceColors[highlight??source] } as CSSProperties} aria-label="Physical string editor"
+  return <PreviewContext.Provider value={visual}><section ref={root} className="card physical-editor strings-editor" data-modulating={tool === "modulate" || undefined} data-source-dragging={drag?true:undefined} data-source-preview={drag===undefined&&budgetSource!==undefined||undefined} style={{ "--modulation-cursor": modulationCursor(source), "--modulation-color": sourceColors[source], "--highlight-color": sourceColors[highlight??source] } as CSSProperties} aria-label="SkyBow synth editor"
     onPointerDownCapture={()=>beginEdit()} onClickCapture={()=>beginEdit()} onClick={()=>endEdit()}
     onKeyDownCapture={e=>{
       const direction=historyKey(e);

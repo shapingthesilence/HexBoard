@@ -1,60 +1,147 @@
-.calibrationPage { padding: 12px 0 32px; display: grid; gap: 14px; }
-.calHeading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 16px; }
-.calHeading h2, .calHeading h3 { margin: 0; }
-.calHeading p { margin: 6px 0 0; color: var(--text-soft); }
-.calSummary { display: grid; gap: 5px; padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-muted); font-size: .9rem; }
-.calSummary span { color: var(--text-soft); font-size: .8rem; }
-.calStatus { padding: 12px 14px; border-left: 3px solid var(--brand); border-radius: var(--radius-sm); background: var(--surface-accent); line-height: 1.5; }
-.calStatus[data-error=true] { border-color: #b64a41; background: var(--surface-muted); }
-.calCard { min-width: 0; padding: 18px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
-.calCard h3 { margin: 0 0 10px; font-size: 1.08rem; }
-.calCard > p { line-height: 1.55; }
-.calHint { color: var(--text-soft); font-size: .85rem; line-height: 1.5; margin: 6px 0; }
-.calFields { display: grid; grid-template-columns: repeat(auto-fit, minmax(145px, 1fr)); gap: 12px; margin: 14px 0; }
-.calField { display: grid; gap: 6px; min-width: 0; font-size: .84rem; color: var(--text-soft); }
-.calField input, .calField select { width: 100%; min-height: 36px; margin: 0; color: var(--text); box-sizing: border-box; }
-.calActions { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; margin: 12px 0; }
-.calActions > .calField { max-width: 170px; }
-.calActions button { min-height: 36px; margin: 0; }
-.calReadings { display: flex; flex-wrap: wrap; align-items: center; gap: 24px; margin: 18px 0; }
-.calReadings strong { font-size: 2.1rem; line-height: 1.15; font-variant-numeric: tabular-nums; }
-.calReadings small { display: block; margin-top: 6px; color: var(--text-soft); font-size: .75rem; font-weight: 400; }
-.calReadings > span { color: var(--text-soft); font-size: .9rem; }
-.calColumns { display: grid; grid-template-columns: minmax(260px, .9fr) minmax(320px, 1.1fr); gap: 14px; align-items: start; }
-.calInstructions { padding-left: 22px; line-height: 1.9; }
-.calHall { max-width: 850px; }
-.calDetails { padding-top: 12px; border-top: 1px solid var(--border); margin-top: 16px; }
-.calDetails summary, details.calCard > summary { cursor: pointer; font-weight: 600; }
-.calKeySelector { border-bottom: 1px solid var(--border); padding-bottom: 12px; }
-.calKeyGrid { display: grid; grid-template-columns: repeat(20, minmax(12px, 1fr)); gap: 3px 0; max-width: 510px; margin: 15px auto; }
-.calKeyGrid button { grid-column-end: span 2 !important; min-width: 0; min-height: 22px; margin: 0 1px; padding: 4px 0; font-size: .64rem; border-radius: 8px; }
-.calKeyGrid button[aria-pressed=true] { background: var(--brand); color: white; }
-.calHistory { height: 90px; display: flex; align-items: end; gap: 5px; padding-top: 20px; border-bottom: 1px solid var(--border); }
-.calHistory > div { position: relative; min-height: 2px; flex: 1; max-width: 38px; background: var(--brand); border-radius: 3px 3px 0 0; }
-.calHistory > div[data-kind=off] { background: var(--text-soft); }
-.calHistory span { position: absolute; top: -18px; left: 50%; transform: translateX(-50%); font-size: .65rem; }
-.calPlot { display: block; width: 100%; min-width: 0; max-height: 310px; color: var(--text-soft); overflow: visible; margin: 15px 0; }
-.calPlot text { fill: currentColor; font-size: 11px; }
-.calGrid { stroke: var(--border); stroke-width: 1; }
-.calCurve circle[role=button], .calCurve circle[role=slider] { cursor: grab; }
-.calCurve circle:focus-visible { outline: none; stroke: var(--text); stroke-width: 4; }
-.calPoints { display: grid; gap: 8px; margin: 14px 0; }
-.calPoints > div { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; }
-.calPoints button { margin: 0; min-height: 36px; }
-.calEmpty { padding: 36px; text-align: center; color: var(--text-soft); background: var(--surface-muted); border-radius: var(--radius-sm); }
-.calibrationPage meter { width: 100%; height: 18px; accent-color: var(--brand); }
-.calStats { display: flex; flex-wrap: wrap; gap: 22px; }
-.calStats dt { font-size: .8rem; color: var(--text-soft); }
-.calStats dd { margin: 5px 0 0; font-variant-numeric: tabular-nums; font-weight: 600; }
-.calTableWrap { overflow-x: auto; }
-.calTableWrap table { width: 100%; border-collapse: collapse; font-size: .83rem; }
-.calTableWrap th, .calTableWrap td { padding: 8px; text-align: left; border-bottom: 1px solid var(--border); }
-.calProfile { border-top: 3px solid var(--brand); }
-.calModalBackdrop { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: #0007; padding: 20px; }
-.calModal { padding: 22px; width: min(460px, 100%); border: 1px solid var(--border); border-radius: var(--radius-lg); color: var(--text); background: var(--surface); box-shadow: 0 16px 60px #0004; }
-.calModal h3 { margin-top: 0; }
-@media (max-width: 900px) { .calColumns { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 540px) { .calCard { padding: 12px; } .calFields { grid-template-columns: 1fr 1fr; } .calPoints > div { grid-template-columns: 1fr 1fr; } .calPoints button { grid-column: 1 / -1; } .calHistory { gap: 2px; } }
+/* Calibration shares the Advanced editors' surface (.physical-editor.card):
+   flat 3px panels, uppercase section names, compact controls. */
+.calibrationPage.physical-editor.card {
+  display: grid; gap: 8px; margin: 8px 0 32px;
+  --strike-ink: #b06f12; --release-ink: #6e4fd0; --pressure-ink: #2f6fc4;
+}
+:root[data-theme=dark] .calibrationPage { --strike-ink: #efb86b; --release-ink: #b29aff; --pressure-ink: #84b2f5; }
+.calibrationPage .cal-header { margin: 2px 1px 0; }
+.calibrationPage .cal-header p span { white-space: normal; }
+.calibrationPage .synth-state-dot[data-ready] { background: var(--brand); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 18%, transparent); }
+.calibrationPage .calSummary { display: grid; gap: 2px; padding: 5px 10px; border: 1px solid var(--border); border-radius: 3px; background: var(--surface-raised); font-size: 11px; }
+.calibrationPage .calSummary span { color: var(--text-soft); font-size: 10px; }
+.calibrationPage .calSummary span[data-unsaved] { color: var(--strike-ink); font-weight: 700; }
+.calibrationPage .calStatus[data-warn=true] { border-color: var(--strike-ink); }
+.calibrationPage .calStatus { margin: 0; padding: 8px 10px; border-left: 2px solid var(--brand); border-radius: 0 3px 3px 0; background: var(--surface-muted); font-size: 11px; line-height: 1.5; }
+.calibrationPage .calStatus[data-error=true] { border-color: var(--danger); color: var(--danger); }
+
+/* Steps and the monitored key share the sticky toolbar, as the synth's modulation bar does. */
+.calibrationPage.physical-editor .cal-steps { gap: 8px 12px; }
+.calibrationPage.physical-editor .cal-steps > small { flex: 1 1 260px; margin-left: auto; max-width: 420px; text-align: right; }
+.calibrationPage .cal-segmented { display: inline-flex; flex: none; border: 1px solid var(--border-strong); border-radius: 3px; overflow: hidden; background: var(--surface); }
+.calibrationPage.physical-editor .cal-segmented button { margin: 0; border: 0; border-radius: 0; background: transparent; padding: 5px 11px; white-space: nowrap; }
+.calibrationPage.physical-editor .cal-segmented button + button { border-left: 1px solid var(--border); }
+.calibrationPage.physical-editor .cal-segmented button[aria-pressed=true] { background: var(--synth-on); color: var(--synth-on-text); font-weight: 700; }
+.calibrationPage > * { min-width: 0; }
+.calibrationPage.physical-editor .cal-steps .cal-segmented { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+.calibrationPage .cal-monitor { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.calibrationPage .cal-monitor .calField { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.calibrationPage .cal-monitor .calField input { width: 52px; flex: none; }
+.calibrationPage .cal-monitor small { white-space: nowrap; font-variant-numeric: tabular-nums; }
+
+/* Panels: fieldsets with legends, and older sections whose h3 reads as a legend. */
+.calibrationPage .calCard { min-width: 0; margin: 0; padding: 10px 12px 12px; border: 1px solid var(--edge, var(--border)); border-radius: 3px; background: var(--panel, var(--surface-raised)); }
+.calibrationPage .calCard h3, .calibrationPage details.calCard > summary { margin: 4px 0 10px; font-size: 10px; font-weight: 700; text-transform: uppercase; letter-spacing: .12em; color: var(--brand-strong); }
+.calibrationPage .calCard h3:not(:first-child) { margin-top: 18px; }
+.calibrationPage .calCard p { font-size: 12px; line-height: 1.55; margin: 6px 0; }
+.calibrationPage .calCard p.panel-note, .calibrationPage .calHint { color: var(--text-soft); font-size: 10.5px; line-height: 1.55; margin: 6px 0; }
+.calibrationPage .calFields { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px 10px; margin: 10px 0; }
+.calibrationPage .calField { display: grid; gap: 4px; min-width: 0; font-size: 10px; color: var(--text-soft); }
+.calibrationPage .calField input, .calibrationPage .calField select { width: 100%; margin: 0; color: var(--text); box-sizing: border-box; font-variant-numeric: tabular-nums; }
+.calibrationPage .calActions { display: flex; flex-wrap: wrap; align-items: end; gap: 6px; margin: 10px 0; }
+.calibrationPage .calActions > .calField { max-width: 150px; }
+.calibrationPage .calActions button, .calibrationPage .calPoints button { margin: 0; }
+.calibrationPage.physical-editor .calActions button.primary, .calibrationPage .calModal button.primary { background: var(--brand); border-color: var(--brand); color: var(--surface); font-weight: 700; }
+.calibrationPage .calReadings { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin: 4px 0 10px; }
+.calibrationPage .calReadings strong { font-size: 24px; line-height: 1.1; font-variant-numeric: tabular-nums; letter-spacing: -.03em; }
+.calibrationPage .calReadings small { display: block; margin-top: 3px; color: var(--text-soft); font-size: 10px; font-weight: 400; letter-spacing: 0; }
+.calibrationPage .calReadings > span { color: var(--text-soft); font-size: 11px; }
+.calibrationPage .cal-play-actions { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.calibrationPage .calColumns { display: grid; grid-template-columns: minmax(280px, .85fr) minmax(340px, 1.15fr); gap: 8px; align-items: start; }
+.calibrationPage .calInstructions { padding-left: 22px; line-height: 1.9; font-size: 12px; }
+.calibrationPage .calHall { max-width: 850px; }
+.calibrationPage .calDetails { padding-top: 10px; border-top: 1px solid var(--border); margin-top: 12px; font-size: 12px; }
+.calibrationPage .calDetails summary, .calibrationPage details.calCard > summary { cursor: pointer; font-weight: 700; }
+.calibrationPage .calKeyGrid { display: grid; grid-template-columns: repeat(20, minmax(12px, 1fr)); gap: 3px 0; max-width: 510px; margin: 4px auto 8px; }
+.calibrationPage.physical-editor .calKeyGrid button { grid-column-end: span 2 !important; min-width: 0; min-height: 22px; margin: 0 1px; padding: 3px 0; font-size: 9px; clip-path: var(--key-shape); border-radius: 0; }
+.calibrationPage.physical-editor .calKeyGrid button[aria-pressed=true] { background: var(--brand); color: var(--surface); }
+.calibrationPage .calHistory { height: 64px; display: flex; overflow: hidden; align-items: end; gap: 4px; padding-top: 16px; border-bottom: 1px solid var(--border); }
+.calibrationPage .calHistory > div { position: relative; min-height: 2px; flex: 1; max-width: 30px; background: var(--strike-ink); border-radius: 2px 2px 0 0; opacity: .85; }
+.calibrationPage .calHistory > div[data-kind=off] { background: var(--release-ink); }
+.calibrationPage .calHistory > div:last-child { opacity: 1; }
+.calibrationPage .calHistory span { position: absolute; top: -15px; left: 50%; transform: translateX(-50%); font-size: 9px; color: var(--text-soft); font-variant-numeric: tabular-nums; }
+.calibrationPage .calPlot { display: block; width: 100%; min-width: 0; max-height: 280px; color: var(--text-soft); overflow: visible; margin: 10px 0; }
+.calibrationPage .calPlot text { fill: currentColor; font-size: 10px; }
+.calibrationPage .calGrid { stroke: var(--border); stroke-width: .6; stroke-dasharray: 2 3; }
+.calibrationPage .calPlot path { stroke: var(--synth-1); }
+.calibrationPage .calCurve circle[role=button], .calibrationPage .calCurve circle[role=slider] { cursor: grab; fill: var(--surface-raised); stroke: var(--synth-1); }
+.calibrationPage .calCurve circle:hover, .calibrationPage .calCurve circle:focus-visible { outline: none; fill: var(--synth-1); }
+.calibrationPage .calPoints { display: grid; gap: 8px; margin: 14px 0; }
+.calibrationPage .calPoints > div { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; align-items: end; }
+.calibrationPage .calEmpty { padding: 28px; text-align: center; color: var(--text-soft); background: var(--surface-muted); border-radius: 3px; font-size: 11px; }
+.calibrationPage .calStats { display: flex; flex-wrap: wrap; gap: 18px; margin: 8px 0; }
+.calibrationPage .calStats dt { font-size: 10px; color: var(--text-soft); }
+.calibrationPage .calStats dd { margin: 4px 0 0; font-variant-numeric: tabular-nums; font-weight: 600; font-size: 12px; }
+.calibrationPage .calTableWrap { overflow-x: auto; }
+.calibrationPage .calTableWrap table { width: 100%; border-collapse: collapse; font-size: 11px; }
+.calibrationPage .calTableWrap th, .calibrationPage .calTableWrap td { padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--border); }
+.calibrationPage .calProfile { border-top: 3px solid var(--brand); }
+.calibrationPage .calModalBackdrop { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; background: rgba(8, 15, 20, .55); backdrop-filter: blur(6px); padding: 20px; }
+.calibrationPage .calModal { padding: 18px; width: min(440px, 100%); border: 1px solid var(--border-strong); border-radius: 3px; color: var(--text); background: var(--surface); box-shadow: 0 16px 60px #0005; font-size: 12px; }
+.calibrationPage .calModal h3 { margin-top: 0; font-size: 14px; }
+
+/* Response: the engine menu, then the thresholds on the key's travel. */
+.calibrationPage .cal-response-head, .calibrationPage .cal-curve-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin: 2px 0 6px; }
+.calibrationPage .cal-response-head .velocity-picker > strong { font-size: 12px; }
+.calibrationPage .key-travel { margin: 10px 0 4px; }
+.calibrationPage .key-travel-plot { display: block; width: 100%; height: auto; overflow: visible; touch-action: none; user-select: none; -webkit-user-select: none; }
+.calibrationPage .key-travel-track { fill: var(--synth-scope); stroke: var(--border); }
+.calibrationPage .key-travel-measured { fill: color-mix(in srgb, var(--synth-1) 35%, transparent); }
+.calibrationPage .key-travel-tick { stroke: var(--border-strong); }
+.calibrationPage .key-travel-live { stroke: var(--text); stroke-width: 2; stroke-linecap: round; }
+.calibrationPage .key-travel-marker { cursor: ew-resize; outline: none; --ink: var(--synth-1); }
+.calibrationPage .key-travel-marker[data-kind=release] { --ink: var(--release-ink); }
+.calibrationPage .key-travel-marker line { stroke: var(--ink); stroke-width: 2.4; }
+.calibrationPage .key-travel-marker path { fill: var(--ink); }
+.calibrationPage .key-travel-marker text { font-size: 10px; font-weight: 700; fill: var(--ink); }
+.calibrationPage .key-travel-marker:focus-visible path, .calibrationPage .key-travel-marker:hover path { stroke: var(--text); stroke-width: 1.5; }
+.calibrationPage .key-travel-values { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 2px; font-size: 12px; }
+.calibrationPage .key-travel-values label, .calibrationPage .velocity-point label { display: flex; align-items: baseline; gap: 6px; }
+.calibrationPage .key-travel-values span, .calibrationPage .velocity-point label > span { color: var(--text-soft); font-size: 10px; }
+.calibrationPage .key-travel-values label[data-kind=release] > span { color: var(--release-ink); }
+.calibrationPage .key-travel-marker[data-kind=pressure] { --ink: var(--pressure-ink); }
+.calibrationPage .key-travel-measured[data-kind=pressure] { fill: color-mix(in srgb, var(--pressure-ink) 35%, transparent); }
+.calibrationPage .key-travel-values label[data-kind=pressure] > span { color: var(--pressure-ink); }
+.calibrationPage .key-travel-context line { stroke: var(--text-soft); stroke-dasharray: 2 2; }
+.calibrationPage .key-travel-context text { font-size: 9px; fill: var(--text-soft); }
+
+/* Pressure: the range on the key's travel, then the curve. */
+.calibrationPage .pressure-range > .cal-segmented { margin: 2px 0 4px; }
+.calibrationPage .pressure-here { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.calibrationPage.physical-editor .pressure-here button { margin: 0; min-height: 24px; padding: 2px 10px; }
+.calibrationPage .cal-pressure-curve { --ink: var(--pressure-ink); }
+.calibrationPage .pressure-trace { display: block; width: 100%; height: 56px; margin-top: 4px; border: 1px solid var(--border); border-radius: 3px; background: var(--synth-scope); }
+.calibrationPage .pressure-trace .curve-line { stroke: var(--pressure-ink); }
+
+/* The velocity curve, in the synth curve editors' style. */
+.calibrationPage .cal-curve { --ink: var(--strike-ink); }
+.calibrationPage .cal-curve[data-kind=off] { --ink: var(--release-ink); }
+.calibrationPage .velocity-curve .curve-presets { justify-content: flex-end; margin: 0 0 4px; }
+.calibrationPage .velocity-curve .curve-presets .velocity-curve-count { margin: 0 auto 0 0; }
+.calibrationPage.physical-editor .velocity-curve .curve-presets button { min-height: 24px; padding: 2px 10px; }
+.calibrationPage .velocity-curve-plot { max-height: 420px; }
+.calibrationPage .velocity-strike { fill: var(--ink); }
+.calibrationPage .velocity-played { fill: none; stroke: var(--text-soft); stroke-width: 1.5; stroke-dasharray: 3 3; opacity: .8; }
+.calibrationPage .cal-redraw { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.calibrationPage .cal-redraw button { margin-left: auto; }
+.calibrationPage .velocity-latest line { stroke: var(--ink); stroke-dasharray: 4 4; }
+.calibrationPage .velocity-latest circle { fill: var(--ink); }
+.calibrationPage .velocity-latest .velocity-predicted { fill: none; stroke: var(--ink); stroke-width: 2; }
+.calibrationPage .velocity-tag { font-size: 11px; font-weight: 650; fill: var(--text); paint-order: stroke; stroke: var(--synth-scope); stroke-width: 4px; stroke-linejoin: round; font-variant-numeric: tabular-nums; pointer-events: none; }
+.calibrationPage .velocity-point { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; margin-top: 6px; padding: 7px 10px; border: 1px solid var(--border); border-radius: 3px; background: var(--surface-muted); font-size: 12px; }
+.calibrationPage .velocity-point > strong { font-size: 12px; }
+.calibrationPage .velocity-point > strong small { color: var(--text-soft); font-weight: 400; font-size: 10px; }
+.calibrationPage .velocity-point output { font-variant-numeric: tabular-nums; }
+.calibrationPage .velocity-point > button { margin-left: auto; }
+
+@media (max-width: 900px) { .calibrationPage .calColumns { grid-template-columns: minmax(0, 1fr); } .calibrationPage.physical-editor .cal-steps > small { text-align: left; } }
+@media (max-width: 540px) {
+  .calibrationPage.physical-editor .cal-steps { position: static; }
+  /* The pictures scale down with the column; keep their words readable. */
+  .calibrationPage .velocity-curve-plot .curve-axis, .calibrationPage .velocity-tag { font-size: 18px; }
+  .calibrationPage .key-travel-plot .curve-axis, .calibrationPage .key-travel-marker text { font-size: 14px; }
+  .calibrationPage .key-travel-context text { font-size: 12px; }
+  .calibrationPage .calCard { padding: 10px; } .calibrationPage .calFields { grid-template-columns: 1fr 1fr; } .calibrationPage .calPoints > div { grid-template-columns: 1fr 1fr; } .calibrationPage .calPoints button { grid-column: 1 / -1; } .calibrationPage .calHistory { gap: 2px; } .calibrationPage .cal-play-actions { margin-left: 0; } .calibrationPage .velocity-point > button { margin-left: 0; } }
 
 .capKeyProgress { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; padding: 0; }
 .capKeyProgress li { border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 8px 12px; font-size: .85rem; }

@@ -25,7 +25,7 @@ export function validateAssetRecord<T extends Asset>(a:T):T{
  if(!a||(a.kind!=='table'&&a.kind!=='attack')||!text(a.name,maxAssetName)||(a.collection!==undefined&&!text(a.collection,maxAssetName))||!(a.data instanceof Uint8Array)||!Number.isInteger(a.crc)||!Number.isInteger(a.descriptor))throw Error('Invalid sound asset.');
  if(a.kind==='table'){
   // Development only (removed with the table update): HWT1 tables wait for TableUpdate.tsx.
-  if(a.descriptor===0)throw Error(`The table “${a.name}” was prepared for earlier HexBoard firmware. Update tables in the Wavetable editor to use it.`);
+  if(a.descriptor===0)throw Error(`The table “${a.name}” was prepared for earlier HexBoard firmware. Update tables in the LunaWave editor to use it.`);
   if(a.descriptor!==tableFormat||a.data.length!==assetBytes||validateAsset(a.data)!==a.crc)throw Error(`The table “${a.name}” is damaged.`);}
  else{
   if(!a.descriptor||!validAttackDescriptor(a.descriptor)||a.data.length!==attackWordCount(a.descriptor)*2||crc32(a.data)!==a.crc)throw Error(`The attack sample “${a.name}” is damaged.`);

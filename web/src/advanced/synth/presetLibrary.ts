@@ -1,6 +1,6 @@
 import {validatePerformance,type PerformanceConfig} from './performanceSchema.ts';
 import {storedJi,type JiSettings} from './jiSettings.mjs';
-import {physicalPresetFromUnknown,defaultSample,type PhysicalPreset,type PhysicalVelocityEngine} from './schema.ts';
+import {physicalPresetFromUnknown,defaultSample,offeredVelocityEngine,type PhysicalPreset,type PhysicalVelocityEngine} from './schema.ts';
 import {bakedWavetable,wavetableFromUnknown,wavetableFormat,wavetableReferences,type WavetablePreset} from './wavetableSchema.ts';
 import {wavetableDraftKey} from './editorDraft.ts';
 import {libraryFolder} from './presetFolders.ts';
@@ -25,7 +25,7 @@ export function storedPreset(value:unknown):SoundPreset {
  const data=value as {format?:unknown;performance?:unknown;velocityEngine?:number;dynamicJi?:unknown}|undefined;
  const format=data?.format,performance=data?.performance===undefined?undefined:validatePerformance(data.performance),dynamicJi=storedJi(data?.dynamicJi);
  if(typeof format==='string'&&format.startsWith('hexboard.wavetable.')){
-  const velocity=data?.velocityEngine,velocityEngine=velocity!==undefined&&Number.isInteger(velocity)&&velocity>=0&&velocity<=4?velocity as PhysicalVelocityEngine:undefined;
+  const velocity=data?.velocityEngine,velocityEngine=velocity!==undefined&&Number.isInteger(velocity)&&velocity>=0&&velocity<=4?offeredVelocityEngine(velocity):undefined;
   return {...wavetableFromUnknown(value),performance,velocityEngine,dynamicJi};
  }
  // Juno and DX7 sounds ('hexboard.advanced.v2') were retired with their engines.

@@ -98,7 +98,7 @@ describe('wavetable previews', () => {
     // Continuous meter/readout updates must not become screen-reader announcements.
     expect(html).toContain('<output aria-live="off"');
     expect(html).toContain('FX rack');expect(html).not.toContain('Motion sources');
-    expect(renderToStaticMarkup(createElement(AdvancedSynthEditor, {engines: true}))).toContain('Wavetable');
+    expect(renderToStaticMarkup(createElement(AdvancedSynthEditor, {engines: true}))).toContain('LunaWave');
     expect(wavetablePreset('x', initialWavetable()).format).toBe(wavetableFormat);
   });
 });

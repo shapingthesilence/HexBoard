@@ -40,19 +40,17 @@ export const physicalParameters = [
 export const negativePhysicalBehaviors = ["Shorter ring", "Less damping", "Softer attack", "Shorter release", "Pluck toward nut", "Pickup toward nut", "Softer string", "", "", "Less space above string", "Lighter object", "Slower return", "Softer collisions", "More bounce", "Pickup toward nut", "Toward mono", "Weaker impacts", "Fewer marbles", "Drops toward nut", "Narrower drop region", "More regular timing", "", "Less bow pressure", "Slower bow", "Softer marble impacts", "Less marble ringing", "Cleaner bridge"];
 /** Modulation sources, named the same in every Advanced engine editor. */
 export const physicalSources = ["Velocity", "Pressure", "Release", "X tilt", "Y tilt", "Env 1", "LFO 1", "Joystick", "Expression", "Mod Spring", "Env 2", "LFO 2"] as const;
+// The velocity engines players choose. Sounds saved with a retired one (1-3:
+// Expressive Strike, Distance Window, Peak Gesture) open with Threshold Strike.
 export const velocityEngines = [
   { id: 0, name: "Threshold Strike", hint: "Threshold timing · dynamic strikes", standard: true,
     about: "Measures how fast the key travels between two depths. Even, dependable dynamics for most playing." },
-  { id: 1, name: "Expressive Strike", hint: "Peak press speed · expressive attacks",
-    about: "Uses the fastest moment of each press, so quick light flicks can still play loud. More sensitive, less even." },
-  { id: 2, name: "Distance Window", hint: "Travel over a short sample window",
-    about: "Measures how far the key moves in the first instant of the press. Suits soft, controlled touch." },
-  { id: 3, name: "Peak Gesture", hint: "Peak then retreat · timed note pulses",
-    about: "Plays a short note when the key is pressed and starts to come back up, like tapping a drum pad. No pressure while held." },
   { id: 4, name: "Fixed Velocity", hint: "Constant attack and release · continuous pressure",
     about: "Every note starts at the same level. Shape the sound with pressure instead, as for bowed or blown sounds." }
 ] as const;
 export type PhysicalVelocityEngine = typeof velocityEngines[number]["id"];
+/** An engine id as stored or reported, as the engine a player can choose. */
+export const offeredVelocityEngine = (id: unknown): PhysicalVelocityEngine => id === 4 ? 4 : 0;
 /** The rack's sources, by their Physical Strings ids: tilt X/Y, LFO, joystick, expression and Mod Spring. */
 export const fxSourceIds=[3,4,6,7,8,9,11];
 export const fxSourceCount=fxSourceIds.length;
@@ -340,11 +338,11 @@ export function physicalPresetFromUnknown(value: unknown): PhysicalPreset {
   // Depth words: a depth, and a range where the source takes one.
   const validRoutes=(v:unknown,count:number,source:(i:number)=>number):v is number[]=>Array.isArray(v)&&v.length===count&&v.every((word,i)=>validWord(word,fromPhysical(source(i))));
   if (!validRoutes(p.tiltRoutes,66,i=>3+i%2) || discrete.some(id=>(p.tiltRoutes as number[]).slice(id*2,id*2+2).some(Boolean)))throw Error("Invalid tilt modulation routes.");
-  if (!valid(p.parameters,33,0,65535) || !validRoutes(p.routes,99,i=>i%3) || discrete.some(id=>(p.routes as number[]).slice(id*3,id*3+3).some(Boolean)) || !velocityEngines.some(e => e.id === p.velocityEngine))
+  if (!valid(p.parameters,33,0,65535) || !validRoutes(p.routes,99,i=>i%3) || discrete.some(id=>(p.routes as number[]).slice(id*3,id*3+3).some(Boolean)) || !(Number.isInteger(p.velocityEngine) && (p.velocityEngine as number) >= 0 && (p.velocityEngine as number) <= 4))
     throw Error("This file is not a supported physical string preset.");
   if(!Array.isArray((p.effects as FxRack)?.steps)||((p.effects as FxRack).values[2][3]>127||(p.effects as FxRack).values[0][2]>4))throw Error("Invalid volume step configuration.");
   if(p.controllerRoutes!==undefined&&(!validRoutes(p.controllerRoutes,66,i=>7+i%2)||[8,21,27,31].some(id=>(p.controllerRoutes as number[]).slice(id*2,id*2+2).some(Boolean))))throw Error("Invalid controller modulation routes.");
-  const result:PhysicalPreset={mono:validateMono(p.mono),controllerRoutes:[...((p.controllerRoutes as number[]|undefined)??Array(66).fill(0))],format:"hexboard.physical.v26",sample:validateSample({...validateSample(p.sample),direct:p.parameters[32]}),modulation:validateModulation(modulation),tiltRoutes:[...(p.tiltRoutes as number[])],effects:validateFx(effects),name:p.name.trim(),parameters:[...p.parameters],routes:[...p.routes],velocityEngine:p.velocityEngine as PhysicalVelocityEngine};
+  const result:PhysicalPreset={mono:validateMono(p.mono),controllerRoutes:[...((p.controllerRoutes as number[]|undefined)??Array(66).fill(0))],format:"hexboard.physical.v26",sample:validateSample({...validateSample(p.sample),direct:p.parameters[32]}),modulation:validateModulation(modulation),tiltRoutes:[...(p.tiltRoutes as number[])],effects:validateFx(effects),name:p.name.trim(),parameters:[...p.parameters],routes:[...p.routes],velocityEngine:offeredVelocityEngine(p.velocityEngine)};
   const bypassed=validBypassed((p as {bypassed?:unknown}).bypassed);if(bypassed)result.bypassed=bypassed;
   return result;
 }

@@ -202,12 +202,12 @@ describe("Advanced physical editor", () => {
     expect(bow.parameters[21]).toBe(65535);expect(effectiveParameters(bow,[.8,1,0])[22]).toBeGreaterThan(effectiveParameters(bow,[.8,0,0])[22]);
     expect(()=>physicalPresetFromUnknown({...bow,routes:bow.routes.map((v,i)=>i===64?1:v)})).toThrow();
   });
-  it("round-trips every saved velocity engine", async () => {
+  it("round-trips the offered velocity engines and opens retired ones as Threshold Strike", async () => {
     expect(factoryPhysicalPresets.find(p=>p.name==="Pressure Bow")!.velocityEngine).toBe(4);
-    for (const velocityEngine of [0,1,2,3,4] as const) {
-      const preset = {...initialPreset,velocityEngine};
-      expect(physicalPresetFromUnknown(JSON.parse(JSON.stringify(preset)))).toEqual(preset);
-      expect(decodePhysicalState([...payload().slice(0,-1),velocityEngine]).preset.velocityEngine).toBe(velocityEngine);
+    for (const saved of [0,1,2,3,4]) {
+      const velocityEngine = saved === 4 ? 4 : 0;
+      expect(physicalPresetFromUnknown(JSON.parse(JSON.stringify({...initialPreset,velocityEngine:saved})))).toEqual({...initialPreset,velocityEngine});
+      expect(decodePhysicalState([...payload().slice(0,-1),saved]).preset.velocityEngine).toBe(velocityEngine);
     }
     for (const velocityEngine of [-1,5,1.5,undefined,"4"]) {
       expect(()=>physicalPresetFromUnknown({...initialPreset,velocityEngine})).toThrow();
@@ -397,7 +397,7 @@ it('keeps completed saves distinct from missing table, attack and Strings record
  t.catalogReplies=[reply(2,7),reply(3,5),reply(3,8),reply(3,9)];
  try{
   await expect(c.presetCatalog(1)).resolves.toMatchObject({phase:2,error:7});
-  for(const message of ['wavetable is missing','attack recording','Physical Strings recording'])
+  for(const message of ['wavetable is missing','attack recording','SkyBow recording'])
    await expect(c.presetCatalog(1)).rejects.toThrow(message);
  }finally{c.close();}
 });
@@ -412,7 +412,7 @@ it('reads wavetable catalog slots above the original three groups',async()=>{
  }finally{c.close();}
 });
 
-it('keeps device library controls disabled while the parent is busy',()=>{const t=new Transport(),c=new PhysicalSynthClient(t);const html=renderToStaticMarkup(createElement(DevicePresetLibrary,{client:c,library:{catalog:undefined,favorites:[],reading:'',problem:'',refresh:async()=>{},refreshFavorites:async()=>{}},medium:0,onMedium:()=>{},busy:true,run:()=>{},onLoad:async()=>{},onLoadFavorite:async()=>{},onCopy:async()=>{},onReplace:async()=>{},onDelete:async()=>{},onOrganize:()=>{},onFavorite:async()=>{},onUnfavorite:async()=>{}}));expect(html).toContain('aria-busy="true"');expect(html).toMatch(/<select[^>]*disabled=""/);c.close();});
+it('keeps device library controls disabled while the parent is busy',()=>{const t=new Transport(),c=new PhysicalSynthClient(t);const html=renderToStaticMarkup(createElement(DevicePresetLibrary,{client:c,library:{catalog:undefined,favorites:[],reading:'',problem:'',refresh:async()=>{},read:async()=>undefined,refreshFavorites:async()=>{}},medium:0,onMedium:()=>{},busy:true,run:()=>{},onLoad:async()=>{},onLoadFavorite:async()=>{},onCopy:async()=>{},onReplace:async()=>{},onDelete:async()=>{},onOrganize:()=>{},onFavorite:async()=>{},onUnfavorite:async()=>{}}));expect(html).toContain('aria-busy="true"');expect(html).toMatch(/<select[^>]*disabled=""/);c.close();});
 it('explains HexBoard saves beyond 32 folders or 32 presets per folder',()=>{const folders=Array.from({length:32},(_,i)=>({index:i,name:`F${i}`,mask:i===3?0xffffffff:1}));expect(deviceFolderProblem(folders,'F3')).toMatch(/32 presets/);expect(deviceFolderProblem(folders,'F4')).toBeUndefined();expect(deviceFolderProblem(folders,'New')).toMatch(/32 folders/);expect(deviceFolderProblem(folders.map(f=>f.index===31?{...f,mask:0}:f),'New')).toBeUndefined();});
 
 it('reveals cached names top to bottom while a folder is still loading, without repeated reads',async()=>{

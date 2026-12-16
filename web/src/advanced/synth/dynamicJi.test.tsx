@@ -82,7 +82,7 @@ describe('Dynamic JI beside the arpeggiator',()=>{
   const apart=render(board(),false);expect(apart).not.toContain('5-limit');expect(apart).toContain('Connect HexBoard');
  });
  it('gives a sound opened elsewhere to the row, or to the editors without one',()=>{
-  const next={performance:defaultPerformance(),velocityEngine:2 as const,dynamicJi:tuned};next.performance.values[S.gate]=40;
+  const next={performance:defaultPerformance(),velocityEngine:4 as const,dynamicJi:tuned};next.performance.values[S.gate]=40;
   const row=vi.fn();setPlayingEditor(row);recallPlaying(next);expect(row).toHaveBeenCalledWith(next);setPlayingEditor(undefined);
   recallPlaying(next);let gate=0,ji:JiSettings|undefined;
   function Read(){gate=usePerformance().values[S.gate];ji=useJi().sound;return null;}
@@ -90,7 +90,7 @@ describe('Dynamic JI beside the arpeggiator',()=>{
  });
  it('compares what a sound keeps, not the board’s own follow setting',()=>{
   const a={performance:defaultPerformance(),velocityEngine:0 as const,dynamicJi:defaultJi()},b=structuredClone(a);
-  b.performance.values[S.followPreset]=1;expect(samePlaying(a,b)).toBe(true);b.performance.values[S.gate]=20;expect(samePlaying(a,b)).toBe(false);
+  b.performance.values[S.formerFollow]=1;expect(samePlaying(a,b)).toBe(true);b.performance.values[S.gate]=20;expect(samePlaying(a,b)).toBe(false);
   expect(samePlaying(a,{...a,dynamicJi:tuned})).toBe(false);
  });
 });

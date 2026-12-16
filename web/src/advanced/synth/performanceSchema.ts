@@ -1,6 +1,6 @@
 import {useSyncExternalStore} from 'react';
 import {Autosave,writeStoredText} from '../../editor/autosave.ts';
-export const S={enabled:0,mode:1,division:2,timing:3,range:4,gate:5,swing:6,latch:7,restart:8,quantize:9,velocityMode:10,velocity:11,pressureMode:12,pressure:13,destination:14,clock:15,followPreset:16,bpm10:17,periodMode:18,length:19,volumeSync:20,lfoSync:21,lfoDivision:22} as const;
+export const S={enabled:0,mode:1,division:2,timing:3,range:4,gate:5,swing:6,latch:7,restart:8,quantize:9,velocityMode:10,velocity:11,pressureMode:12,pressure:13,destination:14,clock:15,formerFollow:16,bpm10:17,periodMode:18,length:19,volumeSync:20,lfoSync:21,lfoDivision:22} as const;
 export interface ArpStep {on:boolean;tie:boolean;velocity:number;probability:number;ratchets:number}
 export interface PerformanceConfig {format:'hexboard.performance.v1';values:number[];steps:ArpStep[]}
 export interface PerformanceState {config:PerformanceConfig;step:number;notes:number;running:boolean;limited:boolean;external:boolean;bpm10:number;skipped:number;full:number}
@@ -55,8 +55,10 @@ export function usePerformance(){return useSyncExternalStore(subscribePerformanc
 export function publishPerformanceState(state:PerformanceState){updatePerformance(state.config,state.bpm10);}
 export function usePerformanceTempo(){return useSyncExternalStore(subscribePerformance,()=>actualTempo10,()=>actualTempo10);}
 
-let velocityEngine:0|1|2|3|4=0;
-export function publishPerformanceVelocity(value:typeof velocityEngine){
+let velocityEngine:0|4=0;
+/** The board's or a sound's engine, as one a player can choose (retired engines read as Threshold Strike). */
+export function publishPerformanceVelocity(reported:number){
+ const value=reported===4?4:0;
  if(velocityEngine===value)return;
  velocityEngine=value;
  listeners.forEach(listener=>listener());

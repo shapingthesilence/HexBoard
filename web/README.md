@@ -330,13 +330,13 @@ a five-second session owner, bounded replies and pull-paced capture pages. `RamS
 only changed groups and records each acknowledgment. Held keys retry after release;
 capture/guided/profile work pauses updates. Explicit Save is separate. It
 imports no firmware sources or Web Serial APIs. Explicit Hall/response saves use
-existing board storage. Connected Advanced also provides a Physical Strings
+existing board storage. Connected Advanced also provides a SkyBow
 editor with independent exciter/contact materials, per-note envelope/LFO
 sources using a shared modulation capacity, a localized preparation pin,
 irregular tension/bow texture, a shared formant Body EQ and an ordered singleton
 FX rack with five distortion characters, programmable Volume Steps and a stereo
 low/band/high-pass Filter. Global tilt, joystick and expression sources route
-to continuous rack knobs; Physical Strings also provides shared free-running
+to continuous rack knobs; SkyBow also provides shared free-running
 LFO routing. The shared DSP budget includes these connections. A short
 mono sample import/trim editor includes baked fade-in/out editing, a waveform
 envelope and actual-engine preview. Physical JSON v22
@@ -349,7 +349,7 @@ keep these boundaries when moving it to a standalone repository later.
 
 ## Advanced synth editors
 
-The Advanced Synth context offers Physical Strings, a Wavetable engine and a
+The Advanced Synth context offers SkyBow, LunaWave (wavetable) and a
 capability-gated Sampler, with shared modulation and effects where supported. Updated Advanced firmware advertises capability bit 20. The Juno and DX7
 engines were removed with their `hexboard.advanced.v2` presets and DX7 SysEx
 import; such sounds no longer load and are left out of the browser library.
@@ -360,14 +360,14 @@ Workspaces and individual synth editors load on demand. The synth views use
 `visualPreview.ts` and `SynthVisualPreview.tsx` for bounded live snapshots and
 subscriptions to the displayed values, separate from editable presets and undo
 history. Each engine's continuous preview has one visible animation clock capped
-at 60 updates per second; Physical Strings samples its motion at 30 Hz on that clock.
+at 60 updates per second; SkyBow samples its motion at 30 Hz on that clock.
 Moving waveform and filter plots reuse canvas surfaces, with backing pixels capped
 at 2× display density and 2048×1024 per plot. They retain the waveform geometry,
 colors and glow; unison and flow decorations use that same clock without seeking
 native animation timelines. Drawing inputs are cached until they change, and
 unmounted plots release their backing surfaces.
 
-`stringDrive.ts` mirrors the Advanced Physical Strings bridge saturation
+`stringDrive.ts` mirrors the Advanced SkyBow bridge saturation
 (`saturateWave` and its per-block thresholds in HexBoard_Advanced
 `physical_model.cpp`); update both together. The String response plot and the
 motion preview share it. The plot subscribes only to Ring time, Release, Drive,
@@ -419,7 +419,7 @@ For offline authoring and visual QA, `npm run dev` also serves
 `/advanced-preview.html`. Engine previews work without a device connection;
 connected engine availability follows advertised capabilities.
 
-Physical Strings provides Poly (eight held plus two tails), Mono Retrigger and
+SkyBow provides Poly (eight held plus two tails), Mono Retrigger and
 Legato (one reused object). A compact selector shares the arpeggiator row;
 priority, glide and velocity behavior open in a pop-up. Captured absolute pitches
 and pressure survive held-note fallback; outgoing MIDI remains polyphonic.
@@ -428,7 +428,7 @@ estimate accounts for the selected voice mode, sources, sample loops, feedback
 features, Body and rack; over-budget additions are blocked. A return to Poly is
 unavailable until the draft fits its eight-voice allowance.
 
-**Test DSP budget** measures three registers for Physical Strings. It mutes
+**Test DSP budget** measures three registers for SkyBow. It mutes
 output and uses a 99% render deadline ceiling. Measured profiles save with presets and startup recall;
 revision 4 invalidates older qualifications, and sound edits invalidate the
 measurement. Poly/mono allocations stay eight/one. The estimate is not measured whole-processor CPU utilization.
@@ -438,7 +438,7 @@ endpoints are device-menu settings with explicit save; Web operation 52 reads
 input state only. Joystick and Expression routes remain editable Web sources.
 
 
-Engine-switch progress uses measured main-USB load-to-playable timings: about 3.5 seconds into Physical Strings at eight voices. The bar finishes only after the device reports DAC and patch readiness.
+Engine-switch progress uses measured main-USB load-to-playable timings: about 3.5 seconds into SkyBow at eight voices. The bar finishes only after the device reports DAC and patch readiness.
 
 Classic sampler authoring reuses `advanced/synth/SamplerEditor.tsx` with
 `target="classic"`. `sampler/compact.mjs` is the bounded native-rate export
@@ -468,7 +468,7 @@ Source pitch recognition uses short-frame normalized correlation with conservati
 Advanced wavetable attacks use `wavetableAttack.ts`, schema v8 (100 parameters /
 168 words), and the shared `SampleEditor`. The editor disables looping and caps
 clips at 4096 mono 16 kHz frames. `sampleEditing.ts` owns preparation and CRC32;
-Physical Strings retains its longer sample and loop settings. The six CC0
+SkyBow retains its longer sample and loop settings. The six CC0
 recordings, original OGG sources and provenance live in
 `src/advanced/synth/attack-samples/`. Regenerate prepared PCM with
 `npm run generate:attack-samples`; its resampler is pure and uses the pinned

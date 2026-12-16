@@ -5,11 +5,11 @@ import {ModulationToolbar, ExpressionPanel, SoundSyncButtons, SynthHeader} from 
 import {KnobRoutes, SourceMenu} from './modulationGestures.tsx';
 
 describe('engine header', () => {
-  const header = (props: Partial<Parameters<typeof SynthHeader>[0]>) => renderToStaticMarkup(<SynthHeader name="Wavetable" state="stopped" onStart={() => {}} onStop={() => {}} {...props}/>);
+  const header = (props: Partial<Parameters<typeof SynthHeader>[0]>) => renderToStaticMarkup(<SynthHeader name="LunaWave" state="stopped" onStart={() => {}} onStop={() => {}} {...props}/>);
   it('is one row: the name, one status line and the transport', () => {
-    const html = header({detail: 'Stereo · Basic Shapes table', message: 'Wavetable selected. Start the synth to play.'});
+    const html = header({detail: 'Stereo · Basic Shapes table', message: 'LunaWave selected. Start the synth to play.'});
     expect(html.match(/<h2/g)).toHaveLength(1);expect(html.match(/role="status"/g)).toHaveLength(1);
-    expect(html).toContain('title="Stereo · Basic Shapes table"');expect(html).toContain('Wavetable selected. Start the synth to play.');
+    expect(html).toContain('title="Stereo · Basic Shapes table"');expect(html).toContain('LunaWave selected. Start the synth to play.');
     expect(html).toContain('Start synth');expect(html).not.toContain('Stop synth');
     expect(header({state:'playing'})).toContain('Stop synth');
     // The description is a hover hint, not a second line of text.
@@ -17,8 +17,8 @@ describe('engine header', () => {
   });
   it('words the state itself when the editor has nothing to say, and shows progress in place of the status', () => {
     expect(header({state: 'offline'})).toContain('Connect Advanced to play · edits stay in this browser');
-    expect(header({state: 'playing'})).toContain('Wavetable running');
-    expect(header({state: 'elsewhere', away: 'Sampler'})).toContain('The board is on Sampler');
+    expect(header({state: 'playing'})).toContain('LunaWave running');
+    expect(header({state: 'elsewhere', away: 'EmberTape'})).toContain('The board is on EmberTape');
     const busy = header({activity: {label: 'Loading sound…'}});
     expect(busy).toContain('Loading sound…');expect(busy.match(/role="status"/g)).toHaveLength(1);expect(busy).not.toContain('synth-state-dot');
     expect(header({failed: true, message: 'No reply from the board.'})).toContain('class="error"');

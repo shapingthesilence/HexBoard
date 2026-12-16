@@ -72,6 +72,8 @@ export interface Settings {
   pianoDamper?: number;
   /** Glide as one word: see glide.mjs. */
   glide?: number;
+  /** 1 while glide is switched off; the word is kept. */
+  glideOff?: number;
   pianoKeyNoise?: number;
   pianoPedalNoise?: number;
   pianoStringRelease?: number;

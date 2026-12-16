@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "5c9c6df",
+ "firmware": "358c94f",
  "sectors": [
   "synth",
   "tuning",
@@ -50,8 +50,9 @@
   "SketchIdea",
   "SoundEdit",
   "DynamicJi",
-  "GlideMotion",
-  "PurityMotion"
+  "RetuneMotion",
+  "PurityMotion",
+  "Glide"
  ],
  "flags": {
   "editing": 1,
@@ -286,14 +287,14 @@
   {
    "id": "sound-editor",
    "title": "Shape a sound",
-   "summary": "Change the Wavetable sound that is playing, with your keys still live.",
+   "summary": "Change the LunaWave sound that is playing, with your keys still live.",
    "lessons": [
     {
      "id": "open-editor",
      "title": "Open the sound editor",
      "start": "hold; push synth",
-     "begin": "Play a Wavetable sound, then open Synth from the quick menu.",
-     "text": "The sound editor works on the Wavetable sound you are playing. Every change is heard straight away, so keep playing while you edit. With nothing playing, Edit sound starts a plain Wavetable sound for you to build from, even on a board with no saved sounds.",
+     "begin": "Play a LunaWave sound, then open Synth from the quick menu.",
+     "text": "The sound editor works on the LunaWave sound you are playing. Every change is heard straight away, so keep playing while you edit. With nothing playing, Edit sound starts a plain LunaWave sound for you to build from, even on a board with no saved sounds.",
      "steps": [
       {
        "do": "Flick down to Edit sound.",
@@ -312,7 +313,7 @@
         "editor": "Hex"
        },
        "hint": "",
-       "then": "If the row says *Wavetable sounds only*, choose a Wavetable sound under Synth presets first."
+       "then": "If the row says *LunaWave sounds only*, choose a LunaWave sound under Synth presets first."
       }
      ]
     },
@@ -755,7 +756,7 @@
      "title": "Let the arpeggiator play",
      "start": "hold; push synth",
      "begin": "Open Synth from the quick menu.",
-     "text": "The arpeggiator plays the keys you hold as a pattern. Its tempo is shared with the metronome.",
+     "text": "The arpeggiator plays the keys you hold as a pattern. Its tempo is shared with the metronome. Each sound is saved with its own arpeggiator settings and tempo, and brings them as soon as you rest on it in the sound list.",
      "steps": [
       {
        "do": "Flick down to Arpeggiator and open it.",
@@ -787,6 +788,69 @@
        },
        "hint": "",
        "then": "Turn on Hold to keep the pattern going after you let go of the keys."
+      }
+     ]
+    },
+    {
+     "id": "glide",
+     "title": "Slide between notes",
+     "start": "hold; push synth",
+     "begin": "Open Synth from the quick menu.",
+     "text": "**Glide** slides each note in from the one before. It works with chords too: every note can leave from the last one you played, or each note of a chord can leave from the nearest note of the chord before it.",
+     "steps": [
+      {
+       "do": "Flick down to Glide and open it.",
+       "show": "flick down; flick down; flick down; flick down; flick right",
+       "until": {
+        "page": "Glide"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right on Enabled to switch it on. Play a few notes: each slides in from the last.",
+       "show": "flick right",
+       "until": {
+        "page": "Glide",
+        "label": "Enabled",
+        "value": "On"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick down to Slide from, flick right to edit it, flick up for Nearest, then flick left. Play one chord and then another.",
+       "show": "flick down; flick down; flick right; flick up; flick left",
+       "until": {
+        "page": "Glide",
+        "label": "Slide from",
+        "value": "Nearest",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick up to Time and change it to make the slides longer or shorter.",
+       "show": "flick up; flick right; flick up; flick up; flick left",
+       "until": {
+        "page": "Glide",
+        "label": "Time",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick up to Enabled and flick right to switch glide off. It remembers the time for next time.",
+       "show": "flick up; flick right",
+       "until": {
+        "page": "Glide",
+        "label": "Enabled",
+        "value": "Off"
+       },
+       "hint": "",
+       "then": "With a pedal plugged in, turn on Use pedal on this page to have glide only while you hold it down. The sound keeps its glide when you save it. Voices, on the same page, chooses between chords (Poly) and playing one note at a time (Mono or Legato)."
       }
      ]
     }
@@ -1187,7 +1251,7 @@
   {
    "id": "lights-and-setup",
    "title": "Lights, power and setup",
-   "summary": "Make the board yours: lights, battery and sleep, and keeping it calibrated.",
+   "summary": "Make the board yours: lights, battery and sleep, MIDI to other instruments, and keeping it calibrated.",
    "lessons": [
     {
      "id": "lights",
@@ -1269,6 +1333,34 @@
      ]
     },
     {
+     "id": "midi",
+     "title": "Play another instrument over MIDI",
+     "start": "hold; push setup",
+     "begin": "Open Setup from the quick menu (lower left of the hexagon).",
+     "text": "What you play on the keys, with pressure, the pedal and the stick, can play other instruments too. Over USB it goes to your computer. The **MIDI OUT** jack sends the same notes straight to a synth, with no computer needed: use a 3.5 mm TRS MIDI cable, or a **Type A** adapter if the synth has a round 5-pin MIDI IN.",
+     "steps": [
+      {
+       "do": "Flick down to MIDI and flick right to open it.",
+       "show": "flick down; flick right",
+       "until": {
+        "page": "Midi"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick down to TRS MIDI. This is the MIDI OUT jack; USB MIDI above it has its own switch.",
+       "show": "flick down",
+       "until": {
+        "page": "Midi",
+        "label": "TRS MIDI"
+       },
+       "hint": "",
+       "then": "Flick right turns it off or on. In standard tuning every note plays on channel 1. Other tunings spread the notes over several channels and bend each one into tune, so set the synth to MPE with a bend range of 2 semitones."
+      }
+     ]
+    },
+    {
      "id": "calibrate",
      "title": "Keep the board calibrated",
      "start": "",
@@ -1301,11 +1393,12 @@
    "text": "Sounds and the things that play along with them.",
    "rows": {
     "Synth presets": "Browse and choose sounds: Favorites, All presets, then folders. Rest on a sound to hear it, flick right to choose it.",
-    "Edit sound": "Opens the sound editor for the Wavetable sound that is playing. With nothing playing, it starts a plain Wavetable sound to build from.",
+    "Edit sound": "Opens the sound editor for the LunaWave sound that is playing. With nothing playing, it starts a plain LunaWave sound to build from.",
     "Save synth preset": "Saves the sound that is playing: choose its engine, a folder, then a new slot or one to replace.",
     "Arpeggiator": "Plays the keys you hold as a pattern.",
+    "Glide": "Slides each note in from the one before, and chooses how many notes sound.",
     "Metronome": "A click to play along with.",
-    "Velocity": "How the keys read how hard you strike: Threshold, Expressive, Distance, Gesture or Fixed. Release the keys before changing it."
+    "Velocity": "How the keys read how hard you strike in this sound. Threshold measures how fast each key travels, so harder strikes play louder; Fixed plays every note at the same level and leaves the shaping to pressure. Each keeps its own depths and pressure, so switching back returns yours. Save the sound to keep its choice. If you chose one for every sound in Sync's Calibration, that one plays instead. Release the keys before changing it."
    }
   },
   {
@@ -1324,22 +1417,22 @@
     "Ratios": "Which pure intervals chords may use. 5-limit has pure thirds and fifths; 7-limit and above add the harmonic seventh and wider. A tuning can also bring tables of its own, which follow the limits by name. The choice belongs to the tuning: each one keeps its own, whatever sound you play.",
     "Settings": "From sound uses the settings of the sound that is playing, and another sound brings its own. Mine uses yours with every sound, and leaves the sound's alone.",
     "Movement": "Choir keeps every held note sliding into tune as the harmony changes. Settle lets a new note find its place for a moment, then holds it. Attack only tunes each note as it starts and then leaves it.",
-    "Glide": "How long held notes take to slide to their new pitch. Auto follows the sound's attack, from 100 ms to a second.",
-    "Glide motion": "The stick, tilting the board or an expression pedal can lengthen or shorten the glide as you play.",
+    "Retune": "How long held notes take to move to their new pitch. Auto follows the sound's attack, from 100 ms to a second.",
+    "Retune motion": "The stick, tilting the board or an expression pedal can lengthen or shorten that time as you play.",
     "Purity": "How far notes move: 0% keeps the tuning's own pitches, 100% makes every chord pure.",
     "Purity motion": "The stick, tilting the board or an expression pedal can move Purity as you play, for example to sweep from tempered to pure.",
     "Drift": "How far the whole harmony may wander from the tuning while you play: Free, Gentle, Medium or Strong, or Reset in silence, which returns home after a second of quiet.",
     "Leader": "Whole chord tunes every note together. Lowest note keeps the bass and tunes the rest to it. First note keeps the note you played first.",
     "Share comma": "Some chords cannot have every interval pure, such as C6/9 or five notes stacked in fourths. Off keeps them pure except for one sour fourth or fifth. On spreads that error over the whole chord, so no interval is sour and none is quite still. Hold a chord and switch it to compare; chords that can be pure sound the same either way.",
     "Undo changes": "How many of the sound's settings you have changed since it was loaded or saved. Flick right to bring them all back.",
-    "Copy": "To mine makes the sound's settings yours. To sound gives yours to the sound that is playing; save the sound to keep them there. A sampler instrument is saved in Sync."
+    "Copy": "To mine makes the sound's settings yours. To sound gives yours to the sound that is playing; save the sound to keep them there. An EmberTape sound is saved in Sync."
    }
   },
   {
    "keys": [
-    "GlideMotion"
+    "RetuneMotion"
    ],
-   "text": "What moves Glide while you play, one row per source. At +100% a source's full reach adds a second of glide. At a minus depth it shortens the glide. Below the rows is the glide now.",
+   "text": "What moves Retune while you play, one row per source. At +100% a source's full reach adds a second. At a minus depth it takes time away. Below the rows is the time now.",
    "rows": {
     "Joystick": "Pushing the stick up or down as you play.",
     "X tilt": "Tilting the board left or right.",
@@ -1380,7 +1473,7 @@
    "text": "Setup: the instrument's own settings.",
    "rows": {
     "Power": "Sleep, charging and battery saving.",
-    "MIDI": "USB MIDI on or off, and All notes off.",
+    "MIDI": "MIDI over USB and from the MIDI OUT jack, each on or off, and All notes off.",
     "Expression": "Pressure and the velocity curve.",
     "Pedal setup": "The pedal plugged into the pedal jack.",
     "Turn screen": "On, the screen, stick and tilt turn with a layout that is played with the board turned. Off keeps them upright, for playing flat on a table.",
@@ -1430,7 +1523,7 @@
    "keys": [
     "PresetLibrary"
    ],
-   "text": "The sound library: Favorites and All presets first, then folders and sounds not in a folder. Rest on a sound to hear it, flick right to choose it. Names, folders and favorites are managed in Sync. If a sound is unavailable, check its wavetable, attack, Strings recording or sampler instrument in Sync. Reinstall the missing item, then choose the sound again.",
+   "text": "The sound library: Favorites and All presets first, then folders and sounds not in a folder. Rest on a sound to hear it, flick right to choose it. Names, folders and favorites are managed in Sync. If a sound is unavailable, check its wavetable, attack, SkyBow recording or sampler instrument in Sync. Reinstall the missing item, then choose the sound again.",
    "rows": {}
   },
   {
@@ -1472,7 +1565,7 @@
    "keys": [
     "Arpeggiator"
    ],
-   "text": "Plays the keys you hold as a repeating pattern.",
+   "text": "Plays the keys you hold as a repeating pattern. Each sound brings the settings it was saved with, even while you are only trying it.",
    "rows": {
     "Enabled": "Turns the arpeggiator on and off.",
     "Hold": "Keeps the pattern going after you let go of the keys.",
@@ -1481,6 +1574,21 @@
     "Note length": "How long each note sounds, as part of its step.",
     "Tempo": "Beats per minute, shared with the metronome.",
     "Clock": "Internal tempo, or follows the MIDI clock from your computer."
+   }
+  },
+  {
+   "keys": [
+    "Glide"
+   ],
+   "text": "Slides each note in from one you played before, instead of starting it at its own pitch. Each sound has its own glide, which you can change as you play and keep by saving the sound. An EmberTape sound is saved in Sync. Glide is heard in the board's own synth, not by instruments you play over MIDI.",
+   "rows": {
+    "Enabled": "Turns glide on and off, and remembers the time.",
+    "Time": "How long the slide takes. Changing it turns glide on.",
+    "Slide from": "With Poly voices, Last note slides every new note from the last one you played. Nearest slides each note of a chord from the closest note of the chord before. Mono and Legato always slide from the last note.",
+    "When": "Every note always slides. Overlap slides only when you play a note before letting go of the last one.",
+    "Timing": "Fixed takes the same time for any slide. Per octave takes the time you set for each octave, so wide leaps take longer.",
+    "Voices": "Poly plays chords. Mono plays one note at a time and strikes each one anew. Legato also plays one note, but overlapping notes keep ringing instead of starting again. Release the keys before changing it. EmberTape sounds are always Poly, and a very heavy SkyBow sound may only fit as Mono or Legato.",
+    "Use pedal": "Your pedal turns glide on while you hold it down, or off for a sound that already glides, instead of doing its usual job. A sustain pedal works without setting it up first; if it works backwards, turn on Reverse in Pedal setup. This is your setting, and stays the same whatever sound you play."
    }
   },
   {
@@ -1510,9 +1618,10 @@
    "keys": [
     "Midi"
    ],
-   "text": "MIDI over USB, to and from your computer.",
+   "text": "MIDI over USB, to and from your computer, and out of the MIDI OUT jack to other instruments. What you play goes to each one that is on.",
    "rows": {
     "USB MIDI": "Sends and receives MIDI over USB.",
+    "TRS MIDI": "Sends MIDI from the MIDI OUT jack, with or without a computer. The jack is a 3.5 mm TRS jack, Type A.",
     "All notes off": "Silences every note, here and on anything listening to the board's MIDI."
    }
   },
@@ -1773,10 +1882,10 @@
    "keys": [
     "Sound editor: Volume Steps"
    ],
-   "text": "Rhythmic volume steps in time. Pad: Tempo and Depth. The step pattern is set in Sync.",
+   "text": "Rhythmic volume steps in time. Pad: Depth and Smoothing. The step pattern is set in Sync.",
    "rows": {
     "On": "Turns it on and off.",
-    "Tempo": "Its speed in beats per minute.",
+    "Tempo": "The shared tempo in beats per minute, as on the Arpeggiator and Metronome pages.",
     "Depth": "How far the volume drops between steps.",
     "Smoothing": "Softens the edges of each step."
    }
@@ -2043,14 +2152,14 @@
      "kind": "value"
     },
     {
-     "label": "Glide",
+     "label": "Retune",
      "value": "Auto 100 ms",
      "kind": "value"
     },
     {
-     "label": "Glide motion",
+     "label": "Retune motion",
      "value": "Off",
-     "opens": "GlideMotion"
+     "opens": "RetuneMotion"
     },
     {
      "label": "Purity",
@@ -2127,9 +2236,9 @@
    ]
   },
   {
-   "key": "GlideMotion",
-   "page": "GlideMotion",
-   "title": "Glide motion",
+   "key": "RetuneMotion",
+   "page": "RetuneMotion",
+   "title": "Retune motion",
    "path": "hold; push tuning; flick right; flick down; flick right; flick down; flick down; flick down; flick down; flick right",
    "rows": [
     {
@@ -2209,6 +2318,11 @@
      "label": "Arpeggiator",
      "value": "",
      "opens": "Arpeggiator"
+    },
+    {
+     "label": "Glide",
+     "value": "",
+     "opens": "Glide"
     },
     {
      "label": "Metronome",
@@ -2481,7 +2595,7 @@
    "path": "hold; push synth; flick down; flick down; flick right",
    "rows": [
     {
-     "label": "Wavetable",
+     "label": "LunaWave",
      "value": "",
      "opens": "PresetFolders"
     }
@@ -2533,10 +2647,54 @@
    "kind": "page"
   },
   {
+   "key": "Glide",
+   "page": "Glide",
+   "title": "Glide",
+   "path": "hold; push synth; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "Enabled",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Time",
+     "value": "100 ms",
+     "kind": "value"
+    },
+    {
+     "label": "Slide from",
+     "value": "Last note",
+     "kind": "value"
+    },
+    {
+     "label": "When",
+     "value": "Every note",
+     "kind": "value"
+    },
+    {
+     "label": "Timing",
+     "value": "Fixed",
+     "kind": "value"
+    },
+    {
+     "label": "Voices",
+     "value": "Poly",
+     "kind": "value"
+    },
+    {
+     "label": "Use pedal",
+     "value": "Off",
+     "kind": "switch"
+    }
+   ],
+   "kind": "page"
+  },
+  {
    "key": "Metronome",
    "page": "Metronome",
    "title": "Metronome",
-   "path": "hold; push synth; flick down; flick down; flick down; flick down; flick right",
+   "path": "hold; push synth; flick down; flick down; flick down; flick down; flick down; flick right",
    "rows": [
     {
      "label": "Enabled",
@@ -2597,6 +2755,11 @@
      "kind": "switch"
     },
     {
+     "label": "TRS MIDI",
+     "value": "On",
+     "kind": "switch"
+    },
+    {
      "label": "All notes off",
      "value": ""
     }
@@ -2616,7 +2779,7 @@
     },
     {
      "label": "Velocity curve",
-     "value": "2",
+     "value": "Manual",
      "kind": "value"
     }
    ],
@@ -3079,7 +3242,7 @@
   {
    "key": "PresetFolders",
    "page": "PresetFolders",
-   "title": "Wavetable",
+   "title": "LunaWave",
    "path": "hold; push synth; flick down; flick down; flick right; flick right",
    "rows": [
     {
