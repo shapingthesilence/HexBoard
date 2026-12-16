@@ -391,6 +391,17 @@ it('polls an automatic-storage catalog operation through completion',async()=>{c
 
 it('uses wide device IDs and preserves the top occupancy bit in folder pages',async()=>{const t=new Transport(),c=new PhysicalSynthClient(t);try{await c.presetCatalog(0,2080,1);expect(decodePresetSyncFrame(t.sent[0]).payload).toEqual([17,58,0,...encodeU14(2080),1]);expect(await c.presetLabel(3071)).toMatchObject({engine:5,name:'High ID sound'});const folders=await c.presetFolders();expect(folders).toHaveLength(32);expect(folders[31]).toEqual({index:31,name:'Glass',mask:0x80000000});}finally{c.close();}});
 
+it('keeps completed saves distinct from missing table, attack and Strings recordings',async()=>{
+ const t=new Transport(),c=new PhysicalSynthClient(t);
+ const reply=(phase:number,error:number)=>[17,2,phase,1,...encodeU14(0),1,100,0,0,0,0,1,...encodeU21(0),...encodeU21(0),2,0,...encodeU14(4096),32,...encodeU21(8000),error,0,0];
+ t.catalogReplies=[reply(2,7),reply(3,5),reply(3,8),reply(3,9)];
+ try{
+  await expect(c.presetCatalog(1)).resolves.toMatchObject({phase:2,error:7});
+  for(const message of ['wavetable is missing','attack recording','Physical Strings recording'])
+   await expect(c.presetCatalog(1)).rejects.toThrow(message);
+ }finally{c.close();}
+});
+
 it('reads wavetable catalog slots above the original three groups',async()=>{
  const t=new Transport(),c=new PhysicalSynthClient(t);
  t.catalogReplies=[[17,2,2,0,...encodeU14(4095),1,100,8,0,0,0,0,...encodeU21(0),...encodeU21(0),7,31,...encodeU14(4096),32,...encodeU21(8000)]];

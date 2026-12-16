@@ -28,7 +28,9 @@ export interface DevicePresetLabel {engine:number;favorite:boolean;name:string;f
 /** Shared HexBoard favorites: at most 32 across every engine and storage medium. */
 export interface DeviceFavorite {slot:number;medium:1|2;engine:number;name:string}
 export const deviceFavoriteLimit=32;
-const presetErrors:Record<number,string>={2:'That HexBoard folder already holds 32 presets. Choose another folder.',3:'The HexBoard already has 32 folders for this engine. Choose an existing folder with space.',4:'The HexBoard already has 32 favorites. Remove one before adding another.',5:'The wavetable is missing or corrupt on the HexBoard. Copy the prepared table to its SD card and retry.'};
+const presetErrors:Record<number,string>={2:'That HexBoard folder already holds 32 presets. Choose another folder.',3:'The HexBoard already has 32 folders for this engine. Choose an existing folder with space.',4:'The HexBoard already has 32 favorites. Remove one before adding another.',5:'The wavetable is missing or corrupt on the HexBoard. Copy the prepared table to its SD card and retry.',
+  8:'The wavetable attack recording is unavailable. Copy the attack to the HexBoard and retry.',
+  9:'The Physical Strings recording is unavailable. Restore the recording and retry.'};
 // 128-byte catalog label: engine/favorite bytes, then UTF-8 name and folder.
 function presetLabelBytes(engine:number,label:Omit<DevicePresetLabel,'engine'>){
  const bytes=new Uint8Array(128);bytes[8]=engine;bytes[9]=+label.favorite;
@@ -212,7 +214,7 @@ export class PhysicalSynthClient {
     if(plays&&(!p.performance||JSON.stringify((await this.performance()).config)===JSON.stringify(p.performance))&&
       (p.velocityEngine===undefined||p.velocityEngine===(await this.status()).preset.velocityEngine)&&await this.playsJi(p)){
       try{return await this.presetCatalog(create?4:1,slot,medium,progress,presetLabelBytes(engine,label));}
-      catch(error){if(!isWavetablePreset(p)||!(error instanceof Error)||error.message!==presetErrors[5])throw error;}
+      catch(error){if(!isWavetablePreset(p)||!(error instanceof Error)||![presetErrors[5],presetErrors[8]].includes(error.message))throw error;}
     }
     return this.storeDevicePreset(p,slot,label,medium,progress,create);
   }

@@ -139,8 +139,14 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
   await installSoundAssets([p]);
   const kept=replace,favorite=!!kept?.label.favorite;
   const r=await client.saveDevicePreset(p,kept?.id??base,{name:p.name,folder:path,favorite},storage,undefined,!kept);
-  updateIdentity({folder:path,link:{...link,device:{slot:r.slot,folder:path,medium:r.medium===2?2:1}},saved:soundSignature(p)});await library.refresh([folderOf(r.slot)]);setNotice(`Saved “${p.name}” to the HexBoard ${r.medium===2?'SD card':'internal flash'}.`);saved('device');onSaved?.();
+  updateIdentity({folder:path,link:{...link,device:{slot:r.slot,folder:path,medium:r.medium===2?2:1}},saved:soundSignature(p)});await refreshSaved(r.slot,r.error);if(r.error!==7)setNotice(`Saved “${p.name}” to the HexBoard ${r.medium===2?'SD card':'internal flash'}.`);saved('device');onSaved?.();
  });
+ const refreshSaved=async(slot:number,warning?:number)=>{
+  if(warning!==7)return library.refresh([folderOf(slot)]);
+  // Publication succeeded. A failed index refresh must never suggest saving a second copy.
+  try{await library.refresh([folderOf(slot)]);setNotice('Sound saved. Check Favorites after refreshing the library.');}
+  catch{setNotice('Sound saved. Refresh the library to retry the Favorites update.');}
+ };
  const loadLocal=async(stored:SoundPreset)=>{const p=await playableSound(stored),missing=await missingAssets(p);await onLoad(p);if(missing.length)setError(`${p.name} needs the ${missing.join(' and ')}, which this browser does not have. Import the pack that carries ${missing.length>1?'them':'it'}.`);if(client)await client.recallPerformance(p);else{publishPerformance(p.performance??defaultPerformance());publishPerformanceVelocity(p.velocityEngine??0);publishJiSound(p.dynamicJi??defaultJi());}};
  const loadBrowser=async(row:LibraryPreset)=>{pendingDevice.current=undefined;setNotice(`Loaded ${row.preset.name}.`);await loadLocal(storedPreset(row.preset));updateIdentity({folder:row.folder,link:{browser:row.id}});adoptLoaded();};
  const loadFactory=async(row:LibraryPreset)=>{pendingDevice.current=undefined;setNotice(`Loaded ${row.preset.name}. Save it to keep your changes.`);await loadLocal(storedPreset(row.preset));updateIdentity({folder:'',link:{}});adoptLoaded();};
@@ -255,8 +261,8 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
  const replaceDevice=async(r:DeviceRow)=>{
   const p=await sound();if(!await askOverwrite(r.label.name,`HexBoard Library · ${folderName(r.label.folder)}`,p.name,false))return;
   await installSoundAssets([p]);
-  await client!.saveDevicePreset(p,r.id,{name:p.name,folder:r.label.folder,favorite:r.label.favorite},r.medium,undefined,false);
-  updateIdentity({folder:r.label.folder,link:{...link,device:{slot:r.id,folder:r.label.folder,medium:r.medium}},...(pendingDevice.current?{}:{saved:soundSignature(p)})});await library.refresh([folderOf(r.id)]);setNotice(`Replaced ${r.label.name} on the HexBoard.`);saved('device');if(!pendingDevice.current)onSaved?.();
+  const result=await client!.saveDevicePreset(p,r.id,{name:p.name,folder:r.label.folder,favorite:r.label.favorite},r.medium,undefined,false);
+  updateIdentity({folder:r.label.folder,link:{...link,device:{slot:r.id,folder:r.label.folder,medium:r.medium}},...(pendingDevice.current?{}:{saved:soundSignature(p)})});await refreshSaved(r.id,result.error);if(result.error!==7)setNotice(`Replaced ${r.label.name} on the HexBoard.`);saved('device');if(!pendingDevice.current)onSaved?.();
  };
  const favoriteDevice=async(r:DeviceRow)=>{
   const on=!r.label.favorite;if(on&&library.favorites.length>=deviceFavoriteLimit)throw Error(`The HexBoard already has ${deviceFavoriteLimit} favorites. Remove one before adding another.`);
