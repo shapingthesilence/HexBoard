@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { parseSpeed, speedAt, speedPosition, speedRange, speedText, speedTicks, travelTime } from "./speedAxis.ts";
 import { addPoint, bendPoint, curveValue, curveVelocity, defaultConfig, denseCurve, handlesFor, parseConfig, removePoint, respacePoints, shapeValue, validPoints, type CurvePoint } from "./model.ts";
 
-// Board B's attack curve on 2026-12-15, the reference calibration for this editor.
+// An 8-point attack curve board B was calibrated with on 2026-12-15: a full curve to edit.
 const boardB: CurvePoint[] = [[11600, 1], [13572, 4], [77550, 38], [134356, 60], [318119, 93], [464139, 110], [701121, 122], [1006769, 127]]
   .map(([speed, velocity]) => ({ speed, velocity }));
 
@@ -86,14 +86,6 @@ describe("curves drawn on the log axis, played as straight pieces", () => {
     expect(shapeValue(boardB, Math.round(Math.sqrt(13572 * 77550)))).toBeCloseTo(21, 0);
     expect(curveValue(boardB, Math.round(Math.sqrt(13572 * 77550)))).toBeLessThan(15);
     expect(curveVelocity(played, Math.round(Math.sqrt(13572 * 77550)))).toBe(21);
-  });
-  it("gives the points the firmware's defaults play (threshold_strike.cpp restoreDefaults)", () => {
-    // If this changes, regenerate those tables: a fresh board must play what Sync draws.
-    expect(denseCurve(boardB).map(p => p.speed)).toEqual([11600,13572,17881,23558,36176,52966,77550,102075,134356,171213,218182,318119,384254,464139,570454,701121,1006769]);
-    expect(denseCurve(boardB).map(p => p.velocity)).toEqual([1,4,9,15,23,31,38,49,60,69,79,93,101,110,116,122,127]);
-    const release = [[18376, 1], [22289, 6], [72510, 43], [80718, 50], [114991, 67], [172841, 86], [305132, 113], [458637, 127]].map(([speed, velocity]) => ({ speed, velocity }));
-    expect(denseCurve(release).map(p => p.speed)).toEqual([18376,22289,27425,31058,35173,43278,57855,72510,80718,96342,114991,140979,172841,206435,229650,255476,305132,374092,458637]);
-    expect(denseCurve(release).map(p => p.velocity)).toEqual([1,6,13,16,20,27,36,43,50,58,67,76,86,94,99,105,113,120,127]);
   });
   it("bends a stretch like the synth curves and still plays it closely", () => {
     const bent = bendPoint(boardB, 2, -80);

@@ -1,6 +1,7 @@
 import type { MidiMessageListener, MidiTransport } from "../../midi/types.ts";
 import { decodePresetSyncFrame, encodeDefaultPresetSyncFrame, encodeU14 } from "../../protocol/index.ts";
-import { curveVelocity, denseCurve, type CurvePoint, type PressurePoint } from "./model.ts";
+import { DEFAULT_CURVES, DEFAULT_ENGINES } from "./boardDefaults.ts";
+import { curveVelocity, denseCurve, densePressure, type CurvePoint, type PressurePoint } from "./model.ts";
 import { pressureOut } from "./Pressure.tsx";
 import { rawAt } from "./protocol.mjs";
 
@@ -8,31 +9,35 @@ import { rawAt } from "./protocol.mjs";
  * requests the way the firmware does and plays a soft-to-hard strike every
  * second or so, scored through the curve it was last sent. */
 const xy = (n: number[]) => Array.from({ length: n.length / 2 }, (_, i) => ({ speed: n[2 * i], velocity: n[2 * i + 1] }));
-/** A pressure curve a board updated from an older version holds: straight lines through three points. */
-const knots = (a: number, b: number, c: number): PressurePoint[] => [[0, 0], [16384, a], [32768, b], [49151, c], [65535, 65535]].map(([input, output]) => ({ input, output, bend: 0 }));
 type PressureCurve = { handles: PressurePoint[]; played: PressurePoint[] };
-const pressureCurve = (handles: PressurePoint[]): PressureCurve => ({ handles, played: handles.map(({ input, output }) => ({ input, output })) });
+const pressureCurve = (handles: PressurePoint[]): PressureCurve => ({ handles, played: densePressure(handles).map(({ input, output }) => ({ input, output })) });
+/** One engine's settings on a fresh board. */
+const fresh = (engine: "threshold" | "fixed") => {
+  const { thresholds, pressure, pressureCurve: curve } = DEFAULT_ENGINES[engine];
+  return { thresholds: [...thresholds], pressure: [...pressure], pressureCurve: pressureCurve(curve) };
+};
+const freshCurves = (): Record<"on" | "off", CurvePoint[]> => ({ on: DEFAULT_CURVES.on.map(p => ({ ...p })), off: DEFAULT_CURVES.off.map(p => ({ ...p })) });
 export class PreviewBoard implements MidiTransport {
   label = "Preview board";
   private listeners = new Set<MidiMessageListener>();
-  // Board B's calibration on 2026-12-15, the firmware's defaults: its 8 points
-  // as handles, played as Sync draws them. A legacy board plays the points alone.
-  private handles: Record<"on" | "off", CurvePoint[]> = {
-    on: xy([11600, 1, 13572, 4, 77550, 38, 134356, 60, 318119, 93, 464139, 110, 701121, 122, 1006769, 127]),
-    off: xy([18376, 1, 22289, 6, 72510, 43, 80718, 50, 114991, 67, 172841, 86, 305132, 113, 458637, 127])
-  };
+  // A fresh board's curves, played as Sync draws them. A legacy board plays the
+  // attack's 8 points alone.
+  private handles = freshCurves();
   private curves: Record<"on" | "off", CurvePoint[]> = { on: denseCurve(this.handles.on), off: denseCurve(this.handles.off) };
   private staged: Record<"on" | "off", { count: number; points: CurvePoint[]; handles: CurvePoint[] } | null> = { on: null, off: null };
-  /** `?legacy` plays the attack's 8 points straight in speed, as a board updated from version 8 does. */
-  constructor(legacy = false) { if (legacy) this.curves.on = this.handles.on.map(({ speed, velocity }) => ({ speed, velocity })); }
-  private thresholds = [7864, 45875, 3277];
+  /** `?legacy` plays 8 points straight in speed, as a board updated from version 8 does. */
+  constructor(legacy = false) {
+    if (!legacy) return;
+    this.handles.on = xy([11600, 1, 13572, 4, 77550, 38, 134356, 60, 318119, 93, 464139, 110, 701121, 122, 1006769, 127]);
+    this.curves.on = this.handles.on.map(({ speed, velocity }) => ({ speed, velocity }));
+  }
+  private thresholds = fresh("threshold").thresholds;
   private engine = [0, 3, 64, 0, 492, 8028, 328, 16384, 1638, 49151, 3277, 30000];
-  private pressure = [2, 57343, 59801, 65535];
-  // Board B's pressure curve, carried over from the three-point curves boards had before.
-  private pressureCurve = pressureCurve(knots(1997, 15507, 33990));
+  private pressure = fresh("threshold").pressure;
+  private pressureCurve = fresh("threshold").pressureCurve;
   private stagedPressure: { count: number; played: PressurePoint[]; handles: PressurePoint[] } | null = null;
   // The engine not in use keeps its own thresholds and pressure, as the board does.
-  private waiting = { thresholds: [983, 1638, 655], pressure: [1, 57343, 59801, 65535], pressureCurve: pressureCurve(knots(2191, 7967, 24789)) };
+  private waiting = fresh("fixed");
   private saved = true;
   private nextStrike = performance.now() + 800;
   private frame = 1000;
@@ -118,11 +123,9 @@ export class PreviewBoard implements MidiTransport {
       const fixed = words[2] === "fixed";
       this.command(`velocity use ${fixed ? "fixed" : "threshold"}`);
       this.engine = [fixed ? 4 : 0, 3, fixed ? 64 : this.engine[2], 0, 492, 8028, 328, 16384, 1638, 49151, 3277, 30000];
-      this.thresholds = fixed ? [983, 1638, 655] : [7864, 45875, 3277];
-      this.pressure = [fixed ? 1 : 2, 57343, 59801, 65535]; this.pressureCurve = pressureCurve(knots(2191, 7967, 24789));
+      ({ thresholds: this.thresholds, pressure: this.pressure, pressureCurve: this.pressureCurve } = fresh(fixed ? "fixed" : "threshold"));
       if (!fixed) {
-        this.handles = { on: xy([11600, 1, 13572, 4, 77550, 38, 134356, 60, 318119, 93, 464139, 110, 701121, 122, 1006769, 127]),
-          off: xy([18376, 1, 22289, 6, 72510, 43, 80718, 50, 114991, 67, 172841, 86, 305132, 113, 458637, 127]) };
+        this.handles = freshCurves();
         this.curves = { on: denseCurve(this.handles.on), off: denseCurve(this.handles.off) };
       }
       return "velocity,defaults";
