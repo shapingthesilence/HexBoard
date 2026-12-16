@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "0adeb1e-dirty",
+ "firmware": "528ebcf",
  "sectors": [
   "synth",
   "tuning",
@@ -1482,7 +1482,7 @@
     "Calibrate keys": "Measures every key at rest and fully pressed, so all of them respond alike.",
     "Save settings now": "Writes your settings at once, instead of a few seconds after the last change.",
     "Scanner diagnostics": "Timing of the key scanner, for checking the board.",
-    "Update firmware": "Shows the version on the board. Choosing it gets the board ready for a firmware update from your computer: it shows what to do, then restarts as a USB drive to copy the update file onto."
+    "Firmware": "The version on the board. Choosing it gets the board ready for an update from your computer: it shows what to do, then restarts as a USB drive to copy the update file onto."
    }
   },
   {
@@ -2458,7 +2458,7 @@
      "opens": "Diagnostics"
     },
     {
-     "label": "Update firmware",
+     "label": "Firmware",
      "value": "1.0.0",
      "kind": "switch"
     }
