@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "faf6f05",
+ "firmware": "5c9c6df",
  "sectors": [
   "synth",
   "tuning",
@@ -1140,7 +1140,7 @@
      "title": "Find your ideas",
      "start": "hold",
      "begin": "Open the quick menu.",
-     "text": "Each idea you keep with a double-click goes into the **Sketchbook**, newest first, with its own name. It remembers the sound, tuning and layout you played it with, even a sound you edited and have not saved. Rest on an idea to hear it once. If the synth is off, it starts for the idea and stops again when you leave.",
+     "text": "Each idea you keep with a double-click goes into the **Sketchbook**, newest first, with its own name. It remembers your tuning and layout and tries to keep even an edited sound. **Notes only** means it couldn't keep the sound. Rest on an idea to hear it once. If the synth is off, it starts for the idea and stops again when you leave.\n\n\n\nCheck the line above Play before unplugging. **Pending** means the idea still needs to save. Click the centered stick to save now, even while playing. If you see **Save failed**, click again to retry.",
      "steps": [
       {
        "do": "Click in the middle of the quick menu, without pushing anywhere.",
@@ -1417,7 +1417,7 @@
    "keys": [
     "SketchIdea"
    ],
-   "text": "One kept idea, with a picture of the notes you played.",
+   "text": "One kept idea, with a picture of the notes you played. **Pending** means the idea is still in memory. Click the centered stick to save now, or to retry after **Save failed**. You can keep holding keys. **Notes only** means the idea has no saved sound. Use Change sound to give it one.",
    "rows": {
     "Play": "Plays the idea with the sound, tuning and layout it was played with. If the synth is off, it starts for the idea.",
     "Loop": "Plays it over and over.",
@@ -1430,7 +1430,7 @@
    "keys": [
     "PresetLibrary"
    ],
-   "text": "The sound library: Favorites and All presets first, then folders and sounds not in a folder. Rest on a sound to hear it, flick right to choose it. Names, folders and favorites are managed in Sync.",
+   "text": "The sound library: Favorites and All presets first, then folders and sounds not in a folder. Rest on a sound to hear it, flick right to choose it. Names, folders and favorites are managed in Sync. If a sound is unavailable, check its wavetable, attack, Strings recording or sampler instrument in Sync. Reinstall the missing item, then choose the sound again.",
    "rows": {}
   },
   {
@@ -1458,7 +1458,7 @@
    "keys": [
     "PresetFolders"
    ],
-   "text": "Save synth preset, second step: choose a slot. Save new preset adds one; choosing a saved sound replaces it after you confirm.",
+   "text": "Save synth preset, second step: choose a slot. Save new preset adds one; choosing a saved sound replaces it after you confirm. **Saved. Fav pending** means the sound is safe. Open its folder again to retry the Favorites update.",
    "rows": {}
   },
   {
