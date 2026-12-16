@@ -5,7 +5,8 @@ import { CapabilityFlag } from "../../protocol/index.ts";
 import { advancedNoteSurface } from "../../midi/boardContext.ts";
 import { CalibrationClient, record } from "./client.ts";
 import { RamSettingsSync, ramUpdates, type RamSyncStatus } from "./ramSync.ts";
-import { defaultConfig, denseCurve, type LabConfig, type PressureSample, type Strike } from "./model.ts";
+import { defaultConfig, denseCurve, densePressure, type LabConfig, type PressureSample, type Strike } from "./model.ts";
+import { curveHelp } from "./CurvePlot.tsx";
 import { mm, rawAt } from "./protocol.mjs";
 import { parseVelocity } from "./live-velocity.mjs";
 import { parsePressure, pressurePercent } from "./pressure.mjs";
@@ -306,7 +307,7 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
         <VelocityCurve key={curveKind} points={points} played={config.played[curveKind]} onChange={next => changeCurve(curveKind, next)} strikes={curveStrikes} disabled={!canEdit}
           distance16={curveKind === "on" ? config.thresholds[1] - config.thresholds[0] : config.thresholds[1] - config.thresholds[2]}
           interval={curveKind === "on" ? `${config.engine[0] === 0 ? "Start" : "Arm"} → End` : `${config.engine[0] === 0 ? "End" : "Trigger"} → Release`} />
-        <p className="panel-note">{curveKind === "on" ? "Attack velocity comes from the average speed between Start and End." : `Release velocity comes from the average speed between ${config.engine[0] === 0 ? "End" : "Trigger"} and Release; editing this curve turns it on.`} Speeds double at each step across, so soft and hard playing get equal room, and moving a threshold slides your strikes along the curve without bending it. Drag a point; double-click empty space to add one (up to 8) and a point to remove it. Drag a diamond to bend the stretch it sits on; double-click it to straighten it. Arrow keys nudge the focused point or diamond, Shift for finer steps. Dots are your recent strikes; the gold one is the latest, and a ring shows what your edits would give it.</p></>}
+        <p className="panel-note">{curveKind === "on" ? "Attack velocity comes from the average speed between Start and End." : `Release velocity comes from the average speed between ${config.engine[0] === 0 ? "End" : "Trigger"} and Release; editing this curve turns it on.`} Speeds double at each step across, so soft and hard playing get equal room, and moving a threshold slides your strikes along the curve without bending it. {curveHelp} Dots are your recent strikes; the gold one is the latest, and a ring shows what your edits would give it.</p></>}
       </fieldset></div>
       {config.engine[0] === 0 && <fieldset className="calCard"><legend>Guided soft-to-hard calibration</legend><p className="panel-note">For Threshold Strike, play several strikes at each requested strength. The board averages their speeds into an attack curve.</p>
         <div className="calFields"><NumberField label="Strength levels" value={guidedPoints} min={4} max={8} disabled={locked} onChange={setGuidedPoints} /><NumberField label="Strikes per level" value={guidedSamples} min={1} max={8} disabled={locked} onChange={setGuidedSamples} /></div>
@@ -316,7 +317,7 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
           await client.command(`velocity points ${guidedPoints}`); await client.command(`velocity samples ${guidedSamples}`); await client.command("velocity cal start");
           setVelocityStatus(record(await client.command("velocity status"), "velocity,status,")); setGuided(true); notify("Play the requested strength from softest to hardest. Release between strikes.");
         })}>Start guided calibration</button><button type="button" disabled={!guided || busy} onClick={run(async () => { await client.command("velocity cal cancel"); setGuided(false); await refresh(); notify("Guided calibration cancelled."); })}>Cancel guided calibration</button></div>
-        <p className="panel-note">Wait for pending edits before starting. Guided calibration updates the board’s attack curve in memory; it does not save automatically.</p>
+        <p className="panel-note">Wait for pending edits before starting. Finishing every level replaces the attack curve with one from your strikes; Cancel keeps the curve you had. Nothing is saved until you choose Save.</p>
       </fieldset>}
     </>}
     {step === "pressure" && <>
@@ -336,10 +337,13 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
           <p className="panel-note">Depths run from the top of the key (left) to the bottom; the faint mark is where notes play and the bright line is the monitored key. Drag a marker or click its value to type one.{rawDamper && config.pressure[0] === 2 ? " Each key is full at its own firmest press from Hall setup; lower Full at to get there with a lighter press." : ""} Pressure is relative key movement, not measured force.</p>
         </fieldset>
         <fieldset className="calCard cal-curve cal-pressure-curve"><legend>Pressure curve</legend>
-          {config.pressure[0] ? <PressureCurve curve={config.pressureCurve} disabled={!canEdit} onChange={pressureCurve => setConfig({ ...config, pressureCurve })}
+          {config.pressure[0] ? <PressureCurve points={config.pressureCurve} played={config.pressurePlayed} disabled={!canEdit}
+            onChange={pressureCurve => setConfig({ ...config, pressureCurve, pressurePlayed: densePressure(pressureCurve) })}
+            span={config.pressure[0] === 1 ? `From the top to ${mm(config.pressure[2]).toFixed(2)} mm`
+              : `From Start (${mm(config.pressure[1]).toFixed(2)} mm) to ${rawDamper ? config.pressure[3] < 65535 ? `${Math.round(config.pressure[3] / 655.35)}% of the firm press` : "the firm press" : `${mm(config.pressure[3]).toFixed(2)} mm`}`}
             input={freshPressure ? draftPressure : undefined} sent={freshPressure?.pressure} />
             : <p className="panel-note">Pressure is off. Choose Full travel or Damper zone to shape it.</p>}
-          {!!config.pressure[0] && <p className="panel-note">Across is how far a key is into the pressure range; up is the pressure it sends. Drag a point up or down, or click its value to type one; arrow keys nudge the focused point, Shift for finer steps. The dashed line is linear; the upright line and dot are the monitored key now.</p>}
+          {!!config.pressure[0] && <p className="panel-note">Across is how far a key is into the pressure range; up is the pressure it sends. The curve always runs from none at the start of the range to full at its end. {curveHelp} The dashed line is linear; the upright line and dot are the monitored key now.</p>}
         </fieldset>
       </div>
     </>}
@@ -358,7 +362,7 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
         <p className="calHint">Tests end with LED power off. Firmware expires unattended LED power after ten seconds. Hall statistics reveal interference; they do not measure supply voltage.</p>
       </details>
     </>}
-    {step !== "hall" && <section className="calCard calProfile"><div><h3>Save your response</h3><p className="calHint">Profiles store applied velocity models, thresholds, attack/release curves, and pressure settings. Hall measurements are saved separately.</p>{dirty && <p className="calHint">Save applies valid pending edits first, then stores the acknowledged settings. Release held keys before applying edits.</p>}
+    {step !== "hall" && <section className="calCard calProfile"><div><h3>Save your response</h3><p className="calHint">A profile keeps the engine you play, each engine’s thresholds and pressure (range and curve), and both velocity curves. Hall measurements are saved separately.</p>{dirty && <p className="calHint">Save applies valid pending edits first, then stores the acknowledged settings. Release held keys before applying edits.</p>}
         {!startupSaved && ready && <p className="calStatus" data-warn={true} role="status">{unsaved ? "The board plays your edits now, but they are not saved: a restart brings back profile 1. Save to profile 1 to keep them." : `These settings are saved to profile ${saved!.profile}, but the board starts with profile 1. Save them to profile 1 to play them after a restart.`}</p>}</div>
       <div className="calActions"><label className="calField"><span>Board profile</span><select value={profile} disabled={locked} onChange={e => setProfile(Number(e.target.value))}>{[1, 2, 3, 4, 5, 6, 7, 8].map(n => <option key={n} value={n}>{n === 1 ? "1 · at startup" : n}</option>)}</select></label>
         <button type="button" className="primary" disabled={!canEdit || Boolean(validationError)} title={validationError || "Apply your draft and save it to this board profile"} onClick={() => requestConfirm(`Save settings to profile ${profile}?`, "This writes the board’s current response settings. Saving briefly pauses scanning.", async () => { const kept = await applyDraft(); await client.command(`velocity save ${profile}`); setSaved({ config: kept, profile });

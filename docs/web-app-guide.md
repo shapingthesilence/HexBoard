@@ -28,14 +28,17 @@ marker or click its depth to type one. The bright line is the monitored key's
 depth now. Valid edits automatically apply to RAM after about 400 ms without
 another change. Held keys defer updates until release; the status shows pending
 and acknowledged settings. Threshold Strike supports guided soft-to-hard strikes
-and independently editable attack/release curves.
+and independently editable attack/release curves. Guided strikes replace the
+attack curve only when every level is finished; **Cancel** keeps the curve you had.
 
 The **Velocity curve** maps a strike's average speed between two thresholds to its
 velocity. Its speed axis is logarithmic: each step across doubles the speed, so
 soft and hard strikes get equal room, and moving a threshold slides strikes along
 the curve instead of bending it. Stretches between points are straight on this
-axis; drag the diamond halfway along a stretch to bend it as the synth curves
-bend, double-click it (or **Straighten**) to make it straight again. The board
+axis; drag the diamond on a stretch across its line to bend it as the synth
+curves bend (Shift for finer), double-click it (or **Straighten**) to make it
+straight again. The diamond sits on the curve as far from one end as from the
+other, and stays under the pointer while dragged. The board
 plays the drawn curve as up to 32 short straight pieces, within about half a
 velocity step. Drag a point; double-click empty space to add one (up to eight) and
 a point to remove it (at least four). Arrow keys move the focused point by 5% of
@@ -60,10 +63,14 @@ depths sit on the same travel picture as the thresholds, with the note depth as 
 faint mark; drag a marker, click its value to type one, or set it to the monitored
 key's depth. In Damper zone each key is full at its own firm press from Hall
 setup; **Full at** lowers that share. **Pressure curve** shapes what a key sends
-across its range with three points at a quarter, half and three quarters, joined
-by straight lines exactly as the board plays them: drag a point up or down, type
-its value, or choose **Linear**, **Soft start** or **Fast start**. The upright
-line and dot are the monitored key now.
+across its range, in the same editor as the velocity curve: points and diamonds,
+added, removed, bent and nudged the same way, played by the board as up to 32
+straight pieces. It always runs from none at the start of the range to full at
+its end, so those two points stay put; up to six more go between. The axis names
+where the range starts and ends on the key. Type a point's place in the range or
+the pressure it sends, move it to the monitored key's place, or choose
+**Linear**, **Soft start** or **Fast start**. Each engine keeps its own pressure
+curve. The upright line and dot are the monitored key now.
 
 **Save settings** writes one of eight response profiles after pending edits are
 acknowledged. The board starts with profile 1, so the header and the Save panel

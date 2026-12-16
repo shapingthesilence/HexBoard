@@ -9,37 +9,50 @@ export function envelopeCurve(x: number, bend: number) {
   const k = Math.exp(4 * bend);
   return x / (x + k * (1 - x));
 }
-/** A stretch's bend handle in a box `width` × `height` on screen, as fractions
- * of the box: halfway along the drawn curve, so it stays in the middle of the
- * line however wide or tall the box is. Every bend is symmetric about the
- * box's anti-diagonal, so in a square box this is where the curve crosses it. */
-export function curveMiddle(bend: number, width: number, height: number) {
-  const steps = 128, w = Math.abs(width), h = Math.abs(height), along: number[] = [0];
-  let x = 0, y = 0;
-  for (let i = 1; i <= steps; ++i) {
-    const nx = i / steps, ny = envelopeCurve(nx, bend);
-    along.push(along[i - 1] + Math.hypot((nx - x) * w, (ny - y) * h)); x = nx; y = ny;
-  }
-  const half = along[steps] / 2;
-  let i = 1; while (i < steps && along[i] < half) ++i;
-  const share = along[i] > along[i - 1] ? (half - along[i - 1]) / (along[i] - along[i - 1]) : 0;
-  // Refine within the step so the handle sits on the curve, not on its chord.
-  const t = (i - 1 + share) / steps;
+/** A stretch's bend handle, as shares of its box `w` × `h` on screen (signed:
+ * the stretch runs from the box's start corner to the opposite one): the point
+ * on the curve as far from one end as from the other, so it sits in the middle
+ * of the line in a box of any shape. In a square box that is where the curve
+ * crosses the box's anti-diagonal. */
+export function bendHandle(bend: number, w: number, h: number) {
+  // Along the curve, the distance from the start grows and from the end shrinks: bisect.
+  const ww = w * w, hh = h * h, half = (ww + hh) / 2;
+  let low = 0, high = 1;
+  for (let i = 0; i < 48; ++i) { const t = (low + high) / 2; if (t * ww + envelopeCurve(t, bend) * hh < half) low = t; else high = t; }
+  const t = (low + high) / 2;
   return {x: t, y: envelopeCurve(t, bend)};
 }
-/** The bend whose middle handle (curveMiddle) lies nearest a point given as
- * fractions of a `width` × `height` box, so a dragged handle stays under the pointer. */
-export function bendAtMiddle(x: number, y: number, width: number, height: number) {
-  const w = Math.abs(width), h = Math.abs(height);
-  const miss = (bend: number) => { const m = curveMiddle(bend, width, height); return Math.hypot((m.x - x) * w, (m.y - y) * h); };
-  let best = 0, least = Infinity;
-  for (let i = -20; i <= 20; ++i) { const d = miss(i / 20); if (d < least) { least = d; best = i / 20; } }
-  let low = Math.max(-1, best - .05), high = Math.min(1, best + .05);
-  for (let i = 0; i < 24; ++i) {
-    const a = low + (high - low) / 3, b = high - (high - low) / 3;
-    if (miss(a) <= miss(b)) high = b; else low = a;
-  }
-  return Math.max(-1, Math.min(1, (low + high) / 2));
+/** How far a bend's handle sits from the middle of the stretch's straight line,
+ * at right angles to it, in screen units. A straight stretch's is zero. */
+export function handleOffset(bend: number, w: number, h: number) {
+  const length = Math.hypot(w, h), m = bendHandle(bend, w, h);
+  return length ? w * h * (m.y - m.x) / length : 0;
+}
+/** The bend whose handle sits `offset` from the middle of the straight line
+ * (handleOffset's inverse): the curve through that point, at most fully bent. */
+export function bendAtOffset(offset: number, w: number, h: number) {
+  const length = Math.hypot(w, h);
+  if (!w || !h) return 0;
+  const share = (v: number) => Math.max(1e-9, Math.min(1 - 1e-9, v));
+  const x = share(.5 - offset * h / (length * w)), y = share(.5 + offset * w / (length * h));
+  // envelopeCurve(x, bend) = y, solved for the bend.
+  return Math.max(-1, Math.min(1, Math.log(x * (1 - y) / (y * (1 - x))) / 4));
+}
+/** A stretch on screen: where it starts and the signed size of its box. */
+export interface BendBox {x: number; y: number; w: number; h: number}
+/** Drag a stretch's bend handle from where it was grabbed: it moves with the
+ * pointer, at right angles to the straight line, so it stays under the pointer
+ * however the stretch slopes; `fine` moves it a quarter as far. Returns the
+ * bend (-1..1) for each later pointer position, on screen. */
+export function bendDrag(bend: number, box: BendBox, from: {x: number; y: number}) {
+  const {w, h} = box, length = Math.hypot(w, h) || 1, mx = box.x + w / 2, my = box.y + h / 2;
+  const across = (p: {x: number; y: number}) => ((p.y - my) * w - (p.x - mx) * h) / length;
+  let offset = handleOffset(bend, w, h), last = across(from);
+  return (p: {x: number; y: number}, fine = false) => {
+    const now = across(p);
+    offset += (now - last) * (fine ? .25 : 1); last = now;
+    return bendAtOffset(offset, w, h);
+  };
 }
 /** The bend whose curve passes through `fraction` of the segment at its midpoint. */
 export function bendThrough(fraction: number) {

@@ -67,8 +67,8 @@ describe("Calibration SysEx client", () => {
 });
 const configLines = () => {
   const c = defaultConfig();
-  return ["tr,c,7864,45874,3277", "tr,p,1288889,58000,2,0,1,127,4", "tr,cap,curve_speed,curve_dense,engine_settings,engines,pressure_watch,pressure_ends,pressure_curve",
-    `tr,engine,${c.engine.join(",")}`, `tr,pressure,${c.pressure.join(",")}`, `tr,pressure_curve,${c.pressureCurve.join(",")}`,
+  return ["tr,c,7864,45874,3277", "tr,p,1288889,58000,2,0,1,127,4", "tr,cap,curve_speed,curve_dense,engine_settings,pressure_dense,engines,pressure_watch,pressure_ends,pressure_curve",
+    `tr,engine,${c.engine.join(",")}`, `tr,pressure,${c.pressure.join(",")}`, `tr,pressure_curve,${c.pressurePlayed.length}`, ...c.pressurePlayed.map((p, i) => `tr,pxy,${i},${p.input},${p.output}`),
     ...["on", "off"].flatMap(kind => [`tr,curve,${kind},4`, ...[10000, 50000, 200000, 1000000].map((us, i) => `tr,xy,${kind},${i},${us},${1 + i * 42}`)]), "tr,config_end"];
 };
 describe("Calibration records and curves", () => {

@@ -1,12 +1,17 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defaultConfig, denseCurve, type LabConfig } from "./model.ts";
-import { RAM_EDIT_DELAY_MS, RamSettingsSync, curveCommands, ramUpdates } from "./ramSync.ts";
+import { defaultConfig, denseCurve, densePressure, type LabConfig } from "./model.ts";
+import { RAM_EDIT_DELAY_MS, RamSettingsSync, curveCommands, pressureCurveCommands, ramUpdates } from "./ramSync.ts";
 
 function configuration(): LabConfig {
   const handles = [10000, 50000, 200000, 1000000].map((speed, i) => ({ speed, velocity: 1 + 42 * i, bend: 0 }));
-  return { ...defaultConfig(), capabilities: ["curve_speed", "curve_dense", "pressure_ends", "pressure_curve", "engines"],
+  return { ...defaultConfig(), capabilities: ["curve_speed", "curve_dense", "pressure_dense", "pressure_ends", "pressure_curve", "engines"],
     curves: { on: handles, off: handles }, played: { on: denseCurve(handles), off: denseCurve(handles) } };
 }
+/** A pressure curve bent through one point at the middle of the range. */
+const bent = (output: number) => { const handles = [{ input: 0, output: 0, bend: 0 }, { input: 32768, output, bend: 0 }, { input: 65535, output: 65535, bend: 40 }];
+  return { pressureCurve: handles, pressurePlayed: densePressure(handles) }; };
+/** A pressure range starting at `start`: one command. */
+const range = (start: number) => ({ pressure: [2, start, 65535, 65535] });
 function harness(send = vi.fn(async (_command: string) => {})) {
   const acknowledged: LabConfig[] = [], statuses: string[] = [];
   const sync = new RamSettingsSync(action => action(send), next => acknowledged.push(next), status => statuses.push(status));
@@ -32,14 +37,17 @@ describe("automatic calibration RAM updates", () => {
   afterEach(() => vi.useRealTimers());
   it("coalesces edits after inactivity and never sends a flash or scanner command", async () => {
     const h = harness();
-    h.sync.update({ ...h.initial, pressureCurve: [10000, 32768, 49151] });
+    h.sync.update({ ...h.initial, ...bent(10000) });
     await vi.advanceTimersByTimeAsync(300);
-    h.sync.update({ ...h.initial, pressureCurve: [12000, 32768, 49151] });
+    h.sync.update({ ...h.initial, ...bent(12000) });
     await vi.advanceTimersByTimeAsync(RAM_EDIT_DELAY_MS - 1);
     expect(h.send).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(1);
-    expect(h.send.mock.calls).toEqual([["velocity pressure_curve 12000 32768 49151"]]);
-    expect(h.acknowledged.at(-1)!.pressureCurve[0]).toBe(12000);
+    const sent = pressureCurveCommands(bent(12000).pressureCurve, bent(12000).pressurePlayed);
+    expect(h.send.mock.calls).toEqual(sent.map(c => [c]));
+    expect(sent[1]).toBe("velocity pressure_curve_handles 3 0 0 0 32768 12000 0 65535 65535 40");
+    expect(sent.every(c => c.length <= 191)).toBe(true);
+    expect(h.acknowledged.at(-1)!.pressureCurve[1].output).toBe(12000);
     expect(h.statuses.at(-1)).toBe("synced");
   });
   it("waits for released keys and then applies the latest edit", async () => {
@@ -54,44 +62,46 @@ describe("automatic calibration RAM updates", () => {
   it("retains edits made during an in-flight acknowledgment", async () => {
     let finish!: () => void;
     const h = harness(vi.fn(() => new Promise<void>(resolve => { finish = resolve; })));
-    h.sync.update({ ...h.initial, pressureCurve: [10000, 32768, 49151] });
+    h.sync.update({ ...h.initial, ...range(10000) });
     await vi.advanceTimersByTimeAsync(400);
-    h.sync.update({ ...h.initial, pressureCurve: [12000, 32768, 49151] });
+    h.sync.update({ ...h.initial, ...range(12000) });
     finish(); await vi.advanceTimersByTimeAsync(0);
-    expect(h.acknowledged.at(-1)!.pressureCurve[0]).toBe(10000);
+    expect(h.acknowledged.at(-1)!.pressure[1]).toBe(10000);
     await vi.advanceTimersByTimeAsync(400); finish(); await vi.advanceTimersByTimeAsync(0);
-    expect(h.acknowledged.at(-1)!.pressureCurve[0]).toBe(12000);
+    expect(h.acknowledged.at(-1)!.pressure[1]).toBe(12000);
     expect(h.send).toHaveBeenCalledTimes(2);
   });
   it("pauses for capture and resumes pending work without applying stale edits after reset", async () => {
     const h = harness();
-    h.sync.update({ ...h.initial, pressureCurve: [10000, 32768, 49151] }); h.sync.setPaused(true);
+    h.sync.update({ ...h.initial, ...range(10000) }); h.sync.setPaused(true);
     await vi.advanceTimersByTimeAsync(1000); expect(h.send).not.toHaveBeenCalled();
     h.sync.setPaused(false); await vi.advanceTimersByTimeAsync(0); expect(h.send).toHaveBeenCalledTimes(1);
-    h.sync.update({ ...h.initial, pressureCurve: [12000, 32768, 49151] }); h.sync.reset(h.initial);
+    h.sync.update({ ...h.initial, ...range(12000) }); h.sync.reset(h.initial);
     await vi.advanceTimersByTimeAsync(1000); expect(h.send).toHaveBeenCalledTimes(1);
   });
   it("validates the whole batch before changing RAM and preserves the last valid settings", async () => {
     const h = harness();
-    h.sync.update({ ...h.initial, thresholds: [20000, 10000, 3277], pressureCurve: [10000, 32768, 49151] });
+    h.sync.update({ ...h.initial, thresholds: [20000, 10000, 3277], ...bent(10000) });
     await vi.advanceTimersByTimeAsync(400);
     expect(h.statuses.at(-1)).toBe("invalid"); expect(h.send).not.toHaveBeenCalled(); expect(h.acknowledged.at(-1)).toBe(h.initial);
   });
   it("records only acknowledged groups on a partial failure, and stops on cleanup", async () => {
     const h = harness(vi.fn(async command => { if (command.includes("pressure_curve")) throw Error("USB lost"); }));
-    h.sync.update({ ...h.initial, pressure: [2, 50000, 65535, 60000], pressureCurve: [10000, 32768, 49151] });
+    h.sync.update({ ...h.initial, pressure: [2, 50000, 65535, 60000], ...bent(10000) });
     await vi.advanceTimersByTimeAsync(400);
     expect(h.acknowledged.at(-1)!.pressure[0]).toBe(2); expect(h.acknowledged.at(-1)!.pressureCurve).toEqual(h.initial.pressureCurve);
     expect(h.statuses.at(-1)).toBe("error");
-    h.sync.update({ ...h.initial, pressureCurve: [12000, 32768, 49151] }); h.sync.stop();
+    h.sync.update({ ...h.initial, ...bent(12000) }); h.sync.stop();
     await vi.advanceTimersByTimeAsync(1000); expect(h.send).toHaveBeenCalledTimes(2);
   });
   it("exposes only the latest valid RAM edits when navigating before debounce", () => {
     const h = harness();
-    h.sync.update({ ...h.initial, pressureCurve: [10000, 32768, 49151] });
-    h.sync.update({ ...h.initial, pressureCurve: [12000, 32768, 49151] });
-    expect(h.sync.pendingUpdates().map(p => p.commands[0])).toEqual(["velocity pressure_curve 12000 32768 49151"]);
-    h.sync.update({ ...h.initial, pressureCurve: [60000, 32768, 49151] });
+    h.sync.update({ ...h.initial, ...bent(10000) });
+    h.sync.update({ ...h.initial, ...bent(12000) });
+    expect(h.sync.pendingUpdates().map(p => p.commands[1])).toEqual(["velocity pressure_curve_handles 3 0 0 0 32768 12000 0 65535 65535 40"]);
+    // A curve that does not end at full pressure is never sent.
+    const short = bent(12000); short.pressureCurve = short.pressureCurve.map((p, i) => i === 2 ? { ...p, output: 60000 } : p);
+    h.sync.update({ ...h.initial, ...short });
     expect(h.sync.pendingUpdates()).toEqual([]);
   });
   it("enables an edited speed curve without changing a disabled curve merely on connect", () => {

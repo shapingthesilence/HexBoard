@@ -1,7 +1,8 @@
-import { useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import { KnobValue } from "../synth/SynthControls.tsx";
+import { CurvePlot, type PlotPoint, type PlotRules } from "./CurvePlot.tsx";
 import { TravelStrip, depthText, parseDepth, type DepthMarker } from "./KeyTravel.tsx";
-import { movePressurePoint } from "./model.ts";
+import { PRESSURE_HANDLES, addPressure, bendPressure, densePressure, linearPressure, movePressure, pressureAt, removePressure, type PressurePoint } from "./model.ts";
 
 const full = 65535, gap = 164; // 0.01 mm between depths
 const percentText = (value16: number) => `${Number((value16 / full * 100).toFixed(1))}%`;
@@ -57,79 +58,80 @@ export function PressureRange({ pressure, onChange, noteDepth, noteLabel, live, 
   </div>;
 }
 
-const width = 640, height = 312, left = 38, right = 628, top = 14, bottom = 262;
-const span = right - left, rise = bottom - top;
-const xOf = (input: number) => left + input / 100 * span;
-const yOf = (output16: number) => bottom - output16 / full * rise;
-const knots = [0, 25, 50, 75, 100];
-/** What the board sends for a share of the pressure range (0…100): straight
- * lines between the curve's points, as the board joins them. */
-export function pressureOut(curve: number[], input: number) {
-  const values = [0, ...curve, full], i = Math.min(3, Math.floor(Math.max(0, Math.min(100, input)) / 25));
-  return values[i] + (values[i + 1] - values[i]) * (Math.max(0, Math.min(100, input)) - knots[i]) / 25;
-}
-const presets: Array<{ name: string; title: string; curve: number[] }> = [
-  { name: "Linear", title: "Pressure rises evenly with the press", curve: [16384, 32768, 49151] },
-  { name: "Soft start", title: "Little pressure at first, more control of the gentle end", curve: [4096, 16384, 36864] },
-  { name: "Fast start", title: "Pressure arrives early in the press", curve: [28672, 49152, 61440] }
+const percentTicks = [0, 25, 50, 75, 100].map(t => ({ value: t / 100 * full, label: String(t) }));
+const toPlot = (points: PressurePoint[]): PlotPoint[] => points.map(p => ({ x: p.input, y: p.output, ...(p.bend === undefined ? {} : { bend: p.bend }) }));
+const fromPlot = (points: PlotPoint[]): PressurePoint[] => points.map(p => ({ input: p.x, output: p.y, ...(p.bend === undefined ? {} : { bend: p.bend }) }));
+const via = (edit: (points: PressurePoint[]) => PressurePoint[]) => (points: PlotPoint[]) => toPlot(edit(fromPlot(points)));
+const rules: PlotRules = {
+  max: PRESSURE_HANDLES,
+  move: (points, i, x, y) => via(p => movePressure(p, i, x, y))(points),
+  add: (points, x, y) => via(p => addPressure(p, x, y))(points),
+  remove: (points, i) => via(p => removePressure(p, i))(points),
+  bend: (points, i, bend) => via(p => bendPressure(p, i, bend))(points),
+  nudge: (p, key, fine) => {
+    const step = fine ? 66 : 655, dx = key === "ArrowRight" ? step : key === "ArrowLeft" ? -step : 0, dy = key === "ArrowUp" ? step : key === "ArrowDown" ? -step : 0;
+    return dx || dy ? { x: p.x + dx, y: p.y + dy } : undefined;
+  },
+  pinned: (points, i) => i === 0 || i === points.length - 1
+};
+/** What the board sends for a share of the pressure range (0…100), 0…65535. */
+export const pressureOut = (played: PressurePoint[], input: number) => pressureAt(played, Math.max(0, Math.min(100, input)) / 100 * full);
+const presets: Array<{ name: string; title: string; points: PressurePoint[] }> = [
+  { name: "Linear", title: "Pressure rises evenly with the press", points: linearPressure() },
+  { name: "Soft start", title: "Little pressure at first, so a light lean stays gentle; most of it comes near a firm press", points: [{ input: 0, output: 0, bend: 0 }, { input: full, output: full, bend: 50 }] },
+  { name: "Fast start", title: "Pressure arrives early in the press, then levels off", points: [{ input: 0, output: 0, bend: 0 }, { input: full, output: full, bend: -50 }] }
 ];
 
 /** The pressure response: how much pressure the board sends (up) for how far
- * into the pressure range a key is (across). The board plays the straight lines
- * between three points at a quarter, half and three quarters of the range. */
-export function PressureCurve({ curve, onChange, input, sent, disabled }: {
-  /** Output at 25, 50 and 75% of the range, 0…65535. */
-  curve: number[]; onChange: (curve: number[]) => void;
+ * into the pressure range a key is (across). It works as the velocity curve
+ * does, in the same editor: points and bends, played by the board as up to 32
+ * straight pieces. It always runs from none at the start of the range to full
+ * at its end, so those two points stay put. */
+export function PressureCurve({ points, played, onChange, input, sent, span, disabled }: {
+  /** The handles the player edits. */
+  points: PressurePoint[]; onChange: (points: PressurePoint[]) => void;
+  /** What the board plays now. */
+  played: PressurePoint[];
   /** The monitored key now: how far into the range (0…100) and what the board sends (0…65535). */
-  input?: number; sent?: number; disabled?: boolean;
+  input?: number; sent?: number;
+  /** Where the range starts and ends on the key, for the axis. */
+  span: string; disabled?: boolean;
 }) {
-  const svg = useRef<SVGSVGElement>(null), dragging = useRef<number | null>(null);
   const [selected, setSelected] = useState(1);
-  const set = (next: number[]) => { if (!disabled && next.some((v, i) => v !== curve[i])) onChange(next); };
-  const outAt = (clientY: number) => { const r = svg.current!.getBoundingClientRect(); return (bottom - (clientY - r.top) / r.height * height) / rise * full; };
-  const values = [0, ...curve, full];
-  const path = "M" + knots.map((k, i) => `${xOf(k).toFixed(1)} ${yOf(values[i]).toFixed(1)}`).join("L");
-  const ticks = [0, 25, 50, 75, 100];
+  const drawn = useMemo(() => densePressure(points), [points]);
+  const differs = JSON.stringify(played) !== JSON.stringify(drawn);
+  const index = Math.max(0, Math.min(selected, points.length - 1)), point = points[index], fixed = index === 0 || index === points.length - 1;
+  const set = (next: PressurePoint[]) => { if (!disabled && JSON.stringify(next) !== JSON.stringify(points)) onChange(next); };
+  const now = input === undefined ? undefined : { x: input / 100 * full, y: sent ?? pressureOut(played, input) };
   return <div className="velocity-curve pressure-curve">
     <div className="curve-presets">
-      <span className="velocity-curve-count">3 points</span>
-      {presets.map(p => <button type="button" key={p.name} title={p.title} disabled={disabled} aria-pressed={p.curve.every((v, i) => v === curve[i])} onClick={() => set(p.curve)}>{p.name}</button>)}
+      <span className="velocity-curve-count">{points.length}/{PRESSURE_HANDLES} points</span>
+      {presets.map(p => <button type="button" key={p.name} title={p.title} disabled={disabled} aria-pressed={JSON.stringify(p.points) === JSON.stringify(points)} onClick={() => { set(p.points); setSelected(1); }}>{p.name}</button>)}
+      <button type="button" disabled={disabled || points.every(p => !p.bend)} title="Make every stretch straight" onClick={() => set(points.map(p => ({ ...p, bend: 0 })))}>Straighten</button>
     </div>
-    <svg ref={svg} className="curve-plot velocity-curve-plot" viewBox={`0 0 ${width} ${height}`} role="group" aria-label="Pressure curve · drag points"
-      onPointerMove={e => { if (dragging.current !== null) set(movePressurePoint(curve, dragging.current, outAt(e.clientY))); }}
-      onPointerUp={() => { dragging.current = null; }} onPointerCancel={() => { dragging.current = null; }}>
-      <rect className="curve-frame" x={left} y={top} width={span} height={rise} rx="4"/>
-      <path className="curve-grid" d={ticks.slice(1, -1).map(t => `M${xOf(t)} ${top}V${bottom}M${left} ${yOf(t / 100 * full).toFixed(1)}H${right}`).join("")}/>
-      <path className="curve-reference" d={`M${xOf(0)} ${yOf(0)}L${xOf(100)} ${yOf(full)}`}/>
-      {ticks.map((t, i) => <text key={`x${t}`} className="curve-axis" x={xOf(t)} y={bottom + 16} textAnchor={i === 0 ? "start" : i === ticks.length - 1 ? "end" : "middle"}>{t}%</text>)}
-      {ticks.map(t => <text key={`y${t}`} className="curve-axis" x={left - 6} y={yOf(t / 100 * full) + 3} textAnchor="end">{t}</text>)}
-      <text className="curve-axis" x={right} y={height - 2} textAnchor="end">How far into the pressure range · lighter ← → firmer</text>
-      <path className="curve-line" d={path}/>
-      {input !== undefined && <g className="velocity-latest">
-        <line x1={xOf(input)} x2={xOf(input)} y1={top} y2={bottom}/>
-        <circle cx={xOf(input)} cy={yOf(sent ?? pressureOut(curve, input))} r="4.5"/>
-        <text className="velocity-tag" x={xOf(input) > right - 120 ? xOf(input) - 10 : xOf(input) + 10} y={Math.max(top + 14, yOf(sent ?? pressureOut(curve, input)) - 10)}
-          textAnchor={xOf(input) > right - 120 ? "end" : "start"}>{Math.round(input)}% → {percentText(sent ?? pressureOut(curve, input))}</text>
-      </g>}
-      {[0, 4].map(i => <circle key={`e${i}`} className="curve-node" data-fixed="" cx={xOf(knots[i])} cy={yOf(values[i])} r="4"/>)}
-      {curve.map((v, i) => <circle key={i} className="curve-node" data-node={i} data-active={i === selected || undefined} role="slider" tabIndex={disabled ? -1 : 0}
-        aria-label={`Pressure at ${knots[i + 1]}% of the range`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Number((v / full * 100).toFixed(1))} aria-valuetext={percentText(v)}
-        cx={xOf(knots[i + 1])} cy={yOf(v)} r="7"
-        onPointerDown={e => {
-          if (disabled || e.button !== 0) return;
-          e.preventDefault(); svg.current!.setPointerCapture(e.pointerId); dragging.current = i; setSelected(i);
-        }}
-        onFocus={() => setSelected(i)}
-        onKeyDown={e => {
-          if (disabled || !["ArrowUp", "ArrowDown"].includes(e.key)) return;
-          e.preventDefault(); set(movePressurePoint(curve, i, v + (e.key === "ArrowUp" ? 1 : -1) * (e.shiftKey ? 66 : 655)));
-        }}><title>Drag up or down · arrow keys nudge, Shift for finer steps</title></circle>)}
-    </svg>
+    <CurvePlot points={toPlot(points)} played={toPlot(drawn)} playing={differs ? toPlot(played) : undefined} rules={rules} disabled={disabled}
+      scale={{ across: x => x / full, at: share => share * full, up: y => y / full, level: share => share * full }}
+      look={{ xTicks: percentTicks.map(t => ({ ...t, label: `${t.label}%` })), yTicks: percentTicks,
+        caption: `${span} · lighter → firmer`, label: "Pressure curve · drag points and diamonds",
+        describe: p => `${percentText(p.x)} in → ${percentText(p.y)} sent`, pointText: p => `${percentText(p.y)} at ${percentText(p.x)} of the range` }}
+      selected={index} onSelect={setSelected} onChange={next => set(fromPlot(next))}
+      under={({ xOf, yOf }) => <path className="curve-reference" d={`M${xOf(0)} ${yOf(0)}L${xOf(full)} ${yOf(full)}`}/>}
+      over={({ xOf, yOf }) => now && <g className="velocity-latest">
+        <line x1={xOf(now.x)} x2={xOf(now.x)} y1={yOf(full)} y2={yOf(0)}/>
+        <circle cx={xOf(now.x)} cy={yOf(now.y)} r="4.5"/>
+        <text className="velocity-tag" x={xOf(now.x) > xOf(full) - 120 ? xOf(now.x) - 10 : xOf(now.x) + 10} y={Math.max(yOf(full) + 14, yOf(now.y) - 10)}
+          textAnchor={xOf(now.x) > xOf(full) - 120 ? "end" : "start"}>{Math.round(input!)}% → {percentText(now.y)}</text>
+      </g>}/>
     <div className="velocity-point" aria-label="Selected point">
-      <strong>Point {selected + 1}<small> of 3</small></strong>
-      <label><span>At</span><output>{knots[selected + 1]}% of the range</output></label>
-      <label><span>Sends</span><KnobValue label={`Pressure at ${knots[selected + 1]}% of the range`} text={percentText(curve[selected])} disabled={disabled}
-        parse={input => parsePercent(input)} onCommit={v => set(movePressurePoint(curve, selected, v))}/></label>
+      <strong>Point {index + 1}<small> of {points.length}</small></strong>
+      {fixed ? <p className="panel-note">{index ? "The end of the range always sends full pressure." : "The start of the range always sends none."} {points.length < 3 ? "Double-click the line to add a point, or drag its diamond to bend it." : ""}</p> : <>
+        <label><span>Into range</span><KnobValue label={`Point ${index + 1} position in the range`} text={percentText(point.input)} disabled={disabled}
+          parse={text => parsePercent(text)} onCommit={v => set(movePressure(points, index, v, point.output))}/></label>
+        <label><span>Sends</span><KnobValue label={`Point ${index + 1} pressure sent`} text={percentText(point.output)} disabled={disabled}
+          parse={text => parsePercent(text)} onCommit={v => set(movePressure(points, index, point.input, v))}/></label>
+        {now && <button type="button" disabled={disabled} title="Move this point across to where the monitored key is in the range"
+          onClick={() => set(movePressure(points, index, now.x, point.output))}>Use the key's place · {Math.round(input!)}%</button>}
+      </>}
     </div>
   </div>;
 }

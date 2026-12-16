@@ -1,6 +1,6 @@
 import type { MidiMessageListener, MidiTransport } from "../../midi/types.ts";
 import { decodePresetSyncFrame, encodeDefaultPresetSyncFrame, encodeU14 } from "../../protocol/index.ts";
-import { curveVelocity, denseCurve, type CurvePoint } from "./model.ts";
+import { curveVelocity, denseCurve, type CurvePoint, type PressurePoint } from "./model.ts";
 import { pressureOut } from "./Pressure.tsx";
 import { rawAt } from "./protocol.mjs";
 
@@ -8,6 +8,10 @@ import { rawAt } from "./protocol.mjs";
  * requests the way the firmware does and plays a soft-to-hard strike every
  * second or so, scored through the curve it was last sent. */
 const xy = (n: number[]) => Array.from({ length: n.length / 2 }, (_, i) => ({ speed: n[2 * i], velocity: n[2 * i + 1] }));
+/** A pressure curve a board updated from an older version holds: straight lines through three points. */
+const knots = (a: number, b: number, c: number): PressurePoint[] => [[0, 0], [16384, a], [32768, b], [49151, c], [65535, 65535]].map(([input, output]) => ({ input, output, bend: 0 }));
+type PressureCurve = { handles: PressurePoint[]; played: PressurePoint[] };
+const pressureCurve = (handles: PressurePoint[]): PressureCurve => ({ handles, played: handles.map(({ input, output }) => ({ input, output })) });
 export class PreviewBoard implements MidiTransport {
   label = "Preview board";
   private listeners = new Set<MidiMessageListener>();
@@ -24,9 +28,11 @@ export class PreviewBoard implements MidiTransport {
   private thresholds = [7864, 45875, 3277];
   private engine = [0, 3, 64, 0, 492, 8028, 328, 16384, 1638, 49151, 3277, 30000];
   private pressure = [2, 57343, 59801, 65535];
-  private pressureCurve = [1997, 15507, 33990];
+  // Board B's pressure curve, carried over from the three-point curves boards had before.
+  private pressureCurve = pressureCurve(knots(1997, 15507, 33990));
+  private stagedPressure: { count: number; played: PressurePoint[]; handles: PressurePoint[] } | null = null;
   // The engine not in use keeps its own thresholds and pressure, as the board does.
-  private waiting = { thresholds: [983, 1638, 655], pressure: [1, 57343, 59801, 65535], pressureCurve: [2191, 7967, 24789] };
+  private waiting = { thresholds: [983, 1638, 655], pressure: [1, 57343, 59801, 65535], pressureCurve: pressureCurve(knots(2191, 7967, 24789)) };
   private saved = true;
   private nextStrike = performance.now() + 800;
   private frame = 1000;
@@ -49,8 +55,10 @@ export class PreviewBoard implements MidiTransport {
     const words = command.split(" ");
     if (command === "capture config") return [
       `tr,c,${this.thresholds.join(",")}`, "tr,p,1288889,58000,2,0,1,127,0",
-      "tr,cap,curve_speed,curve_dense,engine_settings,release_velocity,pressure_watch,pressure_ends,pressure_curve,engines,raw_damper,cal_peaks,cal_live,cal_peak_edit,pressure_smoothing",
-      `tr,pressure,${this.pressure.join(",")}`, `tr,pressure_curve,${this.pressureCurve.join(",")}`, "tr,pressure_smoothing,12000,192,893,8000",
+      "tr,cap,curve_speed,curve_dense,engine_settings,pressure_dense,release_velocity,pressure_watch,pressure_ends,pressure_curve,engines,raw_damper,cal_peaks,cal_live,cal_peak_edit,pressure_smoothing",
+      `tr,pressure,${this.pressure.join(",")}`, `tr,pressure_curve,${this.pressureCurve.played.length}`,
+      ...this.pressureCurve.played.map((p, i) => `tr,pxy,${i},${p.input},${p.output}`),
+      ...this.pressureCurve.handles.map((p, i) => `tr,phandle,${i},${p.input},${p.output},${p.bend ?? 0}`), "tr,pressure_smoothing,12000,192,893,8000",
       `tr,engine,${this.engine.join(",")}`,
       ...(["on", "off"] as const).flatMap(kind => [`tr,curve,${kind},${this.curves[kind].length}`,
         ...this.curves[kind].map((p, i) => `tr,xy,${kind},${i},${p.speed},${p.velocity}`),
@@ -65,7 +73,19 @@ export class PreviewBoard implements MidiTransport {
       this.pressure = [["off", "full", "damper"].indexOf(words[2]), ...words.slice(3).map(Number)];
       return "velocity,pressure_config";
     }
-    if (words[0] === "velocity" && words[1] === "pressure_curve") { this.pressureCurve = words.slice(2).map(Number); return "velocity,pressure_curve"; }
+    if (words[0] === "velocity" && words[1]?.startsWith("pressure_curve_")) {
+      const n = words.slice(2).map(Number);
+      if (words[1] === "pressure_curve_begin") this.stagedPressure = { count: n[0], played: [], handles: [] };
+      else if (!this.stagedPressure) return "error,pressure_curve_points";
+      else if (words[1] === "pressure_curve_add") for (let i = 0; i < n.length; i += 2) this.stagedPressure.played.push({ input: n[i], output: n[i + 1] });
+      else if (words[1] === "pressure_curve_handles") this.stagedPressure.handles = Array.from({ length: n[0] }, (_, i) => ({ input: n[1 + 3 * i], output: n[2 + 3 * i], bend: n[3 + 3 * i] }));
+      else if (words[1] === "pressure_curve_commit") {
+        const staged = this.stagedPressure; this.stagedPressure = null;
+        if (staged.played.length !== staged.count) return "error,pressure_curve_points";
+        this.pressureCurve = { handles: staged.handles, played: staged.played };
+      }
+      return `velocity,${words[1]}`;
+    }
     if (words[0] === "velocity" && words[1] === "curve_speed_xy") {
       const kind = words[2] as "on" | "off", n = words.slice(4).map(Number);
       this.curves[kind] = Array.from({ length: Number(words[3]) }, (_, i) => ({ speed: n[2 * i], velocity: n[2 * i + 1] }));
@@ -99,7 +119,7 @@ export class PreviewBoard implements MidiTransport {
       this.command(`velocity use ${fixed ? "fixed" : "threshold"}`);
       this.engine = [fixed ? 4 : 0, 3, fixed ? 64 : this.engine[2], 0, 492, 8028, 328, 16384, 1638, 49151, 3277, 30000];
       this.thresholds = fixed ? [983, 1638, 655] : [7864, 45875, 3277];
-      this.pressure = [fixed ? 1 : 2, 57343, 59801, 65535]; this.pressureCurve = [2191, 7967, 24789];
+      this.pressure = [fixed ? 1 : 2, 57343, 59801, 65535]; this.pressureCurve = pressureCurve(knots(2191, 7967, 24789));
       if (!fixed) {
         this.handles = { on: xy([11600, 1, 13572, 4, 77550, 38, 134356, 60, 318119, 93, 464139, 110, 701121, 122, 1006769, 127]),
           off: xy([18376, 1, 22289, 6, 72510, 43, 80718, 50, 114991, 67, 172841, 86, 305132, 113, 458637, 127]) };
@@ -121,7 +141,7 @@ export class PreviewBoard implements MidiTransport {
     const channel = { key: 0, baseline: 0, polarity: 1, valid: true, rest: 0, points: [] }, firm = 1319;
     const delta = Math.round(rawAt(travel * 4 / 65535, channel)), from = rawAt(start * 4 / 65535, channel), to = firm * damperEnd / 65535;
     const input = mode === 1 ? Math.min(1, travel / fullEnd) : mode === 2 ? Math.max(0, Math.min(1, (delta - from) / (to - from))) : 0;
-    const pressure = mode ? Math.round(pressureOut(this.pressureCurve, input * 100)) : 0;
+    const pressure = mode ? Math.round(pressureOut(this.pressureCurve.played, input * 100)) : 0;
     const held = `pressure,${monitored},${this.frame},${Math.round(now * 1000) >>> 0},${2000 + delta},${travel},${pressure},1,${this.pressure.join(",")}\n` +
       `pressure_raw,key=${monitored},start=${Math.round(from)},end=${Math.round(to)},firm=${firm},baseline=2000,polarity=1,ready=1`;
     if (now < this.nextStrike) return held;

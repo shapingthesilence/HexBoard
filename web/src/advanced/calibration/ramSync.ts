@@ -1,4 +1,4 @@
-import { DENSE_POINTS, engineCommand, validPoints, type CurvePoint, type LabConfig } from "./model.ts";
+import { DENSE_POINTS, PRESSURE_DENSE, engineCommand, validPoints, validPressure, type CurvePoint, type LabConfig, type PressurePoint } from "./model.ts";
 import { SMOOTHING_MAX_US, THRESHOLD_MAX } from "./smoothing.ts";
 
 export const RAM_EDIT_DELAY_MS = 400;
@@ -13,6 +13,15 @@ export function curveCommands(kind: "on" | "off", handles: CurvePoint[], played:
   return [`velocity curve_begin ${kind} ${played.length}`,
     `velocity curve_handles ${kind} ${handles.length} ${handles.flatMap(p => [p.speed, p.velocity, p.bend ?? 0]).join(" ")}`,
     ...chunks, `velocity curve_commit ${kind}`];
+}
+/** The pressure curve, the same way: begin, its handles, its points eight at a time, commit. */
+export function pressureCurveCommands(handles: PressurePoint[], played: PressurePoint[]) {
+  const chunks: string[] = [];
+  for (let i = 0; i < played.length; i += 8)
+    chunks.push(`velocity pressure_curve_add ${played.slice(i, i + 8).flatMap(p => [p.input, p.output]).join(" ")}`);
+  return [`velocity pressure_curve_begin ${played.length}`,
+    `velocity pressure_curve_handles ${handles.length} ${handles.flatMap(p => [p.input, p.output, p.bend ?? 0]).join(" ")}`,
+    ...chunks, "velocity pressure_curve_commit"];
 }
 const equal = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -50,12 +59,11 @@ export function ramUpdates(draft: LabConfig, applied: LabConfig): RamUpdate[] {
     updates.push({ commands: [`velocity pressure_config ${["off", "full", "damper"][mode]} ${start} ${fullEnd} ${damperEnd}`],
       acknowledge: previous => ({ ...previous, pressure: draft.pressure }) });
   }
-  if (!equal(draft.pressureCurve, applied.pressureCurve)) {
-    if (!draft.capabilities.includes("pressure_curve") || draft.pressureCurve.length !== 3 ||
-        draft.pressureCurve.some((p, i) => !Number.isInteger(p) || p < 0 || p > 65535 || (i > 0 && p < draft.pressureCurve[i - 1])))
-      throw Error("Pressure response must increase from 0% to 100%.");
-    updates.push({ commands: [`velocity pressure_curve ${draft.pressureCurve.join(" ")}`],
-      acknowledge: previous => ({ ...previous, pressureCurve: draft.pressureCurve }) });
+  if (!equal(draft.pressureCurve, applied.pressureCurve) || !equal(draft.pressurePlayed, applied.pressurePlayed)) {
+    if (!draft.capabilities.includes("pressure_dense") || !validPressure(draft.pressureCurve) || !validPressure(draft.pressurePlayed, PRESSURE_DENSE, 1))
+      throw Error("Pressure curve points must rise from no pressure at the start of the range to full pressure at its end.");
+    updates.push({ commands: pressureCurveCommands(draft.pressureCurve, draft.pressurePlayed),
+      acknowledge: previous => ({ ...previous, pressureCurve: draft.pressureCurve, pressurePlayed: draft.pressurePlayed }) });
   }
   return updates;
 }

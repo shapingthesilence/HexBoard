@@ -1,5 +1,5 @@
 import {useMemo, useRef, useState} from 'react';
-import {bendAtMiddle, curveMiddle} from './envelopeCurve.ts';
+import {bendDrag, bendHandle} from './envelopeCurve.ts';
 import {curveAt, curveNodes, curveNodesOf, curveStart, curveWordsOf, straightCurve, type CurveNode} from './wavetableSchema.ts';
 import {SynthPopover} from './SynthPopover.tsx';
 
@@ -16,10 +16,11 @@ const clamp = (v: number) => Math.max(0, Math.min(1, v));
 export function CurveEditor({title, words, presets = [], note, across, up, fixedStart, disabled, onChange, onClose}: {
   title: string; words: number[]; presets?: CurvePreset[]; note: string; across: string; up: string; fixedStart?: string; disabled?: boolean; onChange: (words: number[]) => void; onClose: () => void;
 }) {
-  const svg = useRef<SVGSVGElement>(null), [active, setActive] = useState<number>();
+  const svg = useRef<SVGSVGElement>(null), [active, setActive] = useState<number>(), bending = useRef<ReturnType<typeof bendDrag> | null>(null);
   const nodes = curveNodesOf(words), start = curveStart(words);
   const path = useMemo(() => `M${Array.from({length: 129}, (_, i) => `${xOf(i / 128).toFixed(1)} ${yOf(curveAt(words, i / 128)).toFixed(1)}`).join('L')}`, [words.join()]);
-  const point = (e: {clientX: number; clientY: number}) => { const r = svg.current!.getBoundingClientRect(); return {x: clamp(((e.clientX - r.left) / r.width * size - pad) / span), y: clamp((size - pad - (e.clientY - r.top) / r.height * size) / span)}; };
+  const screen = (e: {clientX: number; clientY: number}) => { const r = svg.current!.getBoundingClientRect(); return {x: (e.clientX - r.left) / r.width * size, y: (e.clientY - r.top) / r.height * size}; };
+  const point = (e: {clientX: number; clientY: number}) => { const p = screen(e); return {x: clamp((p.x - pad) / span), y: clamp((size - pad - p.y) / span)}; };
   const commit = (next: CurveNode[]) => onChange(curveWordsOf(next, start));
   const moveStart = (y: number) => { if (!fixedStart) onChange(curveWordsOf(nodes, clamp(y))); };
   const move = (i: number, x: number, y: number) => {
@@ -43,15 +44,17 @@ export function CurveEditor({title, words, presets = [], note, across, up, fixed
       <text className="curve-axis" x={size / 2} y={size - 4} textAnchor="middle">{across}</text>
       <text className="curve-axis" x={10} y={size / 2} textAnchor="middle" transform={`rotate(-90 10 ${size / 2})`}>{up}</text>
       {nodes.map((n, i) => {
-        // The handle sits at the middle of the stretch's visible curve.
-        const from = starts[i], to = i === nodes.length - 1 ? 1 : Math.max(from.x, n.x), w = (to - from.x) * span, rise = (n.y - from.y) * span, h = curveMiddle(n.bend, w, rise);
-        const hx = xOf(from.x + h.x * (to - from.x)), hy = yOf(from.y + h.y * (n.y - from.y));
+        // The handle sits on the stretch's curve, as far from one end as from the other.
+        const from = starts[i], to = i === nodes.length - 1 ? 1 : Math.max(from.x, n.x), box = {x: xOf(from.x), y: yOf(from.y), w: (to - from.x) * span, h: yOf(n.y) - yOf(from.y)};
+        const m = bendHandle(n.bend, box.w, box.h), hx = box.x + m.x * box.w, hy = box.y + m.y * box.h;
+        const bend = (b: number) => commit(nodes.map((q, j) => j === i ? {...q, bend: Math.max(-1, Math.min(1, b))} : q));
         return Math.abs(n.y - from.y) < .02 || to - from.x < .03 ? null : <rect key={`b${i}`} className="curve-bend" data-bend={i} role="slider" tabIndex={disabled ? -1 : 0} aria-label={`Bend of stretch ${i + 1}`} aria-valuemin={-100} aria-valuemax={100} aria-valuenow={Math.round(n.bend * 100)}
           x={hx - 5} y={hy - 5} width="10" height="10" transform={`rotate(45 ${hx} ${hy})`}
-          onPointerDown={e => { if (disabled || e.button !== 0) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); }}
-          onPointerMove={e => { if (!e.currentTarget.hasPointerCapture(e.pointerId)) return; const p = point(e); commit(nodes.map((m, j) => j === i ? {...m, bend: bendAtMiddle((p.x - from.x) / (to - from.x), (p.y - from.y) / (n.y - from.y), w, rise)} : m)); }}
-          onDoubleClick={() => { if (!disabled) commit(nodes.map((m, j) => j === i ? {...m, bend: 0} : m)); }}
-          onKeyDown={e => { if (disabled || !['ArrowUp', 'ArrowDown'].includes(e.key)) return; e.preventDefault(); commit(nodes.map((m, j) => j === i ? {...m, bend: Math.max(-1, Math.min(1, m.bend + (e.key === 'ArrowUp' ? -.05 : .05) * Math.sign(n.y - from.y || 1)))} : m)); }}/>;
+          onPointerDown={e => { if (disabled || e.button !== 0) return; e.preventDefault(); e.currentTarget.setPointerCapture(e.pointerId); bending.current = bendDrag(n.bend, box, screen(e)); }}
+          onPointerMove={e => { if (e.currentTarget.hasPointerCapture(e.pointerId) && bending.current) bend(bending.current(screen(e), e.shiftKey)); }}
+          onPointerUp={() => { bending.current = null; }} onPointerCancel={() => { bending.current = null; }}
+          onDoubleClick={() => { if (!disabled) bend(0); }}
+          onKeyDown={e => { if (disabled || !['ArrowUp', 'ArrowDown'].includes(e.key)) return; e.preventDefault(); bend(n.bend + (e.key === 'ArrowUp' ? -1 : 1) * (e.shiftKey ? .01 : .05) * Math.sign(n.y - from.y || 1)); }}><title>Drag to bend this stretch, Shift for finer · double-click to straighten it</title></rect>;
       })}
       <circle className="curve-node" data-node="start" data-fixed={!!fixedStart || undefined} data-active={active === -1 || undefined} role="slider" tabIndex={disabled || fixedStart ? -1 : 0}
         aria-label="Start of the curve" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(start * 100)} aria-valuetext={`${Math.round(start * 100)}% up`} aria-disabled={!!fixedStart || undefined}
