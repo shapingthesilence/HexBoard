@@ -18,8 +18,14 @@ export interface Capture {
   thresholds: number[];
   channels: Array<{ key: number; baseline: number; polarity: number; valid: boolean; rest: number; points: CapturePoint[] }>;
 }
+/** The player's engine choice that lets each sound play its own. */
+export const EACH_SOUND = 255;
 export interface LabConfig {
   capabilities: string[]; thresholds: number[]; engine: number[];
+  /** Who chooses the engine: EACH_SOUND, or the engine every sound plays. Not in a profile. */
+  engineChoice: number;
+  /** The engine the sound that is loaded names. */
+  soundEngine: number;
   minimum: number; maximum: number; pressure: number[];
   /** The pressure curve's handles, which the player edits. */
   pressureCurve: PressurePoint[];
@@ -35,7 +41,7 @@ export interface LabConfig {
 }
 export const defaultConfig = (): LabConfig => ({
   capabilities: [], thresholds: [7864, 45875, 3277],
-  engine: [0, 3, 64, 0, 492, 8028, 328, 16384, 1638, 49151, 3277, 30000],
+  engine: [0, 3, 64, 0, 492, 8028, 328, 16384, 1638, 49151, 3277, 30000], engineChoice: EACH_SOUND, soundEngine: 0,
   minimum: 1, maximum: 127, pressure: [2, 55705, 65535, 65535],
   pressureCurve: linearPressure(), pressurePlayed: linearPressure().map(({ input, output }) => ({ input, output })), pressureSmoothing: [12000, 192],
   curves: { on: [], off: [] }, played: { on: [], off: [] }, customCurves: { on: false, off: false }
@@ -242,6 +248,7 @@ export function parseConfig(lines: string[]): LabConfig {
       case "c": result.thresholds = n; threshold = true; break;
       case "p": result.minimum = n[4]; result.maximum = n[5]; settings = true; break;
       case "engine": result.engine = n; break;
+      case "engine_choice": result.engineChoice = n[0]; result.soundEngine = n[1]; break;
       case "pressure": result.pressure = n; break;
       case "pressure_curve": pressureCount = n[0]; break;
       case "pxy": pressurePlayed[n[0]] = { input: n[1], output: n[2] }; break;

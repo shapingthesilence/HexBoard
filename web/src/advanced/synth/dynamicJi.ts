@@ -51,9 +51,9 @@ export function publishJiSound(sound:JiSettings){publishJi({...fresh(),sound:val
 /** A whole sound's playing settings. The Performance row owns sending them to the board, so a sound opened
  * elsewhere (the sampler's editor) goes through it. */
 export interface PlayingSettings {performance:PerformanceConfig;velocityEngine:PhysicalVelocityEngine;dynamicJi:JiSettings}
-/** Follow preset velocity is the board's own setting, not the sound's. */
+/** Word 16 once held Follow preset velocity and is unused: sounds may carry either value. */
 export const samePlaying=(a:PlayingSettings,b:PlayingSettings)=>a.velocityEngine===b.velocityEngine&&sameJi(a.dynamicJi,b.dynamicJi)&&
- JSON.stringify(performanceWords(a.performance).filter((_,i)=>i!==S.followPreset))===JSON.stringify(performanceWords(b.performance).filter((_,i)=>i!==S.followPreset));
+ JSON.stringify(performanceWords(a.performance).filter((_,i)=>i!==S.formerFollow))===JSON.stringify(performanceWords(b.performance).filter((_,i)=>i!==S.formerFollow));
 let playingEditor:((next:PlayingSettings)=>void)|undefined;
 export function setPlayingEditor(handler?:(next:PlayingSettings)=>void){playingEditor=handler;}
 export function recallPlaying(next:PlayingSettings){

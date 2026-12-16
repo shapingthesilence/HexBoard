@@ -2,9 +2,10 @@ import { describe, expect, it } from "vitest";
 import { CalibrationClient } from "./client.ts";
 import { decodePresetSyncFrame, encodeDefaultPresetSyncFrame, encodeU14 } from "../../protocol/index.ts";
 import type { MidiMessageListener, MidiTransport } from "../../midi/types.ts";
-import { defaultConfig, parseConfig, respacePoints, validPoints, curveVelocity, movePoint } from "./model.ts";
+import { EACH_SOUND, defaultConfig, parseConfig, respacePoints, validPoints, curveVelocity, movePoint } from "./model.ts";
 import { parseVelocity } from "./live-velocity.mjs";
 import { CaptureParser } from "./protocol.mjs";
+import { PreviewBoard } from "./previewBoard.ts";
 
 class Board implements MidiTransport {
   label = "test";
@@ -78,6 +79,19 @@ describe("Calibration records and curves", () => {
     expect(validPoints(respacePoints(c.curves.on, 8))).toBe(true);
     expect(() => parseConfig(configLines().slice(0, -1))).toThrow("incomplete");
     expect(() => parseConfig(configLines().filter(line => !line.startsWith("tr,xy,on,2")))).toThrow("invalid velocity curve");
+  });
+  it("reads who chooses the engine, which profiles and suggested settings leave alone", async () => {
+    const client = new CalibrationClient(new PreviewBoard()); await client.open();
+    let c = await client.config();
+    expect([c.engineChoice, c.soundEngine, c.engine[0]]).toEqual([EACH_SOUND, 0, 0]);
+    await client.command("velocity use fixed"); c = await client.config();
+    expect([c.engineChoice, c.soundEngine, c.engine[0], c.thresholds[1]]).toEqual([4, 0, 4, 1758]);
+    await client.command("velocity defaults threshold"); c = await client.config();
+    expect(c.engine[0]).toBe(4);
+    await client.command("velocity use sound"); c = await client.config();
+    expect([c.engineChoice, c.engine[0], c.thresholds[1]]).toEqual([EACH_SOUND, 0, 45875]);
+    expect(parseConfig(configLines()).engineChoice).toBe(EACH_SOUND); // Firmware before the choice: each sound's.
+    await client.close();
   });
   it("validates capture continuity across SysEx pages and rejects missing samples", () => {
     const parser = new CaptureParser();

@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "8d715e7-dirty",
+ "firmware": "8633398-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -1398,7 +1398,7 @@
     "Arpeggiator": "Plays the keys you hold as a pattern.",
     "Glide": "Slides each note in from the one before, and chooses how many notes sound.",
     "Metronome": "A click to play along with.",
-    "Velocity": "How the keys read how hard you strike. Threshold measures how fast each key travels, so harder strikes play louder; Fixed plays every note at the same level and leaves the shaping to pressure. Each keeps its own depths and pressure, so switching back returns yours. Release the keys before changing it."
+    "Velocity": "How the keys read how hard you strike in this sound. Threshold measures how fast each key travels, so harder strikes play louder; Fixed plays every note at the same level and leaves the shaping to pressure. Each keeps its own depths and pressure, so switching back returns yours. Save the sound to keep its choice. If you chose one for every sound in Sync's Calibration, that one plays instead. Release the keys before changing it."
    }
   },
   {

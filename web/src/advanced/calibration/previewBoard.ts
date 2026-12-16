@@ -38,6 +38,9 @@ export class PreviewBoard implements MidiTransport {
   private stagedPressure: { count: number; played: PressurePoint[]; handles: PressurePoint[] } | null = null;
   // The engine not in use keeps its own thresholds and pressure, as the board does.
   private waiting = fresh("fixed");
+  // Who chooses the engine (255: each sound), and the loaded sound's engine.
+  private choice = 255;
+  private soundEngine = 0;
   private saved = true;
   private nextStrike = performance.now() + 800;
   private frame = 1000;
@@ -64,7 +67,7 @@ export class PreviewBoard implements MidiTransport {
       `tr,pressure,${this.pressure.join(",")}`, `tr,pressure_curve,${this.pressureCurve.played.length}`,
       ...this.pressureCurve.played.map((p, i) => `tr,pxy,${i},${p.input},${p.output}`),
       ...this.pressureCurve.handles.map((p, i) => `tr,phandle,${i},${p.input},${p.output},${p.bend ?? 0}`), "tr,pressure_smoothing,12000,192,893,8000",
-      `tr,engine,${this.engine.join(",")}`,
+      `tr,engine_choice,${this.choice},${this.soundEngine}`, `tr,engine,${this.engine.join(",")}`,
       ...(["on", "off"] as const).flatMap(kind => [`tr,curve,${kind},${this.curves[kind].length}`,
         ...this.curves[kind].map((p, i) => `tr,xy,${kind},${i},${p.speed},${p.velocity}`),
         ...this.handles[kind].map((p, i) => `tr,handle,${kind},${i},${p.speed},${p.velocity},${p.bend ?? 0}`)]),
@@ -110,24 +113,21 @@ export class PreviewBoard implements MidiTransport {
       return `velocity,${words[1]}`;
     }
     if (words[0] === "velocity" && words[1] === "use") {
-      const kind = words[2] === "fixed" ? 4 : 0;
-      if (kind !== this.engine[0]) {
-        const now = { thresholds: this.thresholds, pressure: this.pressure, pressureCurve: this.pressureCurve };
-        ({ thresholds: this.thresholds, pressure: this.pressure, pressureCurve: this.pressureCurve } = this.waiting);
-        this.waiting = now; this.engine = [kind, ...this.engine.slice(1)];
-      }
+      this.choice = words[2] === "sound" ? 255 : words[2] === "fixed" ? 4 : 0;
+      this.play(this.choice === 255 ? this.soundEngine : this.choice);
       return "velocity,use";
     }
     if (words[0] === "velocity" && words[1] === "defaults") {
-      // Only that engine's settings; Threshold Strike's include the curves.
-      const fixed = words[2] === "fixed";
-      this.command(`velocity use ${fixed ? "fixed" : "threshold"}`);
+      // Only that engine's settings (Threshold Strike's include the curves); the engine that plays stays.
+      const fixed = words[2] === "fixed", playing = this.engine[0];
+      this.play(fixed ? 4 : 0);
       this.engine = [fixed ? 4 : 0, 3, fixed ? 64 : this.engine[2], 0, 492, 8028, 328, 16384, 1638, 49151, 3277, 30000];
       ({ thresholds: this.thresholds, pressure: this.pressure, pressureCurve: this.pressureCurve } = fresh(fixed ? "fixed" : "threshold"));
       if (!fixed) {
         this.handles = freshCurves();
         this.curves = { on: denseCurve(this.handles.on), off: denseCurve(this.handles.off) };
       }
+      this.play(playing);
       return "velocity,defaults";
     }
     if (words[0] === "velocity" && words[1] === "engine") {
@@ -135,6 +135,13 @@ export class PreviewBoard implements MidiTransport {
       return "velocity,engine";
     }
     return "ok";
+  }
+  /** Play an engine with its own thresholds and pressure; the other's wait. */
+  private play(kind: number) {
+    if (kind === this.engine[0]) return;
+    const now = { thresholds: this.thresholds, pressure: this.pressure, pressureCurve: this.pressureCurve };
+    ({ thresholds: this.thresholds, pressure: this.pressure, pressureCurve: this.pressureCurve } = this.waiting);
+    this.waiting = now; this.engine = [kind, ...this.engine.slice(1)];
   }
   private live(monitored: number): string {
     const now = performance.now();

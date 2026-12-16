@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { engineDescriptions } from "./engines.mjs";
 import { VelocityPicker } from "../synth/VelocityPicker.tsx";
 import { KeyTravel } from "./KeyTravel.tsx";
-import type { LabConfig } from "./model.ts";
+import { EACH_SOUND, type LabConfig } from "./model.ts";
 
 export function NumberField({ label, value, onChange, min, max, step = 1, unit = "", disabled }: {
   label: string; value: number; onChange: (value: number) => void;
@@ -38,18 +38,20 @@ export function VelocityControls({ config, change, disabled, live, onEngine, onD
   config: LabConfig; change: (config: LabConfig) => void; disabled: boolean;
   /** The monitored key's depth now, 0…65535. */
   live?: number;
-  /** Switch to an engine with a fresh board's settings for it. */
+  /** Give the engine that plays a fresh board's settings for it. */
   onDefaults: (kind: number) => void;
-  /** Play with an engine and its own thresholds and pressure. */
-  onEngine: (kind: number) => void;
+  /** The player's choice: EACH_SOUND, or an engine for every sound, with its own thresholds and pressure. */
+  onEngine: (choice: number) => void;
 }) {
-  const kind = config.engine[0] === 4 ? 4 : 0;
+  const kind = config.engine[0] === 4 ? 4 : 0, name = kind === 4 ? "Fixed Velocity" : "Threshold Strike";
   return <fieldset className="calCard cal-response">
     <legend>Response</legend>
     <div className="cal-response-head">
-      <VelocityPicker value={kind} disabled={disabled} onChange={next => { if (next !== kind) onEngine(next); }} />
+      <VelocityPicker value={config.engineChoice} disabled={disabled} onChange={onEngine}
+        eachSound={{ engine: config.soundEngine, onPick: () => onEngine(EACH_SOUND) }} />
       <button type="button" disabled={disabled} title={kind === 4 ? "Return Fixed Velocity's thresholds, level and pressure to a fresh board's" : "Return Threshold Strike's thresholds, velocity curves and pressure to a fresh board's"} onClick={() => onDefaults(kind)}>Suggested settings</button>
     </div>
+    <p className="panel-note"><strong>{config.engineChoice === EACH_SOUND ? `This sound plays ${name}.` : `Every sound plays ${name}.`}</strong> These are its settings.</p>
     <p className="panel-note">{engineDescriptions[kind]}</p>
     <KeyTravel thresholds={config.thresholds} labels={thresholdLabels(kind)} live={live} disabled={disabled}
       onChange={thresholds => change({ ...config, thresholds })} />

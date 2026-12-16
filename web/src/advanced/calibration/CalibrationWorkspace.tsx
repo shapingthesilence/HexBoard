@@ -5,7 +5,7 @@ import { CapabilityFlag } from "../../protocol/index.ts";
 import { advancedNoteSurface } from "../../midi/boardContext.ts";
 import { CalibrationClient, record } from "./client.ts";
 import { RamSettingsSync, ramUpdates, type RamSyncStatus } from "./ramSync.ts";
-import { defaultConfig, denseCurve, densePressure, type LabConfig, type PressureSample, type Strike } from "./model.ts";
+import { EACH_SOUND, defaultConfig, denseCurve, densePressure, type LabConfig, type PressureSample, type Strike } from "./model.ts";
 import { curveHelp } from "./CurvePlot.tsx";
 import { mm, rawAt } from "./protocol.mjs";
 import { parseVelocity } from "./live-velocity.mjs";
@@ -69,8 +69,8 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
   const supported = Boolean(hello.capabilityFlags & CapabilityFlag.AdvancedCalibrationLab);
   const hallActive = ["rest", "running"].includes(hall.status), locked = busy || ledRunning || hallActive || guided || capStudyActive;
   const dirty = JSON.stringify(config) !== JSON.stringify(applied);
-  // Profiles keep everything but the developer smoothing settings.
-  const kept = (c: LabConfig) => JSON.stringify({ ...c, pressureSmoothing: undefined });
+  // Profiles keep everything but the developer smoothing settings and who chooses the engine.
+  const kept = (c: LabConfig) => JSON.stringify({ ...c, pressureSmoothing: undefined, engineChoice: undefined, soundEngine: undefined });
   const unsaved = !saved || kept(saved.config) !== kept(applied), startupSaved = !unsaved && saved?.profile === 1;
   const ramSync = useMemo(() => new RamSettingsSync(async action => {
     while ((operation.current || client.busy) && alive.current) await delay(10);
@@ -209,11 +209,12 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
   const requestConfirm = (title: string, text: string, action: () => Promise<void>) => setConfirm({ title, text, action });
   const changeCurve = (kind: "on" | "off", next: typeof points) => setConfig({ ...config,
     curves: { ...config.curves, [kind]: next }, played: { ...config.played, [kind]: denseCurve(next) }, customCurves: { ...config.customCurves, [kind]: true } });
+  // The player's choice, kept with their preferences: each sound's engine, or one for every sound.
   // Each engine keeps its own thresholds and pressure on the board; switching brings them back.
-  const useEngine = (kind: number) => void perform(async () => {
+  const useEngine = (choice: number) => void perform(async () => {
     await applyDraft();
-    await client.command(`velocity use ${kind === 4 ? "fixed" : "threshold"}`); await refresh();
-    notify(`${kind === 4 ? "Fixed Velocity" : "Threshold Strike"} plays with its own thresholds and pressure. The velocity curves stay as they are.`);
+    await client.command(`velocity use ${choice === EACH_SOUND ? "sound" : choice === 4 ? "fixed" : "threshold"}`); await refresh();
+    notify(choice === EACH_SOUND ? "Each sound plays the engine saved with it." : `Every sound plays ${choice === 4 ? "Fixed Velocity" : "Threshold Strike"}, with its own thresholds and pressure. Choose From sound to let each sound choose again.`);
   });
   // Threshold Strike or Fixed Velocity, with the settings a fresh board has for it.
   const restoreDefaults = (kind: number) => requestConfirm(`Restore ${kind === 4 ? "Fixed Velocity" : "Threshold Strike"}’s suggested settings?`,
@@ -362,7 +363,7 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
         <p className="calHint">Tests end with LED power off. Firmware expires unattended LED power after ten seconds. Hall statistics reveal interference; they do not measure supply voltage.</p>
       </details>
     </>}
-    {step !== "hall" && <section className="calCard calProfile"><div><h3>Save your response</h3><p className="calHint">A profile keeps the engine you play, each engine’s thresholds and pressure (range and curve), and both velocity curves. Hall measurements are saved separately.</p>{dirty && <p className="calHint">Save applies valid pending edits first, then stores the acknowledged settings. Release held keys before applying edits.</p>}
+    {step !== "hall" && <section className="calCard calProfile"><div><h3>Save your response</h3><p className="calHint">A profile keeps each engine’s thresholds and pressure (range and curve) and both velocity curves; loading one leaves the engine that plays. Hall measurements are saved separately.</p>{dirty && <p className="calHint">Save applies valid pending edits first, then stores the acknowledged settings. Release held keys before applying edits.</p>}
         {!startupSaved && ready && <p className="calStatus" data-warn={true} role="status">{unsaved ? "The board plays your edits now, but they are not saved: a restart brings back profile 1. Save to profile 1 to keep them." : `These settings are saved to profile ${saved!.profile}, but the board starts with profile 1. Save them to profile 1 to play them after a restart.`}</p>}</div>
       <div className="calActions"><label className="calField"><span>Board profile</span><select value={profile} disabled={locked} onChange={e => setProfile(Number(e.target.value))}>{[1, 2, 3, 4, 5, 6, 7, 8].map(n => <option key={n} value={n}>{n === 1 ? "1 · at startup" : n}</option>)}</select></label>
         <button type="button" className="primary" disabled={!canEdit || Boolean(validationError)} title={validationError || "Apply your draft and save it to this board profile"} onClick={() => requestConfirm(`Save settings to profile ${profile}?`, "This writes the board’s current response settings. Saving briefly pauses scanning.", async () => { const kept = await applyDraft(); await client.command(`velocity save ${profile}`); setSaved({ config: kept, profile });

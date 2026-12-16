@@ -90,7 +90,7 @@ describe('Dynamic JI beside the arpeggiator',()=>{
  });
  it('compares what a sound keeps, not the board’s own follow setting',()=>{
   const a={performance:defaultPerformance(),velocityEngine:0 as const,dynamicJi:defaultJi()},b=structuredClone(a);
-  b.performance.values[S.followPreset]=1;expect(samePlaying(a,b)).toBe(true);b.performance.values[S.gate]=20;expect(samePlaying(a,b)).toBe(false);
+  b.performance.values[S.formerFollow]=1;expect(samePlaying(a,b)).toBe(true);b.performance.values[S.gate]=20;expect(samePlaying(a,b)).toBe(false);
   expect(samePlaying(a,{...a,dynamicJi:tuned})).toBe(false);
  });
 });

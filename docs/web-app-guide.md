@@ -12,15 +12,19 @@ instruction, sweep keys firmly, then release and finish. Check coverage before
 Only calibrated keys play or generate lesson input. Saved measurements load at
 restart; starting a sweep replaces current RAM measurements.
 
-Continue to **Velocity** and choose **Threshold Strike** or **Fixed Velocity**
-from the Velocity menu (the same menu as the synth's Performance row; sounds saved
-with the retired Expressive Strike, Distance Window or Peak Gesture open with
-Threshold Strike). Each engine keeps its own thresholds and pressure, and a saved
-profile keeps both, so switching engines (here, on the device or by loading a
-sound) brings back that engine's settings; the velocity curves stay as they are.
-A sound chooses only its engine: your calibration for that engine plays.
-Switching engines changes no setting, so saved settings stay saved.
-**Suggested settings** asks, then returns the current engine to a fresh board's
+Continue to **Velocity**. Its Velocity menu says who chooses the engine:
+**From sound** (the default) plays the engine each sound was saved with, and
+**Threshold Strike** or **Fixed Velocity** plays that one for every sound (sounds
+saved with the retired Expressive Strike, Distance Window or Peak Gesture name
+Threshold Strike). The board keeps the choice with your other preferences, and
+the settings below it are those of the engine that plays. To calibrate the
+engine your sound doesn't use, choose it, then choose **From sound** again.
+Each engine keeps its own thresholds and pressure, and a saved profile keeps
+both, so switching engines brings back that engine's settings; the velocity
+curves stay as they are. A sound chooses only its engine: your calibration for
+that engine plays. Loading a profile never changes the engine, and switching
+engines changes no setting, so saved settings stay saved.
+**Suggested settings** asks, then returns the engine that plays to a fresh board's
 settings (board B's calibration from December 15): Threshold Strike's include
 both velocity curves, Fixed Velocity's its level. The other engine's stay.
 The thresholds sit on a picture of the key's travel, top of the key at the left
@@ -255,7 +259,9 @@ across both engines. Folding Modulation ends source assignment and keeps
 Undo, Redo and the DSP meter available. The Velocity menu describes each engine; Threshold Strike,
 marked Default, is the fresh-session default. When the board waits to be
 started, **Start synth** pulses. Advanced synth sounds recall
-their saved velocity engine and arpeggiator. Pressure Bow uses Fixed Velocity. Changing detector
+their saved velocity engine and arpeggiator. The Performance row's Velocity menu
+is the sound's engine, saved with it; it plays unless Calibration's Velocity menu
+chose one engine for every sound. Pressure Bow uses Fixed Velocity. Changing detector
 still requires released keys and uses its remembered thresholds. Calibration
 keeps its separate explicit save workflow; full-travel pressure reaches 100%
 at each calibrated firm endpoint.
