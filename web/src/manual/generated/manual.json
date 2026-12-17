@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "0cee42d-dirty",
+ "firmware": "e793798-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -1608,7 +1608,7 @@
    "keys": [
     "Power"
    ],
-   "text": "Below the settings, the gauge shows the battery level and its status. **At limit** means charging has stopped at your chosen limit. **Saver on** means the board is conserving power. **Fault** means the battery was losing charge quickly while USB was connected, so charging has stopped.\n\nA healthy battery does not do that. A **Battery fault** message covers the screen until you click the stick, and returns every ten minutes. A red **!** stays beside the battery at the top of the screen. Unplug USB, hold the power button for two seconds to turn the board off, and take the battery out. Do not charge it again until the board and battery have been checked. Charging stays off until USB is unplugged.",
+   "text": "Below the settings, the gauge shows the battery level and its status. **At limit** means charging has stopped at your chosen limit. **Saver on** means the board is conserving power. **Fault** means the battery was losing charge quickly while USB was connected, so charging has stopped. **No battery** means none is fitted, and the battery at the top of the screen is crossed out. After you fit one, the board can take up to a minute to notice it and start charging.\n\nA healthy battery does not do that. A **Battery fault** message covers the screen until you click the stick, and returns every ten minutes. A red **!** stays beside the battery at the top of the screen. Unplug USB, hold the power button for two seconds to turn the board off, and take the battery out. Do not charge it again until the board and battery have been checked. Charging stays off until USB is unplugged.",
    "rows": {
     "Auto sleep": "Minutes without playing before the board sleeps (on battery it turns off), or Off.",
     "Charge limit": "Stops charging at this level, which is kinder to the battery when the board lives on USB.",
