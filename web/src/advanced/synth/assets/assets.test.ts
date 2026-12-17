@@ -6,7 +6,9 @@ import {factoryWavetableSounds} from './factorySounds.ts';
 import {AttackEncoding,attackDescriptor,attackId,factoryAttackSamples,type AttackSample} from '../wavetableAttack.ts';
 import {P,tableCrc,wavetableFromUnknown,wavetableReferences,type WavetablePreset} from '../wavetableSchema.ts';
 import {sampleChecksum} from '../sampleEditing.ts';
-import {soundSignature} from '../presetLibrary.ts';
+import {soundSignature,storedPreset} from '../presetLibrary.ts';
+import {S} from '../performanceSchema.ts';
+import pack from './factory-wavetable-pack.json';
 
 // The browser's asset library, in memory.
 const stored=new Map<string,StoredAsset>();
@@ -64,6 +66,17 @@ describe('Factory content',()=>{
   }
   expect(new Set(factoryAssets.map(a=>a.id)).size).toBe(factoryAssets.length);
   for(const s of factoryAttackSamples)expect(isFactoryAsset(attackId(s))).toBe(true);
+ });
+ // A board saves what it is sent; a sound sent without these is saved with the board's own.
+ it('keeps each factory sound\'s arpeggiator and tempo, velocity engine and Dynamic JI',()=>{
+  for(const [i,{sound}] of factoryWavetableSounds.entries()){
+   const stored=storedPreset(pack.sounds[i].sound);
+   expect([sound.performance,sound.velocityEngine,sound.dynamicJi],sound.name).toEqual([stored.performance,stored.velocityEngine,stored.dynamicJi]);
+  }
+  const named=(name:string)=>factoryWavetableSounds.find(r=>r.sound.name===name)!.sound;
+  expect(named('Forbidden Echoes').performance?.values[S.lfoSync]).toBe(1);
+  expect(named('Getting Tilted').performance?.values[S.enabled]).toBe(1);
+  expect(named('SuperSawce').dynamicJi).toBeDefined();
  });
 });
 
