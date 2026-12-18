@@ -16,6 +16,11 @@ export interface ManualData {
 
 export const manual = data as unknown as ManualData;
 
+// Lesson figures (generated/figures, exported with the lessons), by file name.
+const figureUrls = import.meta.glob<string>("./generated/figures/*.svg", { eager: true, query: "?url", import: "default" });
+export const manualFigures: Record<string, string> =
+  Object.fromEntries(Object.entries(figureUrls).map(([path, url]) => [path.slice(path.lastIndexOf("/") + 1), url]));
+
 export function findLesson(id: string): { chapter: ManualChapter; lesson: ManualLesson } | undefined {
   for (const chapter of manual.chapters) {
     const lesson = chapter.lessons.find(candidate => candidate.id === id);

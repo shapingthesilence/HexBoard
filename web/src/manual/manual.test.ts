@@ -1,9 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { advance, finished, startProgress } from "./lessonProgress.ts";
-import { manual, referenceTitle } from "./manualData.ts";
+import { manual, manualFigures, referenceTitle } from "./manualData.ts";
 import { describePath } from "./ManualView.tsx";
 import { HexBoardSimulator } from "./simulator.ts";
 import { decodeWhere, describeWhere, matches, screenCharacter } from "./where.ts";
+
+describe("lesson figures", () => {
+  it("has every figure a lesson shows", () => {
+    for (const chapter of manual.chapters) for (const lesson of chapter.lessons)
+      for (const [, name] of lesson.text.matchAll(/^!\[[^\]]+\]\(([^)\s]+)\)$/gm)) expect(manualFigures[name], `${lesson.id}: ${name}`).toBeTruthy();
+  });
+});
 
 describe("menu reports", () => {
   it("keeps the Performance reference under its page name when the screen shows the wordmark", () => {

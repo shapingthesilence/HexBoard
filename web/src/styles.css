@@ -2137,6 +2137,8 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .courseSettingsDialog, .lessonSettingsDialog { width:min(760px,100%); }
 .courseMarkdown { overflow-wrap:anywhere;line-height:1.6; }
 .courseMarkdown pre { overflow:auto;background:var(--surface-muted);padding:12px; }
+.courseFigure { margin:12px 0; }
+.courseFigure img { display:block;width:100%;height:auto;border-radius:var(--radius-sm); }
 .courseMarkdown blockquote { border-left:3px solid var(--brand);padding-left:12px;margin-left:0; }
 @media(max-width:800px) { .courseAuthorWorkspace {grid-template-columns:1fr;} .courseOutline {border-right:0;border-bottom:1px solid var(--border);padding:0 0 12px;} }
 

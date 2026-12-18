@@ -3,7 +3,7 @@ import { CourseMarkdown } from "../learn/CourseMarkdown.tsx";
 import type { MidiTransport } from "../midi/types.ts";
 import { watchBoard } from "./boardWatch.ts";
 import { advance, finished, loadDone, saveDone, startProgress, type LessonProgress } from "./lessonProgress.ts";
-import { findLesson, manual, referenceTitle, type ManualLesson, type ManualReference } from "./manualData.ts";
+import { findLesson, manual, manualFigures, referenceTitle, type ManualLesson, type ManualReference } from "./manualData.ts";
 import { SimulatedHexBoard } from "./SimulatedHexBoard.tsx";
 import { HexBoardSimulator } from "./simulator.ts";
 import { describeWhere, type MenuWhere } from "./where.ts";
@@ -159,7 +159,7 @@ function LessonPanel({ chapter, lesson, progress, following, onShow, onRestart, 
     <p className="eyebrow">{chapter}</p>
     <h2>{lesson.title}</h2>
     {following && lesson.begin && <p className="manualBegin"><strong>Before you start:</strong> {lesson.begin}</p>}
-    <CourseMarkdown source={lesson.text} />
+    <CourseMarkdown source={lesson.text} figures={manualFigures} />
     {lesson.steps.length > 0 && <ol className="manualSteps">
       {lesson.steps.map((step, i) => {
         const state = i < progress.step ? "done" : i === progress.step ? "current" : "later";

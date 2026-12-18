@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "d9588a7-dirty",
+ "firmware": "3cf8873-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -74,7 +74,7 @@
      "title": "Meet your HexBoard",
      "start": "",
      "begin": "",
-     "text": "The HexBoard Advanced has three things you use all the time:\n\n- **The keys.** 133 hexagonal keys, each lit in its own colour. They feel how hard and how fast you strike, and how firmly you keep pressing.\n- **The screen** at the top left, to the left of the keys, which shows where you are in the menu. In a sound name, a dot inside a zero distinguishes it from the letter O.\n- **The stick**, just below the screen. It moves in every direction and it is also a button: press straight down on it.\n\nOn the side, the **rocker** sets the volume (press it to mute) and the **power button** turns the board on and off on battery: hold it for half a second to start, two seconds to turn off.\n\nWhen the board starts, the screen shows **Performance**: the sound, tuning and layout you are playing. Just play. On this page the stick bends the pitch (left and right, two semitones each way) and adds modulation (up and down).",
+     "text": "The HexBoard Advanced has three things you use all the time:\n\n- **The keys.** 133 hexagonal keys, each lit in its own colour. They feel how hard and how fast you strike, and how firmly you keep pressing.\n- **The screen** at the top left, to the left of the keys, which shows where you are in the menu. In a sound name, a dot inside a zero distinguishes it from the letter O.\n- **The stick**, just below the screen. It moves in every direction and it is also a button: press straight down on it.\n\nOn the side, the **rocker** sets the volume (press it to mute) and the **power button** turns the board on and off on battery: hold it for half a second to start, two seconds to turn off.\n\nThe **jacks** run down the left side, beside the screen. From the top: **Link 1**, **Link 2**, **MIDI Out**, **MIDI In** and **Pedal**, then **Audio** near the bottom, just above the rocker.\n\n![The board from above, with each jack on its left side named](ports.svg)\n\nWhen the board starts, the screen shows **Performance**: the sound, tuning and layout you are playing. Just play. On this page the stick bends the pitch (left and right, two semitones each way) and adds modulation (up and down).",
      "steps": []
     },
     {
@@ -1401,7 +1401,7 @@
      "title": "Play another instrument over MIDI",
      "start": "hold; push setup",
      "begin": "Open Setup from the quick menu (lower left of the hexagon).",
-     "text": "What you play on the keys, with pressure, the pedal and the stick, can play other instruments too. Over USB it goes to your computer. The **MIDI OUT** jack sends the same notes straight to a synth, with no computer needed: use a 3.5 mm TRS MIDI cable, or a **Type A** adapter if the synth has a round 5-pin MIDI IN.",
+     "text": "What you play on the keys, with pressure, the pedal and the stick, can play other instruments too. Over USB it goes to your computer. The **MIDI Out** jack sends the same notes straight to a synth, with no computer needed: use a 3.5 mm TRS MIDI cable, or a **Type A** adapter if the synth has a round 5-pin MIDI IN.",
      "steps": [
       {
        "do": "Flick down to MIDI and flick right to open it.",
@@ -1413,7 +1413,7 @@
        "then": ""
       },
       {
-       "do": "Flick down to TRS MIDI. This is the MIDI OUT jack; USB MIDI above it has its own switch.",
+       "do": "Flick down to TRS MIDI. This is the MIDI Out jack; USB MIDI above it has its own switch.",
        "show": "flick down",
        "until": {
         "page": "Midi",
@@ -1537,7 +1537,7 @@
    "text": "Setup: the instrument's own settings.",
    "rows": {
     "Power": "Sleep, charging and battery saving.",
-    "MIDI": "MIDI over USB and from the MIDI OUT jack, each on or off, and All notes off.",
+    "MIDI": "MIDI over USB and from the MIDI Out jack, each on or off, and All notes off.",
     "Expression": "Pressure and the velocity curve.",
     "Pedal setup": "The pedal plugged into the pedal jack.",
     "Turn screen": "On, the screen, stick and tilt turn with a layout that is played with the board turned. Off keeps them upright, for playing flat on a table.",
@@ -1683,10 +1683,10 @@
    "keys": [
     "Midi"
    ],
-   "text": "MIDI over USB, to and from your computer, and out of the MIDI OUT jack to other instruments. What you play goes to each one that is on.",
+   "text": "MIDI over USB, to and from your computer, and out of the MIDI Out jack to other instruments. What you play goes to each one that is on.",
    "rows": {
     "USB MIDI": "Sends and receives MIDI over USB.",
-    "TRS MIDI": "Sends MIDI from the MIDI OUT jack, with or without a computer. The jack is a 3.5 mm TRS jack, Type A.",
+    "TRS MIDI": "Sends MIDI from the MIDI Out jack, with or without a computer. The jack is a 3.5 mm TRS jack, Type A.",
     "All notes off": "Silences every note, here and on anything listening to the board's MIDI."
    }
   },
