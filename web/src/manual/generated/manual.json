@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "ad5dbdc-dirty",
+ "firmware": "00744c1-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -322,7 +322,7 @@
      "title": "The sound as a hexagon",
      "start": "hold; push synth; flick down; flick right",
      "begin": "Open the sound editor (Synth, Edit sound).",
-     "text": "The editor opens on a hexagon, just like the quick menu. Its six parts follow the sound from start to finish, clockwise from the top: **Wave**, **Mixer**, **Filter**, **Amp**, **FX** and **Motion**. Push toward one and let go to open it. While you push, the middle shows a preview of that part.",
+     "text": "The editor opens on a hexagon, just like the quick menu. Its six parts follow the sound from start to finish, clockwise from the top: **Wave**, **Mixer**, **Filter**, **Amp**, **FX** and **Motion**. Push toward one and let go to open it. The middle previews the part as you push. Click at the centre for the sound menu. Hold to return to Performance without closing the editor.",
      "steps": [
       {
        "do": "Push toward Filter (down and to the right) and let go.",
@@ -418,6 +418,43 @@
        },
        "hint": "",
        "then": ""
+      }
+     ]
+    },
+    {
+     "id": "editor-all-motion",
+     "title": "Find what moves a control",
+     "start": "hold; push synth; flick down; flick right",
+     "begin": "Open the editor on a LunaWave sound.",
+     "text": "Use **All motion** to see the connections in the sound, including effects. Each arrow points from what moves to what it changes. If your board shows a count ending in **/16**, open the list to see all the connections.",
+     "steps": [
+      {
+       "do": "Push up and left toward Motion, then let go.",
+       "show": "push motion",
+       "until": {
+        "editor": "Motion"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick down four times to All motion.",
+       "show": "flick down; flick down; flick down; flick down",
+       "until": {
+        "editor": "Motion",
+        "label": "All motion"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right to open the list.",
+       "show": "flick right",
+       "until": {
+        "editor": "All motion"
+       },
+       "hint": "",
+       "then": "Click a connection to hear the sound without it. Click again to bring it back. If the list is empty, try Add motion next."
       }
      ]
     },
@@ -522,7 +559,7 @@
      "title": "Compare and undo",
      "start": "hold; push synth; flick down; flick right",
      "begin": "Open the sound editor and make a change or two.",
-     "text": "Click at the middle of the hexagon (without pushing) for the **sound menu**: Compare, Undo, Surprise me, Save sound, Start fresh and Close editor.",
+     "text": "Click the middle of the hexagon for the **sound menu**. Compare shows what you hear now. Flick right to switch between the original and your edits.",
      "steps": [
       {
        "do": "Click the stick on the hexagon.",
@@ -1675,7 +1712,7 @@
    "keys": [
     "Sound editor: Wave"
    ],
-   "text": "The wavetable: a set of waveforms, from which the sound is drawn. The picture shows the table's frames, with the one playing lit. Click for the pad: Position across, Warp amount up and down.",
+   "text": "The wavetable: a set of waveforms, from which the sound is drawn. The picture highlights the playing wave in pink (cyan on earlier boards). Click for the pad: Position across, Warp amount up and down.",
    "rows": {
     "Position": "Which frame of the table plays.",
     "Warp": "A way of bending the waveform for new harmonics: Bend, Mirror, PWM, Sync and more.",
@@ -1970,7 +2007,7 @@
     "LFO 1": "The first LFO: a steady wave that moves controls back and forth.",
     "Env 2": "The second envelope.",
     "LFO 2": "The second LFO.",
-    "All motion": "Every motion in the sound, with its depth."
+    "All motion": "The number of connections, including effects and bypassed connections. Open it to see their depths."
    }
   },
   {
@@ -2069,7 +2106,7 @@
    "keys": [
     "Sound editor: All motion"
    ],
-   "text": "Every motion in the sound: which source moves which control, and how far. Flick right on one to change its depth; set it to zero to remove it.",
+   "text": "Every motion in the sound: which source moves which control, and how far. Flick right to change its depth. Set it to zero to remove it, or click in the list to bypass it temporarily.",
    "rows": {}
   },
   {
@@ -3198,7 +3235,7 @@
     },
     {
      "label": "All motion",
-     "value": "1/16 \u25ba",
+     "value": "1 \u25ba",
      "opens": "Sound editor: All motion"
     }
    ],
