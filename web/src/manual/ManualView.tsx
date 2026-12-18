@@ -3,7 +3,7 @@ import { CourseMarkdown } from "../learn/CourseMarkdown.tsx";
 import type { MidiTransport } from "../midi/types.ts";
 import { watchBoard } from "./boardWatch.ts";
 import { advance, finished, loadDone, saveDone, startProgress, type LessonProgress } from "./lessonProgress.ts";
-import { findLesson, manual, manualFigures, referenceTitle, type ManualLesson, type ManualReference } from "./manualData.ts";
+import { findLesson, findTopic, manual, manualFigures, referenceTitle, type ManualLesson, type ManualReference } from "./manualData.ts";
 import { SimulatedHexBoard } from "./SimulatedHexBoard.tsx";
 import { HexBoardSimulator } from "./simulator.ts";
 import { describeWhere, type MenuWhere } from "./where.ts";
@@ -160,6 +160,7 @@ function LessonPanel({ chapter, lesson, progress, following, onShow, onRestart, 
     <h2>{lesson.title}</h2>
     {following && lesson.begin && <p className="manualBegin"><strong>Before you start:</strong> {lesson.begin}</p>}
     <CourseMarkdown source={lesson.text} figures={manualFigures} />
+    {lesson.more && <TopicButton id={lesson.more} />}
     {lesson.steps.length > 0 && <ol className="manualSteps">
       {lesson.steps.map((step, i) => {
         const state = i < progress.step ? "done" : i === progress.step ? "current" : "later";
@@ -219,6 +220,7 @@ function ReferenceEntry({ entryKey, onShow }: { entryKey: string; onShow: (path:
     <p className="eyebrow">{entryKey.startsWith("Sound editor") ? "Sound editor" : "Menu"}</p>
     <h2>{referenceTitle(entryKey)}</h2>
     <CourseMarkdown source={entry.text} />
+    {entry.more && <TopicButton id={entry.more} />}
     {page.path && <p className="manualPath"><strong>How to get there:</strong> {describePath(page.path)}</p>}
     <div className="manualActions"><button type="button" className="primary" onClick={() => onShow(page.path || "wait 300")}>Show me</button></div>
     {rows.length > 0 && <dl className="manualRows">
@@ -228,6 +230,35 @@ function ReferenceEntry({ entryKey, onShow }: { entryKey: string; onShow: (path:
       {page.moves.map(move => <div key={move.gesture}><dt>{describePath(move.gesture)}</dt><dd>{referenceTitle(move.opens)}</dd></div>)}
     </dl>}
   </>;
+}
+
+// Further reading a lesson or reference page offers: a button that opens the topic over the page.
+export function TopicButton({ id }: { id: string }) {
+  const [open, setOpen] = useState(false);
+  const topic = findTopic(id);
+  if (!topic) return null;
+  return <>
+    <button type="button" className="manualMore" aria-haspopup="dialog" onClick={() => setOpen(true)}>
+      <span className="manualMoreIcon" aria-hidden="true">i</span>{topic.title}
+    </button>
+    {open && <TopicDialog title={topic.title} text={topic.text} onClose={() => setOpen(false)} />}
+  </>;
+}
+
+function TopicDialog({ title, text, onClose }: { title: string; text: string; onClose: () => void }) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const focus = document.activeElement as HTMLElement | null;
+    dialog.current?.showModal();
+    return () => focus?.focus();
+  }, []);
+  // Escape, Close or a click outside the panel closes it, as does anything else that closes the dialog.
+  return <dialog ref={dialog} className="manualTopic" aria-labelledby="manualTopicTitle" onClose={onClose}
+    onCancel={event => { event.preventDefault(); onClose(); }}
+    onClick={event => { if (event.target === dialog.current) onClose(); }}>
+    <header><h2 id="manualTopicTitle">{title}</h2><button type="button" onClick={onClose}>Close</button></header>
+    <CourseMarkdown source={text} figures={manualFigures} />
+  </dialog>;
 }
 
 // "hold; push synth; flick down; flick right" → "Hold the stick button, push toward Synth, flick down, flick right."

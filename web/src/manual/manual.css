@@ -82,6 +82,24 @@
 .manualActions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
 .manualComplete { margin: 0; color: var(--brand-strong); font-weight: 600; }
 .manualPath { color: var(--text-soft); font-size: 0.88rem; }
+.manualMore { display: inline-flex; align-items: center; gap: 8px; margin: 2px 0 6px; }
+.manualMoreIcon {
+  width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center; flex: none;
+  background: var(--brand); color: white; font: italic 700 0.75rem Georgia, serif;
+}
+.manualTopic {
+  width: min(44rem, 94vw); max-height: 85vh; overflow: auto; box-sizing: border-box; padding: 0 22px 18px;
+  color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-md); box-shadow: var(--shadow-md);
+}
+.manualTopic::backdrop { background: rgba(0, 0, 0, 0.55); }
+.manualTopic > header {
+  position: sticky; top: 0; z-index: 1; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 16px 0 10px; background: var(--surface); border-bottom: 1px solid var(--border);
+}
+.manualTopic > header h2 { margin: 0; }
+.manualTopic .courseMarkdown h2 { font-size: 1.05rem; margin: 18px 0 4px; }
+.manualTopic .courseMarkdown p, .manualTopic .courseMarkdown li { line-height: 1.5; }
+.manualTopic .courseMarkdown ul { padding-left: 1.3em; }
 .manualRows { margin: 12px 0 0; display: grid; gap: 6px; }
 .manualRows div { display: grid; grid-template-columns: minmax(110px, 34%) 1fr; gap: 10px; padding: 6px 0; border-top: 1px solid var(--border); }
 .manualRows dt { font-weight: 600; }

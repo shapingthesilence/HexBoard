@@ -1,7 +1,9 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { advance, finished, startProgress } from "./lessonProgress.ts";
-import { manual, manualFigures, referenceTitle } from "./manualData.ts";
-import { describePath } from "./ManualView.tsx";
+import { findTopic, manual, manualFigures, referenceTitle } from "./manualData.ts";
+import { describePath, TopicButton } from "./ManualView.tsx";
 import { HexBoardSimulator } from "./simulator.ts";
 import { decodeWhere, describeWhere, matches, screenCharacter } from "./where.ts";
 
@@ -9,6 +11,27 @@ describe("lesson figures", () => {
   it("has every figure a lesson shows", () => {
     for (const chapter of manual.chapters) for (const lesson of chapter.lessons)
       for (const [, name] of lesson.text.matchAll(/^!\[[^\]]+\]\(([^)\s]+)\)$/gm)) expect(manualFigures[name], `${lesson.id}: ${name}`).toBeTruthy();
+  });
+});
+
+describe("topics", () => {
+  const offers = [
+    ...manual.chapters.flatMap(chapter => chapter.lessons.map(lesson => lesson.more)),
+    ...manual.reference.map(entry => entry.more),
+  ].filter(Boolean);
+  it("opens every topic a lesson or reference page offers, and each is offered", () => {
+    for (const id of offers) expect(findTopic(id)?.text, id).toBeTruthy();
+    for (const topic of manual.topics) expect(offers, topic.id).toContain(topic.id);
+  });
+  it("explains Dynamic JI from its lessons and its pages", () => {
+    expect(manual.chapters.flatMap(chapter => chapter.lessons).filter(lesson => lesson.more === "dynamic-ji").length).toBeGreaterThan(0);
+    expect(manual.reference.find(entry => entry.keys.includes("DynamicJi"))?.more).toBe("dynamic-ji");
+    expect(renderToStaticMarkup(createElement(TopicButton, { id: "dynamic-ji" }))).toContain(findTopic("dynamic-ji")!.title);
+    expect(renderToStaticMarkup(createElement(TopicButton, { id: "nothing" }))).toBe("");
+  });
+  it("has every figure a topic shows", () => {
+    for (const topic of manual.topics)
+      for (const [, name] of topic.text.matchAll(/^!\[[^\]]+\]\(([^)\s]+)\)$/gm)) expect(manualFigures[name], `${topic.id}: ${name}`).toBeTruthy();
   });
 });
 
