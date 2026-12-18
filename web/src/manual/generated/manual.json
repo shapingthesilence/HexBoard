@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "00744c1-dirty",
+ "firmware": "641f0ac-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -349,7 +349,7 @@
         "editor": "Wave"
        },
        "hint": "",
-       "then": "Each part is one screen: a live picture with its rows underneath."
+       "then": "The bright blue line is the wave you hear. The dimmer lines show other positions in the table."
       }
      ]
     },
@@ -551,6 +551,33 @@
        },
        "hint": "",
        "then": "Tilt, the joystick and Mod Spring already move both ways, so their motions have no Range row."
+      }
+     ]
+    },
+    {
+     "id": "editor-effects",
+     "title": "Read the effects rack",
+     "start": "hold; push synth; flick down; flick right",
+     "begin": "Open the sound editor on a LunaWave sound.",
+     "text": "",
+     "steps": [
+      {
+       "do": "Push down and left toward FX.",
+       "show": "push fx",
+       "until": {
+        "editor": "FX"
+       },
+       "hint": "",
+       "then": "The boxes show playback order. The click hint tells you what will happen. Add puts the effect last, Off keeps its place, and On brings it back."
+      },
+      {
+       "do": "Flick right to see the Distortion controls.",
+       "show": "flick right",
+       "until": {
+        "editor": "Distortion"
+       },
+       "hint": "",
+       "then": "Looking at the controls leaves the sound unchanged."
       }
      ]
     },
@@ -1712,7 +1739,7 @@
    "keys": [
     "Sound editor: Wave"
    ],
-   "text": "The wavetable: a set of waveforms, from which the sound is drawn. The picture highlights the playing wave in pink (cyan on earlier boards). Click for the pad: Position across, Warp amount up and down.",
+   "text": "The wavetable: a set of waveforms, from which the sound is drawn. The picture highlights the playing wave in blue to match the Wave icon. Click for the pad: Position across, Warp amount up and down.",
    "rows": {
     "Position": "Which frame of the table plays.",
     "Warp": "A way of bending the waveform for new harmonics: Bend, Mirror, PWM, Sync and more.",
@@ -1875,7 +1902,7 @@
    "keys": [
     "Sound editor: FX"
    ],
-   "text": "The effects rack. The picture shows the effects in the order they play, lit where an effect is on. Click to switch the highlighted effect on or off; flick right to open it. Reorder the rack in Sync.",
+   "text": "The picture shows the effects in playback order. Click **Add** to put an effect at the end. **Off** bypasses it without moving it. **On** brings it back. Flick right to edit its controls. Reorder the rack in Sync.",
    "rows": {
     "Distortion": "Saturation and grit.",
     "Reverb": "Space around the sound.",
