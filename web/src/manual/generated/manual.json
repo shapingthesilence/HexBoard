@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "641f0ac-dirty",
+ "firmware": "d9588a7-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -577,7 +577,7 @@
         "editor": "Distortion"
        },
        "hint": "",
-       "then": "Looking at the controls leaves the sound unchanged."
+       "then": "Opening the controls leaves the sound unchanged. A coral dot appears when you change the sound, even if you only adjust an effect."
       }
      ]
     },
@@ -1732,7 +1732,7 @@
    "keys": [
     "Sound editor: Hex"
    ],
-   "text": "The sound editor's hexagon. Its six parts follow the sound, clockwise from the top: Wave, Mixer, Filter, Amp, FX and Motion. Push toward a part and let go to open it. Click in the middle for the sound menu: Compare, Undo, Surprise me, Save sound, Start fresh, Key controls and Close editor. A hold goes back to Performance and leaves the edit open: Synth \u2192 Edit sound resumes it.",
+   "text": "The sound editor's hexagon. Its six parts follow the sound, clockwise from the top: Wave, Mixer, Filter, Amp, FX and Motion. Push toward a part and let go to open it. Click in the middle for the sound menu: Compare, Undo, Surprise me, Save sound, Start fresh, Key controls and Close editor. A hold goes back to Performance and leaves the edit open. Synth \u2192 Edit sound resumes it. A coral dot marks a change to the sound, including its effects.",
    "rows": {}
   },
   {
