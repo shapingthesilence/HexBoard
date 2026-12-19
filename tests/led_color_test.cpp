@@ -161,5 +161,50 @@ int main() {
       }
     }
   }
-  puts("LED gamma, quantization, GRB packing, phase averages, current bounds, bank handoff and frame-period sweep passed");
+  // Updating only the pixels that changed must give exactly the bank and sums
+  // a complete encode gives, through any run of frames, and must report every
+  // frame the limit would scale so the caller falls back to a limited encode.
+  for (unsigned phases : {1u, 2u, 4u}) {
+    for (unsigned limit : {0u, 1500u, 3000u}) {
+      LedColor previous[count];
+      uint32_t updated[4 * phaseWords];
+      LedBankSums sums;
+      for (auto& pixel : frame) pixel = LedColor(1028, 514, 0);
+      bool tracking = encodeLimitedLedBank(updated, frame, count, phases, limit, &sums);
+      assert(tracking);
+      unsigned patched = 0, refused = 0;
+      for (unsigned step = 0; step < 400; ++step) {
+        memcpy(previous, frame, sizeof(frame));
+        auto next = [&]() -> uint32_t { seed = seed * 1664525u + 1013904223u; return seed >> 8; };
+        // A few pixels move each frame; now and then most of the board does.
+        unsigned changes = step % 50 == 49 ? count : 1 + next() % 4;
+        for (unsigned i = 0; i < changes; ++i) {
+          unsigned level = step % 100 == 99 ? 65535 : next() % 20000;
+          frame[changes == count ? i : next() % count] =
+            LedColor(next() % (level + 1), next() % (level + 1), next() % (level + 1));
+        }
+        LedBankSums expectedSums;
+        bool unscaled = encodeLimitedLedBank(reference, frame, count, phases, limit, &expectedSums);
+        if (tracking) {
+          bool fits = updateLedBank(updated, frame, previous, count, phases, limit, sums);
+          assert(fits == unscaled);
+          if (fits) {
+            ++patched;
+            assert(memcmp(updated, reference, sizeof(updated)) == 0);
+            for (unsigned phase = 0; phase < 4; ++phase) assert(sums.phase[phase] == expectedSums.phase[phase]);
+            continue;
+          }
+          ++refused;
+        }
+        // As the transport does: a complete limited encode, tracked again once unscaled.
+        tracking = encodeLimitedLedBank(updated, frame, count, phases, limit, &sums);
+        assert(tracking == unscaled && memcmp(updated, reference, sizeof(updated)) == 0);
+      }
+      // Unlimited frames always update in place. A bright board stays over
+      // the limit, and so on complete encodes, until it dims again.
+      if (limit == 0) assert(patched == 400 && refused == 0);
+      else assert(patched > 150 && refused > 0);
+    }
+  }
+  puts("LED gamma, quantization, GRB packing, phase averages, current bounds, changed-pixel updates, bank handoff and frame-period sweep passed");
 }

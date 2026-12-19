@@ -580,7 +580,12 @@ Sequencer step brightness is applied to perceptual RGB before gamma.
 4.3 ms; animation work is skipped between frames, during LED tests, and while
 incoming MIDI defers LED refresh. `LedTransport` compares the
 requested frame, dithering depth, current limit, and frame period with its last accepted
-submission and converts only changes. After quantization and current limiting,
+submission and converts only changes. While the last bank was encoded at full
+scale and the depth is unchanged, it copies that bank and re-encodes only the
+pixels whose color moved (`updateLedBank`), keeping the per-phase channel sums
+the current limit checks; the velocity buttons' slow rainbow therefore costs
+three pixels a frame, not 140. A frame the limit would scale, a depth change,
+or the first frame takes the complete encode. After quantization and current limiting,
 it compares the complete ordered phase stream with the last published bank.
 Identical output updates the input cache without queuing a bank swap; unchanged
 pixels retain their phase sequence when other pixels change, unless the shared
