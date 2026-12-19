@@ -1,3 +1,5 @@
+import {PhysicalMatrix} from "./PhysicalMatrix.tsx";
+import {MatrixButton,type ConnectionControlsData} from "./ModulationMatrix.tsx";
 import {rackDragOffset,rackDrop,rackRouteCount} from './fxRouting.ts';
 import type {SoundPreset} from './presetLibrary.ts';
 import {AssetStorageSelector} from "./AssetStorageSelector.tsx";
@@ -60,6 +62,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   const retainedDraft = useRef(false);
   const {value:preset,set:setPreset,reset:resetPreset,replace:replacePreset,undo,redo,canUndo,canRedo,begin:beginEdit,end:endEdit} = useEditHistory<PhysicalPreset>(() => {const draft=incoming&&isPhysicalPreset(incoming)?incoming:readDraft();retainedDraft.current=!!draft;return draft??physicalPresetFromUnknown(initialPreset);},samePhysicalSound);
   const bypassEdit:BypassEdit={routes:preset.bypassed,update:change=>setPreset(x=>withBypassed(x,change))};
+  const [matrixOpen,setMatrixOpen]=useState(false);
   const routeBypass=bypassStore(bypassEdit);
   const root = useRef<HTMLElement>(null);
   const [visual] = useState(() => new PhysicalPreview(preset));
@@ -317,6 +320,38 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     const full=modulatable&&!dspRouteAllows(preset,id,src);
     return {sampleGate,unavailable,modulatable,full};
   };
+  // The knob menu and matrix edit the same connections, including routes
+  // held in the sound while bypassed and depth words kept with Pitch.
+  const voiceConnection=(target:number,source:number):ConnectionControlsData|undefined=>{
+    const active=routeDepth(preset,target,source),depth=active||routeBypass.depth(target,source);
+    if(!depth)return;
+    const range=active?routeRange(preset,target,source):routeBypass.range(target,source);
+    const edit=(next:number,reading=range)=>{
+      if(active)setRoute(target,source,next,false,reading);
+      else routeBypass.set(target,source,next,reading);
+    };
+    return {
+      destination:target===pitchTarget?pitchControl.name:target===28&&bowMode?"Bow texture":physicalParameters[target].name,
+      source:fromPhysical(source),depth,range,text:depthPercent(depth),bypassed:!active,
+      remove:()=>edit(0),setDepth:edit,setRange:r=>edit(depth,r),
+      toggle:()=>{
+        if(active){setRoute(target,source,0);routeBypass.set(target,source,depth,range);}
+        else if(admit(routePatch(preset,target,source,depth,range))){
+          setRoute(target,source,depth,true,range);routeBypass.set(target,source,0);
+        }
+      },
+      swaps:physicalSources.flatMap((label,id)=>id!==source&&targetState(target,id).modulatable&&!routeDepth(preset,target,id)&&!routeBypass.depth(target,id)?[{id,label}]:[]),
+      setSource:next=>{
+        if(!active)routeBypass.move(target,source,next);
+        else{
+          const kept=keptRange(fromPhysical(next),range);
+          if(!admit(routePatch(routePatch(preset,target,source,0),target,next,depth,kept)))return;
+          setRoute(target,source,0,true);setRoute(target,next,depth,true,kept);
+        }
+        if(routeMenu)setRouteMenu({...routeMenu,source:next});
+      }
+    };
+  };
   const dropRoute=(id:number,src:number)=>{if(id>=rackDragOffset){const rack=rackDrop(preset.effects,id,src,dropDepth);if(rack!==preset.effects&&dspAllows(preset,{...preset,effects:rack}))setRackControls(rack);return;}const t=targetState(id,src);if(!t.modulatable||t.full)return;if(!routeDepth(preset,id,src))setRoute(id,src,dropDepth);};
   const {drag,bind:dragBind,dragged}=useSourceDrag(dropRoute);
   const highlight=drag?.source??budgetSource;
@@ -369,7 +404,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     <PresetLibrary preset={namedPreset} onUnsaved={setUnsaved} onSaved={()=>{if(preset.bypassed)setPreset(x=>withBypassed(x,()=>({})));}} client={ready?client:undefined} disabled={busy} onRename={value=>replacePreset(p=>({...p,name:value}))} onBusy={v=>{if(v){edits.current.clear();clearTimeout(fxTimer.current);setFxWaiting(false);}setLoading(v);}} onLoad={async p=>{if(!isPhysicalPreset(p))throw Error('Select the matching engine.');await apply(p);}} onDeviceLoad={async(engine,name)=>{edits.current.clear();clearTimeout(fxTimer.current);retainedDraft.current=true;const value=await client!.readSound(name);if(engine!==2&&engine!==3){writeStoredText(localStorage, presetDraftKey(engine),JSON.stringify(value));onDeviceEngineLoaded?.(engine as 7);return;}if(!isPhysicalPreset(value))return;setDevice(await client!.status());resetPreset(value);}}/>
     <PerformanceRow transport={transport} disabled={busy} voiceControls={advanced?<MonoControls polyAvailable={dspAllows(preset,{...preset,mono:{...(preset.mono??{glideMs:0}),flags:(preset.mono?.flags??0)&~3}})} value={preset.mono} disabled={busy} onChange={setMono}/>:undefined}/><ControllerControls transport={transport} disabled={busy} onState={visual.setController}/>
 
-    <ModulationToolbar onFold={() => {
+    <ModulationToolbar tools={<MatrixButton open={matrixOpen} disabled={busy} onOpen={()=>{setRouteMenu(undefined);setSourceMenu(undefined);setMatrixOpen(true);}}/>} onFold={() => {
       setTool("value"); setLocked(false); setSourceEditor(undefined); setBudgetSource(undefined);
     }} history={<SoundHistory canUndo={canUndo} canRedo={canRedo} disabled={busy||sampleEditor} onUndo={()=>restoreHistory("undo")} onRedo={()=>restoreHistory("redo")}/>}
       sources={physicalSources.map((label,i) => <ModSourceButton key={label} label={label} color={sourceColors[i]} pressed={tool === "modulate" && source === i} locked={locked && tool === "modulate" && source === i}
@@ -392,24 +427,16 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
       choices={physicalSources.flatMap((label,i)=>{const t=targetState(sourceMenu.target,i),depth=routeDepth(preset,sourceMenu.target,i);return t.modulatable||depth?[{id:i,label:String(label),color:sourceColors[i],depth,blocked:!depth&&t.full?("DSP budget full"):undefined}]:[];})}
       onClearAll={()=>{const target=sourceMenu.target;physicalSources.forEach((_,i)=>{if(routeDepth(preset,target,i))setRoute(target,i,0);if(routeBypass.depth(target,i))routeBypass.set(target,i,0);});}}
       onPick={i=>{const {target,x,y}=sourceMenu;setSourceMenu(undefined);if(!routeDepth(preset,target,i))setRoute(target,i,dropDepth);setSource(i);setRouteMenu({target,source:i,x,y});}}/>}
+    {matrixOpen&&<PhysicalMatrix preset={preset} disabled={busy} bypass={bypassEdit} voice={voiceConnection}
+      setRack={effects=>{if(!admit({...preset,effects}))return false;setRackControls(effects);return true;}}
+      onClose={()=>setMatrixOpen(false)}/>}
     {routeMenu&&(()=>{
-      const {target,source,x,y}=routeMenu,active=routeDepth(preset,target,source),saved=routeBypass.depth(target,source),depth=active||saved,range=active?routeRange(preset,target,source):routeBypass.range(target,source);
-      if(!depth)return null;
-      return <RouteMenu title={`${physicalSources[source]} → ${target===pitchTarget?pitchControl.name:physicalParameters[target].name}`}
-        color={sourceColors[source]} depth={depth} x={x} y={y} bypassed={!active}
-        onBypass={()=>{if(active){setRoute(target,source,0);routeBypass.set(target,source,depth,range);}else if(dspRouteAllows(preset,target,source,depth)){setRoute(target,source,depth,false,range);routeBypass.set(target,source,0);}}}
-        range={{source:fromPhysical(source),value:range,onChange:next=>{if(active)setRoute(target,source,depth,false,next);else routeBypass.set(target,source,depth,next);}}}
-        replacements={physicalSources.flatMap((label,id)=>id!==source&&targetState(target,id).modulatable&&!routeDepth(preset,target,id)&&!routeBypass.depth(target,id)?[{id,label:String(label)}]:[])}
-        onReplace={next=>{
-          if(!active)routeBypass.move(target,source,next);
-          else{
-            const kept=keptRange(fromPhysical(next),range),patch=routePatch(routePatch(preset,target,source,0),target,next,depth,kept);
-            if(!admit(patch))return;
-            setRoute(target,source,0,true);setRoute(target,next,depth,true,kept);
-          }
-          setRouteMenu({...routeMenu,source:next});
-        }}
-        onDepth={d=>{if(active)setRoute(target,source,d);else routeBypass.set(target,source,d);}} onClose={()=>setRouteMenu(undefined)}/>;
+      const {target,source,x,y}=routeMenu,c=voiceConnection(target,source);
+      if(!c)return null;
+      return <RouteMenu title={`${physicalSources[source]} → ${c.destination}`}
+        color={sourceColors[source]} depth={c.depth} x={x} y={y} bypassed={c.bypassed}
+        onBypass={c.toggle} range={{source:c.source,value:c.range,onChange:c.setRange}}
+        replacements={c.swaps} onReplace={c.setSource} onDepth={c.setDepth} onClose={()=>setRouteMenu(undefined)}/>;
     })()}
 
     {blockedTip && tool==="modulate"&&<div className="mod-limit-tooltip" role="tooltip" style={{left:Math.min(blockedTip.x,window.innerWidth-220),top:blockedTip.y}}>DSP budget full · reduce another feature</div>}

@@ -1,4 +1,4 @@
-import {useState} from 'react';
+import {useState,type ReactNode} from 'react';
 import {CurveEditor} from './CurveEditor.tsx';
 import {SynthPopover} from './SynthPopover.tsx';
 import {RangeSelect, TrashIcon} from './modulationGestures.tsx';
@@ -17,7 +17,7 @@ const voiceChoices: SourceOption[] = wavetableSources.flatMap((name, id) => acti
 const rackChoices = voiceChoices.filter(c => wavetableRackSource(c.id) >= 0);
 
 /** "Filter cutoff", "Reverb amount"… for each FX parameter a connection can move. */
-const fxNames = new Map<number, string>([[fxSharedRow * 4 + fxShared.inputGain, 'Input gain']]);
+export const fxNames = new Map<number, string>([[fxSharedRow * 4 + fxShared.inputGain, 'Input gain']]);
 for (const f of effectTypes) f.controls.forEach((label, i) => {
   const row = f.shared?.includes(i) ? fxSharedRow : fxRow(f.id);
   fxNames.set(row * 4 + (f.params?.[i] ?? i), `${f.name} ${label.toLowerCase()}`);
@@ -102,23 +102,11 @@ export function ModulationMatrix({patch, rack, fxHeld, disabled, routeText, canR
   const row = (c: Connection) => {
     const name = `${wavetableSources[c.source]} → ${c.destination}`, rackRow = c.connection >= rackConnection;
     const modifiers = patch.modifiers.flatMap((m, i) => live(m) && m.route === c.connection ? [{m, i}] : []);
-    // A depth of zero would remove the connection: the slider stops one step short.
-    const depthInput = (v: number) => c.setDepth(v === 0 ? Math.sign(c.depth) || 1 : v);
     return <li key={c.connection} className="matrix-route" data-bypassed={c.bypassed || undefined}>
-      <div className="matrix-connection">
-        <button type="button" className="matrix-remove matrix-route-remove" aria-label={`Remove ${name}`} title={`Remove ${name} and its modifiers`} disabled={disabled} onClick={c.remove}><TrashIcon/></button>
-        <button type="button" className="fx-power matrix-power" role="switch" aria-checked={!c.bypassed} aria-label={`${name} on`} disabled={disabled}
-          title={c.bypassed ? `Bring back ${name}` : `Bypass ${name}: it keeps its depth and modifiers`} onClick={c.toggle}/>
-        <SourceSelect label={`Source for ${c.destination}`} source={rackRow ? fxSourceIds[(c.connection - rackConnection) % fxSourceCount] : c.source}
-          current={wavetableSources[c.source]} options={c.swaps} color={wavetableSourceColors[c.source]} disabled={disabled} onChange={c.setSource}/>
-        <span aria-hidden="true">→</span>
-        <span className="matrix-destination">{c.destination}</span>
-        <input type="range" className="matrix-route-depth" aria-label={`${name}: depth`} min={-65536} max={65536} step={rackRow ? 655.36 : 1} value={c.depth} disabled={disabled}
-          style={{accentColor: wavetableSourceColors[c.source]}} onChange={e => depthInput(Math.round(Number(e.target.value)))}/>
-        <output>{c.text}{c.bypassed && ' · bypassed'}</output>
-        <RangeSelect label={`${name}: range`} source={c.source} value={c.range} disabled={disabled} onChange={c.setRange}/>
+      <ConnectionControls c={c} name={name} rackRow={rackRow} disabled={disabled}
+        menuSource={rackRow ? fxSourceIds[(c.connection-rackConnection)%fxSourceCount] : c.source}>
         {c.setCurve && <CurveSelect label={`${name}: curve`} curve={c.curve ?? 0} curves={patch.curves} disabled={disabled} onChange={c.setCurve} onEdit={k => setEditing(k - 1)}/>}
-      </div>
+      </ConnectionControls>
       <ModifierList name={name} modifiers={modifiers} choices={c.choices} disabled={disabled} free={free} total={modifierCount} onModifier={onModifier}
         onAdd={slot => onModifier(slot, newModifier(c.connection, c.source, rackRow))}/>
     </li>;
@@ -147,4 +135,34 @@ export function ModulationMatrix({patch, rack, fxHeld, disabled, routeText, canR
       note="Connections and modifiers set to this curve read their source through it. Linear reads the source as it is; a bipolar source (tilt, LFO, joystick) uses the same curve on either side. Raise the start and even the lowest reading has some effect."
       onChange={words => onCurve(editing, words)} onClose={() => setEditing(undefined)}/>}
   </>;
+}
+
+// Both engines use the same source numbering here. The menu value stays in
+// the owning engine's numbering so changing a source round-trips its ID.
+export type ConnectionControlsData = Omit<Connection,"connection"|"choices"|"curve"|"setCurve">;
+export function ConnectionControls({c,name,rackRow,menuSource,disabled,children}:{
+  c:ConnectionControlsData; name:string; rackRow:boolean; menuSource:number; disabled?:boolean; children?:ReactNode;
+}){
+    // A depth of zero would remove the connection: the slider stops one step short.
+    const depthInput = (v: number) => c.setDepth(v === 0 ? Math.sign(c.depth) || 1 : v);
+    return (
+      <div className="matrix-connection">
+        <button type="button" className="matrix-remove matrix-route-remove" aria-label={`Remove ${name}`} title={`Remove ${name}`} disabled={disabled} onClick={c.remove}><TrashIcon/></button>
+        <button type="button" className="fx-power matrix-power" role="switch" aria-checked={!c.bypassed} aria-label={`${name} on`} disabled={disabled}
+          title={c.bypassed ? `Bring back ${name}` : `Bypass ${name}: it keeps its depth`} onClick={c.toggle}/>
+        <SourceSelect label={`Source for ${c.destination}`} source={menuSource}
+          current={wavetableSources[c.source]} options={c.swaps} color={wavetableSourceColors[c.source]} disabled={disabled} onChange={c.setSource}/>
+        <span aria-hidden="true">→</span>
+        <span className="matrix-destination">{c.destination}</span>
+        <input type="range" className="matrix-route-depth" aria-label={`${name}: depth`} min={-65536} max={65536} step={rackRow ? 655.36 : 1} value={c.depth} disabled={disabled}
+          style={{accentColor: wavetableSourceColors[c.source]}} onChange={e => depthInput(Math.round(Number(e.target.value)))}/>
+        <output>{c.text}{c.bypassed && ' · bypassed'}</output>
+        <RangeSelect label={`${name}: range`} source={c.source} value={c.range} disabled={disabled} onChange={c.setRange}/>
+        {children}
+      </div>
+    );
+}
+
+export function MatrixButton({open,disabled,onOpen}:{open:boolean;disabled?:boolean;onOpen:()=>void}){
+  return <button type="button" className="matrix-open" aria-pressed={open} disabled={disabled} title="Edit all connections in the sound" onClick={onOpen}><svg className="matrix-chevron" viewBox="0 0 8 12" aria-hidden="true"><path d="M1.5 1.5 6 6l-4.5 4.5"/></svg><svg viewBox="0 0 14 14" aria-hidden="true"><rect x="0" y="0" width="4" height="4" rx="1"/><rect x="5" y="0" width="4" height="4" rx="1"/><rect x="10" y="0" width="4" height="4" rx="1"/><rect x="0" y="5" width="4" height="4" rx="1"/><rect x="5" y="5" width="4" height="4" rx="1"/><rect x="10" y="5" width="4" height="4" rx="1"/><rect x="0" y="10" width="4" height="4" rx="1"/><rect x="5" y="10" width="4" height="4" rx="1"/><rect x="10" y="10" width="4" height="4" rx="1"/></svg>Matrix<svg className="matrix-chevron" viewBox="0 0 8 12" aria-hidden="true"><path d="M6.5 1.5 2 6l4.5 4.5"/></svg></button>;
 }
