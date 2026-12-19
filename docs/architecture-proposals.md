@@ -7,10 +7,14 @@ protocol behavior during extraction; any semantic change needs separate review.
 
 ## 1. Give Settings Application Its Own Owner
 
-**Evidence:** [menu/MenuAndDisplay.cpp](../src/firmware/menu/MenuAndDisplay.cpp) owns `syncSettingsToRuntime()`, setting
+**Evidence:** [menu/MenuAndDisplay.cpp](../src/firmware/menu/MenuAndDisplay.cpp) owns setting
 callbacks, geometry refresh hooks, menu construction, and display behavior.
 `storage/SettingKeys.inc.h` already owns ordered keys/defaults, and
 `synth/SynthSettingsRuntime.cpp` already separates some synth synchronization.
+`syncSettingsToRuntime()` now lives in
+[app/SettingsApply.cpp](../src/firmware/app/SettingsApply.cpp) with its call
+order unchanged; it still decodes every setting in one function and calls six
+menu refresh steps directly.
 
 **Proposal:** Move settings decoding and application to an app-level settings
 service. Menu callbacks, profile loading, and preset sync should call that
@@ -28,8 +32,8 @@ non-menu callers. Grouped edits can avoid redundant pitch and LED work.
 **Cost:** An incorrect effect dependency can leave stale pitches or colors.
 Avoid an unrestricted event bus or heap-allocated callback graph.
 
-**First slice:** Extract `syncSettingsToRuntime()` while preserving call order,
-then route one setting family through a typed API and remove its old callbacks'
+**First slice:** `syncSettingsToRuntime()` is extracted (implemented). Next,
+route one setting family through a typed API and remove its old callbacks'
 duplicated effects. Compare resulting settings, pitches, routing, and LED caches
 for menu changes and profile loads. Count refresh calls and measure worst-case
 Core 0 loop time before claiming a speedup.

@@ -2,6 +2,7 @@
 #include "DiagnosticsTiming.h"
 #include "PlatformCommon.h"
 #include "RuntimeDefaults.h"
+#include "SettingsApply.h"
 #include "../hardware/GridScanRotary.h"
 #include "../hardware/GridState.h"
 #include "../hardware/LedRender.h"

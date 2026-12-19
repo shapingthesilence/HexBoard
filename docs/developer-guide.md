@@ -320,6 +320,11 @@ compiled legacy tunings the signed value retains its historical steps-from-A
 meaning; for user geometry the same signed storage holds the direct selected
 key degree.
 
+`syncSettingsToRuntime()` in `app/SettingsApply.cpp` decodes the active
+profile into every subsystem's runtime state, then rebuilds pitch, routing,
+colors and dependent menu choices. Startup, profile loads, factory reset and
+menu resets all call it; the menu supplies only its own refresh steps.
+
 `SettingKeys.inc.h` is the ordered source for `SettingKey` and
 `factoryDefaults`. The factory generator reads the same key order plus
 `PROFILE_COUNT` and `CURRENT_SETTINGS_VERSION` from firmware source, then

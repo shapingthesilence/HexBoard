@@ -59,7 +59,13 @@ void showOnlyValidKeyChoices();
 void applyDeviceDisplayRotation();
 void loadDeviceRotationFromCurrentLayout();
 void updateLayoutAndRotate();
-void syncSettingsToRuntime(bool redrawMenu = true);
+// Menu-side steps of app/SettingsApply's settings sync.
+extern bool rotaryInvertPreference;
+void updateEffectiveRotaryInvert();
+byte normalizeSynthOutputVolumeCap(byte value);
+void syncActiveSynthOutputVolumeMenuValue();
+void updateLedDitherMenuVisibility();
+void rebuildRuntimeStateFromCurrentSelection();
 void updateSynthMenuVisibility();
 void updateSerialDebugMenuVisibility();
 void installHardwareSpecificMenuItems();
