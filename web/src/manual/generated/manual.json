@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "4ed3d63",
+ "firmware": "286a6fc-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -796,7 +796,7 @@
      "start": "hold; push synth",
      "begin": "Open Synth from the quick menu.",
      "more": "",
-     "text": "Changes you make to a sound, on the board or in Sync, last until you load another one. To keep them, save the sound as a preset.",
+     "text": "Changes you make to a sound, on the board or in Sync, last until you load another one. To keep them, save the sound as a preset.\n\nIn Sync, open a SkyBow sound and play the same note with Strike, Pluck and Felt hammer. Try Double strike and listen for the second tap. Switch to Scrape for a rougher start. Play a fresh note after each change. Keep the striker the same and switch the string from Nylon to Wire to hear what changes as the note rings out.\n\nTry dragging Velocity onto Striker hardness. Open Matrix and switch that connection off and on as you alternate soft and hard strikes. Adjust its depth until you like how much the tone changes.",
      "steps": [
       {
        "do": "Flick down to Save synth preset and flick right.",
@@ -1637,7 +1637,7 @@
    "keys": [
     "PresetLibrary"
    ],
-   "text": "The sound library: Favorites and All presets first, then folders and sounds not in a folder. Rest on a sound to hear it, flick right to choose it. Names, folders and favorites are managed in Sync. If a sound is unavailable, check its wavetable, attack, SkyBow recording or sampler instrument in Sync. Reinstall the missing item, then choose the sound again.",
+   "text": "The sound library: Favorites and All presets first, then folders and sounds not in a folder. Rest on a sound to hear it, flick right to choose it. Names, folders and favorites are managed in Sync. If a sound is unavailable, check its wavetable, attack, SkyBow recording or sampler instrument in Sync.\n\nIn Sync's SkyBow editor, Exciter chooses how each new note starts. Strike gives a single hit, Pluck a short snap, Felt hammer a softer blow, Double strike two taps and Scrape a short series of contacts. You can also bow the string or use a recording.\n\nThe Striker and Marble material menus set hardness and resonance together. String sets stiffness and loss. Move the dot on a pad to fine-tune the pair. Custom means the dot is between the listed choices.\n\nMatrix lists connections to the sound and its effects. Drag a source onto a knob to add one. In Matrix you can change the source, adjust depth and range, switch a connection off without losing its settings, or remove it with the trash button. Reinstall the missing item, then choose the sound again.",
    "rows": {},
    "more": ""
   },
