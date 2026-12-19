@@ -323,7 +323,7 @@ describe("Advanced physical editor", () => {
     expect(physicalParameters[21].describe(exciterValues.natural)).toBe("Natural bow");
   });
   it("recalls each SkyBow attack with its material controls and preserves old strike words",()=>{
-    for(const mode of ["strike","felt","double","scrape","pluck"] as const){
+    for(const mode of ["strike","felt","double","scrape","pluck","plectrum","brush"] as const){
       const value=exciterValues[mode];
       const patch=physicalPresetFromUnknown({...initialPreset,parameters:initialPreset.parameters.map((v,i)=>i===21?value:i===8?65535:v)});
       expect(exciterKind(patch.parameters[21])).toBe(mode);
@@ -332,7 +332,12 @@ describe("Advanced physical editor", () => {
       try{
         const html=renderToStaticMarkup(createElement(PhysicalSynthEditor));
         expect(html).toContain(`<option value="${mode}" selected="">${exciterNames[mode]}</option>`);
-        for(const label of ["Striker","String","Marble"])expect(html).toContain(`aria-label="${label} material preset"`);
+        if(mode==="plectrum"||mode==="brush"){
+          expect(html).toContain(mode==="plectrum"?"Pick stiffness":"Bristle stiffness");
+          expect(html).toContain(mode==="plectrum"?"Travel speed":"bristles/s");
+          expect(html).not.toContain('aria-label="Striker material preset"');
+        }else expect(html).toContain('aria-label="Striker material preset"');
+        for(const label of ["String","Marble"])expect(html).toContain(`aria-label="${label} material preset"`);
       }finally{vi.unstubAllGlobals();}
     }
     expect([1,0x5300,0x5305,32767].map(exciterKind)).toEqual(["strike","strike","strike","strike"]);

@@ -271,8 +271,14 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   const busy = loading || (!failed&&device?.state === "loading") || Boolean(progress);
   const stringGradient = `string-gradient-${useId().replace(/:/g, "")}`;
   const bow=bowKind(preset.parameters[21]),bowMode=bow!=="strike";
-  const exciter:ExciterMode=bowMode?bow:preset.sample.enabled?"sample":exciterKind(preset.parameters[21]);
+  const exciter:ExciterMode=!bowMode&&preset.sample.enabled?"sample":exciterKind(preset.parameters[21]);
   const showBowPad=bowMode;
+  const pick=exciter==="plectrum",brush=exciter==="brush";
+  const contactName=(id:number)=>{
+    if(id===22)return pick?"Pick stiffness":brush?"Bristle stiffness":undefined;
+    if(id===23)return pick?"Travel speed":brush?"Density":undefined;
+    if(id===28&&bowMode)return pick?"Travel drift":brush?"Density drift":"Bow texture";
+  };
   const marbleMode = Math.round(preset.parameters[8]*4/65535)===4;
   const position = (id: number) => 30 + (0.05 + 0.9 * preset.parameters[id] / 65535) * 540;
   const dragPosition = (event: React.PointerEvent<SVGGElement>, id: number) => {
@@ -332,7 +338,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
       else routeBypass.set(target,source,next,reading);
     };
     return {
-      destination:target===pitchTarget?pitchControl.name:target===28&&bowMode?"Bow texture":physicalParameters[target].name,
+      destination:target===pitchTarget?pitchControl.name:contactName(target)??physicalParameters[target].name,
       source:fromPhysical(source),depth,range,text:depthPercent(depth),bypassed:!active,
       remove:()=>edit(0),setDepth:edit,setRange:r=>edit(depth,r),
       toggle:()=>{
@@ -362,7 +368,9 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   const pitchControl={id:pitchTarget,name:"Pitch",describe:(v:number)=>{const cents=pitchCents*springSigned(v);return `${cents>0?"+":cents<0?"−":""}${Math.abs(cents).toFixed(1)} ct`;},behavior:"Higher pitch"};
   const control = (id: number) => {
     const base=id===pitchTarget?preset.modulation.settings[pitchWords.pitch]:preset.parameters[id];
-    const original = id===pitchTarget?pitchControl:physicalParameters[id],p=bowMode&&id===28?{...original,name:"Bow texture"}:original;
+    const original = id===pitchTarget?pitchControl:physicalParameters[id],name=contactName(id);
+    const p=name?{...original,name,...(pick&&id===23?{strike:true}:{}),
+      ...(brush&&id===23?{describe:(v:number)=>Math.round(15*40**(v/65535))+" bristles/s"}:{})}:original;
     const {sampleGate,unavailable,modulatable,full}=targetState(id,source);
     const routes = physicalSources.map((label, i) => ({ label:String(label), i, range:routeRange(preset,id,i), bipolar:swings(routeRange(preset,id,i),i===3||i===4||i===7||i===springSource||(i===6&&!preset.modulation.settings[14])||(i===11&&!preset.modulation.settings[pitchWords.secondMod+14])), depth:routeDepth(preset,id,i) })).filter(r => r.depth !== 0);
     const routeFull=tool==="modulate"&&full;
@@ -458,12 +466,12 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
 
 
         <div className="material-body"><div className="material-surface"><select className="exciter-mode" aria-label="Exciter" value={exciter} onChange={e=>chooseExciter(e.target.value as ExciterMode)}>{exciterModes.map(mode=><option key={mode} value={mode}>{exciterNames[mode]}</option>)}<option value="sample">Sample</option></select>
-        {(!preset.sample.enabled||bowMode)&&<div className="material-pad" role="slider" tabIndex={busy ? -1 : 0} aria-label={showBowPad?"Bow character":"Striker material"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(preset.parameters[showBowPad?23:2]/65535*100)} aria-valuetext={showBowPad?`${Math.round(preset.parameters[23]/65535*100)} percent speed, ${Math.round(preset.parameters[22]/65535*100)} percent force`:`${Math.round(preset.parameters[2]/65535*100)} percent hardness, ${Math.round(preset.parameters[12]/65535*100)} percent resonance`}
+        {(!preset.sample.enabled||bowMode)&&<div className="material-pad" role="slider" tabIndex={busy ? -1 : 0} aria-label={pick?"Plectrum character":brush?"Brush character":showBowPad?"Bow character":"Striker material"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(preset.parameters[showBowPad?23:2]/65535*100)} aria-valuetext={showBowPad?`${Math.round(preset.parameters[23]/65535*100)} percent ${brush?"density":"speed"}, ${Math.round(preset.parameters[22]/65535*100)} percent ${pick||brush?"stiffness":"force"}`:`${Math.round(preset.parameters[2]/65535*100)} percent hardness, ${Math.round(preset.parameters[12]/65535*100)} percent resonance`}
           onPointerDown={e=>{if(!busy){e.currentTarget.setPointerCapture(e.pointerId);strikerMove(e);}}}
           onPointerMove={e=>{if(!busy && e.currentTarget.hasPointerCapture(e.pointerId))strikerMove(e);}}
           onPointerUp={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}}
           onKeyDown={e=>{if(busy)return;const horizontal=e.key==="ArrowLeft"||e.key==="ArrowRight";const axis=showBowPad?(horizontal?23:22):(horizontal?2:12); if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key)){e.preventDefault();setParameter(axis,Math.max(0,Math.min(65535,preset.parameters[axis]+(e.key==="ArrowRight"||e.key==="ArrowUp"?1:-1)*(e.shiftKey?6554:1311))));}}}>
-          <PadLabels corners={showBowPad?["Grip","Scrape","Slip","Glide"]:["Wood","Steel","Rubber","Plastic"]} x={showBowPad?"Speed":"Hardness"} y={showBowPad?"Force":"Resonance"}/>
+          <PadLabels corners={pick?["Firm","Snap","Soft","Quick"]:brush?["Ticks","Rush","Sparse","Soft"]:showBowPad?["Grip","Scrape","Slip","Glide"]:["Wood","Steel","Rubber","Plastic"]} x={brush?"Density":showBowPad?"Speed":"Hardness"} y={pick||brush?"Stiffness":showBowPad?"Force":"Resonance"}/>
           <span className="material-dot" style={{left:`${preset.parameters[showBowPad?23:2]/65535*100}%`,top:`${100-preset.parameters[showBowPad?22:12]/65535*100}%`}} />
           {showBowPad && <PreviewValues ids={[23,22]}>{([speed,force]) => <span className="material-live-dot" aria-hidden="true" style={{left:`${(speed*100).toFixed(1)}%`,top:`${(100-force*100).toFixed(1)}%`}} />}</PreviewValues>}
         </div>}
@@ -471,7 +479,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
 
 
       {!bowMode&&!preset.sample.enabled&&materialMenu("Striker",2,12,strikerMaterials)}
-      <div className="sample-panel-controls">{preset.sample.enabled&&!bowMode&&<>{control(32)}</>}</div><div className="sample-access"><button type="button" disabled={busy} onClick={()=>setSampleEditor(true)}>{preset.sample.frames.length?"Edit sample…":"Import sample…"}</button><span>{preset.sample.frames.length?`${preset.sample.name} · ${Math.round(preset.sample.frames.length/16)} ms`: "Recorded impacts & textures"}</span></div>      {(bowMode||preset.sample.enabled)&&<p className="panel-note">{bow==="natural"?"Pressure moves from airy to raucous; speed sets loudness, and a slow bow bites harder.":bowMode?"Pressure controls force; speed moves from creaking drag through singing to scrape.":"Direct blends the recording with the string."}</p>}
+      <div className="sample-panel-controls">{preset.sample.enabled&&!bowMode&&<>{control(32)}</>}</div><div className="sample-access"><button type="button" disabled={busy} onClick={()=>setSampleEditor(true)}>{preset.sample.frames.length?"Edit sample…":"Import sample…"}</button><span>{preset.sample.frames.length?`${preset.sample.name} · ${Math.round(preset.sample.frames.length/16)} ms`: "Recorded impacts & textures"}</span></div>      {(bowMode||preset.sample.enabled)&&<p className="panel-note">{pick?"The pick pushes until it slips free. Travel speed applies to the next note. Try 60% stiffness and 50% speed.":brush?"Bristles keep flicking the string while you hold a note. Try 60% stiffness and sweep Density.":bow==="natural"?"Pressure moves from airy to raucous; speed sets loudness, and a slow bow bites harder.":bowMode?"Pressure controls force; speed moves from creaking drag through singing to scrape.":"Direct blends the recording with the string."}</p>}
 </fieldset>
       <fieldset className="material-panel resonator-panel" disabled={busy}><legend>Resonator</legend>
         <div className="material-body"><div className="material-surface"><div className="material-context" aria-hidden="true"/>

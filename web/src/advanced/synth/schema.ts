@@ -246,13 +246,13 @@ export const defaultSampleLoop=():SampleLoop=>({mode:0,start:0,end:0,crossfade:0
 // Parameter 21 selects the exciter. The original bow keeps the value earlier
 // presets store (Clean bow); the stick-slip bow sits between (Natural bow).
 // Firmware and DSP budget treat any value above 32767 as bowed.
-// Keep the two bow ranges and reserve only four exact strike-side words.
-export const exciterValues={strike:0,pluck:0x5304,felt:0x5301,double:0x5302,scrape:0x5303,natural:32768,clean:65535} as const;
+// Plectrum and Brush share the Natural bow image and control pair.
+export const exciterValues={strike:0,pluck:0x5304,felt:0x5301,double:0x5302,scrape:0x5303,plectrum:0xb501,brush:0xb502,natural:32768,clean:65535} as const;
 export type ExciterKind=keyof typeof exciterValues;
 export type BowKind="strike"|"natural"|"clean";
 export const bowKind=(v:number):BowKind=>v>49151?"clean":v>32767?"natural":"strike";
 export const exciterNames:Record<ExciterKind,string>={
-  strike:"Strike",pluck:"Pluck",felt:"Felt hammer",double:"Double strike",scrape:"Scrape",natural:"Natural bow",clean:"Clean bow"
+  strike:"Strike",pluck:"Pluck",felt:"Felt hammer",double:"Double strike",scrape:"Scrape",plectrum:"Plectrum",brush:"Brush",natural:"Natural bow",clean:"Clean bow"
 };
 export function exciterKind(value:number):ExciterKind{
   for(const kind of Object.keys(exciterValues) as ExciterKind[])if(exciterValues[kind]===value)return kind;
