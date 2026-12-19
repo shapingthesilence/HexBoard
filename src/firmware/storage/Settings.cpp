@@ -1,6 +1,7 @@
 #include "../FirmwareModule.h"
 #include "../app/DiagnosticsTiming.h"
 #include "../app/PlatformCommon.h"
+#include "../app/PlayActivity.h"
 #include "../app/RuntimeDefaults.h"
 #include "../app/SettingsApply.h"
 #include "../hardware/GridState.h"
@@ -231,6 +232,62 @@ bool load_settings() {
   return true;
 }
 
+namespace {
+struct SettingsImage {
+  SettingsHeader header = {};
+  uint8_t profileValues[SETTINGS_PROFILE_VALUES_DATA_SIZE] = {};
+};
+
+// Packs the non-synth profile bytes and seals them with the geometry and synth
+// references as they stand, exactly as a save writes them.
+void buildSettingsImage(SettingsImage& image) {
+  beginSavingCommittedGeometrySettings();
+  packPersistedProfileSettings(image.profileValues);
+  endSavingCommittedGeometrySettings();
+  image.header.magic[0] = 'S'; image.header.magic[1] = 'T'; image.header.magic[2] = 'G';
+  image.header.version = CURRENT_SETTINGS_VERSION;
+  image.header.defaultProfileIndex = defaultProfileIndex;
+  uint32_t settingsCrc = crc32Begin();
+  settingsCrc = crc32Update(settingsCrc, image.profileValues, sizeof(image.profileValues));
+  settingsCrc = crc32Update(settingsCrc,
+                            reinterpret_cast<uint8_t*>(geometryProfileReferences),
+                            SETTINGS_GEOMETRY_DATA_SIZE);
+  settingsCrc = crc32Update(settingsCrc,
+                            reinterpret_cast<uint8_t*>(synthProfileReferences),
+                            SETTINGS_SYNTH_REFERENCE_DATA_SIZE);
+  image.header.crc32 = crc32Finish(settingsCrc);
+}
+
+// True when /settings.dat already carries this header, and so this payload.
+bool storedSettingsMatch(const SettingsHeader& header) {
+  File existing = LittleFS.open(SETTINGS_FILE_PATH, "r");
+  if (!existing) {
+    return false;
+  }
+  SettingsHeader existingHeader = {};
+  bool unchanged =
+    existing.size() == sizeof(SettingsHeader) + SETTINGS_DATA_SIZE
+    && existing.read(reinterpret_cast<uint8_t*>(&existingHeader), sizeof(existingHeader))
+      == sizeof(existingHeader)
+    && memcmp(&existingHeader, &header, sizeof(header)) == 0;
+  existing.close();
+  return unchanged;
+}
+}  // namespace
+
+bool settingsSaveNeedsFlashWrite() {
+  if (!fileSystemExists) {
+    return true;
+  }
+  rememberCurrentGeometryReferenceForProfile(activeProfileIndex);
+  if (!commitPendingSynthProfileStateWithoutWrite()) {
+    return true;
+  }
+  SettingsImage image;
+  buildSettingsImage(image);
+  return !storedSettingsMatch(image.header);
+}
+
 void save_settings() {
   lastSettingsSaveSucceeded = false;
   if (!fileSystemExists) {
@@ -242,40 +299,12 @@ void save_settings() {
     sendToLog("Error: Unable to save pending synth profile draft.");
     return;
   }
-  uint8_t persistedProfileSettings[SETTINGS_PROFILE_VALUES_DATA_SIZE] = {};
-  beginSavingCommittedGeometrySettings();
-  packPersistedProfileSettings(persistedProfileSettings);
-  endSavingCommittedGeometrySettings();
-  SettingsHeader header = {};
-  header.magic[0] = 'S'; header.magic[1] = 'T'; header.magic[2] = 'G';
-  header.version = CURRENT_SETTINGS_VERSION;
-  header.defaultProfileIndex = defaultProfileIndex;
-  uint32_t settingsCrc = crc32Begin();
-  settingsCrc = crc32Update(settingsCrc,
-                            persistedProfileSettings,
-                            sizeof(persistedProfileSettings));
-  settingsCrc = crc32Update(settingsCrc,
-                            reinterpret_cast<uint8_t*>(geometryProfileReferences),
-                            SETTINGS_GEOMETRY_DATA_SIZE);
-  settingsCrc = crc32Update(settingsCrc,
-                            reinterpret_cast<uint8_t*>(synthProfileReferences),
-                            SETTINGS_SYNTH_REFERENCE_DATA_SIZE);
-  header.crc32 = crc32Finish(settingsCrc);
-  File existing = LittleFS.open(SETTINGS_FILE_PATH, "r");
-  if (existing && existing.size() == sizeof(SettingsHeader) + SETTINGS_DATA_SIZE) {
-    SettingsHeader existingHeader = {};
-    bool unchanged =
-      existing.read(reinterpret_cast<uint8_t*>(&existingHeader), sizeof(existingHeader))
-        == sizeof(existingHeader)
-      && memcmp(&existingHeader, &header, sizeof(header)) == 0;
-    existing.close();
-    if (unchanged) {
-      lastSettingsSaveSucceeded = true;
-      sendToLog("Settings unchanged; flash write skipped.");
-      return;
-    }
-  } else if (existing) {
-    existing.close();
+  SettingsImage image;
+  buildSettingsImage(image);
+  if (storedSettingsMatch(image.header)) {
+    lastSettingsSaveSucceeded = true;
+    sendToLog("Settings unchanged; flash write skipped.");
+    return;
   }
 
   File f = LittleFS.open(SETTINGS_FILE_PATH, "w");
@@ -284,10 +313,10 @@ void save_settings() {
     return;
   }
   bool written =
-    f.write(reinterpret_cast<uint8_t*>(&header), sizeof(SettingsHeader))
+    f.write(reinterpret_cast<uint8_t*>(&image.header), sizeof(SettingsHeader))
       == sizeof(SettingsHeader)
-    && f.write(persistedProfileSettings, sizeof(persistedProfileSettings))
-      == sizeof(persistedProfileSettings)
+    && f.write(image.profileValues, sizeof(image.profileValues))
+      == sizeof(image.profileValues)
     && f.write(reinterpret_cast<uint8_t*>(geometryProfileReferences),
                SETTINGS_GEOMETRY_DATA_SIZE) == SETTINGS_GEOMETRY_DATA_SIZE
     && f.write(reinterpret_cast<uint8_t*>(synthProfileReferences),
@@ -309,15 +338,21 @@ void restore_default_settings() {
 }
 
 // --------------------------------------------------------
-// Auto-Save Debouncing Implementation
+// Auto-Save
 // --------------------------------------------------------
-// When a menu item changes a setting, mark the settings as "dirty" and record the time.
-// In the main loop, check if a change has occurred and if enough time (debounceDelay)
-// has passed before calling save_settings().
+// A change marks the settings dirty. Auto-save writes them once they have been
+// stable for debounceDelay and the instrument has been quiet for quietDelay: a
+// flash write mutes audio and pauses scanning, so it never interrupts playing.
+// Changes stay pending until then; menu and Sync saves are immediate.
 
 bool settingsDirty = false;
 unsigned long lastSettingsChangeTime = 0;
 constexpr unsigned long debounceDelay = 10000;  // 10 second delay
+constexpr unsigned long quietDelay = 1000;
+
+namespace {
+unsigned long lastInstrumentBusyTime = 0;
+}  // namespace
 
 void markSettingsDirty() {
   settingsDirty = true;
@@ -327,16 +362,29 @@ void markSettingsDirty() {
 bool autoSave = settingEnabled(SettingKey::AutoSave);
 bool saveCurrentSettingsForStartup() {
   copyCurrentSettingsToProfile(DEFAULT_PROFILE_INDEX);
+  // Settings returned to their saved values need no mute or save screen.
+  if (fileSystemExists && !settingsSaveNeedsFlashWrite()) {
+    lastSettingsSaveSucceeded = true;
+    settingsDirty = false;
+    sendToLog("Settings unchanged; flash write skipped.");
+    return true;
+  }
   flashSafeSave();
   if (lastSettingsSaveSucceeded) settingsDirty = false;
   return lastSettingsSaveSucceeded;
 }
 // Call this in your main loop to autosave if changes have stabilized.
 void checkAndAutoSave() {
-  if (!autoSave || !settingsDirty) {
+  // A failed mount disables saving; retrying would only mute audio.
+  if (!autoSave || !settingsDirty || !fileSystemExists) {
     return;
   }
-  if (millis() - lastSettingsChangeTime <= debounceDelay) {
+  const unsigned long now = millis();
+  if (instrumentBusy()) {
+    lastInstrumentBusyTime = now;
+    return;
+  }
+  if (now - lastSettingsChangeTime <= debounceDelay || now - lastInstrumentBusyTime < quietDelay) {
     return;
   }
   // Auto-save always snapshots the current settings into profile 1 before writing to disk.

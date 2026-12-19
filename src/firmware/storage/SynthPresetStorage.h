@@ -16,6 +16,10 @@ void auditionSynthPreset(const SynthPresetSlot& preset);
 // Returns to the committed sound, or commits the audition if it was changed.
 void endSynthAudition();
 bool persistPendingSynthProfileDrafts();
+// Records the queued profile sound when that needs no flash write: it is not a
+// draft, or the stored draft already matches. False leaves it queued for
+// persistPendingSynthProfileDrafts().
+bool commitPendingSynthProfileStateWithoutWrite();
 bool restoreSynthStateForProfile(uint8_t profileIndex);
 void saveSynthPresetToSlot(uint16_t presetIndex);
 void saveSynthPresetAsNew(const char* folderPath);

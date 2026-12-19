@@ -736,7 +736,13 @@ HexBoard saves settings to onboard storage.
 What to expect:
 
 - Changes become ready to save immediately
-- If `Auto-Save` is enabled, HexBoard saves after about `10 seconds` of inactivity
+- If `Auto-Save` is enabled, HexBoard saves about `10 seconds` after the last
+  change, once no key or command button has been held for a second. It never
+  interrupts playing: changes wait until you pause, and while the sequencer
+  is running they wait until it stops
+- Unplugging before that pause loses the unsaved changes; save a profile to
+  keep them at once
+- Changing a setting back to its saved value needs no save and causes no mute
 - Manual profile saves happen immediately
 - While saving, the OLED briefly shows `Saving to flash.` and `Audio muted.`
 - Saving may mute the onboard synth and pause controls very briefly

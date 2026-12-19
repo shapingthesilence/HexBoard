@@ -698,12 +698,13 @@ void universalSaveCallback(GEMCallbackData callbackData) {
   uint8_t newValue = info->reader ? info->reader(info->variablePtr)
                                   : *(reinterpret_cast<uint8_t*>(info->variablePtr));
 
-  // Update the persistent settings array.
-  settings[info->settingIndex] = newValue;
-  sendToLog("Universal callback: Setting " + std::to_string(info->settingIndex) + " updated to " + std::to_string(newValue));
-
-  // Mark the settings as dirty so auto-save occurs.
-  markSettingsDirty();
+  // Update the persistent settings array. Confirming a value without changing
+  // it schedules no save.
+  if (settings[info->settingIndex] != newValue) {
+    settings[info->settingIndex] = newValue;
+    sendToLog("Universal callback: Setting " + std::to_string(info->settingIndex) + " updated to " + std::to_string(newValue));
+    markSettingsDirty();
+  }
 
   // Run any post-change hook tied to this setting.
   if (info->postChange) {

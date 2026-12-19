@@ -107,6 +107,15 @@ through `flashSafeSave()` or `beginFlashSafeWrite()` /
 Stores compare existing records or checksums before writing. Apply-only object
 transfers and live synth edits do not enter the flash-safe path.
 
+Background writes wait for quiet. `checkAndAutoSave()` saves once the settings
+have been stable for 10 seconds and `instrumentBusy()` (`app/PlayActivity.h`:
+a key or command button down, the sequencer transport running, or a preset
+transfer) has been false for one second; until then the change stays pending.
+It first asks `settingsSaveNeedsFlashWrite()`, which reads the stored draft and
+settings header without muting, so settings returned to their saved values
+clear the dirty flag with no mute or save screen. A failed mount stops
+auto-save attempts. Menu and Sync saves remain immediate.
+
 Use `RAM_FUNC(name)` selectively for measured hot paths. Current RAM placement
 includes audio render/refill, scan and rotary decoding, MIDI sends, voice
 allocation, compact LED work, and renderer lookup tables. OLED/GEM drawing
@@ -347,7 +356,7 @@ Persistent stores:
 
 | Store | Owner | Limits and behavior |
 | --- | --- | --- |
-| `/settings.dat` | `Settings.cpp` | 9 non-synth profiles plus synth references; 10-second dirty save; identical data skipped |
+| `/settings.dat` | `Settings.cpp` | 9 non-synth profiles plus synth references; dirty save 10 seconds after the last change, once playing pauses; identical data skipped before muting |
 | `/.synth_profile_<0..8>.hsp` | `SynthPresetStorage.cpp` | hidden copy-on-write profile drafts; identical patch CRCs skipped |
 | `/presets/<0-F>/*.hsp` | `SynthPresetCatalog.cpp` | HSP v13; up to 512 atomic files, 32 folders, 32 presets per folder |
 | `/preset_index/` | `SynthPresetCatalog.cpp` | HPF v1 folder table and HPI v2 folder files; see below |
