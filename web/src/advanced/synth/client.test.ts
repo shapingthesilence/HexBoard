@@ -8,7 +8,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { encodeDefaultPresetSyncFrame, decodePresetSyncFrame, encodeU14, encodeU21 } from "../../protocol/index.ts";
 import type { MidiMessageListener, MidiTransport } from "../../midi/types.ts";
 import { PhysicalSynthClient, decodePhysicalState, decodePhysicalExpression, decodeMotion, decodeModulation, meterValue } from "./client.ts";
-import { roomFxSchema, fxRouteCount, initialPreset, factoryPhysicalPresets, physicalPresetFromUnknown, encodeLogPitchHz, effectiveParameters, releaseSeconds, defaultModulation, validateModulation, defaultFx, validateFx, bowKind, exciterValues, physicalParameters } from "./schema.ts";
+import { roomFxSchema, fxRouteCount, initialPreset, factoryPhysicalPresets, physicalPresetFromUnknown, encodeLogPitchHz, effectiveParameters, releaseSeconds, defaultModulation, validateModulation, defaultFx, validateFx, bowKind, exciterKind, exciterNames, exciterValues, physicalParameters } from "./schema.ts";
 import { PhysicalSynthEditor } from "./PhysicalSynthEditor.tsx";
 
 function payload() { return [17, 1, 2, ...encodeU21(131072), ...initialPreset.parameters.flatMap(encodeU21), ...initialPreset.routes.flatMap(v => encodeU21(v + 65536)), initialPreset.velocityEngine]; }
@@ -312,11 +312,30 @@ describe("Advanced physical editor", () => {
     vi.stubGlobal("window",{localStorage:{getItem:(key:string)=>key.endsWith("draft.v1")?JSON.stringify(patch):"[]"}});
     try {
       const html=renderToStaticMarkup(createElement(PhysicalSynthEditor));
-      expect(html).toMatch(/<select class="exciter-mode" aria-label="Exciter"[^>]*><option value="strike">Strike<\/option><option value="natural" selected="">Natural bow<\/option><option value="clean">Clean bow<\/option><option value="sample">Sample<\/option><\/select>/);
+      expect(html).toContain('aria-label="Exciter"');
+      expect(html).toContain('<option value="natural" selected="">Natural bow</option>');
+      expect(html).toContain('<option value="sample">Sample</option>');
+      expect(html).not.toContain('aria-label="Striker material preset"');
+      expect(html).toContain('aria-label="String material preset"');
       expect(html).toContain('aria-label="Bow character"');
     } finally {vi.unstubAllGlobals();}
     expect([0,32767,32768,49151,49152,65535].map(bowKind)).toEqual(["strike","strike","natural","natural","clean","clean"]);
     expect(physicalParameters[21].describe(exciterValues.natural)).toBe("Natural bow");
+  });
+  it("recalls each SkyBow attack with its material controls and preserves old strike words",()=>{
+    for(const mode of ["strike","felt","double","scrape","pluck"] as const){
+      const value=exciterValues[mode];
+      const patch=physicalPresetFromUnknown({...initialPreset,parameters:initialPreset.parameters.map((v,i)=>i===21?value:i===8?65535:v)});
+      expect(exciterKind(patch.parameters[21])).toBe(mode);
+      expect(physicalParameters[21].describe(value)).toBe(exciterNames[mode]);
+      vi.stubGlobal("window",{localStorage:{getItem:(key:string)=>key.endsWith("draft.v1")?JSON.stringify(patch):"[]"}});
+      try{
+        const html=renderToStaticMarkup(createElement(PhysicalSynthEditor));
+        expect(html).toContain(`<option value="${mode}" selected="">${exciterNames[mode]}</option>`);
+        for(const label of ["Striker","String","Marble"])expect(html).toContain(`aria-label="${label} material preset"`);
+      }finally{vi.unstubAllGlobals();}
+    }
+    expect([1,0x5300,0x5305,32767].map(exciterKind)).toEqual(["strike","strike","strike","strike"]);
   });
   it("keeps activation visible offline and explains how to connect", () => {
     const html = renderToStaticMarkup(createElement(PhysicalSynthEditor));

@@ -1,4 +1,4 @@
-import {fxBypassed,fxRouteCount,fxSourceCount,fxSourceIds,type FxRack,type PhysicalPreset} from './schema.ts';
+import {exciterValues,fxBypassed,fxRouteCount,fxSourceCount,fxSourceIds,type FxRack,type PhysicalPreset} from './schema.ts';
 import {pitchTarget} from './modSpring.ts';
 import {monoEnabled} from './mono.ts';
 import {physicalSourceCount,physicalTargetCount,routeDepth,routePatch} from './physicalRoutes.ts';
@@ -63,6 +63,8 @@ export function physicalCost(p:PhysicalPreset){
   let us=price(1250,650)+(p.effects.values[4][0]?80:0);  // The shared Body.
   if(bow)us+=price(350,100);
   else if(p.sample.enabled&&p.sample.frames.length)us+=price(770,200);
+  else if(v[21]===exciterValues.double)us+=price(200,55);
+  else if(v[21]===exciterValues.scrape)us+=price(60,20);
   if(on(26))us+=price(150,40);          // Drive.
   if(on(29)&&!bow)us+=price(200,55);    // Pin.
   if(on(28))us+=price(60,20);           // Irregularity.

@@ -629,3 +629,9 @@
 .fx-filter-expand svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round}
 .physical-editor .synth-popover.fx-filter-popover{width:min(760px,100%)}
 .fx-filter-popover .fx-controls{display:flex;flex-wrap:wrap;gap:12px;align-items:flex-start}
+
+.physical-editor .material-choice {
+  display:flex;align-items:center;gap:8px;max-width:230px;margin:6px auto;
+  font-size:.78rem;color:var(--muted);
+}
+.physical-editor .material-choice select {flex:1;min-width:0;height:30px;}

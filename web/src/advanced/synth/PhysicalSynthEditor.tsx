@@ -31,7 +31,7 @@ import { StringAnimation } from "./StringAnimation.tsx";
 import { StringResponseView, driveGlyphs } from "./StringResponseView.tsx";
 import { SampleEditor } from "./SampleEditor.tsx";
 import { ModSourceEditor, modSourceHelp } from "./ModSourceEditor.tsx";
-import { modulationSeconds, modulationRate, fxSharedRow, fxShared, type FxRack, type SampleExciter, bowKind, exciterValues, initialPreset, physicalParameters, physicalSources, physicalPresetFromUnknown, type PhysicalPreset } from "./schema.ts";
+import { modulationSeconds, modulationRate, fxSharedRow, fxShared, type FxRack, type SampleExciter, bowKind, exciterValues, exciterKind, exciterNames, type ExciterKind, materialChoices, strikerChoices, initialPreset, physicalParameters, physicalSources, physicalPresetFromUnknown, type PhysicalPreset } from "./schema.ts";
 import "./PhysicalSynthEditor.css";
 import "./SynthIdentity.css";
 import {targetingEscape, sourceClickTool} from "./modulationTargeting.ts";
@@ -43,8 +43,10 @@ import {SynthHeader, ModulationToolbar, ExpressionPanel, SoundHistory, SoundSync
 
 const previewParameterIds = physicalParameters.map((_, id) => id);
 const draftKey = "hexboard.physical.draft.v1";
-type ExciterMode="strike"|"natural"|"clean"|"sample";
-const exciterModes:[ExciterMode,string][]=[["strike","Strike"],["natural","Natural bow"],["clean","Clean bow"],["sample","Sample"]];
+type ExciterMode=ExciterKind|"sample";
+const exciterModes=Object.keys(exciterValues) as ExciterKind[];
+const strikerMaterials=strikerChoices.map(({name,hardness,resonance})=>({name,x:hardness,y:resonance}));
+const stringMaterials=materialChoices.map(({name,stiffness,loss})=>({name,x:stiffness,y:loss}));
 function readDraft(): PhysicalPreset | undefined {
   try { const raw = window.localStorage.getItem(draftKey); return raw ? physicalPresetFromUnknown(JSON.parse(raw)) : undefined; } catch { return undefined; }
 }
@@ -204,7 +206,26 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     if(!admit({...parameterPatch(preset,21,value),sample}))return;
     retainedDraft.current=true;setPreset(p=>({...p,sample,parameters:p.parameters.map((v,i)=>i===21?value:v)}));
     queue("p21",()=>client!.parameter(21,value));
-    queue("sample",()=>client!.setSample(sample));
+    if(sample.enabled!==preset.sample.enabled)queue("sample",()=>client!.setSample(sample));
+  };
+  // A material is one undoable edit of the two pad coordinates. The
+  // current connections and any unrelated edits stay in the sound.
+  const materialMenu=(label:string,xId:number,yId:number,choices:typeof stringMaterials)=>{
+    const selected=choices.find(c=>c.x===preset.parameters[xId]&&c.y===preset.parameters[yId]);
+    return <label className="material-choice">{label}
+      <select aria-label={label+" material preset"} value={selected?.name??""} onChange={e=>{
+        const choice=choices.find(c=>c.name===e.target.value);
+        if(!choice)return;
+        const {x,y}=choice;
+        retainedDraft.current=true;
+        setPreset(p=>({...p,parameters:p.parameters.map((v,i)=>i===xId?x:i===yId?y:v)}));
+        queue(`p${xId}`,()=>client!.parameter(xId,x));
+        queue(`p${yId}`,()=>client!.parameter(yId,y));
+      }}>
+        <option value="" disabled>Custom</option>
+        {choices.map(c=><option key={c.name} value={c.name}>{c.name}</option>)}
+      </select>
+    </label>;
   };
   const setBody=(index:number,value:number)=>{
     const values=preset.effects.values.map(row=>[...row]);values[4][index]=Math.round(value);
@@ -246,7 +267,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   const busy = loading || (!failed&&device?.state === "loading") || Boolean(progress);
   const stringGradient = `string-gradient-${useId().replace(/:/g, "")}`;
   const bow=bowKind(preset.parameters[21]),bowMode=bow!=="strike";
-  const exciter:ExciterMode=bowMode?bow:preset.sample.enabled?"sample":"strike";
+  const exciter:ExciterMode=bowMode?bow:preset.sample.enabled?"sample":exciterKind(preset.parameters[21]);
   const showBowPad=bowMode;
   const marbleMode = Math.round(preset.parameters[8]*4/65535)===4;
   const position = (id: number) => 30 + (0.05 + 0.9 * preset.parameters[id] / 65535) * 540;
@@ -405,7 +426,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     <div className="physical-grid compact-shaping"><fieldset className={`material-panel exciter-panel${preset.sample.enabled&&!bowMode?" sample-exciter":""}`} disabled={busy}><legend>Exciter</legend>
 
 
-        <div className="material-body"><div className="material-surface"><select className="exciter-mode" aria-label="Exciter" value={exciter} onChange={e=>chooseExciter(e.target.value as ExciterMode)}>{exciterModes.map(([mode,label])=><option key={mode} value={mode}>{label}</option>)}</select>
+        <div className="material-body"><div className="material-surface"><select className="exciter-mode" aria-label="Exciter" value={exciter} onChange={e=>chooseExciter(e.target.value as ExciterMode)}>{exciterModes.map(mode=><option key={mode} value={mode}>{exciterNames[mode]}</option>)}<option value="sample">Sample</option></select>
         {(!preset.sample.enabled||bowMode)&&<div className="material-pad" role="slider" tabIndex={busy ? -1 : 0} aria-label={showBowPad?"Bow character":"Striker material"} aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(preset.parameters[showBowPad?23:2]/65535*100)} aria-valuetext={showBowPad?`${Math.round(preset.parameters[23]/65535*100)} percent speed, ${Math.round(preset.parameters[22]/65535*100)} percent force`:`${Math.round(preset.parameters[2]/65535*100)} percent hardness, ${Math.round(preset.parameters[12]/65535*100)} percent resonance`}
           onPointerDown={e=>{if(!busy){e.currentTarget.setPointerCapture(e.pointerId);strikerMove(e);}}}
           onPointerMove={e=>{if(!busy && e.currentTarget.hasPointerCapture(e.pointerId))strikerMove(e);}}
@@ -418,6 +439,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
         </div>{(!preset.sample.enabled||bowMode)&&<div className="physical-grid mini-controls">{(showBowPad?[23,22]:[2,12]).map(control)}</div>}</div>
 
 
+      {!bowMode&&!preset.sample.enabled&&materialMenu("Striker",2,12,strikerMaterials)}
       <div className="sample-panel-controls">{preset.sample.enabled&&!bowMode&&<>{control(32)}</>}</div><div className="sample-access"><button type="button" disabled={busy} onClick={()=>setSampleEditor(true)}>{preset.sample.frames.length?"Edit sample…":"Import sample…"}</button><span>{preset.sample.frames.length?`${preset.sample.name} · ${Math.round(preset.sample.frames.length/16)} ms`: "Recorded impacts & textures"}</span></div>      {(bowMode||preset.sample.enabled)&&<p className="panel-note">{bow==="natural"?"Pressure moves from airy to raucous; speed sets loudness, and a slow bow bites harder.":bowMode?"Pressure controls force; speed moves from creaking drag through singing to scrape.":"Direct blends the recording with the string."}</p>}
 </fieldset>
       <fieldset className="material-panel resonator-panel" disabled={busy}><legend>Resonator</legend>
@@ -431,6 +453,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
           <span className="material-dot" style={{ left: `${preset.parameters[6] / 65535 * 100}%`, top: `${preset.parameters[1] / 65535 * 100}%` }} />
         </div>
         </div><div className="physical-grid mini-controls">{[6,1].map(control)}</div></div>
+        {materialMenu("String",6,1,stringMaterials)}
 
 
       </fieldset>
@@ -467,6 +490,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
       <div className="source-tabs" role="group" aria-label="Contact starts"><button type="button" aria-pressed={preset.parameters[31]<=32767} onClick={()=>setParameter(31,0)}>Note on</button><button type="button" aria-pressed={preset.parameters[31]>32767} onClick={()=>setParameter(31,65535)}>Note off</button></div>
       {preset.parameters[31]>32767&&<p className="panel-note">Contact begins on key release · raise Release time for longer gestures</p>}
       <div className="knob-bank">{(marbleMode ? [16,17,18,19,20] : [16,9,10,11,13]).map(control)}</div>
+      {marbleMode && materialMenu("Marble",24,25,strikerMaterials)}
       {marbleMode && <div className="contact-material"><div className="material-surface"><div className="material-pad" role="slider" tabIndex={busy?-1:0} aria-label="Marble material" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(preset.parameters[24]/65535*100)} aria-valuetext={`${Math.round(preset.parameters[24]/65535*100)} percent hardness, ${Math.round(preset.parameters[25]/65535*100)} percent resonance`}
         onPointerDown={e=>{if(!busy){e.currentTarget.setPointerCapture(e.pointerId);marbleMaterialMove(e);}}} onPointerMove={e=>{if(!busy&&e.currentTarget.hasPointerCapture(e.pointerId))marbleMaterialMove(e);}} onPointerUp={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}}
         onKeyDown={e=>{if(busy)return;const axis=e.key==="ArrowLeft"||e.key==="ArrowRight"?24:25;if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key)){e.preventDefault();setParameter(axis,Math.max(0,Math.min(65535,preset.parameters[axis]+(e.key==="ArrowRight"||e.key==="ArrowUp"?1:-1)*(e.shiftKey?6554:1311))));}}}><PadLabels corners={["Wood","Steel","Rubber","Plastic"]} x="Hardness" y="Resonance"/><span className="material-dot" style={{left:`${preset.parameters[24]/65535*100}%`,top:`${100-preset.parameters[25]/65535*100}%`}} /></div></div><div className="physical-grid mini-controls">{[24,25].map(control)}</div></div>}
