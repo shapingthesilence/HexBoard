@@ -60,6 +60,19 @@ describe("the simulated HexBoard", () => {
     expect(boardKeys.filter(key => key.command)).toHaveLength(7);
     expect(new Set(boardKeys.map(key => `${key.x},${key.y}`)).size).toBe(140);
   });
+  it("puts the command buttons beside rows seven to thirteen, staggered with the keys", () => {
+    const commands = boardKeys.filter(key => key.command);
+    commands.forEach((command, n) => {
+      const row = boardKeys.filter(key => !key.command && key.y === command.y).sort((a, b) => a.x - b.x);
+      // On a row of keys, a key and a half left of its first key.
+      expect(row.length, `command ${n}`).toBe(n % 2 ? 10 : 9);
+      expect(row[0].x - command.x).toBe(75);
+      if (n) expect(command.y - commands[n - 1].y).toBe(42);
+    });
+    // Top to bottom in the firmware's order, ending one row above the last.
+    expect(commands.map(key => key.index)).toEqual([0, 20, 40, 60, 80, 100, 120]);
+    expect(Math.max(...boardKeys.map(key => key.y)) - commands[6].y).toBe(42);
+  });
   it("starts on the main menu, lit, and follows the knob", async () => {
     const sim = await ClassicSimulator.create();
     expect(sim.where()).toMatchObject({ page: "HexBoard", label: "Tuning", flags: 0, row: 0 });

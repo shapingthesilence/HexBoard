@@ -2,7 +2,7 @@
 summary: The command buttons, and what the screen shows while you play.
 
 ## The command buttons {#command-buttons}
-The seven buttons at the lower left work in three groups, from the top:
+The seven buttons down the left side work in three groups, from the top:
 
 - **Three velocity buttons** set how hard notes play. They work like a wheel:
   hold the top button and the value climbs toward its highest, hold the bottom

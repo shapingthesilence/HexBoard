@@ -92,10 +92,14 @@ function ManualPages({ kit, chooser, transport, boardConnected }: { kit: ManualK
     }
   }, [kit]);
 
-  // Opening a lesson starts it again, from its own starting point.
+  // Opening a lesson starts it again, from its own starting point. The
+  // reference keeps the board it has, or starts one where the board starts.
+  const hasBoard = useRef(false);
+  hasBoard.current = sim !== null;
   useEffect(() => {
     setProgress(startProgress());
     if (place.mode === "lessons") void restart(lesson?.start ?? "");
+    else if (!hasBoard.current) void restart("");
   }, [place.mode, place.lesson, lesson?.start, restart]);
 
   useEffect(() => {

@@ -20,7 +20,7 @@
      "start": "",
      "begin": "",
      "more": "",
-     "text": "The HexBoard has four things you use all the time:\n\n- **The keys.** 133 hexagonal keys, each lit in its own colour. What a key plays depends on the tuning, layout and scale you choose.\n- **The screen** at the top left, which shows the menu.\n- **The knob**, just below the screen. Turn it to move through the menu and press it to choose.\n- **The command buttons**: seven hexagonal buttons in a column at the lower left. They set how hard notes play and bend or modulate them; they play no notes themselves.\n\n![The board from above: the screen, the knob below it, the seven command buttons and the keys](board.svg)\n\nWhen the board starts, its lights run a rainbow and the screen then shows the **main menu**. Just play: every key sounds on the built-in synth and is sent as MIDI.",
+     "text": "The HexBoard has four things you use all the time:\n\n- **The keys.** 133 hexagonal keys, each lit in its own colour. What a key plays depends on the tuning, layout and scale you choose.\n- **The screen** at the top left, which shows the menu.\n- **The knob**, just below the screen. Turn it to move through the menu and press it to choose.\n- **The command buttons**: seven hexagonal buttons in a staggered column down the left side, below the knob. They set how hard notes play and bend or modulate them; they play no notes themselves.\n\n![The board from above: the keys, and left of them the screen, the knob below it and the seven command buttons](board.svg)\n\nWhen the board starts, its lights run a rainbow and the screen then shows the **main menu**. Just play: every key sounds on the built-in synth and is sent as MIDI.",
      "steps": []
     },
     {
@@ -1198,7 +1198,7 @@
      "start": "",
      "begin": "",
      "more": "",
-     "text": "The seven buttons at the lower left work in three groups, from the top:\n\n- **Three velocity buttons** set how hard notes play. They work like a wheel: hold the top button and the value climbs toward its highest, hold the bottom one and it falls toward its lowest, hold the middle one and it heads for the middle. Holding two neighbours together aims half way between them. Velocity stays where you leave it.\n- **One toggle button** chooses what the bottom group controls: modulation or pitch bend.\n- **Three wheel buttons** move the modulation or pitch-bend wheel in the same way.\n\n![The seven command buttons: three for velocity, one toggle, three for the wheel](commands.svg)\n\nWhen a wheel moves, the screen shows its name, value and a meter for about three seconds.",
+     "text": "The seven buttons down the left side work in three groups, from the top:\n\n- **Three velocity buttons** set how hard notes play. They work like a wheel: hold the top button and the value climbs toward its highest, hold the bottom one and it falls toward its lowest, hold the middle one and it heads for the middle. Holding two neighbours together aims half way between them. Velocity stays where you leave it.\n- **One toggle button** chooses what the bottom group controls: modulation or pitch bend.\n- **Three wheel buttons** move the modulation or pitch-bend wheel in the same way.\n\n![The seven command buttons: three for velocity, one toggle, three for the wheel](commands.svg)\n\nWhen a wheel moves, the screen shows its name, value and a meter for about three seconds.",
      "steps": []
     },
     {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type WheelEvent } from "react";
-import { COMMAND_BOX, HEX_POINTS, KEYS_BOX, KNOB_RADIUS, boardKeys, type BoardKey } from "./boardShape.ts";
+import { BOARD_BOX, HEX_POINTS, KNOB, SCREEN_BOX, boardKeys } from "./boardShape.ts";
 import { ClassicSimulator } from "./simulator.ts";
 import type { ClassicWhere } from "./where.ts";
 
@@ -46,7 +46,7 @@ export function ClassicBoard({ sim, onWhere, dimmed = false }: { sim: ClassicSim
       const where = sim.where(), text = JSON.stringify(where);
       if (text !== lastWhere) { lastWhere = text; callback.current(where); }
       if (knob.current) {
-        knob.current.setAttribute("transform", `rotate(${sim.knobTurns * DETENT_DEGREES}) scale(${sim.knobPressed ? 0.93 : 1})`);
+        knob.current.setAttribute("transform", `translate(${KNOB.x} ${KNOB.y}) rotate(${sim.knobTurns * DETENT_DEGREES}) scale(${sim.knobPressed ? 0.93 : 1})`);
         knob.current.dataset.pressed = String(sim.knobPressed);
       }
       setHeld(sim.keyDown);
@@ -106,33 +106,27 @@ export function ClassicBoard({ sim, onWhere, dimmed = false }: { sim: ClassicSim
   };
   const keyUp = (event: KeyboardEvent) => { if (event.key === " " || event.key === "Enter") sim?.press(false); };
 
-  const button = (key: BoardKey) => <polygon key={key.index} transform={`translate(${key.x} ${key.y})`} points={HEX_POINTS}
-    data-held={held === key.index}
-    ref={element => { keys.current[key.index] = element; }}
-    onPointerDown={event => { if (!sim) return; capture(event); sim.key(key.index, true); }}
-    onPointerUp={() => sim?.key(key.index, false)} onPointerCancel={() => sim?.key(key.index, false)} />;
-  const well = KNOB_RADIUS + 8;
+  const percent = (part: number, whole: number) => `${part / whole * 100}%`;
 
   return <div className={`manualBoard manualClassic${dimmed ? " dimmed" : ""}`} tabIndex={0} onKeyDown={keyDown} onKeyUp={keyUp}
     aria-label="Simulated HexBoard. The arrow keys turn the knob; Space presses it.">
-    <div className="manualClassicBody">
-      <div className="manualClassicPanel">
-        <div className="manualScreen"><canvas ref={canvas} width={128} height={128} aria-label="HexBoard screen" role="img" /></div>
-        <svg className="manualKnobBox" viewBox={`${-well} ${-well} ${2 * well} ${2 * well}`} aria-label="Knob">
-          <circle r={well - 1} className="manualKnobWell"
-            onPointerDown={knobDown} onPointerMove={knobMove} onPointerUp={knobUp} onPointerCancel={() => { drag.current = null; }} onWheel={knobWheel} />
-          <g ref={knob} className="manualKnob">
-            <circle r={KNOB_RADIUS} />
-            <circle cy={-KNOB_RADIUS + 9} r={4} className="manualKnobMark" />
-          </g>
-        </svg>
-        <svg className="manualClassicKeys manualCommandBox" viewBox={`0 0 ${COMMAND_BOX.width} ${COMMAND_BOX.height}`} aria-label="Command buttons">
-          {boardKeys.filter(key => key.command).map(button)}
-        </svg>
-      </div>
-      <svg className="manualClassicKeys manualKeyBox" viewBox={`0 0 ${KEYS_BOX.width} ${KEYS_BOX.height}`} aria-label="Keys">
-        {boardKeys.filter(key => !key.command).map(button)}
+    <div className="manualClassicFrame">
+      <svg className="manualClassicKeys" viewBox={`0 0 ${BOARD_BOX.width} ${BOARD_BOX.height}`} aria-label="Knob, command buttons and keys">
+        <rect x={SCREEN_BOX.x - 4} y={SCREEN_BOX.y - 4} width={SCREEN_BOX.size + 8} height={SCREEN_BOX.size + 8} rx={5} className="manualClassicBezel" />
+        <circle cx={KNOB.x} cy={KNOB.y} r={KNOB.radius + 4} className="manualKnobWell"
+          onPointerDown={knobDown} onPointerMove={knobMove} onPointerUp={knobUp} onPointerCancel={() => { drag.current = null; }} onWheel={knobWheel} />
+        <g ref={knob} className="manualKnob" transform={`translate(${KNOB.x} ${KNOB.y})`}>
+          <circle r={KNOB.radius} />
+          <circle cy={-KNOB.radius + 8} r={3.5} className="manualKnobMark" />
+        </g>
+        {boardKeys.map(key => <polygon key={key.index} transform={`translate(${key.x} ${key.y})`} points={HEX_POINTS}
+          data-held={held === key.index}
+          ref={element => { keys.current[key.index] = element; }}
+          onPointerDown={event => { if (!sim) return; capture(event); sim.key(key.index, true); }}
+          onPointerUp={() => sim?.key(key.index, false)} onPointerCancel={() => sim?.key(key.index, false)} />)}
       </svg>
+      <canvas ref={canvas} className="manualClassicScreen" width={128} height={128} aria-label="HexBoard screen" role="img"
+        style={{ left: percent(SCREEN_BOX.x, BOARD_BOX.width), top: percent(SCREEN_BOX.y, BOARD_BOX.height), width: percent(SCREEN_BOX.size, BOARD_BOX.width) }} />
     </div>
     <p className="manualStickHint">Turn the knob by dragging round it, scrolling over it, or with the arrow keys. Click it (or press Space) to press; keep Space down to hold.</p>
   </div>;

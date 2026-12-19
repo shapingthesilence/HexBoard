@@ -122,15 +122,12 @@
 /* Which HexBoard's manual. */
 .manualBoards { margin-bottom: 6px; }
 
-/* The HexBoard: screen top left, knob below it, command buttons below that, keys beside. */
-.manualWorkspace[data-kit="hexboard"] { grid-template-columns: var(--sidebar-width) minmax(420px, 640px) minmax(300px, 1fr); }
-.manualClassicBody { display: flex; gap: 14px; align-items: flex-start; justify-content: center; }
-.manualClassicPanel { display: flex; flex-direction: column; align-items: center; gap: 10px; flex: none; }
-.manualClassic .manualScreen canvas { width: 192px; height: 192px; }
-.manualKnobBox { width: 84px; height: 84px; touch-action: none; }
-.manualClassicKeys { display: block; touch-action: none; }
-.manualCommandBox { width: 44px; }
-.manualKeyBox { flex: 1; min-width: 0; max-width: 430px; }
+/* The HexBoard: the keys, and left of them the screen, the knob and the command buttons. */
+.manualWorkspace[data-kit="hexboard"] { grid-template-columns: var(--sidebar-width) minmax(440px, 700px) minmax(300px, 1fr); }
+.manualClassicFrame { position: relative; max-width: 700px; margin: 0 auto; }
+.manualClassicKeys { display: block; width: 100%; touch-action: none; }
+.manualClassicScreen { position: absolute; aspect-ratio: 1; image-rendering: pixelated; background: #000; pointer-events: none; }
+.manualClassicBezel { fill: #000; stroke: #3a424b; stroke-width: 2; }
 .manualClassicKeys polygon { fill: #000; stroke: #2b3036; stroke-width: 2; cursor: pointer; }
 .manualClassicKeys polygon[data-held="true"] { stroke: rgba(255,255,255,0.85); }
 .manualKnobWell { fill: #0d0f12; stroke: #22272e; stroke-width: 2; cursor: grab; }

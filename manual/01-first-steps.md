@@ -9,11 +9,11 @@ The HexBoard has four things you use all the time:
 - **The screen** at the top left, which shows the menu.
 - **The knob**, just below the screen. Turn it to move through the menu and
   press it to choose.
-- **The command buttons**: seven hexagonal buttons in a column at the lower
-  left. They set how hard notes play and bend or modulate them; they play no
-  notes themselves.
+- **The command buttons**: seven hexagonal buttons in a staggered column down
+  the left side, below the knob. They set how hard notes play and bend or
+  modulate them; they play no notes themselves.
 
-![The board from above: the screen, the knob below it, the seven command buttons and the keys](board.svg)
+![The board from above: the keys, and left of them the screen, the knob below it and the seven command buttons](board.svg)
 
 When the board starts, its lights run a rainbow and the screen then shows the
 **main menu**. Just play: every key sounds on the built-in synth and is sent as MIDI.
