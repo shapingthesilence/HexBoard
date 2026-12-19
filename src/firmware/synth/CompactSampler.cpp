@@ -65,7 +65,7 @@ bool validateFile(const char* path, uint32_t offset, uint32_t length, CompactSam
   while (remaining) {
     const unsigned n = std::min<unsigned>(sizeof(chunk), remaining);
     if (file.read(chunk, n) != n) { failure(path, "sampler PCM read"); return false; }
-    crc = CompactSampler::crcUpdate(crc, chunk, n); remaining -= n;
+    crc = crc32Update(crc, chunk, n); remaining -= n;
   }
   if (~crc != result.pcmCrc) { failure(path, "sampler PCM CRC"); return false; }
   return true;
@@ -165,7 +165,7 @@ bool loadInstrument(const uint8_t* source) {
     new (&synthSampleWorkspace.sampler) SynthPcmSamples;
     File f = LittleFS.open(path, "r");
     ok = f && f.seek(offset + candidate->metadataBytes()) && f.read(reinterpret_cast<uint8_t*>(synthSampleWorkspace.sampler.frames), candidate->frames * 2) == candidate->frames * 2;
-    if (ok) ok = ~CompactSampler::crcUpdate(~0u, reinterpret_cast<const uint8_t*>(synthSampleWorkspace.sampler.frames), candidate->frames * 2) == candidate->pcmCrc;
+    if (ok) ok = crc32Finish(crc32Update(crc32Begin(), reinterpret_cast<const uint8_t*>(synthSampleWorkspace.sampler.frames), candidate->frames * 2)) == candidate->pcmCrc;
     if (ok) {
       directory = *candidate;
       for (unsigned z = 0; z < directory.zones; ++z) {

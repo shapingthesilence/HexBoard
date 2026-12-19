@@ -2,6 +2,7 @@
 
 #include "../FirmwareModule.h"
 #include "../tuning/Tuning.h"
+#include "Crc32.h"
 #include "SettingsMigration.h"
 
 struct SettingsHeader {
@@ -395,10 +396,6 @@ extern SynthWavetableCatalog synthWavetables;
 extern GeometryBundleCatalog geometryBundles;
 extern uint16_t geometryCatalogObjectCount;
 
-uint32_t crc32Begin();
-uint32_t crc32Update(uint32_t crc, const uint8_t* data, size_t length);
-uint32_t crc32Finish(uint32_t crc);
-uint32_t crc32(const uint8_t* data, size_t length);
 
 inline uint8_t settingValue(SettingKey key) {
   return settings[static_cast<uint8_t>(key)];

@@ -7,7 +7,7 @@ using namespace CompactSampler;
 void put16(uint8_t* p, uint16_t v) { p[0]=v; p[1]=v>>8; }
 void put32(uint8_t* p, uint32_t v) { put16(p,v);put16(p+2,v>>16); }
 void putFloat(uint8_t* p,float f) { uint32_t n;memcpy(&n,&f,4);put32(p,n); }
-void seal(std::vector<uint8_t>& b) { put32(b.data()+20,0);put32(b.data()+20,~crcUpdate(~0u,b.data(),b.size())); }
+void seal(std::vector<uint8_t>& b) { put32(b.data()+20,0);put32(b.data()+20,crc32(b.data(),b.size())); }
 std::vector<uint8_t> fixture() {
   std::vector<uint8_t> b(kHeader+kAsset+kZone); auto* p=b.data();
   memcpy(p,"HBC1",4);put16(p+4,1);put16(p+6,kHeader);put32(p+8,b.size()+10);put32(p+12,5);put16(p+24,1);put16(p+26,1);
@@ -44,7 +44,7 @@ int main(int argc,char** argv) {
   for(int i=1;i<argc;++i) {
     std::ifstream f(argv[i],std::ios::binary);std::vector<uint8_t> bytes((std::istreambuf_iterator<char>(f)),{});assert(bytes.size()>=64);
     unsigned meta=kHeader+u16(bytes.data()+24)*kAsset+u16(bytes.data()+26)*kZone;
-    assert(meta<=bytes.size()&&d.decode(bytes.data(),meta));assert(d.total==bytes.size());assert(~crcUpdate(~0u,bytes.data()+meta,bytes.size()-meta)==d.pcmCrc);
+    assert(meta<=bytes.size()&&d.decode(bytes.data(),meta));assert(d.total==bytes.size());assert(crc32(bytes.data()+meta,bytes.size()-meta)==d.pcmCrc);
     std::vector<int16_t> pool(d.frames);memcpy(pool.data(),bytes.data()+meta,d.frames*2);
     for(unsigned asset=0;asset<d.assets;++asset) {r.start();for(unsigned frame=0;frame<50000;++frame)r.read(d.recordings[asset],pool.data(),uint32_t((frame%64+1)*65536+123));}
   }

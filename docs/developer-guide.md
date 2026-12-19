@@ -297,7 +297,9 @@ Mapping order:
 
 `/settings.dat` contains `STG`, version, default profile, nine profiles of
 non-synth setting bytes, stable tuning/layout/scale references, compact synth
-preset-or-draft references, and payload CRC32. Synth values and wavetable
+preset-or-draft references, and payload CRC32. Every stored and transferred
+checksum uses the one table-driven CRC-32 in `storage/Crc32.h`; its table is in
+flash, so it is for Core 0 only. Synth values and wavetable
 references come from the referenced named preset or hidden profile draft.
 
 `CURRENT_SETTINGS_VERSION` is 37. `SettingsMigration.h` defines frozen profile
