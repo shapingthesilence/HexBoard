@@ -171,3 +171,10 @@ file size and reduced line count are not performance measurements. The
 `HBSYS?` report gives per-group Core 0 loop timing and each core's stack
 headroom for these comparisons; see the developer guide's
 [faults, stacks and loop timing](developer-guide.md#faults-stacks-and-loop-timing).
+
+Baseline for those comparisons, from a V1.2 board on the default build with the
+factory sound, nothing held (December 2026): a loop pass averages about 0.5 ms,
+of which the key scan takes 0.23 ms and LED rendering 0.06 to 0.07 ms, with
+passes up to 10 ms when the menu redraws. Core 0 keeps about 1.9 KB of its
+4 KB stack unused and core 1 about 0.85 KB of its 2 KB, at idle and through the
+automated synth workload, which ran without underruns.

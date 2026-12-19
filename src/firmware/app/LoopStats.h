@@ -37,10 +37,14 @@ class Scope {
  public:
   explicit Scope(Service service) : service_(service), outer_(FaultGuard::service) {
     FaultGuard::service = static_cast<uint8_t>(service + 1);
-    if (measuring) start_ = time_us_32();
+    if (measuring) {
+      timed_ = true;
+      start_ = time_us_32();
+    }
   }
   ~Scope() {
-    if (measuring) services[service_].add(time_us_32() - start_);
+    // A block that turned timing on itself has no start to measure from.
+    if (timed_ && measuring) services[service_].add(time_us_32() - start_);
     FaultGuard::service = outer_;
   }
   Scope(const Scope&) = delete;
@@ -50,5 +54,6 @@ class Scope {
   Service service_;
   uint8_t outer_;
   uint32_t start_ = 0;
+  bool timed_ = false;
 };
 }  // namespace LoopStats
