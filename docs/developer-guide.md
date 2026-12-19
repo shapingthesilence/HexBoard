@@ -798,17 +798,19 @@ cycled. `app/FaultGuard.cpp` replaces the SDK's breakpoint handler with a
 RAM-resident one that moves to a small reserve stack, writes the core, the
 core-0 loop group that was running, and the faulting `pc`, `lr` and `sp` to
 watchdog scratch registers 0 to 3, and reboots. The next start reads and clears
-the record. Three faulting starts in a row, without ten seconds of normal
-running between them, leave the board stopped as before instead of rebooting
-forever. The RP2040 has no stack-limit register, so a stack overrun is not
+the record. After three faulting starts in a row, without ten seconds of normal
+running between them, the next fault leaves the board in the boot ROM's USB
+bootloader (the `RPI-RP2` drive) instead of rebooting forever, so firmware can
+be replaced without the BOOTSEL button. The RP2040 has no stack-limit register, so a stack overrun is not
 trapped; it shows as a fault with `sp` below that core's stack, or as low
 headroom in the report below.
 
-Core 1's stack is the SDK's 2 KiB block at the bottom of SCRATCH_X, directly
-above the heap limit. Core 0's grows down from the top of SCRATCH_Y through the
-unused 2 KiB above core 1's stack, 6 KiB in all; overrunning it writes over the
-audio core's stack. Each core fills the unused part of its stack at startup so
-the least headroom since boot can be read back.
+Core 1's stack is the linker's 2 KiB `.stack1` region at the top of SCRATCH_X
+(`__StackOneBottom` to `__StackOneTop`); the SDK's `core1_stack` array below it
+only sizes that region and is never used. Core 0's stack is the 4 KiB of
+SCRATCH_Y, growing down from `__StackTop`; overrunning it writes over the top
+of the audio core's stack. Each core fills the unused part of its own stack at
+startup so the least headroom since boot can be read back.
 
 `HBSYS?` prints `HBSYS fault:` (the previous run's record, or `none`), one
 `HBSYS stack:` line per core with its least free bytes, and core-0 loop timing:

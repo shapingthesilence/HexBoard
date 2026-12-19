@@ -5,10 +5,12 @@
 #include <hardware/structs/psm.h>
 #include <hardware/structs/sio.h>
 #include <hardware/structs/watchdog.h>
+#include <pico/bootrom.h>
 
-// Core 1's stack sits at the bottom of SCRATCH_X, just above the heap limit.
-// Core 0's grows down from the top of SCRATCH_Y towards it.
-// Arduino.h declares __StackLimit, the heap limit and bottom of SCRATCH_X.
+// The SDK starts core 1 on the linker's .stack1 region, __StackOneBottom to
+// __StackOneTop at the top of SCRATCH_X. (Its core1_stack array only sizes
+// that region; the array itself, below it, is never used.) Core 0's stack
+// grows down from __StackTop, the top of SCRATCH_Y, toward core 1's.
 extern "C" uint32_t __StackOneBottom[], __StackOneTop[], __StackTop[];
 
 namespace FaultGuard {
@@ -19,15 +21,8 @@ constexpr uint32_t kStackPaint = 0x5ce7c4a5u;
 constexpr unsigned kPaintMarginWords = 16;
 uint32_t* paintedTop[2] = {};
 
-uint32_t* stackBottom(unsigned core) {
-  // The linker reserves the same number of bytes below __StackOneTop as the
-  // SDK's core 1 stack occupies above the heap limit.
-  uint32_t* scratch = reinterpret_cast<uint32_t*>(&__StackLimit);
-  return core ? scratch : scratch + (__StackOneTop - __StackOneBottom);
-}
-uint32_t* stackTop(unsigned core) {
-  return core ? stackBottom(0) : __StackTop;
-}
+uint32_t* stackBottom(unsigned core) { return core ? __StackOneBottom : __StackOneTop; }
+uint32_t* stackTop(unsigned core) { return core ? __StackOneTop : __StackTop; }
 }  // namespace
 
 const Record& previous() { return last; }
@@ -86,7 +81,12 @@ hexboardFaultRecord(uint32_t* frame) {
                       && address + 8 * sizeof(uint32_t) <= reinterpret_cast<uintptr_t>(__StackTop);
   const uint32_t repeats = priorRepeats;
   if (repeats >= kMaxRepeats) {
-    // Faulting on every start: stay stopped, as before, rather than reboot forever.
+    // Faulting on every start: rather than reboot forever, stop in the boot
+    // ROM's USB bootloader, where firmware can be replaced without the
+    // board's BOOTSEL button. The ROM needs neither flash nor this stack.
+    watchdog_hw->scratch[0] = 0;
+    using ResetUsbBoot = void (*)(uint32_t, uint32_t);
+    reinterpret_cast<ResetUsbBoot>(rom_func_lookup_inline(ROM_FUNC_RESET_USB_BOOT))(0, 0);
     for (;;) {}
   }
   watchdog_hw->scratch[1] = address;

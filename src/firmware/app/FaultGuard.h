@@ -5,7 +5,8 @@
 // A hard fault on either core records where it happened and reboots, instead
 // of leaving the board hung with stuck notes until its power is cycled. The
 // record survives the reboot in the watchdog scratch registers. After three
-// faults in a row without reaching stable play the board stops rebooting.
+// faults in a row without reaching stable play the next one leaves the board
+// in its USB bootloader instead of rebooting again.
 namespace FaultGuard {
 struct Record {
   bool valid = false;
