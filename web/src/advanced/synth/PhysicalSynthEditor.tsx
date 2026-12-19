@@ -244,20 +244,21 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     queue(`p${id}`, () => client!.parameter(id, value));
   };
   // A connection's depth; its range stays unless one is given (modulation.ts).
-  const setRoute = (id: number, which: number, value: number, preflighted=false, range=routeRange(preset,id,which)) => {
-    const next=routePatch(preset,id,which,value,range);
-    if(!preflighted&&value!==0&&!dspAllows(preset,next))return;
+  const setRoute = (id: number, which: number, value: number, preflighted=false, range=routeRange(preset,id,which), base=preset) => {
+    const next=routePatch(base,id,which,value,range);
+    if(!preflighted&&value!==0&&!dspAllows(base,next))return base;
     retainedDraft.current = true;
     // Pitch's routes, every Mod Spring route and the second envelope's and LFO's are words in the settings block, their ranges in others.
     if(routeInSettings(id,which)){
-      const before=preset.modulation.settings,after=next.modulation.settings,changed=after.flatMap((v,i)=>v===before[i]?[]:[i]);
+      const before=base.modulation.settings,after=next.modulation.settings,changed=after.flatMap((v,i)=>v===before[i]?[]:[i]);
       setPreset(p=>({...p,modulation:routePatch(p,id,which,value,range).modulation}));
       for(const word of changed)queue(`ms${word}`,()=>client!.modSetting(word,after[word]));
-      return;
+      return next;
     }
     setPreset(p=>routePatch(p,id,which,value,range));
     const word=depthWord(value,range);
     queue(`r${id}:${which}`,()=>which>=7?client!.controllerRoute(id,which-7,word):which>=5?client!.modRoute(id,which-5,word):which>=3?client!.tiltRoute(id,which-3,word):client!.route(id,which,word));
+    return next;
   };
 
   const setModSetting=(id:number,value:number,preflighted=false)=>{
@@ -345,8 +346,11 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
         if(!active)routeBypass.move(target,source,next);
         else{
           const kept=keptRange(fromPhysical(next),range);
-          if(!admit(routePatch(routePatch(preset,target,source,0),target,next,depth,kept)))return;
-          setRoute(target,source,0,true);setRoute(target,next,depth,true,kept);
+          const cleared=routePatch(preset,target,source,0);
+          if(!admit(routePatch(cleared,target,next,depth,kept)))return;
+          // Both ranges can share a settings word. Send the combined edit.
+          setRoute(target,source,0,true);
+          setRoute(target,next,depth,true,kept,cleared);
         }
         if(routeMenu)setRouteMenu({...routeMenu,source:next});
       }
@@ -425,7 +429,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     {drag&&<div className="mod-drag-ghost" data-blocked={drag.target!==undefined&&(()=>{if(drag.target>=rackDragOffset)return false;const t=targetState(drag.target,drag.source);return !t.modulatable||t.full;})()||undefined} style={{left:drag.x+14,top:drag.y+14,borderColor:sourceColors[drag.source]}}><span className="source-dot" style={{background:sourceColors[drag.source]}}/>{sourceShortNames[drag.source]}</div>}
     {sourceMenu&&<SourceMenu title={sourceMenu.target===pitchTarget?pitchControl.name:physicalParameters[sourceMenu.target].name} x={sourceMenu.x} y={sourceMenu.y} onClose={()=>setSourceMenu(undefined)}
       choices={physicalSources.flatMap((label,i)=>{const t=targetState(sourceMenu.target,i),depth=routeDepth(preset,sourceMenu.target,i);return t.modulatable||depth?[{id:i,label:String(label),color:sourceColors[i],depth,blocked:!depth&&t.full?("DSP budget full"):undefined}]:[];})}
-      onClearAll={()=>{const target=sourceMenu.target;physicalSources.forEach((_,i)=>{if(routeDepth(preset,target,i))setRoute(target,i,0);if(routeBypass.depth(target,i))routeBypass.set(target,i,0);});}}
+      onClearAll={()=>{const target=sourceMenu.target;let base=preset;physicalSources.forEach((_,i)=>{if(routeDepth(base,target,i))base=setRoute(target,i,0,true,0,base);if(routeBypass.depth(target,i))routeBypass.set(target,i,0);});}}
       onPick={i=>{const {target,x,y}=sourceMenu;setSourceMenu(undefined);if(!routeDepth(preset,target,i))setRoute(target,i,dropDepth);setSource(i);setRouteMenu({target,source:i,x,y});}}/>}
     {matrixOpen&&<PhysicalMatrix preset={preset} disabled={busy} bypass={bypassEdit} voice={voiceConnection}
       setRack={effects=>{if(!admit({...preset,effects}))return false;setRackControls(effects);return true;}}
