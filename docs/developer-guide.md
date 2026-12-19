@@ -497,6 +497,12 @@ immediately; `MPE Low Priority` explicitly selects the lowest available
 channel. Dynamic JI keeps synth and external MIDI retuning separate: synth uses
 the frequency multiplier; external MPE chooses the nearest note and sends
 residual bend. Note-off uses `activeMidiNote`.
+On channels that keys share (single-channel output, standard-MIDI microtonal
+channels, and direct or chord mapped tones), `NoteDispatch.cpp` counts the
+holders of each channel and note: the first sends note-on, the last sends
+note-off, and a release blocked by USB retries without changing the count.
+Pooled MPE channels carry one key each and are not counted. A routing reset
+or panic clears the counts after ending or abandoning the notes.
 Physical held-note tracking and JI preparation precede MIDI channel allocation,
 so channel exhaustion does not bypass synth tuning. A physical release removes
 the JI anchor even when external note-off must retry; sent note/channel state

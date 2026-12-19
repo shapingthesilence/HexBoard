@@ -860,6 +860,7 @@ void panicStopOutput() {
     h[i].timePressed = 0;
     h[i].animate = 0;
   }
+  forgetSharedMidiNotes();
 
   pressedKeyIDs.clear();
   arpeggiatingNow = UNUSED_NOTE;

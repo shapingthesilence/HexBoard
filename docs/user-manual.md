@@ -46,6 +46,12 @@ Most buttons are note buttons. What each button plays depends on:
 
 If `Scale Lock` is off, every note button can play. If `Scale Lock` is on, only notes in the active scale respond.
 
+Most layouts repeat each pitch on several buttons. When MIDI goes out on one
+channel (MPE off), two buttons with the same pitch are one note to the
+receiving instrument: it starts with the first button and stops when the last
+one is released. Pressing the second button does not restart it. The onboard
+synth plays each button separately, and so does MPE output.
+
 ### Played Note Display
 
 The `DisplayNotes` option in `Settings` controls the OLED played-note overlay.
