@@ -9,7 +9,9 @@ HexBoard is a 140-button hexagonal MIDI controller and instrument. It can act as
 - A standalone synth with mono retrigger, mono legato, polyphonic, and arpeggiated playback
 - A visual performance surface with per-key LEDs, animations, scales, and color modes
 
-This manual focuses on playing and configuring HexBoard.
+This manual focuses on playing and configuring HexBoard. HexBoard Sync's
+**Manual** tab teaches the same controls as short lessons on a simulated board
+and lists every menu page; see the [HexBoard Sync guide](web-app-guide.md#manual).
 
 ## Basic Hardware Layout
 

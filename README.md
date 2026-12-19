@@ -32,6 +32,8 @@ factory development, sequencer contracts, and proposed designs.
 - `web/`: isolated Vite/React companion app for preset-sync workflows
 - `docs/`: user, developer, protocol, and workflow documentation
 - `scripts/`: factory-image builders and host-side helper tools
+- `manual/`: lessons and reference for HexBoard Sync's Manual tab
+- `tools/manual/`: the firmware simulator that checks the manual and runs it in Sync
 - `Makefile`: local build shortcut for `arduino-cli`
 
 Firmware implementation is grouped by owner under `src/firmware/`. The root

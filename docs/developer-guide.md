@@ -164,7 +164,8 @@ maintains audio timing and quality.
   modulation, voices, arpeggiator, and metronome
 - `storage/`: settings, persistent models, catalogs, factory rescue geometry,
   preset sync, and storage health
-- `menu/`: GEM/OLED pages, overlays, and virtual catalog browsers
+- `menu/`: GEM/OLED pages, overlays, virtual catalog browsers, and the menu
+  position report
 - `sequencer/`: optional sequencer policy, playback, UI, files, and USB Backup
 
 Each `.cpp` includes direct headers and compiles independently. Shared
@@ -708,6 +709,71 @@ identifies the degree assigned the reference MIDI note and frequency, while
 label, scale, and key selection use those explicit degrees without deriving an
 A/C offset from cycle length. Version 1 bundle import and tuning objects without
 `ReferenceDegree` use the former mapping only as a compatibility conversion.
+
+## Interactive Manual
+
+HexBoard Sync's Manual tab shows lessons and a reference written beside the
+firmware and checked against it. Nothing in it is a screenshot: Sync runs the
+firmware, compiled to WebAssembly, behind a picture of the board.
+
+- `manual/NN-chapter.md` holds the lessons, `manual/reference.md` one entry for
+  each menu page and list, `manual/topics/` further reading, and
+  `manual/figures/` the pictures (`tools/manual/board_figure.py` draws the two
+  of the board).
+- `tools/manual/simulator.cpp` is the simulated board. `build_simulator.py`
+  compiles every firmware source unchanged against `tools/manual/host`, a small
+  Arduino and Pico SDK stand-in, leaving out only `Runtime.cpp` (included whole
+  by the simulator), the LED and display transports and the fault recorder.
+  Time, the OLED, the LED strip, the key matrix, the encoder, storage (the
+  factory library, in memory) and the audio core, which renders nothing, are
+  simulated; the menu, lists, settings, tuning, layout and LED rendering are the
+  firmware's. A firmware change that needs something the stand-ins lack fails
+  this build.
+- `menu/MenuWhere.cpp` reports where the menu is in the words on its screen:
+  page or list title, highlighted row, its value, and whether a value is being
+  edited. The simulator and the `MENU_WHERE_REQ` reply
+  ([preset sync](preset-sync-sysex.md#menu-position)) send the same bytes, which
+  is how a lesson follows either.
+
+`make manual` builds the simulator natively and then:
+
+1. crawls every page and list by turning and pressing the knob, including the
+   rows that only show in some modes (`SEEDS` in `build_manual.py`);
+2. fails if the reference lacks a page or row the crawl found, or names one it
+   did not;
+3. plays every lesson step's demonstration and fails if the menu does not end
+   where the step's `until:` says, or does not move at all;
+4. compares Sync's exported copy (`web/src/manual/classic/generated`) with this
+   firmware: the text, and the screen, lights and menu report after every page
+   path and lesson step.
+
+`make manual-export` also rebuilds the WebAssembly simulator (Emscripten) and
+rewrites Sync's copy; commit it with the change. Sync's own tests then take
+every lesson on that copy. A menu or library change that alters what the
+manual shows therefore needs the manual's text brought up to date and a new
+export; one that does not needs neither.
+
+A lesson is `## Title {#id}`, prose, an optional `start:` script with a
+`begin:` sentence for a player on a real board, and steps:
+
+```text
+step: Turn to Brightness.
+show: cw 1
+until: page="Lights & Colors" label=Brightness editing=no
+hint: Shown while the step is current.
+then: Shown once it is done.
+```
+
+Scripts are `cw N`, `ccw N`, `click`, `hold`, `wait MS` and `key N MS`,
+separated by semicolons. `until:` terms are `page`, `label`, `value`, `row` and
+the flags `editing`, `list`, `back`, `asleep` and `busy`; a term written
+`~value=Dim` names the factory library or a factory setting and is ignored when
+coaching on a board, which has its own. Every step must change the menu report,
+or it could not be followed there.
+
+The HexBoard Advanced's manual is exported from its own firmware repository
+into `web/src/manual/generated`; both are shown by one view
+(`web/src/manual/ManualView.tsx`) through a kit per model.
 
 ## Build Dependencies
 

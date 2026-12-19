@@ -118,3 +118,31 @@
   .manualText { order: 2; }
   .manualBoardTop { flex-direction: column; }
 }
+
+/* Which HexBoard's manual. */
+.manualBoards { margin-bottom: 6px; }
+
+/* The HexBoard: screen top left, knob below it, command buttons below that, keys beside. */
+.manualWorkspace[data-kit="hexboard"] { grid-template-columns: var(--sidebar-width) minmax(420px, 640px) minmax(300px, 1fr); }
+.manualClassicBody { display: flex; gap: 14px; align-items: flex-start; justify-content: center; }
+.manualClassicPanel { display: flex; flex-direction: column; align-items: center; gap: 10px; flex: none; }
+.manualClassic .manualScreen canvas { width: 192px; height: 192px; }
+.manualKnobBox { width: 84px; height: 84px; touch-action: none; }
+.manualClassicKeys { display: block; touch-action: none; }
+.manualCommandBox { width: 44px; }
+.manualKeyBox { flex: 1; min-width: 0; max-width: 430px; }
+.manualClassicKeys polygon { fill: #000; stroke: #2b3036; stroke-width: 2; cursor: pointer; }
+.manualClassicKeys polygon[data-held="true"] { stroke: rgba(255,255,255,0.85); }
+.manualKnobWell { fill: #0d0f12; stroke: #22272e; stroke-width: 2; cursor: grab; }
+.manualKnobWell:active { cursor: grabbing; }
+.manualKnob { pointer-events: none; }
+.manualKnob circle { fill: #4a535e; stroke: #7a8794; stroke-width: 2; }
+.manualKnob[data-pressed="true"] circle { fill: #2e6c60; }
+.manualKnob .manualKnobMark { fill: #cfd8e1; stroke: none; }
+.manualClassic .manualStickHint { margin-top: 10px; }
+@media (max-width: 1180px) {
+  .manualWorkspace[data-kit="hexboard"] { grid-template-columns: var(--sidebar-width) 1fr; }
+}
+@media (max-width: 760px) {
+  .manualWorkspace[data-kit="hexboard"] { grid-template-columns: 1fr; }
+}

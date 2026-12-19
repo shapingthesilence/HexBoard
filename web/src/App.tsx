@@ -1,7 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import {writeStoredText} from './editor/autosave.ts';
 import { DeviceConnect, useDeviceConnection } from "./views/DeviceConnect.tsx";
-import { hasAdvancedDevice } from "./midi/boardContext.ts";
+import { boardForHello, hasAdvancedDevice } from "./midi/boardContext.ts";
 import { MockMidiTransport } from "./midi/mockTransport.ts";
 import type { MidiTransport } from "./midi/types.ts";
 import type { HelloResponsePayload } from "./protocol/index.ts";
@@ -97,7 +97,7 @@ export function App() {
       case "synth":
         return <SynthContext transport={transport} hello={deviceHello} />;
       case "manual":
-        return <ManualView transport={transport} boardConnected={advancedConnected} />;
+        return <ManualView transport={transport} connectedBoard={!deviceHello || transport instanceof MockMidiTransport ? null : boardForHello(deviceHello).id} />;
     }
   }, [location, deviceHello, transport, navigate, connection, advancedConnected]);
   return (

@@ -7,6 +7,7 @@ Choose a guide by what you need to do.
 | Guide | Use it for |
 | --- | --- |
 | [User manual](user-manual.md) | Hardware, playing, menus, defaults, saving, updates, and recovery |
+| Manual tab in HexBoard Sync | The same ground as lessons to follow on a simulated or connected board, and a reference of every menu page; its text is [`manual/`](../manual) |
 | [HexBoard Sync guide](web-app-guide.md) | Browser connection, editing, previews, libraries, and backups |
 | [MPE setup](mpe-microtonal-setup.md) | Matching external MIDI receivers, bend ranges, and channels |
 | [Sequencer manuals](sequencer/README.txt) | Optional sequencer controls, playback, files, and USB Backup |
@@ -26,6 +27,7 @@ Describe screen details only when needed to find a control or understand its use
 | [Classic sampler](compact-sampler.md) | Sample conversion, capacity, engine ownership, and verification |
 | [Delegated control](delegated-control.md) | Host takeover protocol and runtime gates |
 | [Preset sync](preset-sync-sysex.md) | Implemented transfer protocol, capabilities, and object schemas |
+| [Interactive manual](developer-guide.md#interactive-manual) | Lesson and reference format, the firmware simulator, and the manual check and export |
 | [Course repertoire](course-repertoire.md) | Melody sources, rights references, and teaching adaptations |
 | [Curriculum](curriculum.md) | Current course inventory, planned pathway, teaching standards, and content acceptance |
 | [Course files](course-format.md) | Portable user courses, fingering rules, timing, and authoring ownership |

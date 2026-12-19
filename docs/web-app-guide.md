@@ -1,5 +1,32 @@
 # HexBoard Sync User Guide
 
+## Manual
+
+The **Manual** tab teaches the board's own controls. It needs no connection:
+the picture of the HexBoard in the middle runs the board's real menu, so its
+screen and lights show what yours would.
+
+- **Lessons** are short and in order. Read the text, then do each numbered step
+  on the picture: turn the knob by dragging round it, scrolling over it or with
+  the arrow keys, and press it by clicking it or with Space. A step is ticked
+  when the menu reaches what it asks for. **Show me** plays the current step
+  for you, and **Start over** resets the lesson.
+- **Reference** lists every menu page and list. Each entry describes its rows
+  and says how to reach it; **Show me** walks the picture there.
+- Some lessons and pages offer further reading, such as how Dynamic JI works,
+  behind a button marked **i**.
+
+With a HexBoard connected, tick **Follow along on my HexBoard** to take a
+lesson on the board itself. Sync then reads where the board's menu is, ticks
+each step as you do it there, and keeps the picture one step ahead as a guide.
+The picture shows example sounds and settings in place of yours. Lessons change
+real settings on the board, such as brightness or the layout; each says what it
+changes. A board whose firmware is too old to report its menu says so; update
+it to follow along.
+
+The buttons above the lesson list choose which HexBoard the Manual is for. A
+connected board selects its own.
+
 ## HexBoard Advanced main-USB workflow
 
 Advanced features appear only while an Advanced main board is connected. Choose

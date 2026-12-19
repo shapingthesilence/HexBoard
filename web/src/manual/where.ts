@@ -2,6 +2,7 @@
 // and as the Manual's simulator reports it: the same bytes from the same
 // firmware code (src/app/menu_where.h in the Advanced firmware).
 import { menuPages, quickSectors } from "./generated/menu.ts";
+import type { Condition } from "./kit.ts";
 
 export interface MenuWhere {
   page: string;      // The firmware's menu page name, such as "Synth" or "SoundEdit".
@@ -45,7 +46,7 @@ export function decodeWhere(bytes: ArrayLike<number>): MenuWhere {
     editor: page === "SoundEdit" && flags & WhereFlag["editor-open"] ? editor : "" };
 }
 
-export type Condition = Record<string, string>;
+export type { Condition } from "./kit.ts";
 const yes = (value: string) => value === "yes" || value === "true" || value === "on";
 
 // The lesson check's rule (tools/manual/build_manual.py, matches()), on either report.

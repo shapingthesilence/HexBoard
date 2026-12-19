@@ -1,0 +1,2555 @@
+{
+ "format": 1,
+ "firmware": "2.0",
+ "flags": {
+  "editing": 1,
+  "list": 2,
+  "back": 4,
+  "asleep": 8,
+  "busy": 16
+ },
+ "chapters": [
+  {
+   "id": "first-steps",
+   "title": "First steps",
+   "summary": "Play, and find your way around the menu with the knob.",
+   "lessons": [
+    {
+     "id": "meet",
+     "title": "Meet your HexBoard",
+     "start": "",
+     "begin": "",
+     "more": "",
+     "text": "The HexBoard has four things you use all the time:\n\n- **The keys.** 133 hexagonal keys, each lit in its own colour. What a key plays depends on the tuning, layout and scale you choose.\n- **The screen** at the top left, which shows the menu.\n- **The knob**, just below the screen. Turn it to move through the menu and press it to choose.\n- **The command buttons**: seven hexagonal buttons in a column at the lower left. They set how hard notes play and bend or modulate them; they play no notes themselves.\n\n![The board from above: the screen, the knob below it, the seven command buttons and the keys](board.svg)\n\nWhen the board starts, its lights run a rainbow and the screen then shows the **main menu**. Just play: every key sounds on the built-in synth and is sent as MIDI.",
+     "steps": []
+    },
+    {
+     "id": "move",
+     "title": "Move through the menu",
+     "start": "",
+     "begin": "",
+     "more": "",
+     "text": "The highlighted row is the one the knob acts on. Turn the knob **clockwise** to move the highlight down and **counterclockwise** to move it up, one row for each click you feel.",
+     "steps": [
+      {
+       "do": "Turn the knob one click clockwise, to Layout.",
+       "show": "cw 1",
+       "until": {
+        "page": "HexBoard",
+        "label": "Layout"
+       },
+       "hint": "Turn slowly: each click you feel is one row.",
+       "then": ""
+      },
+      {
+       "do": "Turn two more clicks, to Sound.",
+       "show": "cw 2",
+       "until": {
+        "page": "HexBoard",
+        "label": "Sound"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn counterclockwise, back up to Tuning.",
+       "show": "ccw 3",
+       "until": {
+        "page": "HexBoard",
+        "label": "Tuning"
+       },
+       "hint": "",
+       "then": "Past the last row the highlight comes round to the first, and past the first to the last."
+      }
+     ]
+    },
+    {
+     "id": "pages",
+     "title": "Open a page and come back",
+     "start": "",
+     "begin": "",
+     "more": "",
+     "text": "A row with an arrow at its right edge opens another page. Press the knob to open it. Every page below the main menu starts with a **Back** row, a small arrow pointing left at the top: highlight it and press to return.",
+     "steps": [
+      {
+       "do": "Turn to Lights & Colors.",
+       "show": "cw 5",
+       "until": {
+        "page": "HexBoard",
+        "label": "Lights & Colors"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press the knob to open it.",
+       "show": "click",
+       "until": {
+        "page": "Lights & Colors"
+       },
+       "hint": "Press straight down and let go. The press counts when you let go.",
+       "then": ""
+      },
+      {
+       "do": "Turn counterclockwise once, up to the Back arrow.",
+       "show": "ccw 1",
+       "until": {
+        "page": "Lights & Colors",
+        "back": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press to go back to the main menu.",
+       "show": "click",
+       "until": {
+        "page": "HexBoard"
+       },
+       "hint": "",
+       "then": ""
+      }
+     ]
+    },
+    {
+     "id": "values",
+     "title": "Change a value",
+     "start": "cw 5; click",
+     "begin": "Open Lights & Colors from the main menu.",
+     "more": "",
+     "text": "A row with a value on the right changes in place. Press the knob to start editing: the highlight shrinks to the value. Turn to try other values, which take effect as you turn so you can see or hear them, and press again to keep the one showing.",
+     "steps": [
+      {
+       "do": "Turn to Brightness.",
+       "show": "cw 1",
+       "until": {
+        "page": "Lights & Colors",
+        "label": "Brightness",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press to edit it.",
+       "show": "click",
+       "until": {
+        "label": "Brightness",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn one click either way and watch the keys.",
+       "show": "cw 1",
+       "until": {
+        "label": "Brightness",
+        "editing": "yes"
+       },
+       "hint": "At the end of the list of values the knob only goes the other way.",
+       "then": ""
+      },
+      {
+       "do": "Set it where you like it, then press to keep it.",
+       "show": "ccw 1; click",
+       "until": {
+        "label": "Brightness",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": "With Auto-Save on, the board saves about ten seconds after your last change, once you have stopped playing for a moment."
+      }
+     ]
+    },
+    {
+     "id": "switches",
+     "title": "Switch something on and off",
+     "start": "cw 9; click",
+     "begin": "Open Settings from the main menu (its last row).",
+     "more": "",
+     "text": "A row with a small box is simply on or off: the box is ticked when it is on. One press flips it, with no editing step.",
+     "steps": [
+      {
+       "do": "Turn counterclockwise four clicks, past Back and round to ColorByKey.",
+       "show": "ccw 4",
+       "until": {
+        "page": "Settings",
+        "label": "ColorByKey"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press to switch it off (or on, if it was off).",
+       "show": "click",
+       "until": {
+        "label": "ColorByKey",
+        "~value": "Off"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press again to switch it back.",
+       "show": "click",
+       "until": {
+        "label": "ColorByKey",
+        "~value": "On"
+       },
+       "hint": "",
+       "then": ""
+      }
+     ]
+    },
+    {
+     "id": "panic",
+     "title": "If a note gets stuck",
+     "start": "",
+     "begin": "",
+     "more": "",
+     "text": "Hold the knob down for about **two seconds**. The HexBoard stops every note it is playing and sending, on the built-in synth and over MIDI. This is the fastest way out of a stuck note or a confused receiving instrument.\n\nNothing else changes: the menu stays where it was, and letting go after a panic stop does not count as a press.",
+     "steps": []
+    },
+    {
+     "id": "sleep",
+     "title": "When the screen goes dark",
+     "start": "",
+     "begin": "",
+     "more": "",
+     "text": "The screen switches itself off about 30 seconds after you last used the knob, to spare the display. The board keeps playing. Turn or press the knob to wake it; that turn or press also does what it normally does, so waking with a turn moves the highlight one row.\n\nPlaying a note while the screen is asleep can bring up a large **Now Playing** display of the notes you are holding. See *Note names on the screen* in Playing controls.",
+     "steps": []
+    }
+   ]
+  },
+  {
+   "id": "tuning-layout-scale",
+   "title": "Tuning, layout and scale",
+   "summary": "Choose the notes the board has, where they sit on the keys, and which of them light up.",
+   "lessons": [
+    {
+     "id": "tuning",
+     "title": "Choose a tuning",
+     "start": "",
+     "begin": "",
+     "more": "",
+     "text": "The **tuning** is the set of pitches the whole board uses: 12 EDO is the ordinary twelve notes to the octave, and the list goes on through other equal divisions and tunings you save from HexBoard Sync.\n\nIn the list, rest the highlight on a tuning for a moment and the board plays it straight away, so you can try it on the keys before you decide. A hollow diamond marks the one you are trying; a solid diamond stays on the one that is chosen. Press to choose the highlighted tuning. Going back without pressing keeps the tuning you had.\n\nChoosing a tuning also loads its first layout and scale, and its own key, so the board is playable at once.",
+     "steps": [
+      {
+       "do": "Press the knob on Tuning to open the list.",
+       "show": "click",
+       "until": {
+        "page": "Tuning",
+        "list": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn three clicks down and rest there. Play a few keys: this tuning is only being tried.",
+       "show": "cw 3",
+       "until": {
+        "page": "Tuning",
+        "list": "yes",
+        "~label": "19 EDO"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn back up to the Back arrow at the top and press, leaving the tuning unchanged.",
+       "show": "ccw 5; click",
+       "until": {
+        "page": "HexBoard",
+        "label": "Tuning"
+       },
+       "hint": "",
+       "then": "The tuning you had is playing again."
+      }
+     ]
+    },
+    {
+     "id": "intonation",
+     "title": "Tune chords purely: Intonation",
+     "start": "click",
+     "begin": "Open Tuning from the main menu.",
+     "more": "dynamic-ji",
+     "text": "The first row of the Tuning list, **Intonation**, opens settings that apply to every tuning. **Dynamic JI** retunes each new note slightly so that it forms a pure interval with the note you have held longest. Chords ring smoother, and single notes are untouched.",
+     "steps": [
+      {
+       "do": "Turn up one click to Intonation.",
+       "show": "ccw 1",
+       "until": {
+        "page": "Tuning",
+        "label": "Intonation"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press to open it.",
+       "show": "click",
+       "until": {
+        "page": "Intonation"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press on Dynamic JI to switch it on, then hold one key and add others.",
+       "show": "click",
+       "until": {
+        "label": "Dynamic JI",
+        "~value": "On"
+       },
+       "hint": "",
+       "then": "A JI Table row appears: the largest prime the pure intervals may use."
+      },
+      {
+       "do": "Press again to switch it off.",
+       "show": "click",
+       "until": {
+        "label": "Dynamic JI",
+        "~value": "Off"
+       },
+       "hint": "",
+       "then": ""
+      }
+     ]
+    },
+    {
+     "id": "layout",
+     "title": "Choose a layout",
+     "start": "",
+     "begin": "",
+     "more": "",
+     "text": "The **layout** decides which pitch each key plays: how far the pitch moves as you go across a row and up to the next. The Layout list shows the layouts that belong to the chosen tuning. It works like the Tuning list: rest on a row to try it, and watch the key colours move.",
+     "steps": [
+      {
+       "do": "Turn one click down to Layout.",
+       "show": "cw 1",
+       "until": {
+        "page": "HexBoard",
+        "label": "Layout"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press to open the list.",
+       "show": "click",
+       "until": {
+        "page": "Layout",
+        "list": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn one click down and rest: the keys show the next layout.",
+       "show": "cw 1",
+       "until": {
+        "page": "Layout",
+        "list": "yes",
+        "~label": "Harmonic Table"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press to choose it.",
+       "show": "click",
+       "until": {
+        "page": "HexBoard",
+        "label": "Layout",
+        "~value": "Harmonic Table"
+       },
+       "hint": "",
+       "then": "Open the list again whenever you want your usual layout back."
+      }
+     ]
+    },
+    {
+     "id": "orientation",
+     "title": "Turn the layout or the board",
+     "start": "cw 1; click",
+     "begin": "Open Layout from the main menu.",
+     "more": "",
+     "text": "The first row of the Layout list, **Orientation**, turns and mirrors the layout you are playing. **Layout Rot** turns the musical directions in steps of 60 degrees. **Device Rot** turns the screen and the grid in quarter turns, for holding the board sideways; every key keeps its pitch. The two **Flip** rows mirror the layout.\n\nIn this list a value is edited like any other: press, turn, press.",
+     "steps": [
+      {
+       "do": "Turn up one click to Orientation.",
+       "show": "ccw 1",
+       "until": {
+        "page": "Layout",
+        "label": "Orientation"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press to open it.",
+       "show": "click",
+       "until": {
+        "page": "Orientation"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press on Layout Rot to edit it.",
+       "show": "click",
+       "until": {
+        "label": "Layout Rot",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn one click: the colours turn with the layout.",
+       "show": "cw 1",
+       "until": {
+        "label": "Layout Rot",
+        "editing": "yes",
+        "~value": "300 Deg"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn back to 0 Deg and press to finish.",
+       "show": "ccw 1; click",
+       "until": {
+        "label": "Layout Rot",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": "Choosing a layout or tuning loads it as it was made, without these adjustments."
+      }
+     ]
+    },
+    {
+     "id": "scale",
+     "title": "Choose a scale",
+     "start": "",
+     "begin": "",
+     "more": "",
+     "text": "A **scale** picks out some of the tuning's notes. Keys in the scale are lit fully and the others are dimmed; every key still plays unless you lock the scale (next lesson).",
+     "steps": [
+      {
+       "do": "Turn two clicks down to Scale.",
+       "show": "cw 2",
+       "until": {
+        "page": "HexBoard",
+        "label": "Scale"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press to open the list.",
+       "show": "click",
+       "until": {
+        "page": "Scales",
+        "list": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn down to Major and rest: the keys outside the scale dim.",
+       "show": "cw 3",
+       "until": {
+        "page": "Scales",
+        "list": "yes",
+        "~label": "Major"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press to choose it.",
+       "show": "click",
+       "until": {
+        "page": "HexBoard",
+        "label": "Scale",
+        "~value": "Major"
+       },
+       "hint": "",
+       "then": "All Notes, the first scale in the list, lights every key again."
+      }
+     ]
+    },
+    {
+     "id": "scale-lock",
+     "title": "Key and Scale Lock",
+     "start": "cw 2; click",
+     "begin": "Open Scale from the main menu.",
+     "more": "",
+     "text": "Two rows sit above the scales. **Key** moves the scale to another starting note, without retuning anything. **Scale Lock** silences the keys outside the scale, so you cannot play a wrong note.",
+     "steps": [
+      {
+       "do": "Press on Key to edit it.",
+       "show": "click",
+       "until": {
+        "page": "Scales",
+        "label": "Key",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn to another key and watch the lit keys move.",
+       "show": "cw 1",
+       "until": {
+        "label": "Key",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn back and press to finish.",
+       "show": "ccw 1; click",
+       "until": {
+        "label": "Key",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn one click down to Scale Lock and press to switch it on.",
+       "show": "cw 1; click",
+       "until": {
+        "label": "Scale Lock",
+        "~value": "On"
+       },
+       "hint": "With All Notes chosen there is nothing to lock out. Choose a scale first to hear the difference.",
+       "then": ""
+      },
+      {
+       "do": "Press again to switch it off.",
+       "show": "click",
+       "until": {
+        "label": "Scale Lock",
+        "~value": "Off"
+       },
+       "hint": "",
+       "then": ""
+      }
+     ]
+    },
+    {
+     "id": "transpose",
+     "title": "Transpose",
+     "start": "",
+     "begin": "",
+     "more": "",
+     "text": "**Transpose** shifts every key up or down by steps of the tuning, without moving the layout. The colours and the scale move with the notes.",
+     "steps": [
+      {
+       "do": "Turn down to Transpose.",
+       "show": "cw 6",
+       "until": {
+        "page": "HexBoard",
+        "label": "Transpose"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press to edit it.",
+       "show": "click",
+       "until": {
+        "label": "Transpose",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn one click: every key now plays one step away.",
+       "show": "cw 1",
+       "until": {
+        "label": "Transpose",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn back to +/-0 and press to finish.",
+       "show": "ccw 1; click",
+       "until": {
+        "label": "Transpose",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "sounds",
+   "title": "Sounds",
+   "summary": "Choose, try and save the sounds of the built-in synth.",
+   "lessons": [
+    {
+     "id": "choose-sound",
+     "title": "Choose a sound",
+     "start": "",
+     "begin": "",
+     "more": "",
+     "text": "A **sound** is a saved setup of the built-in synth. The main menu's **Sound** row shows the one loaded and opens the **Sounds** list, where sounds are kept in folders. The supplied ones are in Basses, Leads, Pads and Plucks.\n\nRest the highlight on a sound and it plays from the keys at once, marked with headphones, without being chosen. A diamond stays on the loaded sound. Press to load the highlighted one. Trying a sound never saves anything.",
+     "steps": [
+      {
+       "do": "Turn down to Sound.",
+       "show": "cw 3",
+       "until": {
+        "page": "HexBoard",
+        "label": "Sound"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press to open the Sounds list.",
+       "show": "click",
+       "until": {
+        "page": "Sounds",
+        "list": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn down to the Leads folder.",
+       "show": "cw 3",
+       "until": {
+        "page": "Sounds",
+        "list": "yes",
+        "~label": "Leads"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press to open the folder.",
+       "show": "click",
+       "until": {
+        "page": "Sounds",
+        "list": "yes",
+        "~label": "Blank"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn down two clicks, rest, and play: you are trying this sound.",
+       "show": "cw 2",
+       "until": {
+        "page": "Sounds",
+        "list": "yes",
+        "~label": "Bleep Bloop"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press to load it.",
+       "show": "click",
+       "until": {
+        "page": "HexBoard",
+        "label": "Sound"
+       },
+       "hint": "",
+       "then": "A star before the name, as in Sound:*Bleep Bloop, means the sound has been changed since it was loaded or saved."
+      }
+     ]
+    },
+    {
+     "id": "favorites",
+     "title": "Favorites and Blank",
+     "start": "cw 3; click",
+     "begin": "Open Sound from the main menu.",
+     "more": "",
+     "text": "Two rows come before the folders. **Favorites** lists the sounds you have marked as favourites in HexBoard Sync, from every folder. **Blank** loads a plain starting sound to build your own from.",
+     "steps": [
+      {
+       "do": "Press on Favorites to open it.",
+       "show": "click",
+       "until": {
+        "page": "Favorites",
+        "list": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn up to the Back arrow and press to return to the folders.",
+       "show": "ccw 1; click",
+       "until": {
+        "page": "Sounds",
+        "list": "yes"
+       },
+       "hint": "",
+       "then": ""
+      }
+     ]
+    },
+    {
+     "id": "save-sound",
+     "title": "Save a sound",
+     "start": "cw 7; click",
+     "begin": "Open Synth from the main menu.",
+     "more": "",
+     "text": "When you have shaped a sound you like (next chapter), keep it with **Save Sound**, the last row of the Synth page. The list that opens shows the same folders. **New Sound** saves a new sound in the folder you are looking at. Pressing on an existing sound replaces that sound with the one you are playing.",
+     "steps": [
+      {
+       "do": "Turn counterclockwise two clicks, past Back and round to Save Sound.",
+       "show": "ccw 2",
+       "until": {
+        "page": "Synth",
+        "label": "Save Sound"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press to open the list.",
+       "show": "click",
+       "until": {
+        "page": "Save Sound",
+        "list": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn up to the Back arrow and press, saving nothing.",
+       "show": "ccw 1; click",
+       "until": {
+        "page": "Synth"
+       },
+       "hint": "",
+       "then": "Rename, move and delete sounds from HexBoard Sync's Synth Editor."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "synth",
+   "title": "Shaping the sound",
+   "summary": "The built-in synth: how notes play, the wavetable, envelopes and movement.",
+   "lessons": [
+    {
+     "id": "synth-mode",
+     "title": "How notes play: Synth Mode",
+     "start": "cw 7; click",
+     "begin": "Open Synth from the main menu.",
+     "more": "",
+     "text": "**Synth Mode** decides what the built-in synth does with the keys you hold:\n\n- **Poly** plays chords, up to eight notes at once.\n- **MonoRtg** plays one note at a time and starts each one afresh.\n- **MonoLeg** plays one note at a time and slides between held notes.\n- **MonoArp** and **PolyArp** step through the held notes in rhythm.\n- **Off** silences the built-in synth. MIDI still goes out.",
+     "steps": [
+      {
+       "do": "Turn one click down to Synth Mode.",
+       "show": "cw 1",
+       "until": {
+        "page": "Synth",
+        "label": "Synth Mode"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press to edit it.",
+       "show": "click",
+       "until": {
+        "label": "Synth Mode",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn to another mode and play a few notes.",
+       "show": "ccw 3",
+       "until": {
+        "label": "Synth Mode",
+        "editing": "yes",
+        "~value": "MonoLeg"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press to keep it.",
+       "show": "click",
+       "until": {
+        "page": "Synth",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": "The page is drawn again with the rows for that mode, and the highlight returns to the top. A mono mode adds Porta below Volume: the time a slide between notes takes."
+      }
+     ]
+    },
+    {
+     "id": "wavetable",
+     "title": "Choose a wavetable",
+     "start": "cw 7; click",
+     "begin": "Open Synth from the main menu.",
+     "more": "",
+     "text": "A wavetable sound starts from a **wavetable**: sixteen wave shapes in a row. The **WT** row shows the one in use and opens the list of wavetables on the board. **WT Pos** then picks which of the sixteen shapes the sound starts on.",
+     "steps": [
+      {
+       "do": "Turn down to WT.",
+       "show": "cw 3",
+       "until": {
+        "page": "Synth",
+        "label": "WT"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press to open the wavetable list.",
+       "show": "click",
+       "until": {
+        "page": "Wavetables",
+        "list": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn to another wavetable and press to load it.",
+       "show": "cw 1; click",
+       "until": {
+        "page": "Synth",
+        "label": "WT"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn one click down to WT Pos and press to edit it.",
+       "show": "cw 1; click",
+       "until": {
+        "label": "WT Pos",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn through the shapes while you play, then press to keep one.",
+       "show": "cw 2; click",
+       "until": {
+        "label": "WT Pos",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": ""
+      }
+     ]
+    },
+    {
+     "id": "amp-env",
+     "title": "Loudness over time: Amp Env",
+     "start": "cw 7; click",
+     "begin": "Open Synth from the main menu.",
+     "more": "",
+     "text": "The **Amp Env** page shapes each note's loudness. **Attack** is how fast it fades in, **Hold** how long it stays at full level, **Decay** how fast it then falls to the **Sustain** level, which lasts while you hold the key, and **Release** how long it takes to fade once you let go.",
+     "steps": [
+      {
+       "do": "Turn down to Amp Env.",
+       "show": "cw 6",
+       "until": {
+        "page": "Synth",
+        "label": "Amp Env"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press to open it.",
+       "show": "click",
+       "until": {
+        "page": "Amp Env"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press on Attack to edit it.",
+       "show": "click",
+       "until": {
+        "label": "Attack",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn to a longer time and play: notes now fade in.",
+       "show": "cw 1",
+       "until": {
+        "label": "Attack",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press to keep it.",
+       "show": "click",
+       "until": {
+        "label": "Attack",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": "Too clicky? Raise Attack one step. Notes smearing together? Lower Release."
+      }
+     ]
+    },
+    {
+     "id": "motion",
+     "title": "Movement: LFO and FX envelopes",
+     "start": "cw 7; click",
+     "begin": "Open Synth from the main menu.",
+     "more": "",
+     "text": "Three sources can move the sound without your hands. The **LFO** swings back and forth at a steady speed. **FX Env 1** and **FX Env 2** are extra envelopes that play once per note. Each has a **Target** (vibrato, pitch, wavetable position or one of three phase warps) and an **Amount**, which can be negative to push the other way. Sources aimed at the same target add together.",
+     "steps": [
+      {
+       "do": "Turn down to LFO.",
+       "show": "cw 9",
+       "until": {
+        "page": "Synth",
+        "label": "LFO"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press to open it.",
+       "show": "click",
+       "until": {
+        "page": "LFO"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press on Target to edit it.",
+       "show": "click",
+       "until": {
+        "label": "Target",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn to another target, hold a note and listen, then press to keep it.",
+       "show": "cw 1; click",
+       "until": {
+        "label": "Target",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": "Off disconnects a source without losing its other settings."
+      }
+     ]
+    },
+    {
+     "id": "arp",
+     "title": "The arpeggiator",
+     "start": "cw 7; click",
+     "begin": "Open Synth from the main menu.",
+     "more": "",
+     "text": "In **MonoArp** and **PolyArp** the synth steps through the notes you hold, in time with **Tempo**. Three rows appear for it: **Arp Speed** (the note value of each step), **Arp Dir** (the order) and **Arp Length %** (how much of each step the note sounds).",
+     "steps": [
+      {
+       "do": "Turn to Synth Mode and press to edit it.",
+       "show": "cw 1; click",
+       "until": {
+        "label": "Synth Mode",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn to MonoArp and press to keep it.",
+       "show": "ccw 2; click",
+       "until": {
+        "page": "Synth",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn down to Arp Speed, hold a chord and listen.",
+       "show": "cw 3",
+       "until": {
+        "page": "Synth",
+        "label": "Arp Speed"
+       },
+       "hint": "",
+       "then": "The metronome (Metronome, further down this page) shares the same Tempo."
+      }
+     ]
+    },
+    {
+     "id": "tempo",
+     "title": "Tempo and the metronome",
+     "start": "cw 7; click",
+     "begin": "Open Synth from the main menu.",
+     "more": "",
+     "text": "**Tempo** is in beats per minute. **Metronome** can **Beep** through the synth, pulse the key lights (**Bright**) or flash the command buttons (**Side Btns**). **Time Sig** sets which beat is accented.",
+     "steps": [
+      {
+       "do": "Turn down to Metronome.",
+       "show": "cw 14",
+       "until": {
+        "page": "Synth",
+        "label": "Metronome"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press to edit it, and turn one click to Beep.",
+       "show": "click; cw 1",
+       "until": {
+        "label": "Metronome",
+        "editing": "yes",
+        "~value": "Beep"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn back to Off and press to finish.",
+       "show": "ccw 1; click",
+       "until": {
+        "label": "Metronome",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": ""
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "id": "lights",
+   "title": "Lights and colours",
+   "summary": "What the key colours mean, how bright they are and how they move.",
+   "lessons": [
+    {
+     "id": "color-mode",
+     "title": "What the colours show: Color Mode",
+     "start": "cw 5; click",
+     "begin": "Open Lights & Colors from the main menu.",
+     "more": "",
+     "text": "**Color Mode** decides what a key's colour tells you. **Rainbow** gives every note of the tuning its own hue. **Fifths** colours notes by their place in the chain of fifths, so notes a fifth apart are neighbours in colour. **Piano** and **Alt Piano** set naturals and accidentals apart like a piano's white and black keys. **Diatonic** shows the seven natural notes in white, sharps in warm colours and flats in cool ones. **Alt** colours each note by the interval it makes with the key note. **Custom** shows a colour scheme made in HexBoard Sync.",
+     "steps": [
+      {
+       "do": "Press on Color Mode to edit it.",
+       "show": "click",
+       "until": {
+        "page": "Lights & Colors",
+        "label": "Color Mode",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn through the modes and watch the keys.",
+       "show": "cw 1",
+       "until": {
+        "label": "Color Mode",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Go back to the one you want and press to keep it.",
+       "show": "ccw 1; click",
+       "until": {
+        "label": "Color Mode",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": ""
+      }
+     ]
+    },
+    {
+     "id": "brightness",
+     "title": "Brightness and power",
+     "start": "cw 5; click",
+     "begin": "Open Lights & Colors from the main menu.",
+     "more": "",
+     "text": "**Brightness** sets the level of every light. **LED Limit** caps the current the lights may draw: when a bright setting would take more, the board dims all the keys together instead of overloading the USB supply. Leave it at 1.5 A unless your supply is weaker; Off removes the cap and can make the board restart at very bright settings.",
+     "steps": [
+      {
+       "do": "Turn down two clicks to LED Limit.",
+       "show": "cw 2",
+       "until": {
+        "page": "Lights & Colors",
+        "label": "LED Limit"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press to edit it, and turn one click lower.",
+       "show": "click; ccw 1",
+       "until": {
+        "label": "LED Limit",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn back and press to finish.",
+       "show": "cw 1; click",
+       "until": {
+        "label": "LED Limit",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": ""
+      }
+     ]
+    },
+    {
+     "id": "animation",
+     "title": "Lights that follow your playing: Animation",
+     "start": "cw 5; click",
+     "begin": "Open Lights & Colors from the main menu.",
+     "more": "",
+     "text": "**Animation** is what the lights do when you play. **Button** lights the key you press. **By Note** also lights every other key with the same pitch, and **Octave** every key with the same note in any octave. **Star**, **Splash**, **Orbit** and **Beams** send light out from the key. **MIDI In** lights the keys for notes arriving over MIDI.",
+     "steps": [
+      {
+       "do": "Turn down to Animation.",
+       "show": "cw 3",
+       "until": {
+        "page": "Lights & Colors",
+        "label": "Animation"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press to edit it, and turn one click.",
+       "show": "click; cw 1",
+       "until": {
+        "label": "Animation",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Play a key to see it, then press to keep it.",
+       "show": "key 65 400; click",
+       "until": {
+        "label": "Animation",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": ""
+      }
+     ]
+    },
+    {
+     "id": "rest-dim",
+     "title": "Resting and dimmed keys",
+     "start": "",
+     "begin": "",
+     "more": "",
+     "text": "Two more rows set levels relative to Brightness. **Rest Bright** is the level of keys in the scale while you are not touching them. **Dim Bright** is the level of keys outside the scale. Lower Rest Bright to make the keys you press stand out; lower Dim Bright to make the scale stand out.",
+     "steps": []
+    }
+   ]
+  },
+  {
+   "id": "playing-controls",
+   "title": "Playing controls",
+   "summary": "The command buttons, and what the screen shows while you play.",
+   "lessons": [
+    {
+     "id": "command-buttons",
+     "title": "The command buttons",
+     "start": "",
+     "begin": "",
+     "more": "",
+     "text": "The seven buttons at the lower left work in three groups, from the top:\n\n- **Three velocity buttons** set how hard notes play. They work like a wheel: hold the top button and the value climbs toward its highest, hold the bottom one and it falls toward its lowest, hold the middle one and it heads for the middle. Holding two neighbours together aims half way between them. Velocity stays where you leave it.\n- **One toggle button** chooses what the bottom group controls: modulation or pitch bend.\n- **Three wheel buttons** move the modulation or pitch-bend wheel in the same way.\n\n![The seven command buttons: three for velocity, one toggle, three for the wheel](commands.svg)\n\nWhen a wheel moves, the screen shows its name, value and a meter for about three seconds.",
+     "steps": []
+    },
+    {
+     "id": "wheels",
+     "title": "Wheel speed and feel",
+     "start": "cw 9; click",
+     "begin": "Open Settings from the main menu.",
+     "more": "",
+     "text": "In Settings, **Vel Wheel**, **PB Wheel** and the first **Mod Wheel** row set how fast each wheel moves while its button is held, from TooSlow to Instant. **Pitch Bend** and the second **Mod Wheel** row choose what happens when you let go: **Springy** returns to rest and **Sticky** stays where it is.",
+     "steps": [
+      {
+       "do": "Turn counterclockwise six clicks, past Back and round to Pitch Bend.",
+       "show": "ccw 6",
+       "until": {
+        "page": "Settings",
+        "label": "Pitch Bend"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press to edit it, and turn one click to Sticky.",
+       "show": "click; cw 1",
+       "until": {
+        "label": "Pitch Bend",
+        "editing": "yes",
+        "~value": "Sticky"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn back to Springy and press to finish.",
+       "show": "ccw 1; click",
+       "until": {
+        "label": "Pitch Bend",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": ""
+      }
+     ]
+    },
+    {
+     "id": "display-notes",
+     "title": "Note names on the screen",
+     "start": "cw 9; click",
+     "begin": "Open Settings from the main menu.",
+     "more": "",
+     "text": "While you play, the top right corner of the menu shows the note you last pressed. **DisplayNotes** chooses how: **Label** for note names, **Number** for the scale step and octave, **MIDI** for the MIDI note number, or **Off**. If the screen is asleep, playing wakes a larger **Now Playing** display of up to six held notes; in 12 EDO it names the chord.",
+     "steps": [
+      {
+       "do": "Turn counterclockwise three clicks, round to DisplayNotes.",
+       "show": "ccw 3",
+       "until": {
+        "page": "Settings",
+        "label": "DisplayNotes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press to edit it, and turn one click.",
+       "show": "click; cw 1",
+       "until": {
+        "label": "DisplayNotes",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Play a key and look at the corner of the screen, then press to keep it.",
+       "show": "key 65 400; click",
+       "until": {
+        "label": "DisplayNotes",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": ""
+      }
+     ]
+    },
+    {
+     "id": "button-encoder",
+     "title": "Turn the menu without the knob",
+     "start": "",
+     "begin": "",
+     "more": "",
+     "text": "With **Button Encoder** switched on in Settings \u203a Advanced, the command buttons can stand in for turning the knob. Hold the bottom command button and press the top one to move up, or the second from the top to move down, one row for each press.",
+     "steps": []
+    }
+   ]
+  },
+  {
+   "id": "saving-and-setup",
+   "title": "Saving and setup",
+   "summary": "Profiles, MIDI, and looking after the board.",
+   "lessons": [
+    {
+     "id": "profiles",
+     "title": "Auto-Save and profiles",
+     "start": "",
+     "begin": "",
+     "more": "",
+     "text": "A **profile** is the whole setup: tuning, layout, scale, colours, MIDI settings and the sound in use. The board keeps nine. **Boot/Auto-Save** is the one it starts with; **Slot 1** to **Slot 8** are yours.\n\nWith **Auto-Save** on, changes are written to Boot/Auto-Save about ten seconds after the last one, and only once you have stopped playing for a moment, so a save never interrupts a phrase. The screen shows *Saving to flash* and the synth is silent for an instant. Unplugging before that loses the changes.",
+     "steps": [
+      {
+       "do": "Turn down to Profiles.",
+       "show": "cw 8",
+       "until": {
+        "page": "HexBoard",
+        "label": "Profiles"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press to open it.",
+       "show": "click",
+       "until": {
+        "page": "Profiles"
+       },
+       "hint": "",
+       "then": "Load rows come first, then Save rows. Loading a slot replaces the whole setup at once; saving to a slot is immediate."
+      },
+      {
+       "do": "Turn up to the Back arrow and press.",
+       "show": "ccw 1; click",
+       "until": {
+        "page": "HexBoard"
+       },
+       "hint": "",
+       "then": ""
+      }
+     ]
+    },
+    {
+     "id": "midi",
+     "title": "MIDI and MPE",
+     "start": "cw 9; click",
+     "begin": "Open Settings from the main menu.",
+     "more": "",
+     "text": "The HexBoard sends MIDI whenever you play. In 12 EDO it sends ordinary notes on **MIDI Channel**. In other tunings it can use **MPE**, giving each note its own channel and pitch bend so a receiving synth plays the exact pitch. **MPE Mode** on Auto does this only when the tuning needs it.\n\nThe receiving instrument must use the same bend range as **MPE Bend** (48 semitones unless you change it).",
+     "steps": [
+      {
+       "do": "Turn one click down to MPE Mode.",
+       "show": "cw 1",
+       "until": {
+        "page": "Settings",
+        "label": "MPE Mode"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press to edit it, and turn one click to see the other choices.",
+       "show": "click; cw 1",
+       "until": {
+        "label": "MPE Mode",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn back to Auto and press to finish.",
+       "show": "ccw 1; click",
+       "until": {
+        "label": "MPE Mode",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": ""
+      }
+     ]
+    },
+    {
+     "id": "advanced",
+     "title": "Looking after the board: Advanced",
+     "start": "cw 9; click",
+     "begin": "Open Settings from the main menu.",
+     "more": "",
+     "text": "The last row of Settings opens **Advanced**: the firmware version, **Invert Encoder** (if the knob moves the menu the wrong way), **Storage Status**, **Reset Defaults** and **Update Firmware**.\n\nTo update: connect the board to a computer, choose **Update Firmware**, and copy the `.uf2` file to the **RPI-RP2** drive that appears. The board restarts with the new firmware and keeps your sounds, tunings and settings.",
+     "steps": [
+      {
+       "do": "Turn counterclockwise two clicks, round to Advanced.",
+       "show": "ccw 2",
+       "until": {
+        "page": "Settings",
+        "label": "Advanced"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Press to open it.",
+       "show": "click",
+       "until": {
+        "page": "Advanced"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Turn down to Storage Status and press.",
+       "show": "cw 5; click",
+       "until": {
+        "page": "Storage Status"
+       },
+       "hint": "",
+       "then": "Storage OK means everything saved on the board was read back. Otherwise the rows name what could not be read."
+      }
+     ]
+    },
+    {
+     "id": "sync",
+     "title": "With HexBoard Sync",
+     "start": "",
+     "begin": "",
+     "more": "",
+     "text": "Everything on this page of the Manual is HexBoard Sync, the companion to the board. Connect the HexBoard over USB and Sync can:\n\n- make and edit tunings, layouts, scales and colour schemes, and save them to the board's lists (**Tunings & Layouts**);\n- edit sounds with every control on one screen, import wavetables, and mark favourites (**Synth Editor**);\n- teach lessons on the keys themselves (**Learn**).\n\nWhile Sync sends something, the board's screen shows a transfer page and the menu waits until it is done.",
+     "steps": []
+    }
+   ]
+  }
+ ],
+ "reference": [
+  {
+   "keys": [
+    "HexBoard"
+   ],
+   "text": "The main menu: what the board shows when it starts, and where every other page is reached from. Its first four rows show what is chosen and open the list to change it.",
+   "rows": {
+    "Tuning": "The tuning in use. Opens the Tuning list.",
+    "Layout": "The layout in use. Opens the Layout list for the chosen tuning.",
+    "Scale": "The scale in use. Opens the Scales list, which also holds Key and Scale Lock.",
+    "Sound": "The sound loaded in the built-in synth, with a star when it has been changed since it was loaded or saved. Opens the Sounds list.",
+    "Buzzer": "Sends the built-in synth to the buzzer instead of the headphone jack. On a board without a jack, off silences the synth. Kept with the profile, not the sound.",
+    "Lights & Colors": "Opens the page for key colours, brightness and animation.",
+    "Transpose": "Shifts every key up or down by steps of the tuning, without moving the layout.",
+    "Synth": "Opens the built-in synth's settings.",
+    "Profiles": "Opens Auto-Save and the nine saved setups.",
+    "Settings": "Opens MIDI, wheel and display settings, and Advanced."
+   },
+   "more": ""
+  },
+  {
+   "keys": [
+    "List: Tuning"
+   ],
+   "text": "The tunings on the board: the supplied ones in their own order, then yours, which Sync can put in folders. Rest on a row to play that tuning before choosing it (hollow diamond); press to choose it. The solid diamond marks the chosen tuning. Choosing a tuning loads its first layout and scale and its own key.",
+   "rows": {
+    "Intonation": "Shows the just-intonation mode (Fixed, Dyn JI, BPM JI or Dyn+BPM) and opens its settings, which apply to every tuning."
+   },
+   "more": "dynamic-ji"
+  },
+  {
+   "keys": [
+    "List: Intonation"
+   ],
+   "text": "Retuning as you play, for every tuning. These belong to the profile and stay as they are when you choose another tuning. With BPM Sync on, the page also shows **Sound Tempo**, the tempo of the loaded sound, which is changed on the Synth page.",
+   "rows": {
+    "Dynamic JI": "Tunes each new note to a pure interval with the note you have held longest.",
+    "JI Table": "The largest prime the pure intervals may use, from 3Limit to 41Limit. Shown while Dynamic JI is on.",
+    "BPM Sync": "Retunes notes to a grid set by the sound's Tempo and BPM Mult.",
+    "BPM Mult": "Multiplies the tempo used by BPM Sync. Shown while BPM Sync is on."
+   },
+   "more": "dynamic-ji"
+  },
+  {
+   "keys": [
+    "List: Layout"
+   ],
+   "text": "The layouts that belong to the chosen tuning. Rest on a row to try it; press to choose it. Trying a layout keeps the screen the way it is turned; choosing it applies the layout's own rotation.",
+   "rows": {
+    "Orientation": "Shows Normal, Rotated, Flipped or Rot+Flp and opens the rotation and flip settings."
+   },
+   "more": ""
+  },
+  {
+   "keys": [
+    "List: Orientation"
+   ],
+   "text": "Adjustments to the layout you are playing. The profile keeps them; choosing a layout or tuning loads that layout as it was made.",
+   "rows": {
+    "Layout Rot": "Turns the musical directions in steps of 60 degrees.",
+    "Device Rot": "Turns the screen and the grid in quarter turns, for holding the board another way round. Each key keeps its pitch.",
+    "Flip L/R": "Mirrors the layout left to right around the middle key.",
+    "Flip U/D": "Mirrors the layout top to bottom."
+   },
+   "more": ""
+  },
+  {
+   "keys": [
+    "List: Scales"
+   ],
+   "text": "Key and Scale Lock, then the scales that belong to the chosen tuning. Rest on a scale to try it; press to choose it. **All Notes** includes every note.",
+   "rows": {
+    "Key": "The note the scale starts from. Press, turn, and press again. It moves the scale without retuning anything.",
+    "Scale Lock": "Silences the keys outside the scale and switches their lights off."
+   },
+   "more": ""
+  },
+  {
+   "keys": [
+    "List: Sounds"
+   ],
+   "text": "The sounds of the built-in synth, in folders. Rest on a sound to play it (headphones); press to load it. The diamond marks the loaded sound. **Blank** loads a plain starting sound. Opened from the main menu, loading returns there; opened from Synth, it returns to Synth.",
+   "rows": {
+    "Favorites": "The sounds marked as favourites in HexBoard Sync, from every folder."
+   },
+   "more": ""
+  },
+  {
+   "keys": [
+    "List: Favorites"
+   ],
+   "text": "Up to 32 favourite sounds from every folder. Rest to try, press to load. Back returns to the folders.",
+   "rows": {},
+   "more": ""
+  },
+  {
+   "keys": [
+    "List: Save Sound"
+   ],
+   "text": "Where to keep the sound you are playing. **New Sound** saves a new sound in the folder you are looking at; pressing on an existing sound replaces it. A folder holds up to 32 sounds and the board up to 512.",
+   "rows": {},
+   "more": ""
+  },
+  {
+   "keys": [
+    "List: Wavetables"
+   ],
+   "text": "The wavetables on the board. The diamond marks the one in use; press to load the highlighted one. **Basic Shapes** is built in and always present. Import more with HexBoard Sync.",
+   "rows": {},
+   "more": ""
+  },
+  {
+   "keys": [
+    "Lights & Colors"
+   ],
+   "text": "How the keys are lit.",
+   "rows": {
+    "Color Mode": "What a key's colour shows: Rainbow, Diatonic, Alt, Fifths, Piano, Alt Piano, Filament or Custom.",
+    "Brightness": "The level of every light, from Off upward. The lowest levels suit a dark room; some colours become very dark there.",
+    "LED Limit": "The most current the lights may draw. Above it the board dims all keys together. Off removes the cap and can make the board restart at very bright settings.",
+    "Animation": "What the lights do when you play: Off, Button, Octave, By Note, Star, Splash, Orbit, Beams, their reversed forms, or MIDI In.",
+    "Rest Bright": "The level of keys in the scale while they are not being played.",
+    "Dim Bright": "The level of keys outside the scale."
+   },
+   "more": ""
+  },
+  {
+   "keys": [
+    "Synth"
+   ],
+   "text": "The built-in synth. Rows come and go with Synth Mode, and a sampler sound replaces the wavetable rows with the name of its samples.",
+   "rows": {
+    "Buzzer": "The same switch as on the main menu: the buzzer instead of the headphone jack.",
+    "Synth Mode": "Off, MonoRtg (one note, restarted each time), MonoLeg (one note, sliding), MonoArp and PolyArp (arpeggios) or Poly (chords, up to eight notes).",
+    "Volume": "The loudest the output may be, 25% to 100%. The jack and the buzzer each remember their own.",
+    "Arp Speed": "The note value of each arpeggio step. Shown in the two arp modes.",
+    "Arp Dir": "The order of the arpeggio: Up, Down, UpDown, DownUp, Played, RevPlay or Random. Shown in the two arp modes.",
+    "Arp Length %": "How much of each step the note sounds; 100 holds to the next step. Shown in the two arp modes.",
+    "Porta": "The time a slide between notes takes, 0 ms to 4 s. Shown in the two mono modes.",
+    "WT": "The wavetable in use. Opens the Wavetables list.",
+    "WT Pos": "Which of the wavetable's sixteen shapes the sound starts on.",
+    "Drive": "Saturation after the voices are mixed: Off, Warm, Edge or Dirty.",
+    "Amp Env": "Opens the loudness envelope.",
+    "FX Env 1": "Opens the first modulation envelope.",
+    "FX Env 2": "Opens the second modulation envelope.",
+    "LFO": "Opens the repeating modulation source.",
+    "Wheel FX": "What the modulation wheel does to the built-in synth: vibrato, pitch, wavetable position, a phase warp, or one stage of the loudness envelope.",
+    "Wheel Amt": "How strongly the wheel does it, -100% to +100%.",
+    "Vib Speed": "The speed of vibrato, 1 Hz to 12 Hz, or Noise for an uneven vibrato.",
+    "Tempo": "Beats per minute, for the arpeggiator and the metronome.",
+    "Metronome": "Off, Beep (through the synth), Bright (pulsing the key lights) or Side Btns (flashing the command buttons).",
+    "Time Sig": "The metronome's beats per bar; the first is accented.",
+    "Sound": "The loaded sound. Opens the Sounds list and returns here.",
+    "Save Sound": "Opens the list for saving the sound you are playing."
+   },
+   "more": ""
+  },
+  {
+   "keys": [
+    "Amp Env"
+   ],
+   "text": "The loudness of each note over time. Times run from 0 ms to 4 s. With a sampler sound every row starts at **Smpl**, the samples' own envelope.",
+   "rows": {
+    "Attack": "How fast a note fades in.",
+    "Hold": "How long it stays at full level before falling.",
+    "Decay": "How fast it falls to the Sustain level.",
+    "Sustain": "The level it keeps while the key is held.",
+    "Release": "How long it takes to fade after the key is let go."
+   },
+   "more": ""
+  },
+  {
+   "keys": [
+    "FX Env 1",
+    "FX Env 2"
+   ],
+   "text": "A second and third envelope, each played once per note, that move something other than loudness. With all times at 0 ms and Sustain at 0% an envelope does nothing.",
+   "rows": {
+    "Target": "What the envelope moves: Off, Vibrato, Pitch, WT Pos, FoldWrp, DutyWrp or PolyWrp.",
+    "Amount": "How far, -100% to +100%. Negative pushes the other way.",
+    "Attack": "How fast the envelope rises.",
+    "Hold": "How long it stays at its peak.",
+    "Decay": "How fast it falls to the Sustain level.",
+    "Sustain": "The level it keeps while the key is held.",
+    "Release": "How long it takes to fall away after the key is let go."
+   },
+   "more": ""
+  },
+  {
+   "keys": [
+    "LFO"
+   ],
+   "text": "A source that swings back and forth without stopping.",
+   "rows": {
+    "Target": "What it moves: Off, Vibrato, Pitch, WT Pos, FoldWrp, DutyWrp or PolyWrp.",
+    "Amount": "How far, -100% to +100%, with fine steps near Off.",
+    "Wave": "The shape of the swing: Sine, Triangl, Saw, Square, Noise (stepped random) or Smooth (gliding random).",
+    "Speed": "0.05 Hz to 20 Hz."
+   },
+   "more": ""
+  },
+  {
+   "keys": [
+    "Profiles"
+   ],
+   "text": "Nine saved setups of the whole board. Boot/Auto-Save is the one the board starts with. Loading replaces the current setup at once; saving is immediate and mutes the synth for an instant.",
+   "rows": {
+    "Auto-Save": "Saves changes to Boot/Auto-Save by itself, about ten seconds after the last change and once you have stopped playing for a moment.",
+    "Load Boot/Auto-Save": "Returns to the setup last saved for startup.",
+    "Load Slot 1": "Loads the setup saved in slot 1.",
+    "Load Slot 2": "Loads the setup saved in slot 2.",
+    "Load Slot 3": "Loads the setup saved in slot 3.",
+    "Load Slot 4": "Loads the setup saved in slot 4.",
+    "Load Slot 5": "Loads the setup saved in slot 5.",
+    "Load Slot 6": "Loads the setup saved in slot 6.",
+    "Load Slot 7": "Loads the setup saved in slot 7.",
+    "Load Slot 8": "Loads the setup saved in slot 8.",
+    "Save Boot/Auto-Save": "Saves the current setup as the one the board starts with, now.",
+    "Save Slot 1": "Saves the current setup in slot 1.",
+    "Save Slot 2": "Saves the current setup in slot 2.",
+    "Save Slot 3": "Saves the current setup in slot 3.",
+    "Save Slot 4": "Saves the current setup in slot 4.",
+    "Save Slot 5": "Saves the current setup in slot 5.",
+    "Save Slot 6": "Saves the current setup in slot 6.",
+    "Save Slot 7": "Saves the current setup in slot 7.",
+    "Save Slot 8": "Saves the current setup in slot 8."
+   },
+   "more": ""
+  },
+  {
+   "keys": [
+    "Settings"
+   ],
+   "text": "How the board talks to other instruments, how the wheels feel, and what the screen shows while you play.",
+   "rows": {
+    "MIDI Channel": "The channel notes go out on when MPE is not in use.",
+    "MPE Mode": "Auto uses MPE only when the tuning needs it; Disable never does; Force always does.",
+    "MPE Bend": "The pitch-bend range MPE notes assume, in semitones. The receiving instrument must match it.",
+    "MPE Low Ch": "The lowest channel MPE notes use.",
+    "MPE High Ch": "The highest channel MPE notes use.",
+    "MPE Low Priority": "Gives each new MPE note the lowest free channel. Off reuses the channel released longest ago, so a fading note keeps its pitch; leave it off unless a receiver needs the other.",
+    "Extra MPE": "Also sends per-note pressure and controller 74 with each MPE note. Leave it off unless the receiving instrument uses them.",
+    "CC 74 Value": "The value sent for controller 74 (timbre) when Extra MPE is on.",
+    "RolandMT32": "Sends a program change choosing an MT-32 instrument on the receiving device.",
+    "GeneralMidi": "Sends a program change choosing a General MIDI instrument on the receiving device.",
+    "Vel Wheel": "How fast the velocity buttons move their value, from TooSlow to Instant.",
+    "PB Wheel": "How fast the pitch-bend buttons move their value.",
+    "Mod Wheel": "This label appears twice. The first, after PB Wheel, is how fast the modulation buttons move their value. The second, after Pitch Bend, chooses Springy (returns to rest when released) or Sticky (stays) for the modulation wheel.",
+    "Pitch Bend": "Springy (returns to rest when released) or Sticky (stays) for the pitch-bend wheel.",
+    "ColorByKey": "Makes the key colours start from the chosen key instead of from C.",
+    "DisplayNotes": "What the screen shows for played notes: Off, Label (note names), Number (scale step and octave) or MIDI (note number).",
+    "Advanced": "Opens maintenance settings."
+   },
+   "more": ""
+  },
+  {
+   "keys": [
+    "Advanced"
+   ],
+   "text": "Maintenance and system settings.",
+   "rows": {
+    "Firmware 2.0": "The firmware version.",
+    "Hardware": "The board revision the firmware detected.",
+    "Invert Encoder": "Reverses which way the knob moves the menu.",
+    "Button Encoder": "Lets the command buttons turn the menu: hold the bottom one, then press the top one for up or the second for down.",
+    "Boot Anim": "The rainbow the lights run at startup. Off starts fastest.",
+    "Storage Status": "Opens the report of what the board could read from its storage at startup.",
+    "Reset Defaults": "Returns every setting to the factory default.",
+    "Update Firmware": "Restarts the board as an RPI-RP2 drive; copy a .uf2 file to it to install firmware.",
+    "Serial Debug": "Opens diagnostic output settings, for support.",
+    "LED Test": "Lights every key red, green, blue or white while the row is being edited.",
+    "Color Dither": "Shows in-between brightness levels by flickering faster than the eye. Can show at very low brightness.",
+    "Frame Coarse us": "The dithered frame period in steps of 100 microseconds. Shown while Color Dither is on.",
+    "Frame Fine us": "The same period in steps of 4 microseconds. Shown while Color Dither is on."
+   },
+   "more": ""
+  },
+  {
+   "keys": [
+    "Storage Status"
+   ],
+   "text": "What the board found when it read its storage at startup. Each row names something that could not be read; the board uses a safe default in its place.",
+   "rows": {
+    "Storage OK": "Everything was read."
+   },
+   "more": ""
+  },
+  {
+   "keys": [
+    "Serial Debug"
+   ],
+   "text": "Diagnostic messages over USB, for development and support. Leave it off unless you are asked to switch it on. It is off again after a restart.",
+   "rows": {
+    "Enabled": "Switches diagnostic output on.",
+    "General Log": "Messages about what the firmware is doing.",
+    "Min Heap": "The least free memory seen.",
+    "Audio Stats": "How much time audio rendering takes."
+   },
+   "more": ""
+  }
+ ],
+ "topics": [
+  {
+   "id": "dynamic-ji",
+   "title": "How Dynamic JI works",
+   "text": "In an equal tuning such as 12 EDO every interval is a compromise: a major third is a little wide, a fifth a little narrow. The beating you hear in a held chord comes from those small errors. **Just intonation** (JI) tunes intervals to simple whole-number ratios, such as 5:4 for a major third, which do not beat. The catch is that a keyboard tuned justly in one key is out of tune in the others.\n\n**Dynamic JI** keeps the keyboard as it is and adjusts notes as you play them.\n\n## What it does\n\n- The note you have held longest is the **anchor**.\n- Each note you add while the anchor sounds is moved to a simple ratio against it, if one lies within a quarter of a step of the tuning. If none is that close, it takes the nearest ratio from a denser set of fifth-based ratios, so it is still in a pure relationship with the anchor.\n- When you release the anchor, the notes still held keep the adjustment they have.\n\nA melody played one note at a time is not changed. Chords and held notes are.\n\n## JI Table\n\n**JI Table** (in Tuning \u203a Intonation, once Dynamic JI is on) sets the largest prime number the ratios may use, from **3Limit** to **41Limit**. 3Limit allows only ratios built from fifths and octaves. 5Limit adds pure thirds, the classic choice for major and minor chords. 7Limit adds the flat seventh of barbershop harmony, and higher limits add subtler intervals. A lower limit gives fewer, more familiar adjustments; a higher one gives more choices.\n\n## With BPM Sync\n\n**BPM Sync** is a separate setting on the same page: it retunes notes to a grid set by the sound's Tempo multiplied by **BPM Mult**. With both switched on, new notes inherit the anchor's BPM correction.\n\n## Over MIDI\n\nThe built-in synth plays the adjusted pitches exactly. With MPE active, the board sends the closest MIDI note and the rest as that note's pitch bend, so the receiving instrument needs MPE and the same bend range as **MPE Bend** in Settings."
+  }
+ ],
+ "outline": [
+  {
+   "key": "HexBoard",
+   "title": "HexBoard",
+   "path": "",
+   "kind": "page",
+   "rows": [
+    {
+     "label": "Tuning",
+     "value": "12 EDO (Normal)",
+     "opens": "List: Tuning"
+    },
+    {
+     "label": "Layout",
+     "value": "Wicki-Hayden",
+     "opens": "List: Layout"
+    },
+    {
+     "label": "Scale",
+     "value": "All Notes",
+     "opens": "List: Scales"
+    },
+    {
+     "label": "Sound",
+     "value": "Lo-Fi Synth Strings",
+     "opens": "List: Sounds"
+    },
+    {
+     "label": "Buzzer",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Lights & Colors",
+     "value": "",
+     "opens": "Lights & Colors"
+    },
+    {
+     "label": "Transpose",
+     "value": "+/-0",
+     "kind": "value"
+    },
+    {
+     "label": "Synth",
+     "value": "",
+     "opens": "Synth"
+    },
+    {
+     "label": "Profiles",
+     "value": "",
+     "opens": "Profiles"
+    },
+    {
+     "label": "Settings",
+     "value": "",
+     "opens": "Settings"
+    }
+   ]
+  },
+  {
+   "key": "List: Tuning",
+   "title": "Tuning",
+   "path": "click",
+   "kind": "list",
+   "rows": [
+    {
+     "label": "Intonation",
+     "value": "Fixed",
+     "opens": "List: Intonation"
+    }
+   ]
+  },
+  {
+   "key": "List: Layout",
+   "title": "Layout",
+   "path": "cw 1; click",
+   "kind": "list",
+   "rows": [
+    {
+     "label": "Orientation",
+     "value": "Normal",
+     "opens": "List: Orientation"
+    }
+   ]
+  },
+  {
+   "key": "List: Scales",
+   "title": "Scales",
+   "path": "cw 2; click",
+   "kind": "list",
+   "rows": [
+    {
+     "label": "Key",
+     "value": "C",
+     "kind": "value"
+    },
+    {
+     "label": "Scale Lock",
+     "value": "Off",
+     "kind": "switch"
+    }
+   ]
+  },
+  {
+   "key": "List: Sounds",
+   "title": "Sounds",
+   "path": "cw 3; click",
+   "kind": "list",
+   "rows": [
+    {
+     "label": "Favorites",
+     "value": "",
+     "opens": "List: Favorites"
+    }
+   ]
+  },
+  {
+   "key": "Lights & Colors",
+   "title": "Lights & Colors",
+   "path": "cw 5; click",
+   "kind": "page",
+   "rows": [
+    {
+     "label": "Color Mode",
+     "value": "Rainbow",
+     "kind": "value"
+    },
+    {
+     "label": "Brightness",
+     "value": "Dim",
+     "kind": "value"
+    },
+    {
+     "label": "LED Limit",
+     "value": "1.5 A",
+     "kind": "value"
+    },
+    {
+     "label": "Animation",
+     "value": "Button",
+     "kind": "value"
+    },
+    {
+     "label": "Rest Bright",
+     "value": "Normal",
+     "kind": "value"
+    },
+    {
+     "label": "Dim Bright",
+     "value": "Normal",
+     "kind": "value"
+    }
+   ]
+  },
+  {
+   "key": "Synth",
+   "title": "Synth",
+   "path": "cw 7; click",
+   "kind": "page",
+   "rows": [
+    {
+     "label": "Buzzer",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Synth Mode",
+     "value": "Poly",
+     "kind": "value"
+    },
+    {
+     "label": "Volume",
+     "value": "100%",
+     "kind": "value"
+    },
+    {
+     "label": "WT",
+     "value": "Classic",
+     "opens": "List: Wavetables"
+    },
+    {
+     "label": "WT Pos",
+     "value": "1",
+     "kind": "value"
+    },
+    {
+     "label": "Drive",
+     "value": "Off",
+     "kind": "value"
+    },
+    {
+     "label": "Amp Env",
+     "value": "",
+     "opens": "Amp Env"
+    },
+    {
+     "label": "FX Env 1",
+     "value": "",
+     "opens": "FX Env 1"
+    },
+    {
+     "label": "FX Env 2",
+     "value": "",
+     "opens": "FX Env 2"
+    },
+    {
+     "label": "LFO",
+     "value": "",
+     "opens": "LFO"
+    },
+    {
+     "label": "Wheel FX",
+     "value": "FoldWrp",
+     "kind": "value"
+    },
+    {
+     "label": "Wheel Amt",
+     "value": "100%",
+     "kind": "value"
+    },
+    {
+     "label": "Vib Speed",
+     "value": "Noise",
+     "kind": "value"
+    },
+    {
+     "label": "Tempo",
+     "value": "120",
+     "kind": "value"
+    },
+    {
+     "label": "Metronome",
+     "value": "Off",
+     "kind": "value"
+    },
+    {
+     "label": "Time Sig",
+     "value": "4/4",
+     "kind": "value"
+    },
+    {
+     "label": "Sound",
+     "value": "Lo-Fi Synth Strings",
+     "opens": "List: Sounds"
+    },
+    {
+     "label": "Save Sound",
+     "value": "",
+     "opens": "List: Save Sound"
+    },
+    {
+     "label": "Arp Speed",
+     "value": "1/32",
+     "kind": "value",
+     "conditional": true
+    },
+    {
+     "label": "Arp Dir",
+     "value": "Up",
+     "kind": "value",
+     "conditional": true
+    },
+    {
+     "label": "Arp Length %",
+     "value": "100",
+     "kind": "value",
+     "conditional": true
+    },
+    {
+     "label": "Porta",
+     "value": "0 ms",
+     "kind": "value",
+     "conditional": true
+    }
+   ]
+  },
+  {
+   "key": "Profiles",
+   "title": "Profiles",
+   "path": "cw 8; click",
+   "kind": "page",
+   "rows": [
+    {
+     "label": "Auto-Save",
+     "value": "On",
+     "kind": "switch"
+    },
+    {
+     "label": "Load Boot/Auto-Save",
+     "value": "",
+     "kind": "action"
+    },
+    {
+     "label": "Load Slot 1",
+     "value": "",
+     "kind": "action"
+    },
+    {
+     "label": "Load Slot 2",
+     "value": "",
+     "kind": "action"
+    },
+    {
+     "label": "Load Slot 3",
+     "value": "",
+     "kind": "action"
+    },
+    {
+     "label": "Load Slot 4",
+     "value": "",
+     "kind": "action"
+    },
+    {
+     "label": "Load Slot 5",
+     "value": "",
+     "kind": "action"
+    },
+    {
+     "label": "Load Slot 6",
+     "value": "",
+     "kind": "action"
+    },
+    {
+     "label": "Load Slot 7",
+     "value": "",
+     "kind": "action"
+    },
+    {
+     "label": "Load Slot 8",
+     "value": "",
+     "kind": "action"
+    },
+    {
+     "label": "Save Boot/Auto-Save",
+     "value": "",
+     "kind": "action"
+    },
+    {
+     "label": "Save Slot 1",
+     "value": "",
+     "kind": "action"
+    },
+    {
+     "label": "Save Slot 2",
+     "value": "",
+     "kind": "action"
+    },
+    {
+     "label": "Save Slot 3",
+     "value": "",
+     "kind": "action"
+    },
+    {
+     "label": "Save Slot 4",
+     "value": "",
+     "kind": "action"
+    },
+    {
+     "label": "Save Slot 5",
+     "value": "",
+     "kind": "action"
+    },
+    {
+     "label": "Save Slot 6",
+     "value": "",
+     "kind": "action"
+    },
+    {
+     "label": "Save Slot 7",
+     "value": "",
+     "kind": "action"
+    },
+    {
+     "label": "Save Slot 8",
+     "value": "",
+     "kind": "action"
+    }
+   ]
+  },
+  {
+   "key": "Settings",
+   "title": "Settings",
+   "path": "cw 9; click",
+   "kind": "page",
+   "rows": [
+    {
+     "label": "MIDI Channel",
+     "value": "   1",
+     "kind": "value"
+    },
+    {
+     "label": "MPE Mode",
+     "value": "Auto",
+     "kind": "value"
+    },
+    {
+     "label": "MPE Bend",
+     "value": "   48",
+     "kind": "value"
+    },
+    {
+     "label": "MPE Low Ch",
+     "value": "   2",
+     "kind": "value"
+    },
+    {
+     "label": "MPE High Ch",
+     "value": "   16",
+     "kind": "value"
+    },
+    {
+     "label": "MPE Low Priority",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Extra MPE",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "CC 74 Value",
+     "value": "0",
+     "kind": "value"
+    },
+    {
+     "label": "RolandMT32",
+     "value": "None",
+     "kind": "value"
+    },
+    {
+     "label": "GeneralMidi",
+     "value": "None",
+     "kind": "value"
+    },
+    {
+     "label": "Vel Wheel",
+     "value": "Medium",
+     "kind": "value"
+    },
+    {
+     "label": "PB Wheel",
+     "value": "Medium",
+     "kind": "value"
+    },
+    {
+     "label": "Mod Wheel",
+     "value": "Medium",
+     "kind": "value"
+    },
+    {
+     "label": "Pitch Bend",
+     "value": "Springy",
+     "kind": "value"
+    },
+    {
+     "label": "ColorByKey",
+     "value": "On",
+     "kind": "switch"
+    },
+    {
+     "label": "DisplayNotes",
+     "value": "Label",
+     "kind": "value"
+    },
+    {
+     "label": "Advanced",
+     "value": "",
+     "opens": "Advanced"
+    }
+   ]
+  },
+  {
+   "key": "List: Intonation",
+   "title": "Intonation",
+   "path": "click; ccw 1; click",
+   "kind": "list",
+   "rows": [
+    {
+     "label": "Dynamic JI",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "BPM Sync",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "JI Table",
+     "value": "41Limit",
+     "kind": "value",
+     "conditional": true
+    },
+    {
+     "label": "BPM Mult",
+     "value": "1",
+     "kind": "value",
+     "conditional": true
+    }
+   ]
+  },
+  {
+   "key": "List: Orientation",
+   "title": "Orientation",
+   "path": "cw 1; click; ccw 1; click",
+   "kind": "list",
+   "rows": [
+    {
+     "label": "Layout Rot",
+     "value": "0 Deg",
+     "kind": "value"
+    },
+    {
+     "label": "Device Rot",
+     "value": "0 Deg",
+     "kind": "value"
+    },
+    {
+     "label": "Flip L/R",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Flip U/D",
+     "value": "Off",
+     "kind": "switch"
+    }
+   ]
+  },
+  {
+   "key": "List: Favorites",
+   "title": "Favorites",
+   "path": "cw 3; click; click",
+   "kind": "list",
+   "rows": []
+  },
+  {
+   "key": "List: Wavetables",
+   "title": "Wavetables",
+   "path": "cw 7; click; cw 3; click",
+   "kind": "list",
+   "rows": []
+  },
+  {
+   "key": "Amp Env",
+   "title": "Amp Env",
+   "path": "cw 7; click; cw 6; click",
+   "kind": "page",
+   "rows": [
+    {
+     "label": "Attack",
+     "value": "500 ms",
+     "kind": "value"
+    },
+    {
+     "label": "Hold",
+     "value": "0 ms",
+     "kind": "value"
+    },
+    {
+     "label": "Decay",
+     "value": "1 s",
+     "kind": "value"
+    },
+    {
+     "label": "Sustain",
+     "value": "25%",
+     "kind": "value"
+    },
+    {
+     "label": "Release",
+     "value": "2.5 s",
+     "kind": "value"
+    }
+   ]
+  },
+  {
+   "key": "FX Env 1",
+   "title": "FX Env 1",
+   "path": "cw 7; click; cw 7; click",
+   "kind": "page",
+   "rows": [
+    {
+     "label": "Target",
+     "value": "Vibrato",
+     "kind": "value"
+    },
+    {
+     "label": "Amount",
+     "value": "+100%",
+     "kind": "value"
+    },
+    {
+     "label": "Attack",
+     "value": "0 ms",
+     "kind": "value"
+    },
+    {
+     "label": "Hold",
+     "value": "0 ms",
+     "kind": "value"
+    },
+    {
+     "label": "Decay",
+     "value": "0 ms",
+     "kind": "value"
+    },
+    {
+     "label": "Sustain",
+     "value": "0%",
+     "kind": "value"
+    },
+    {
+     "label": "Release",
+     "value": "0 ms",
+     "kind": "value"
+    }
+   ]
+  },
+  {
+   "key": "FX Env 2",
+   "title": "FX Env 2",
+   "path": "cw 7; click; cw 8; click",
+   "kind": "page",
+   "rows": [
+    {
+     "label": "Target",
+     "value": "Vibrato",
+     "kind": "value"
+    },
+    {
+     "label": "Amount",
+     "value": "-33%",
+     "kind": "value"
+    },
+    {
+     "label": "Attack",
+     "value": "0 ms",
+     "kind": "value"
+    },
+    {
+     "label": "Hold",
+     "value": "500 ms",
+     "kind": "value"
+    },
+    {
+     "label": "Decay",
+     "value": "1 s",
+     "kind": "value"
+    },
+    {
+     "label": "Sustain",
+     "value": "75%",
+     "kind": "value"
+    },
+    {
+     "label": "Release",
+     "value": "500 ms",
+     "kind": "value"
+    }
+   ]
+  },
+  {
+   "key": "LFO",
+   "title": "LFO",
+   "path": "cw 7; click; cw 9; click",
+   "kind": "page",
+   "rows": [
+    {
+     "label": "Target",
+     "value": "WT Pos",
+     "kind": "value"
+    },
+    {
+     "label": "Amount",
+     "value": "+25%",
+     "kind": "value"
+    },
+    {
+     "label": "Wave",
+     "value": "Sine",
+     "kind": "value"
+    },
+    {
+     "label": "Speed",
+     "value": "0.33Hz",
+     "kind": "value"
+    }
+   ]
+  },
+  {
+   "key": "List: Save Sound",
+   "title": "Save Sound",
+   "path": "cw 7; click; cw 17; click",
+   "kind": "list",
+   "rows": []
+  },
+  {
+   "key": "Advanced",
+   "title": "Advanced",
+   "path": "cw 9; click; cw 17; click",
+   "kind": "page",
+   "rows": [
+    {
+     "label": "Firmware 2.0",
+     "value": "",
+     "kind": "action"
+    },
+    {
+     "label": "Hardware",
+     "value": "V1.2",
+     "kind": "action"
+    },
+    {
+     "label": "Invert Encoder",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Button Encoder",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Boot Anim",
+     "value": "On",
+     "kind": "switch"
+    },
+    {
+     "label": "Storage Status",
+     "value": "",
+     "opens": "Storage Status"
+    },
+    {
+     "label": "Reset Defaults",
+     "value": "",
+     "kind": "action"
+    },
+    {
+     "label": "Update Firmware",
+     "value": "",
+     "kind": "action"
+    },
+    {
+     "label": "Serial Debug",
+     "value": "",
+     "opens": "Serial Debug"
+    },
+    {
+     "label": "LED Test",
+     "value": "Off",
+     "kind": "value"
+    },
+    {
+     "label": "Color Dither",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Frame Coarse us",
+     "value": "4328",
+     "kind": "value",
+     "conditional": true
+    },
+    {
+     "label": "Frame Fine us",
+     "value": "4328",
+     "kind": "value",
+     "conditional": true
+    }
+   ]
+  },
+  {
+   "key": "Storage Status",
+   "title": "Storage Status",
+   "path": "cw 9; click; cw 17; click; cw 5; click",
+   "kind": "page",
+   "rows": [
+    {
+     "label": "Storage OK",
+     "value": "",
+     "kind": "action"
+    }
+   ]
+  },
+  {
+   "key": "Serial Debug",
+   "title": "Serial Debug",
+   "path": "cw 9; click; cw 17; click; cw 8; click",
+   "kind": "page",
+   "rows": [
+    {
+     "label": "Enabled",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "General Log",
+     "value": "On",
+     "kind": "switch",
+     "conditional": true
+    },
+    {
+     "label": "Min Heap",
+     "value": "On",
+     "kind": "switch",
+     "conditional": true
+    },
+    {
+     "label": "Audio Stats",
+     "value": "Off",
+     "kind": "switch",
+     "conditional": true
+    }
+   ]
+  }
+ ]
+}
