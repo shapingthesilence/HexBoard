@@ -763,9 +763,10 @@ void RAM_FUNC(closeArpeggiatorGate)() {
   }
 }
 
-void RAM_FUNC(startArpeggiatorStep)(byte x) {
+// stepTime is when the step was due, which may be a little before now.
+void RAM_FUNC(startArpeggiatorStep)(byte x, uint64_t stepTime) {
   closeArpeggiatorGate();
-  arpeggiateTime = runTime;
+  arpeggiateTime = stepTime;
   if (x == UNUSED_NOTE) return;
   if (playbackMode == SYNTH_POLY_ARPEGGIO) {
     startPolySynthNote(x);
@@ -783,7 +784,7 @@ void RAM_FUNC(trySynthNoteOn)(byte x) {
     const bool first = arpeggiatorHeldNoteCount == 0;
     registerArpeggiatorNoteOn(x);
     if (first) {
-      startArpeggiatorStep(x);
+      startArpeggiatorStep(x, runTime);
       setArpeggiatorCursorAfter(x);
     }
   } else if (isPolyPlaybackMode(playbackMode)) {
@@ -876,7 +877,11 @@ void RAM_FUNC(arpeggiate)() {
     const uint64_t gateLength = (arpeggiateLength * arpeggiatorNoteLength) / 100;
     if (arpGateOpen && elapsed >= gateLength) closeArpeggiatorGate();
     if (arpeggiatorHeldNoteCount && elapsed >= arpeggiateLength) {
-      startArpeggiatorStep(findNextArpeggiatedNote());
+      // Step from the time this one was due, as the metronome does, so loop
+      // latency never accumulates into a slower tempo. After a stall of a
+      // whole step or more, start again from now instead of rushing to catch up.
+      const uint64_t due = arpeggiateTime + arpeggiateLength;
+      startArpeggiatorStep(findNextArpeggiatedNote(), runTime - due < arpeggiateLength ? due : runTime);
     }
   }
 }

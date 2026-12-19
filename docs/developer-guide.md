@@ -521,6 +521,9 @@ Protocol details live in `docs/delegated-control.md` and
 
 The synth is independent of external MIDI. Playback modes are Off, Mono
 Retrigger, Mono Legato, Arpeggio, Poly Arpeggio, and Poly.
+Arp steps are scheduled from the time the previous step was due, as metronome
+beats are, so loop latency does not slow the tempo; after a stall of a whole
+step the arpeggiator restarts from the present instead of catching up.
 Arp gates last 1–100% of each step. Poly Arpeggio uses the bounded eight-voice
 allocator so released notes can overlap. Mono retriggers and mono arp
 handoffs reuse the 64-sample voice-steal fade before resetting pitch/envelopes.
