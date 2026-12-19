@@ -49,6 +49,9 @@ void showMissingSamplerInstrumentNotice(const char* instrumentName);
 bool serviceDisplayNotice();
 void drawCenteredMenuHeaderTitle(const char* title);
 void menuHome();
+// A launcher row such as "Tuning:12 EDO": its fixed prefix and its whole,
+// unscrolled value. False for any other row.
+bool menuLauncherRowText(GEMItem* item, const char*& prefix, const char*& value);
 void menuSynthOptionsHome();
 bool handleVirtualListLauncherKey(byte keyCode);
 void serviceVirtualListLauncherLabelScroll();

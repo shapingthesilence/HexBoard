@@ -4,6 +4,7 @@
 #include "../app/RuntimeDefaults.h"
 #include "../menu/GeometryMenu.h"
 #include "../menu/MenuAndDisplay.h"
+#include "../menu/MenuWhere.h"
 #include "../menu/SynthPresetMenu.h"
 #include "../menu/SynthWavetableMenu.h"
 #include "../midi/DelegatedControl.h"
@@ -1294,6 +1295,15 @@ bool processPresetSyncSysEx(const uint8_t* data, const unsigned int len) {
     case PRESET_SYNC_MSG_HELLO_REQ:
       presetSyncHandleHello(transactionId, payload, payloadLength);
       break;
+    case PRESET_SYNC_MSG_MENU_WHERE_REQ: {
+      // Answers only: it changes nothing and shows no transfer screen.
+      MenuWhere::Report report;
+      MenuWhere::read(report);
+      std::vector<uint8_t> response(MenuWhere::kBytes);
+      response.resize(MenuWhere::encode(report, response.data()));
+      presetSyncSendFrame(PRESET_SYNC_MSG_MENU_WHERE_RESP, transactionId, response);
+      break;
+    }
     case PRESET_SYNC_MSG_OBJECT_LIST_REQ:
       presetSyncHandleObjectList(transactionId, payload, payloadLength);
       break;

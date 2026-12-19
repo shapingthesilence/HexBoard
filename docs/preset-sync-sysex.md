@@ -302,9 +302,33 @@ must not be applied.
 | `0x29` | `DELETE_REQ` | Host to device | Delete a user object |
 | `0x2A` | `SYNTH_PARAM_SET` | Host to device | Apply live synth setting bytes without an object transfer |
 | `0x2B` | `SYNTH_WAVETABLE_SELECT` | Host to device | Select an existing synth wavetable at runtime |
+| `0x5A` | `MENU_WHERE_REQ` | Host to device | Ask where the on-device menu is; empty payload |
+| `0x5B` | `MENU_WHERE_RESP` | Device to host | The menu's page, highlighted row and value |
 
 Only one write transfer should be active at a time. A device may also allow only
 one total transfer at a time. If busy, it should send `NACK Busy`.
+
+## Menu Position
+
+`MENU_WHERE_REQ` has an empty payload and changes nothing on the device; the
+device answers at once with `MENU_WHERE_RESP` and shows no transfer screen.
+HexBoard Sync's Manual polls it a few times a second to follow a lesson on the
+connected board. The response payload (`menu/MenuWhere.h`) is at most 85 bytes:
+
+```text
+<flags> <row-u14> <rows-u14> <title> 00 <label> 00 <value> 00
+```
+
+| Field | Meaning |
+| --- | --- |
+| `<flags>` | `0x01` a value is being edited, `0x02` a library list is open, `0x04` the Back row is highlighted, `0x08` the screen is asleep, `0x10` a save, transfer, notice or delegated control has the screen |
+| `<row-u14>` | Highlighted row, low seven bits first, counting a Back row |
+| `<rows-u14>` | Rows on the page or in the list |
+| `<title>` | Page or list title, up to 23 characters |
+| `<label>` | Highlighted row's label, up to 31 characters; a launcher row such as `Tuning:12 EDO` reports `Tuning` |
+| `<value>` | Its value as shown, up to 23 characters; while editing, the value being tried |
+
+Texts are ASCII; any other byte is sent as `?`.
 
 ## ACK And NACK
 

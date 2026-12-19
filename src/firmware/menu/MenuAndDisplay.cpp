@@ -2668,6 +2668,12 @@ bool virtualListLauncherLabelParts(GEMItem* item,
   return label && labelLength > 0 && value;
 }
 
+bool menuLauncherRowText(GEMItem* item, const char*& prefix, const char*& value) {
+  char* label = nullptr;
+  size_t labelLength = 0;
+  return virtualListLauncherLabelParts(item, label, labelLength, prefix, value);
+}
+
 uint8_t launcherValueWindowLength(const char* prefix) {
   size_t prefixLength = strlen(prefix);
   if (prefixLength >= VIRTUAL_LIST_LAUNCHER_VISIBLE_CHARS) {

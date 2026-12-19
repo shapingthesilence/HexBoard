@@ -61,7 +61,7 @@ export const MessageType = {
   AdvancedDeleteRequest: 0x54,
   SketchbookRequest: 0x58,
   SketchbookResponse: 0x59,
-  // Advanced: where the on-device menu is, for the Manual's coaching.
+  // Where the on-device menu is, for the Manual's coaching. Each model has its own report.
   MenuWhereRequest: 0x5a,
   MenuWhereResponse: 0x5b
 } as const;
