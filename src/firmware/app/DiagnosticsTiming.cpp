@@ -1,5 +1,7 @@
 #include "../FirmwareModule.h"
 #include "DiagnosticsTiming.h"
+#include "FaultGuard.h"
+#include "LoopStats.h"
 #include "PlatformCommon.h"
 #include "SerialDebugCommand.h"
 #include "../menu/MenuAndDisplay.h"
@@ -71,6 +73,51 @@ void setSerialDebugPeriodicSuppressed(bool suppressed) {
 }
 
 namespace {
+// HBSYS?: the previous run's fault, each core's least stack headroom, and
+// core-0 loop timing since the last report. The first report starts timing.
+void printSystemReport() {
+  char line[112];
+  const FaultGuard::Record& fault = FaultGuard::previous();
+  if (!fault.valid) {
+    Serial.println("HBSYS fault: none");
+  } else {
+    snprintf(line, sizeof(line), "HBSYS fault: core %u, service %s, pc 0x%08lx, lr 0x%08lx, sp 0x%08lx, repeats %u",
+             static_cast<unsigned>(fault.core),
+             fault.service ? LoopStats::serviceName(fault.service - 1) : "none",
+             static_cast<unsigned long>(fault.pc), static_cast<unsigned long>(fault.lr),
+             static_cast<unsigned long>(fault.sp), static_cast<unsigned>(fault.repeats));
+    Serial.println(line);
+  }
+  for (unsigned core = 0; core < 2; ++core) {
+    uint32_t freeBytes = 0, sizeBytes = 0;
+    if (FaultGuard::stackFree(core, freeBytes, sizeBytes)) {
+      snprintf(line, sizeof(line), "HBSYS stack: core %u, least free %lu of %lu bytes", core,
+               static_cast<unsigned long>(freeBytes), static_cast<unsigned long>(sizeBytes));
+    } else {
+      snprintf(line, sizeof(line), "HBSYS stack: core %u, not tracked", core);
+    }
+    Serial.println(line);
+  }
+  if (!LoopStats::measuring) {
+    LoopStats::setMeasuring(true);
+    Serial.println("HBSYS loop: timing started; ask again for results");
+    return;
+  }
+  snprintf(line, sizeof(line), "HBSYS loop: %lu passes, mean %lu us, max %lu us",
+           static_cast<unsigned long>(LoopStats::passes.calls),
+           static_cast<unsigned long>(LoopStats::passes.mean()),
+           static_cast<unsigned long>(LoopStats::passes.maximum));
+  Serial.println(line);
+  for (uint8_t service = 0; service < LoopStats::ServiceCount; ++service) {
+    const LoopStats::Window& window = LoopStats::services[service];
+    snprintf(line, sizeof(line), "HBSYS %s: %lu calls, mean %lu us, max %lu us",
+             LoopStats::serviceName(service), static_cast<unsigned long>(window.calls),
+             static_cast<unsigned long>(window.mean()), static_cast<unsigned long>(window.maximum));
+    Serial.println(line);
+  }
+  LoopStats::reset();
+}
+
 void serviceSerialDebugCommands() {
   // USB Backup owns CDC while active; never consume its commands or file bytes.
   if (sequencer::isUsbBackupActive()) {
@@ -86,6 +133,15 @@ void serviceSerialDebugCommands() {
     }
     if (command == SerialDebugCommandParser::AudioTestStop) {
       stopSynthPerformanceTest();
+      continue;
+    }
+    if (command == SerialDebugCommandParser::SystemReport) {
+      printSystemReport();
+      continue;
+    }
+    if (command == SerialDebugCommandParser::SystemReportOff) {
+      LoopStats::setMeasuring(false);
+      Serial.println("HBSYS loop: off");
       continue;
     }
     if (command >= 0) {

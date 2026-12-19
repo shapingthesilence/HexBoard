@@ -167,4 +167,7 @@ For firmware slices, run `make` and affected hardware checks, including the
 sequencer build when shared behavior changes. Compare worst-case Core 0 service
 latency, audio underruns, peak RAM, and input latency under dense MIDI, large
 catalogs, display activity, and transfers. Report both benefits and regressions;
-file size and reduced line count are not performance measurements.
+file size and reduced line count are not performance measurements. The
+`HBSYS?` report gives per-group Core 0 loop timing and each core's stack
+headroom for these comparisons; see the developer guide's
+[faults, stacks and loop timing](developer-guide.md#faults-stacks-and-loop-timing).

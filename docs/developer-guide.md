@@ -152,7 +152,8 @@ maintains audio timing and quality.
 
 ## Source Map
 
-- `app/`: lifecycle, platform helpers, defaults, and diagnostics
+- `app/`: lifecycle, settings application, play activity, platform helpers,
+  defaults, fault recording, and diagnostics
 - `config/`: compile-time feature flags
 - `hardware/`: board constants, matrix state, buttons, rotary, LEDs, animations
 - `midi/`: transport, parser, routing, dispatch, MPE, delegated control
@@ -252,6 +253,9 @@ disabled instead of hanging boot. Do not use loaded settings before
 Core 0 work must remain bounded. Its loop covers transfer service, synth-release
 cleanup, screensaver, matrix scan, sequencer, arpeggiator, metronome, command
 wheels, MIDI input, LED work, rotary/menu input, overlays, and auto-save.
+`app/Runtime.cpp` runs that work as named groups (`LoopStats::Service`), in a
+fixed order; each group can be timed, and its name is what a fault record
+reports. See [Faults, stacks and loop timing](#faults-stacks-and-loop-timing).
 Display events retain pending state; Core 0 services the asynchronous OLED
 transport between drawing passes. See [Menu and display](#menu-and-display)
 for ownership, presentation cadence, and navigation gating.
@@ -780,6 +784,33 @@ general logging. Commands are bounded to eight bytes before newline, processed
 at at most 64 incoming bytes per Core 0 loop, and change RAM-only controls. USB
 Backup retains exclusive CDC ownership while active. Serial Debug can still be
 changed locally; the menu reflects host changes.
+
+### Faults, stacks and loop timing
+
+A hard fault on either core no longer stops the board until its power is
+cycled. `app/FaultGuard.cpp` replaces the SDK's breakpoint handler with a
+RAM-resident one that moves to a small reserve stack, writes the core, the
+core-0 loop group that was running, and the faulting `pc`, `lr` and `sp` to
+watchdog scratch registers 0 to 3, and reboots. The next start reads and clears
+the record. Three faulting starts in a row, without ten seconds of normal
+running between them, leave the board stopped as before instead of rebooting
+forever. The RP2040 has no stack-limit register, so a stack overrun is not
+trapped; it shows as a fault with `sp` below that core's stack, or as low
+headroom in the report below.
+
+Core 1's stack is the SDK's 2 KiB block at the bottom of SCRATCH_X, directly
+above the heap limit. Core 0's grows down from the top of SCRATCH_Y through the
+unused 2 KiB above core 1's stack, 6 KiB in all; overrunning it writes over the
+audio core's stack. Each core fills the unused part of its stack at startup so
+the least headroom since boot can be read back.
+
+`HBSYS?` prints `HBSYS fault:` (the previous run's record, or `none`), one
+`HBSYS stack:` line per core with its least free bytes, and core-0 loop timing:
+`HBSYS loop:` with pass count, mean and longest pass in microseconds, then one
+line per loop group with calls, mean and maximum. The first `HBSYS?` starts the
+timing and each later one reports and clears the window; `HBSYS 0` stops it.
+Timing off costs one branch per group. Use these figures, with the audio
+statistics above, as the before-and-after evidence for scheduling changes.
 
 ### Automated synth DSP workload
 
