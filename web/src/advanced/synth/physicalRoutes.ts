@@ -1,8 +1,8 @@
-import {pitchTarget,pitchWords,routeInSettings,settingsRange,settingsRangePatch,settingsRouteWord,springSigned,springWord} from './modSpring.ts';
+import {coarseTarget,pitchTarget,pitchWords,routeInSettings,settingsRange,settingsRangePatch,settingsRouteWord,springSigned,springWord} from './modSpring.ts';
 import type {PhysicalPreset} from './schema.ts';
 import {depthWord,wordDepth,wordRange} from './modulation.ts';
 /** Physical Strings sources (Mod Spring is the tenth) and targets (Pitch follows the 33 parameters). */
-export const physicalSourceCount=12,physicalTargetCount=34;
+export const physicalSourceCount=12,physicalTargetCount=coarseTarget+1;
 export interface Routing {routes:number[];tiltRoutes:number[];modulation:{routes:number[];settings?:number[]};controllerRoutes?:number[] }
 /** Pitch's routes and every Mod Spring route are kept in the settings block. */
 /** A connection's depth word, wherever the sound keeps it: its depth and its range (modulation.ts). */
@@ -20,4 +20,4 @@ export function routePatch(p:PhysicalPreset,id:number,source:number,depth:number
  return source<3?{...p,routes:put(p.routes,id*3+source)}:source<5?{...p,tiltRoutes:put(p.tiltRoutes,id*2+source-3)}:source<7?{...p,modulation:{...p.modulation,routes:put(p.modulation.routes,id*2+source-5)}}
   :{...p,controllerRoutes:put(p.controllerRoutes??Array(66).fill(0),id*2+source-7)};
 }
-export const parameterPatch=(p:PhysicalPreset,id:number,value:number):PhysicalPreset=>id===pitchTarget?({...p,modulation:{...p.modulation,settings:p.modulation.settings.map((v,i)=>i===pitchWords.pitch?value:v)}}):({...p,parameters:p.parameters.map((v,i)=>i===id?value:v)});
+export const parameterPatch=(p:PhysicalPreset,id:number,value:number):PhysicalPreset=>id>=pitchTarget?({...p,modulation:{...p.modulation,settings:p.modulation.settings.map((v,i)=>i===(id===pitchTarget?pitchWords.pitch:pitchWords.coarse)?value:v)}}):({...p,parameters:p.parameters.map((v,i)=>i===id?value:v)});

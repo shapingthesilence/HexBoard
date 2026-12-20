@@ -19,7 +19,7 @@ import {fromPhysical,validWord} from './modulation.ts';
 import type {SynthProgress} from './progress.ts';
 import type { MidiTransport } from "../../midi/types.ts";
 import { decodePresetSyncFrame, encodeDefaultPresetSyncFrame, encodeU14, encodeU21, decodeU14, decodeU21 } from "../../protocol/index.ts";
-import { physicalPresetFromUnknown, singleModulationSettingCount, modulationSettingCount, defaultSample, defaultSampleLoop, validateSample, type SampleLoop, type SampleExciter, defaultModulation, validateModulation, type ModulationSources, defaultFx, validateFx, roomFxSchema, fxSlotCount, fxRowCount, fxRouteCount, type FxRack, type PhysicalPreset, type PhysicalVelocityEngine, encodeLogPitchHz } from "./schema.ts";
+import { physicalPresetFromUnknown, singleModulationSettingCount, previousModulationSettingCount, modulationSettingCount, defaultSample, defaultSampleLoop, validateSample, type SampleLoop, type SampleExciter, defaultModulation, validateModulation, type ModulationSources, defaultFx, validateFx, roomFxSchema, fxSlotCount, fxRowCount, fxRouteCount, type FxRack, type PhysicalPreset, type PhysicalVelocityEngine, encodeLogPitchHz } from "./schema.ts";
 
 /** missing: a recalled sound plays without its table (bit 0) or attack recording (bit 1), which the board does not hold. */
 /** The names a sound's table and attack go by on the board, each with the CRC32 it names. */
@@ -95,7 +95,7 @@ export function decodeFx(payload:number[]): FxRack {
   return validateFx({room:true,steps:Array.from({length:16},(_,i)=>decodeU21(payload.slice(fxStepsAt+i*3,fxStepsAt+3+i*3))),order:padded.filter(Boolean),routes:Array.from({length:fxRouteCount},(_,i)=>decodeU21(payload.slice(fxRoutesAt+i*3,fxRoutesAt+3+i*3))-65536),values:Array.from({length:fxRowCount},(_,i)=>Array.from({length:4},(_,j)=>decodeU21(payload.slice(fxValuesAt+(i*4+j)*3,fxValuesAt+3+(i*4+j)*3))))});
 }
 export function decodeModulation(payload:number[]):ModulationSources {
-  const n=payload.length===1+3*(singleModulationSettingCount+66)?singleModulationSettingCount:modulationSettingCount;if(payload.length!==1+3*(n+66)||payload[0]!==17)throw Error("Update Advanced firmware for Mod Spring.");
+  const n=(payload.length-1)/3-66;if(![singleModulationSettingCount,previousModulationSettingCount,modulationSettingCount].includes(n)||payload[0]!==17)throw Error("Update Advanced firmware for Mod Spring.");
   return validateModulation({settings:Array.from({length:n},(_,i)=>decodeU21(payload.slice(1+i*3,4+i*3))),routes:Array.from({length:66},(_,i)=>decodeU21(payload.slice(1+3*n+i*3,4+3*n+i*3))-65536)});
 }
 export {sampleChecksum} from './sampleEditing.ts';
@@ -122,7 +122,18 @@ export class PhysicalSynthClient {
   private matrix?:number[];
   private matrixSupport?:boolean;
   private modulation = defaultModulation();
-  private dualModulation?:boolean;
+  private settingCount?:number;
+  get supportsCoarse(){return this.settingCount===undefined||this.settingCount>=modulationSettingCount;}
+  private async supportedSettings(m:ModulationSources){
+    if(this.settingCount===undefined)await this.request<ModulationSources>(16);
+    const count=this.settingCount??modulationSettingCount;
+    if(count<modulationSettingCount){
+      const defaults=defaultModulation().settings;
+      if(m.settings.some((v,i)=>i>=count&&v!==defaults[i]))
+        throw Error(count===singleModulationSettingCount?"Update Advanced firmware to load the second envelope and LFO.":"Update Advanced firmware to use SkyBow Coarse tuning.");
+    }
+    return m.settings.slice(0,count);
+  }
   private mono=defaultMono();
   private controllerRoutes:number[]=Array(66).fill(0);
   private motion:MotionState={detected:false,valid:false,tiltX:0,tiltY:0,tiltRoutes:Array(66).fill(0),rock:0};
@@ -338,10 +349,8 @@ export class PhysicalSynthClient {
   async tiltRoute(id:number,axis:number,depth:number){this.motion=await this.request<MotionState>(14,[id,axis,...encodeU21(depth+65536)]);return this.request(0);}
   async modSetting(id:number,value:number){this.modulation=await this.request<ModulationSources>(18,[...encodeU14(id),...encodeU21(value)]);return this.request(0);}
   async modRoute(id:number,source:number,depth:number){this.modulation=await this.request<ModulationSources>(19,[id,source,...encodeU21(depth+65536)]);return this.request(0);}
-  async setModulation(value:ModulationSources){const m=validateModulation(value);if(this.dualModulation===undefined)await this.request<ModulationSources>(16);
-    if(this.dualModulation===false&&m.settings.slice(singleModulationSettingCount).some((value,i)=>value!==defaultModulation().settings[singleModulationSettingCount+i]))
-      throw Error("Update Advanced firmware to load the second envelope and LFO.");
-    const settings=this.dualModulation===false?m.settings.slice(0,singleModulationSettingCount):m.settings;this.modulation=await this.request<ModulationSources>(17,[...settings.flatMap(encodeU21),...m.routes.flatMap(v=>encodeU21(v+65536))]);return this.request(0);}
+  async setModulation(value:ModulationSources){const m=validateModulation(value);const settings=await this.supportedSettings(m);
+    this.modulation=await this.request<ModulationSources>(17,[...settings.flatMap(encodeU21),...m.routes.flatMap(v=>encodeU21(v+65536))]);return this.request(0);}
   status(){return this.request(0);}
   samplerLoading(includeSource=false){return this.request<SamplerLoadingState>(63,includeSource?[1]:[]);}
   private samplerSessionSupported?: boolean;
@@ -621,6 +630,7 @@ export class PhysicalSynthClient {
   async apply(preset: PhysicalPreset,withSample=true) {
     const p = physicalPresetFromUnknown(preset);
     if(!physicalCost(p).fits)throw Error("DSP budget full. Reduce the effects, Drive, Pin or modulation before loading this patch.");
+    await this.supportedSettings(p.modulation);
     await this.readMatrix();
     if(p.matrix&&(!this.advanced||this.matrixSupport===false))throw Error("Update Advanced firmware to use SkyBow modifiers and curves.");
     if(this.advanced)await this.monoSettings(validateMono(p.mono));
@@ -764,7 +774,7 @@ export class PhysicalSynthClient {
             if(operation===26){const p=frame.payload;if(p[0]!==17||p.length!==2+3*p[1]||p[1]>64)throw Error("Invalid sample chunk.");const values=Array.from({length:p[1]},(_,i)=>decodeU21(p.slice(2+3*i,5+3*i))-32768);if(values.some(v=>v<-32768||v>32767))throw Error("Invalid sample PCM.");finish(undefined,values as T);}
             else finish(undefined,decodeSample(frame.payload) as T);
           } else if(frame.message===0x42&&operation===56){const p=frame.payload;if((p.length!==5&&p.length!==6)||p[0]!==17)throw Error('Invalid mono response.');this.mono=validateMono({flags:p[1],glideMs:decodeU21(p.slice(2,5)),poly:p[5]});finish(undefined,this.mono as T);
-          } else if (frame.message === (operation === 8 ? 0x36 : (operation===28||operation===45||operation===72) ? 0x35 : operation>=16 ? 0x39 : operation>=12 ? 0x38 : operation>=10 ? 0x37 : 0x35)) { if(operation>=16&&operation!==28&&operation!==45&&operation!==72){this.dualModulation=frame.payload.length===1+3*(modulationSettingCount+66);this.modulation=decodeModulation(frame.payload);finish(undefined,this.modulation as T);}else if(operation>=12&&operation!==28&&operation!==45&&operation!==72){this.motion=decodeMotion(frame.payload);finish(undefined,this.motion as T);}else if(operation>=10&&operation!==28&&operation!==45&&operation!==72){this.fx=decodeFx(frame.payload);finish(undefined,this.fx as T);}else if(operation===8){const e=decodePhysicalExpression(frame.payload);publishMeter(e.peak??0,e.limiter??1);finish(undefined,e as T);}else {const state=decodePhysicalState(frame.payload);finish(undefined,{...state,preset:{...state.preset,matrix:this.matrix,mono:this.mono,controllerRoutes:this.controllerRoutes,sample:this.sample,modulation:this.modulation,effects:this.fx,tiltRoutes:this.motion.tiltRoutes}} as T);} }
+          } else if (frame.message === (operation === 8 ? 0x36 : (operation===28||operation===45||operation===72) ? 0x35 : operation>=16 ? 0x39 : operation>=12 ? 0x38 : operation>=10 ? 0x37 : 0x35)) { if(operation>=16&&operation!==28&&operation!==45&&operation!==72){this.modulation=decodeModulation(frame.payload);this.settingCount=(frame.payload.length-1)/3-66;finish(undefined,this.modulation as T);}else if(operation>=12&&operation!==28&&operation!==45&&operation!==72){this.motion=decodeMotion(frame.payload);finish(undefined,this.motion as T);}else if(operation>=10&&operation!==28&&operation!==45&&operation!==72){this.fx=decodeFx(frame.payload);finish(undefined,this.fx as T);}else if(operation===8){const e=decodePhysicalExpression(frame.payload);publishMeter(e.peak??0,e.limiter??1);finish(undefined,e as T);}else {const state=decodePhysicalState(frame.payload);finish(undefined,{...state,preset:{...state.preset,matrix:this.matrix,mono:this.mono,controllerRoutes:this.controllerRoutes,sample:this.sample,modulation:this.modulation,effects:this.fx,tiltRoutes:this.motion.tiltRoutes}} as T);} }
         } catch (error) { finish(error instanceof Error ? error : Error("Invalid synth response.")); }
       });
       void this.transport.send(encodeDefaultPresetSyncFrame(0x34, transaction, [17, operation, ...data]))

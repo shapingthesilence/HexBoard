@@ -9,7 +9,7 @@ import {fxSourceIds,fxTargetIds,physicalParameters,physicalSources,type Physical
 import {fxRouteDepth,fxRouteRange,fxRoutePatch} from "./fxRouting.ts";
 import {fromPhysical,keptRange} from "./modulation.ts";
 import {bypassStore,type BypassEdit} from "./modulationGestures.tsx";
-import {pitchTarget} from "./modSpring.ts";
+import {coarseTarget,pitchTarget} from "./modSpring.ts";
 import {depthPercent} from "./valueEntry.ts";
 
 interface Props {
@@ -82,7 +82,7 @@ export function PhysicalMatrix({preset,bypass,disabled,voice,setRack,onMatrix,on
         onAdd={i=>edit(writeModifier(words,i,newModifier(cell,c.source,rackRow)))}/>
     </li>];
   }));
-  const voices=rows(false,[...physicalParameters.map(p=>p.id),pitchTarget],physicalSources.map((_,i)=>i),voice);
+  const voices=rows(false,[...physicalParameters.map(p=>p.id),pitchTarget,coarseTarget],physicalSources.map((_,i)=>i),voice);
   const effects=rows(true,fxTargetIds,fxSourceIds,fx);
   return <>
     <SynthPopover title="Modulation matrix" className="matrix-popover" onClose={onClose}

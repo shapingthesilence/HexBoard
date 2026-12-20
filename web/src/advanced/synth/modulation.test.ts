@@ -6,7 +6,7 @@ import {RangeSelect,bypassStore,withBypassed} from './modulationGestures.tsx';
 import {routeDepth,routePatch,routeRange} from './physicalRoutes.ts';
 import {fxReading,fxRouteDepth,fxRoutePatch,fxRouteRange,fxSwings} from './fxRouting.ts';
 import {defaultFx,defaultModulation,effectiveParameters,initialPreset,physicalPresetFromUnknown,validBypassed,validateFx,validateModulation} from './schema.ts';
-import {pitchTarget,pitchWords,settingsRange} from './modSpring.ts';
+import {coarseTarget,pitchTarget,pitchWords,settingsRange} from './modSpring.ts';
 import {P,S,effectiveWavetable,initialWavetable,routeKey,routeSwings,validWavetable,wavetableFromWords,wavetableWords,withRoute,withSource} from './wavetableSchema.ts';
 
 // Mirrors Advanced tests/modulation_test.cpp.
@@ -54,12 +54,12 @@ describe('ranges in each kind of sound',()=>{
   });
   it('keeps a Physical range wherever its depth is stored',()=>{
     // Velocity, Env 1, expression, then LFO 2 and Pitch, whose ranges are in the settings.
-    for(const [id,source] of [[5,0],[5,5],[5,8],[5,11],[30,11],[pitchTarget,0],[pitchTarget,10]]){
+    for(const [id,source] of [[5,0],[5,5],[5,8],[5,11],[30,11],[pitchTarget,0],[pitchTarget,10],[coarseTarget,6],[coarseTarget,11]]){
       const p=routePatch(initialPreset,id,source,20000,Range.Bipolar);
       expect(routeDepth(p,id,source)/65536).toBeCloseTo(20000/65536,4);expect(routeRange(p,id,source)).toBe(Range.Bipolar);
       expect(routeRange(routePatch(p,id,source,-9000),id,source)).toBe(Range.Bipolar);
       expect(routeDepth(physicalPresetFromUnknown(JSON.parse(JSON.stringify(p))),id,source)).toBe(routeDepth(p,id,source));
-      const gone=routePatch(p,id,source,0);expect(routeRange(gone,id,source)).toBe(0);expect(gone.modulation.settings.slice(pitchWords.ranges).every(v=>v===0)).toBe(true);
+      const gone=routePatch(p,id,source,0);expect(routeRange(gone,id,source)).toBe(0);expect(gone.modulation.settings.slice(pitchWords.ranges)).toEqual(initialPreset.modulation.settings.slice(pitchWords.ranges));
     }
     const p=routePatch(initialPreset,12,0,32768,Range.Bipolar),base=p.parameters[12]/65535;
     expect(effectiveParameters(p,[.5,0,0])[12]).toBeCloseTo(base);expect(effectiveParameters(p,[0,0,0])[12]).toBeCloseTo(Math.max(0,base-.5));

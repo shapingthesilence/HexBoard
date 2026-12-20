@@ -1,10 +1,11 @@
+import {coarseTarget} from './modSpring.ts';
 import {curveAt} from './envelopeCurve.ts';
 import {fromPhysical,readSource} from './modulation.ts';
 import type {WavetableModifier} from './wavetableSchema.ts';
 
 // Mirrors physical_matrix.h. Addresses survive reordering and include Pitch.
-export const rackStart=34*12, matrixWords=196, assignmentCount=48, curvesAt=96;
-export const cellOf=(id:number,source:number)=>id*12+source;
+export const rackStart=34*12, coarseStart=rackStart+20*7, matrixWords=196, assignmentCount=48, curvesAt=96;
+export const cellOf=(id:number,source:number)=>(id===coarseTarget?coarseStart:id*12)+source;
 export const physicalIndex=(source:number)=>Array.from({length:12},(_,i)=>i).findIndex(i=>fromPhysical(i)===source);
 export function validateMatrix(input:unknown,fxSources:number[],fxTargets:number[]):number[]|undefined{
   if(input===undefined)return;
@@ -14,14 +15,14 @@ export function validateMatrix(input:unknown,fxSources:number[],fxTargets:number
   const cells=new Set<number>();
   for(const v of input.slice(0,assignmentCount))if(v){
     const cell=v&1023;
-    if(cell>=rackStart||!(v>>10)||(v>>10)>4||cells.has(cell))fail();
+    if((cell>=rackStart&&cell<coarseStart)||cell>=coarseStart+12||!(v>>10)||(v>>10)>4||cells.has(cell))fail();
     cells.add(cell);
   }
   for(let i=assignmentCount;i<curvesAt;i+=3){
     const cell=input[i]-1,source=input[i+1]&15;
     if(cell<0?(input[i+1]||input[i+2]):(source>=12||(input[i+1]>>4)>4||input[i+2]===32768||
-      cell>=rackStart+fxSources.length*fxTargets.length||
-      (cell>=rackStart&&fxTargets[Math.floor((cell-rackStart)/fxSources.length)]!==32&&!fxSources.includes(source))))fail();
+      cell>=coarseStart+12||
+      (cell>=rackStart&&cell<coarseStart&&fxTargets[Math.floor((cell-rackStart)/fxSources.length)]!==32&&!fxSources.includes(source))))fail();
   }
   for(let i=curvesAt;i<matrixWords;i+=25)if(!(input[i]&15)||(input[i]&15)>8)fail();
   return [...input];

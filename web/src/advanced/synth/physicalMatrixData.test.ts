@@ -3,7 +3,7 @@ import {initialPreset,physicalPresetFromUnknown,prunePhysicalMatrix,effectivePar
 import {physicalCost} from './dspBudget.ts';
 import {curveWordsOf,matrixCurvePresets} from './wavetableSchema.ts';
 import {routePatch} from './physicalRoutes.ts';
-import {connectionScale,writeModifier,moveCell,routeCurve,matrixModifiers,cellOf,rackStart} from './physicalMatrixData.ts';
+import {connectionScale,writeModifier,moveCell,routeCurve,matrixModifiers,cellOf,rackStart,coarseStart} from './physicalMatrixData.ts';
 const cell=cellOf(23,5);
 const base=[...Array(96).fill(0),...matrixCurvePresets.flatMap(c=>curveWordsOf(c.nodes))];
 base[0]=cell+(3<<10);
@@ -30,8 +30,20 @@ it('prices and previews a shaped route with a modifier',()=>{
 it('rejects corrupt curves, duplicate assignments and per-note sources on shared effects',()=>{
   const perNote=writeModifier(base,0,{route:rackStart,source:1,curve:0,depth:2000});
   expect(()=>physicalPresetFromUnknown({...initialPreset,matrix:perNote})).toThrow(/matrix/);
-  for(const [i,v] of [[96,9],[1,base[0]],[48,rackStart+141],[50,32768],[49,15]]){
+  for(const [i,v] of [[96,9],[1,base[0]],[48,coarseStart+13],[50,32768],[49,15]]){
     const bad=[...words];bad[i]=v;
     expect(()=>physicalPresetFromUnknown({...initialPreset,matrix:bad})).toThrow(/matrix/);
+  }
+});
+
+it('keeps Coarse curves and modifiers across save and bypass for every source',()=>{
+  for(let source=0;source<12;source++){
+    const target=cellOf(34,source);
+    expect(target).toBe(coarseStart+source);
+    const matrix=moveCell(words,cell,target);
+    const p=physicalPresetFromUnknown({...routePatch(initialPreset,34,source,32000),matrix});
+    expect(prunePhysicalMatrix(p)).toEqual(matrix);
+    expect(prunePhysicalMatrix({...initialPreset,matrix,bypassed:{['34:'+source]:32000}})).toEqual(matrix);
+    expect(prunePhysicalMatrix({...initialPreset,matrix})?.slice(0,96).some(Boolean)).toBe(false);
   }
 });

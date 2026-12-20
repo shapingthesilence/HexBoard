@@ -1,8 +1,8 @@
-import {validateMatrix,curveReader,cellOf,routeCurve,connectionScale} from './physicalMatrixData.ts';
+import {validateMatrix,curveReader,rackStart,coarseStart,cellOf,routeCurve,connectionScale} from './physicalMatrixData.ts';
 import {driveModel,driveName} from './stringDrive.ts';
 import {routeDepth,routeRange} from './physicalRoutes.ts';
 import {Range,fromPhysical,lfoBank,rangeCount,readSource,validWord,wordDepth,wordRange} from './modulation.ts';
-import {pitchSettingDefaults,pitchSpringUpgrade,pitchWords,settingsRangeWords,springLegacyDirection,springRowDefaults,springUpgrade,validSettingsRanges} from './modSpring.ts';
+import {coarseTarget,coarseSpan,pitchSettingDefaults,pitchSpringUpgrade,pitchWords,settingsRangeWords,springLegacyDirection,springRowDefaults,springUpgrade,validSettingsRanges} from './modSpring.ts';
 import {type MonoConfig,validateMono} from "./mono.ts";
 export function releaseSeconds(value:number) { const v=value/65535; return v<=.8 ? .03+.7125*v : .6*Math.exp(14.978661*(v-.8)); }
 export function releaseDescription(value:number) { const t=releaseSeconds(value); return t<1 ? `${Math.round(t*1000)} ms` : `${t.toFixed(2)} s`; }
@@ -221,11 +221,12 @@ export interface ModulationSources { settings:number[]; routes:number[] }
 // 18-word Modulators layout: words 6/16/17 are attack/decay/release curves (32768 straight).
 // Physical Strings follows them with Pitch, its ten route depths and Mod
 // Spring's 33 (see pitchWords in modSpring.ts).
-export const singleModulationSettingCount=pitchWords.secondMod, modulationSettingCount=158;
+export const singleModulationSettingCount=pitchWords.secondMod, previousModulationSettingCount=pitchWords.coarse,modulationSettingCount=pitchWords.coarseRanges+2;
+const coarseDefaults=[coarseSpan,...Array(12).fill(32768),0,0];
 /** Settings before connections had ranges. */
 const unrangedSettingCount=pitchWords.ranges;
 const modulatorDefaults=[14000,30000,42000,34000,0,0,32768,0,30000,0,65535,0,0,0,0,0,32768,32768];
-const secondModDefaults=[...modulatorDefaults,...Array(68).fill(32768),...Array(settingsRangeWords).fill(0)];
+const secondModDefaults=[...modulatorDefaults,...Array(68).fill(32768),...Array(settingsRangeWords).fill(0),...coarseDefaults];
 export const defaultModulation = ():ModulationSources => ({
   settings:[...modulatorDefaults,...pitchSettingDefaults(),...secondModDefaults],routes:Array(66).fill(0)
 });
@@ -235,8 +236,9 @@ export function validateModulation(value:unknown):ModulationSources {
   const legacy=value as ModulationSources;
   const m=legacy?.settings?.length===singleModulationSettingCount?
     {...legacy,settings:[...legacy.settings,...secondModDefaults]}:legacy?.settings?.length===unrangedSettingCount?
-    {...legacy,settings:[...legacy.settings,...Array(settingsRangeWords).fill(0)]}:legacy;
-  if(!m||!Array.isArray(m.settings)||m.settings.length!==modulationSettingCount||[7,8,21,27,31].some(id=>m.settings[pitchWords.spring+id]!==32768)||m.settings.some(v=>!Number.isInteger(v)||v<0||v>65535)||[7,10,14].some(i=>m.settings[i]!==0&&m.settings[i]!==65535)||m.settings[9]%13107!==0||
+    {...legacy,settings:[...legacy.settings,...Array(settingsRangeWords).fill(0),...coarseDefaults]}:legacy?.settings?.length===previousModulationSettingCount?
+    {...legacy,settings:[...legacy.settings,...coarseDefaults]}:legacy;
+  if(!m||!Array.isArray(m.settings)||m.settings.length!==modulationSettingCount||m.settings[pitchWords.coarse]>2*coarseSpan||[7,8,21,27,31].some(id=>m.settings[pitchWords.spring+id]!==32768)||m.settings.some(v=>!Number.isInteger(v)||v<0||v>65535)||[7,10,14].some(i=>m.settings[i]!==0&&m.settings[i]!==65535)||m.settings[9]%13107!==0||
     [7,10,14].some(i=>![0,65535].includes(m.settings[pitchWords.secondMod+i]))||
     m.settings[pitchWords.secondMod+9]%13107!==0||
     [8,21,27,31].some(id=>m.settings.slice(pitchWords.secondRoutes+2*id,pitchWords.secondRoutes+2*id+2).some(v=>v!==32768))||
@@ -368,11 +370,11 @@ export const physicalReading=(p:PhysicalPreset,id:number,source:number,value:num
 export function prunePhysicalMatrix(p:PhysicalPreset){
   const words=p.matrix;if(!words)return;
   const live=(cell:number)=>{
-    if(cell<408){
-      const target=Math.floor(cell/12),source=cell%12;
+    if(cell<rackStart||cell>=coarseStart){
+      const target=cell>=coarseStart?coarseTarget:Math.floor(cell/12),source=(cell>=coarseStart?cell-coarseStart:cell)%12;
       return routeDepth(p,target,source)||p.bypassed?.[target+":"+source];
     }
-    const i=cell-408,target=fxTargetIds[Math.floor(i/fxSourceCount)],source=fxSourceIds[i%fxSourceCount];
+    const i=cell-rackStart,target=fxTargetIds[Math.floor(i/fxSourceCount)],source=fxSourceIds[i%fxSourceCount];
     return p.effects.routes?.[i]||p.bypassed?.["fx:"+target+":"+source];
   };
   let next=words;

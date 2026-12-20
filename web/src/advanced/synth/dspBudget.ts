@@ -1,6 +1,6 @@
 import {driveModel} from './stringDrive.ts';
 import {exciterValues,fxBypassed,fxRouteCount,fxSourceCount,fxSourceIds,type FxRack,type PhysicalPreset} from './schema.ts';
-import {pitchTarget} from './modSpring.ts';
+import {coarseTarget,pitchTarget} from './modSpring.ts';
 import {monoEnabled} from './mono.ts';
 import {physicalSourceCount,physicalTargetCount,routeDepth,routePatch} from './physicalRoutes.ts';
 import {attackEncoding,AttackEncoding} from './wavetableAttack.ts';
@@ -71,7 +71,7 @@ export function physicalCost(p:PhysicalPreset){
   if(on(28))us+=price(60,20);           // Irregularity.
   if(v[8])us+=price(70,25);             // Contact mode.
   // Each control something moves, and each connection to it; Pitch retunes the string.
-  moves.forEach((n,id)=>{if(n)us+=(id===pitchTarget?price(200,65):price(16,5))+price(3,1)*n;});
+  moves.forEach((n,id)=>{if(n)us+=(id===pitchTarget||(id===coarseTarget&&!moves[pitchTarget])?price(200,65):price(16,5))+price(3,1)*n;});
   if(p.matrix){
     for(let i=0;i<48;i++)if(p.matrix[i])us+=price(5,2);
     for(let i=48;i<96;i+=3)if(p.matrix[i]&&p.matrix[i+2])us+=price(p.matrix[i+1]>>4?10:6,3);
