@@ -44,7 +44,7 @@ function ringAt(el: Element, x: number, y: number, count: number) {
     for (let slot = 1; slot < count; ++slot) if (Math.abs(d - ringRadius(slot, count)) < Math.abs(d - ringRadius(best, count))) best = slot;
     return best;
 }
-export function Knob({ label, value, min = 0, max = 65535, disabled, onChange, onRelease, baseValue, effectiveValue, routes = [], onRouteDepth, onRouteMenu, onSourceMenu, alternate, neutral, keyStep, valueText }: {
+export function Knob({ label, value, min = 0, max = 65535, disabled, onChange, onRelease, baseValue, effectiveValue, routes = [], routeScale=1, routeText, onRouteDepth, onRouteMenu, onSourceMenu, alternate, neutral, keyStep, valueText }: {
     label: string;
     value: number;
     min?: number;
@@ -57,6 +57,9 @@ export function Knob({ label, value, min = 0, max = 65535, disabled, onChange, o
     baseValue?: number;
     effectiveValue?: number;
     routes?: KnobRoute[];
+    /** Fraction of dial travel represented by a full-depth connection. */
+    routeScale?: number;
+    routeText?: (depth:number)=>string;
     /** Dragging a coloured ring edits that route's depth. */
     onRouteDepth?: (source: number, depth: number) => void;
     /** Right-click or long-press on a ring. */
@@ -131,10 +134,10 @@ export function Knob({ label, value, min = 0, max = 65535, disabled, onChange, o
     } }} onKeyUp={finish}>
     <svg className="knob-rings" viewBox={knobRingViewBox} aria-hidden="true">
       {!routes.length && <path d={dialTicks} stroke="var(--text-soft)" strokeWidth="1.5" opacity=".7"/>}
-      {routes.flatMap((r, slot) => modulationRings(r.depth, 26 + slot * (routes.length <= 4 ? 3 : 2), base, r.bipolar ?? (r.i === 3 || r.i === 4 || r.i === 6)).map((arc, side) => {
+      {routes.flatMap((r, slot) => modulationRings(r.depth*routeScale, 26 + slot * (routes.length <= 4 ? 3 : 2), base, r.bipolar ?? (r.i === 3 || r.i === 4 || r.i === 6)).map((arc, side) => {
             const depth = side === 0 ? r.depth : -r.depth;
             return <g key={`${r.i}:${side}`} style={{ color: r.color ?? sourceColors[r.i] }} data-source={r.label} data-depth={r.depth}>
-        <title>{`${r.label}: ${r.depth > 0 ? "+" : ""}${Math.round(r.depth / 65536 * 100)}%`}</title>
+        <title>{r.label+": "+(routeText?routeText(r.depth):`${r.depth > 0 ? "+" : ""}${Math.round(r.depth / 65536 * 100)}%`)}</title>
         <path d={arc.path} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"/>
         <path d="M -2 -2 L 1 0 L -2 2" fill="none" stroke="currentColor" strokeWidth="1.5" transform={`translate(${arc.x} ${arc.y}) rotate(${arc.angle + (depth < 0 ? 180 : 0)})`}/>
       </g>;

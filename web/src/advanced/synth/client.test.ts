@@ -1,3 +1,5 @@
+import {pitchTarget} from "./modSpring.ts";
+import {routePatch,routeDepth} from "./physicalRoutes.ts";
 import {DevicePresetLibrary,deviceFolderProblem,deviceEngineBase} from './DevicePresetLibrary.tsx';
 import {SynthRequestCancelledError,synthErrorMessage} from "./requestError.ts";
 import {SynthProgress} from './SynthProgress.tsx';
@@ -8,7 +10,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { encodeDefaultPresetSyncFrame, decodePresetSyncFrame, encodeU14, encodeU21 } from "../../protocol/index.ts";
 import type { MidiMessageListener, MidiTransport } from "../../midi/types.ts";
 import { PhysicalSynthClient, decodePhysicalState, decodePhysicalExpression, decodeMotion, decodeModulation, meterValue } from "./client.ts";
-import { roomFxSchema, fxRouteCount, initialPreset, factoryPhysicalPresets, physicalPresetFromUnknown, encodeLogPitchHz, effectiveParameters, releaseSeconds, defaultModulation, validateModulation, defaultFx, validateFx, bowKind, exciterKind, exciterNames, exciterValues, physicalParameters } from "./schema.ts";
+import { physicalSources, roomFxSchema, fxRouteCount, initialPreset, factoryPhysicalPresets, physicalPresetFromUnknown, encodeLogPitchHz, effectiveParameters, releaseSeconds, defaultModulation, validateModulation, defaultFx, validateFx, bowKind, exciterKind, exciterNames, exciterValues, physicalParameters } from "./schema.ts";
 import { PhysicalSynthEditor } from "./PhysicalSynthEditor.tsx";
 
 function payload() { return [17, 1, 2, ...encodeU21(131072), ...initialPreset.parameters.flatMap(encodeU21), ...initialPreset.routes.flatMap(v => encodeU21(v + 65536)), initialPreset.velocityEngine]; }
@@ -474,4 +476,24 @@ it('offers only playable contacts while retaining earlier contact IDs and pickup
    expect(html).toContain('Pickup · Octave');
    expect(html).not.toContain('>Original</button>');
  }finally{vi.unstubAllGlobals();}
+});
+
+it('offers one freely routable SkyBow Pitch knob and recalls both modulation banks in cents',()=>{
+ const display=(preset:typeof initialPreset)=>{
+  vi.stubGlobal('window',{localStorage:{getItem:(key:string)=>key.endsWith('draft.v1')?JSON.stringify(preset):'[]'}});
+  try{return renderToStaticMarkup(createElement(PhysicalSynthEditor));}
+  finally{vi.unstubAllGlobals();}
+ };
+ const html=display(initialPreset);
+ expect(html.match(/data-mod-target="33"/g)).toHaveLength(1);
+ expect(html).toMatch(/<legend>Resonator<\/legend>.*data-mod-target="33"[^>]+data-modulatable="true"[^>]*><strong>Pitch<\/strong>/);
+ expect(html).not.toMatch(/Global pitch bend|(?:LFO|Env) [12] to Pitch/);
+ for(const source of [5,6,10,11]){
+   const name=physicalSources[source];
+   expect(html).toContain('aria-label="'+name+' settings"');
+   expect(routeDepth(initialPreset,pitchTarget,source)).toBe(0);
+   const patch=physicalPresetFromUnknown(routePatch(initialPreset,pitchTarget,source,source%2?-32768:4096));
+   const recalled=display(patch);
+   expect(recalled).toContain(name+' → Pitch '+(source%2?'-100¢':'+12.5¢'));
+ }
 });
