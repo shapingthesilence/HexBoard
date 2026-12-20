@@ -336,6 +336,7 @@ describe("Advanced physical editor", () => {
           const axis={reed:"Embouchure",jet:"Overblow",ebow:"Upper partials",tremolo:"strokes/s"};
           expect(html).toContain(axis[mode]);
           expect(html.includes('class="feedback-zone"')).toBe(mode!=="tremolo");
+          expect(html.includes("Feedback starts at 40%")).toBe(mode!=="tremolo");
           expect(html).not.toContain('aria-label="Striker material preset"');
         }else if(mode==="plectrum"||mode==="brush"){
           expect(html).toContain(mode==="plectrum"?"Pick stiffness":"Bristle stiffness");

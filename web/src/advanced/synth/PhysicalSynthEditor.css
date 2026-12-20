@@ -661,7 +661,7 @@
 
 .physical-editor .feedback-zone {
   position:absolute;
-  inset:0 0 0 60%;
+  inset:0 0 0 40%;
   pointer-events:none;
   border-left:1px dashed #e6934e;
   background:linear-gradient(90deg,#e6934e12,#e6934e65);

@@ -503,7 +503,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
 
 
       {!bowMode&&!preset.sample.enabled&&materialMenu("Striker",2,12,strikerMaterials)}
-      {sustained&&<p className="panel-note">The shaded side adds feedback. Route Env 1 to {gesture?.[1]} for a rough attack that settles.</p>}
+      {sustained&&<p className="panel-note">Feedback starts at 40% and increases toward the right. Route Env 1 to {gesture?.[1]} for a rough attack that settles.</p>}
       <div className="sample-panel-controls">{preset.sample.enabled&&!bowMode&&<>{control(32)}</>}</div><div className="sample-access"><button type="button" disabled={busy} onClick={()=>setSampleEditor(true)}>{preset.sample.frames.length?"Edit sample…":"Import sample…"}</button><span>{preset.sample.frames.length?`${preset.sample.name} · ${Math.round(preset.sample.frames.length/16)} ms`: "Recorded impacts & textures"}</span></div>      {!sustained&&(bowMode||preset.sample.enabled)&&<p className="panel-note">{exciter==="tremolo"?"Rate sets the spacing between strokes. Add Rate drift to loosen the rhythm.":pick?"The pick pushes until it slips free. Travel speed applies to the next note. Try 60% stiffness and 50% speed.":brush?"Bristles keep flicking the string while you hold a note. Try 60% stiffness and sweep Density.":bow==="natural"?"Pressure moves from airy to raucous; speed sets loudness, and a slow bow bites harder.":bowMode?"Pressure controls force; speed moves from creaking drag through singing to scrape.":"Direct blends the recording with the string."}</p>}
 </fieldset>
       <fieldset className="material-panel resonator-panel" disabled={busy}><legend>Resonator</legend>
