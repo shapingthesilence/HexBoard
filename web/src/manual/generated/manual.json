@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "eda0b45-dirty",
+ "firmware": "692763b",
  "sectors": [
   "synth",
   "tuning",
@@ -76,15 +76,6 @@
      "begin": "",
      "more": "",
      "text": "The HexBoard Advanced has three things you use all the time:\n\n- **The keys.** 133 hexagonal keys, each lit in its own colour. They feel how hard and how fast you strike, and how firmly you keep pressing.\n- **The screen** at the top left, to the left of the keys, which shows where you are in the menu. In a sound name, a dot inside a zero distinguishes it from the letter O.\n- **The stick**, just below the screen. It moves in every direction and it is also a button: press straight down on it.\n\nOn the side, the **rocker** sets the volume (press it to mute) and the **power button** turns the board on and off on battery: hold it for half a second to start, two seconds to turn off.\n\nThe **jacks** run down the left side, beside the screen. From the top: **Link 1**, **Link 2**, **MIDI Out**, **MIDI In** and **Pedal**, then **Audio** near the bottom, just above the rocker.\n\n![The board from above, with each jack on its left side named](ports.svg)\n\nWhen the board starts, the screen shows **Performance**: the sound, tuning and layout you are playing. Just play. On this page the stick bends the pitch (left and right, two semitones each way) and adds modulation (up and down).",
-     "steps": []
-    },
-    {
-     "id": "battery",
-     "title": "Fit the battery",
-     "start": "",
-     "begin": "",
-     "more": "",
-     "text": "The board plays from USB without a battery. To play it unplugged, fit a flat-top 21700 lithium-ion battery yourself:\n\n1. Unplug USB and turn the board off.\n2. Put the battery in its holder with the positive (**+**) end up and the negative (**\u2212**) end down.\n3. Plug the board into USB and wait a minute or so. The battery wakes up on USB power, and until then the board cannot run from it alone.\n\nWhile no battery is found, the battery at the top of the screen is crossed out. Once the board finds it, the battery shows its level and starts charging.",
      "steps": []
     },
     {
@@ -1399,6 +1390,57 @@
      ]
     },
     {
+     "id": "note-display",
+     "title": "See the notes you play",
+     "start": "hold; push setup",
+     "begin": "Open Setup from the quick menu (lower left of the hexagon).",
+     "more": "",
+     "text": "While you play, the screen names the notes you hold: each one in the colour of its key's light, lowest first. In a tuning with twelve equal steps, the chord they make is named above them. The names stay for three seconds after you let go, then the sound, tuning and layout come back. **Note display** chooses how the notes read.",
+     "steps": [
+      {
+       "do": "Flick down to Note display.",
+       "show": "flick down; flick down; flick down; flick down; flick down; flick down",
+       "until": {
+        "page": "Settings",
+        "label": "Note display"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right, then flick up or down to choose how the notes read.",
+       "show": "flick right; flick up",
+       "until": {
+        "page": "Settings",
+        "label": "Note display",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": "Label shows note names with their octave, such as C4. Number shows the scale step and octave, such as 7.4. MIDI shows the MIDI note number. Off keeps the page as it is while you play."
+      },
+      {
+       "do": "Flick left when it shows the one you want.",
+       "show": "flick down; flick left",
+       "until": {
+        "page": "Settings",
+        "label": "Note display",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Hold the stick button to go back to playing, then hold a chord.",
+       "show": "hold",
+       "until": {
+        "page": "Performance"
+       },
+       "hint": "",
+       "then": "Let go of the keys and the names stay for three seconds."
+      }
+     ]
+    },
+    {
      "id": "power",
      "title": "Battery and sleep",
      "start": "hold; push setup",
@@ -1485,7 +1527,7 @@
    "keys": [
     "Performance"
    ],
-   "text": "The page you play from. Look for **HexBoard** at the top. Below it are the sound, tuning and layout in use and a listening tape of the last 20 seconds. The stick bends the pitch left and right (two semitones each way) and adds modulation up and down. Hold the stick button to open the quick menu; double-click it to keep what you just played in the Sketchbook. While Dynamic JI is on, the chord you hold takes the place of the sound, tuning and layout: its reading, the drift and a chart of how each note moves.",
+   "text": "The page you play from. Look for **HexBoard** at the top. Below it are the sound, tuning and layout in use and a listening tape of the last 20 seconds. The stick bends the pitch left and right (two semitones each way) and adds modulation up and down. Hold the stick button to open the quick menu; double-click it to keep what you just played in the Sketchbook. While you hold keys, and for three seconds after, their names take the top of the page: each note in the colour of its key's light, lowest first. In a tuning with twelve equal steps, the chord they make is named above them. **Note display** in Setup chooses how the notes read, or turns this off. While Dynamic JI is on, the chord you hold also shows its reading, the drift and a chart of how each note moves, with the names in the chart's colours.",
    "rows": {},
    "more": "dynamic-ji"
   },
@@ -1596,6 +1638,7 @@
     "Pedal setup": "The pedal plugged into the pedal jack.",
     "Turn screen": "On, the screen, stick and tilt turn with a layout that is played with the board turned. Off keeps them upright, for playing flat on a table.",
     "Stick dead zone": "How far the stick must move before it counts, 3 to 40%.",
+    "Note display": "What the screen shows for the notes you hold while you play: Label (note names with their octave), Number (scale step and octave), MIDI (note number) or Off.",
     "Calibrate joystick": "Teaches the board where the stick rests and how far it reaches.",
     "Calibrate keys": "Measures every key at rest and fully pressed, so all of them respond alike.",
     "Save settings now": "Writes your settings at once, instead of a few seconds after the last change.",
@@ -2618,6 +2661,11 @@
      "kind": "value"
     },
     {
+     "label": "Note display",
+     "value": "Label",
+     "kind": "value"
+    },
+    {
      "label": "Calibrate joystick",
      "value": "",
      "opens": "JoystickCalibration"
@@ -3008,7 +3056,7 @@
    "key": "JoystickCalibration",
    "page": "JoystickCalibration",
    "title": "Joystick",
-   "path": "hold; push setup; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
+   "path": "hold; push setup; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
    "rows": [
     {
      "label": "",
@@ -3021,7 +3069,7 @@
    "key": "Diagnostics",
    "page": "Diagnostics",
    "title": "Scanner",
-   "path": "hold; push setup; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
+   "path": "hold; push setup; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
    "rows": [
     {
      "label": "",
