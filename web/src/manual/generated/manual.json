@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "acb3624",
+ "firmware": "5f01b08",
  "sectors": [
   "synth",
   "tuning",
@@ -2694,7 +2694,7 @@
     },
     {
      "label": "Firmware",
-     "value": "1.0.2",
+     "value": "1.0.3",
      "kind": "switch"
     },
     {
