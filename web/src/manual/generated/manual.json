@@ -79,6 +79,15 @@
      "steps": []
     },
     {
+     "id": "battery",
+     "title": "Fit the battery",
+     "start": "",
+     "begin": "",
+     "more": "",
+     "text": "The board plays from USB without a battery. To play it unplugged, fit a flat-top 21700 lithium-ion battery yourself:\n\n1. Unplug USB and turn the board off.\n2. Put the battery in its holder with the positive (**+**) end up and the negative (**\u2212**) end down.\n3. Plug the board into USB and wait a minute or so. The battery wakes up on USB power, and until then the board cannot run from it alone.\n\nWhile no battery is found, the battery at the top of the screen is crossed out. Once the board finds it, the battery shows its level and starts charging.",
+     "steps": []
+    },
+    {
      "id": "open-menu",
      "title": "Open the menu",
      "start": "",
