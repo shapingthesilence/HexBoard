@@ -62,11 +62,11 @@ export function physicalCost(p:PhysicalPreset){
   const moves=Array.from({length:physicalTargetCount},(_,id)=>Array.from({length:physicalSourceCount},(_,s)=>routeDepth(p,id,s)).filter(Boolean).length);
   const on=(id:number)=>v[id]>0||moves[id]>0;
   let us=price(1250,650)+(p.effects.values[4][0]?80:0);  // The shared Body.
-  if(bow)us+=price(350,100);
+  if(bow)us+=v[21]>=exciterValues.reed&&v[21]<=exciterValues.ebow?price(600,150):price(350,100);
   else if(p.sample.enabled&&p.sample.frames.length)us+=price(770,200);
   else if(v[21]===exciterValues.double)us+=price(200,55);
   else if(v[21]===exciterValues.scrape)us+=price(60,20);
-  if(on(26))us+=driveModel(v[27])>=6?price(350,90):price(150,40);          // Drive.
+  if(on(26))us+=driveModel(v[27])>=3?price(350,90):price(150,40);          // Drive.
   if(on(29)&&!bow)us+=price(200,55);    // Pin.
   if(on(28))us+=price(60,20);           // Irregularity.
   if(v[8])us+=price(70,25);             // Contact mode.

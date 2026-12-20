@@ -18,10 +18,9 @@ function ResponsePlot({ring,release,drive,model,wander,exciter,disabled}:{
   ring:number; release:number; drive:number; model:number; wander:number; exciter:number; disabled:boolean;
 }){
   const seconds=.15*Math.exp(4.38202663*ring),tail=releaseSeconds(release*65535);
-  const reference=exciter===exciterValues.brush ? .035:exciter===exciterValues.plectrum ? .08:
-    exciter===exciterValues.natural ? .09:exciter===exciterValues.clean ? .8:1;
+  const cleanBow=exciter===exciterValues.clean;
   const data=useMemo(()=>{
-    const shape=response(model,drive,reference),bars=harmonics(shape);
+    const shape=response(model,drive,cleanBow),bars=harmonics(shape);
     const curve=Float32Array.from({length:129},(_,i)=>shape(i/64-1));
     const clean=new Float32Array(512),wet=new Float32Array(512);
     const hold=Math.min(seconds*.2,2.5),after=Math.min(seconds,tail),total=hold+after*.67;
@@ -32,10 +31,10 @@ function ResponsePlot({ring,release,drive,model,wander,exciter,disabled}:{
       phase+=Math.PI/16*(1+wander*wander*.12*Math.sin(i*.03));
       const x=Math.sin(phase);
       clean[i]=amp*x;
-      wet[i]=model>=6?amp*shape(x):shape(clean[i]);
+      wet[i]=model>=3?amp*shape(x):shape(clean[i]);
     }
     return {curve,bars,clean,wet,off:hold/total};
-  },[seconds,tail,drive,model,wander,reference]);
+  },[seconds,tail,drive,model,wander,cleanBow]);
 
   const paint=useCallback((ctx:CanvasRenderingContext2D,c:PlotColors)=>{
     const {curve,bars,clean,wet,off}=data;
@@ -72,7 +71,7 @@ function ResponsePlot({ring,release,drive,model,wander,exciter,disabled}:{
       const h=104*Math.min(1,Math.max(0,1+Math.log10(Math.max(.001,bars[i]))/3));
       ctx.fillStyle=c.text;ctx.save();ctx.globalAlpha=.09;ctx.fillRect(138+14*i,28,9,104);ctx.restore();
       ctx.fillStyle=gradient;ctx.fillRect(138+14*i,132-h,9,h);
-      ctx.fillStyle=c.text;ctx.textAlign='center';ctx.fillText(String(i+1),143+14*i,147);
+      ctx.fillStyle=c.text;ctx.textAlign='center';if(!i||i%2)ctx.fillText(String(i+1),143+14*i,147);
     }
     ctx.textAlign='left';ctx.fillStyle=c.text;
     ctx.fillText(Math.round(drive*100)+'% drive',10,147);

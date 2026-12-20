@@ -1,7 +1,7 @@
 // A bounded visual analogy of one reported key; no audio samples or transport.
-import {releaseSeconds} from './schema.ts';
+import {releaseSeconds,exciterValues} from './schema.ts';
 import {driveModel,response} from './stringDrive.ts';
-const loopLevel=1.2;
+
 export interface MotionInput {values:number[];held:boolean;key:number|null;velocity:number;playing:boolean}
 interface Ball {x:number;y:number;speed:number;energy:number;age:number;bounce:number;touching:boolean}
 export interface MotionFrame {path:string;amplitude:number;balls:{x:number;y:number;r:number;opacity:number;touching:boolean}[];pickups:number[];bow:number;contact:boolean;active:boolean}
@@ -22,6 +22,7 @@ export class StringMotion {
       this.held=input.held;this.key=input.key;
     }else if(this.demoEnd){if(now>=this.demoEnd){this.held=false;this.demoEnd=0;this.tail=0;}}
     else if(this.held){this.reset();}
+    const kind=Math.round(v[21]*65535);
     const bowed=v[21]>.5,mode=Math.round(v[8]*4),release=releaseSeconds(v[3]*65535);
     this.age+=dt;if(!this.held)this.tail+=dt;
     const alive=this.seeded&&(this.held||this.tail<release);
@@ -29,7 +30,10 @@ export class StringMotion {
     const newContact=contact&&!this.contact;if(newContact)this.nextDrop=0;this.contact=contact;
     const loss=v[1],ring=.15*Math.exp(4.382*v[0]);
     this.energy*=Math.exp(-dt*(1+2.5*loss)/(this.held?Math.max(.15,ring):Math.max(.12,release)));
-    if(bowed&&this.held)this.energy+=(Math.pow(v[22],.65)-this.energy)*clamp(dt*10);
+    if(bowed&&this.held){
+      const pulse=kind===exciterValues.tremolo?Math.exp(-2*((this.age*(4+16*v[23]))%1)):1;
+      this.energy+=(pulse*Math.pow(v[22],.65)-this.energy)*clamp(dt*(kind===exciterValues.ebow?5:kind===exciterValues.tremolo?65:12));
+    }
     if(contact&&mode===3)this.energy*=Math.exp(-dt*18*v[16]*(1-v[9]));
     if(!alive){this.energy*=Math.exp(-dt*15);this.balls=[];}
     if(contact&&v[16]>.001){
@@ -49,10 +53,12 @@ export class StringMotion {
 
     const amplitude=24*clamp(this.energy),time=this.age*(bowed?3+6*v[23]:4.5);
     const model=driveModel(v[27]*65535);
-    const bridge=model<6?response(model,v[26],loopLevel):undefined;
+    const bridge=model<3?response(model,v[26],kind===exciterValues.clean):undefined;
     const displacement=(x:number)=>{
       let wave=0;const hardness=bowed?v[23]:v[2],position=.05+.9*v[4];
-      for(let n=1;n<=5;++n){const weight=n===1?1:(.08+.65*hardness)/n;wave+=weight*Math.sin(Math.PI*n*x)*Math.cos(time*n*(1+.09*v[6]*n*n))*Math.sin(Math.PI*n*position);}
+      for(let n=1;n<=5;++n){const weight=n===1?1:kind===exciterValues.reed?(n===3 ? .18+.2*hardness:.02):
+        kind===exciterValues.jet?(n===2 ? .05+.82*hardness:.02):
+        kind===exciterValues.ebow?(n===2 ? .74:n===3 ? .36:0)*hardness**2:(.08+.65*hardness)/n;wave+=weight*Math.sin(Math.PI*n*x)*Math.cos(time*n*(1+.09*v[6]*n*n))*Math.sin(Math.PI*n*position);}
       if(!bowed)wave+=.2*v[12]*Math.sin(Math.PI*7*x)*Math.cos(time*12)*Math.exp(-this.age*4);
       if(mode===4)wave+=.2*v[25]*Math.sin(Math.PI*9*x)*Math.cos(time*13)*Math.exp(-(this.age-this.lastImpact)*8);
       // The engine's bridge saturation; the drawing's peak maps to a loud loop level.
@@ -65,7 +71,7 @@ export class StringMotion {
       const radius=3+3*b.energy+(mode===4?0:3*v[10]);
       const surface=()=>82+displacement(b.x)+wandering*Math.sin(Math.PI*b.x);
       if(b.y+radius>=surface()){
-        b.speed=-Math.abs(b.speed)*(mode===2?.25:.4+.45*(mode===4?v[24]:v[2]))*(1-.5*v[13]);b.bounce++;b.touching=true;
+        b.speed=-Math.abs(b.speed)*(mode===2 ? .25:.4+.45*(mode===4?v[24]:v[2]))*(1-.5*v[13]);b.bounce++;b.touching=true;
         this.lastImpact=this.age;this.energy=clamp(this.energy+.35*b.energy);b.energy*=.65;
         b.y=surface()-(3+3*b.energy+(mode===4?0:3*v[10]));
       }

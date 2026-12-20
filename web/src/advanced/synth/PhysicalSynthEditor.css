@@ -658,3 +658,11 @@
   stroke-width:2.3;
   stroke-linejoin:round;
 }
+
+.physical-editor .feedback-zone {
+  position:absolute;
+  inset:0 0 0 60%;
+  pointer-events:none;
+  border-left:1px dashed #e6934e;
+  background:linear-gradient(90deg,#e6934e12,#e6934e65);
+}

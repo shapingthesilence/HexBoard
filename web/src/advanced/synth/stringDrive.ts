@@ -4,17 +4,6 @@
 
 export type DriveCharacter = 0 | 1 | 2; // Warm, Edge, Fold
 
-/** Drive knob (0..1) to the wet blend the engine uses. */
-export const driveWet = (drive: number) => drive * drive;
-
-/** Above 75% Drive the thresholds shrink by up to 20%, so the upper quarter bites harder. */
-export function driveScale(drive: number) {
-  return 1 - .2 * Math.max(0, Math.min(1, (driveWet(drive) - .5625) / .4375));
-}
-
-/** All three shapes are bounded by this output level; quieter signal passes almost clean. */
-export const driveCeiling = (drive: number) => .25 * driveScale(drive);
-
 /** The saturated shape alone, before blending with the dry loop signal. */
 export function saturate(value: number, character: DriveCharacter, scale: number) {
   const edge = .25 * scale;
@@ -27,22 +16,14 @@ export function saturate(value: number, character: DriveCharacter, scale: number
   return x - cubic * x * x * x;
 }
 
-/** One pass through the bridge: the dry loop signal blended toward its saturated shape. */
-export function stringDrive(value: number, drive: number, character: DriveCharacter) {
-  const wet = driveWet(drive);
-  return wet ? value + wet * (saturate(value, character, driveScale(drive)) - value) : value;
-}
-
-export const driveCharacter = (normalized: number) => Math.round(normalized * 2) as DriveCharacter;
-
-export const locations = ['Original','Bridge','Pickup'];
+export const locations = ['Bridge','Pickup'];
 export const shapes = ['Warm','Edge','Fold','Bias','Octave','Fuzz'];
-export const driveWords = [0,32768,65535,...Array.from({length:9},(_,i)=>0xd501+i)];
+export const driveWords = Array.from({length:9},(_,i)=>0xd501+i);
 export function driveModel(word:number) {
   const value=Math.round(word);
-  return value>=0xd501 && value<=0xd509 ? value-0xd501+3 : Math.round(value*2/65535);
+  return value>=0xd501 && value<=0xd509 ? value-0xd501 : Math.round(value*2/65535);
 }
-export const driveLocation=(model:number)=>Math.min(2,Math.floor(model/3));
+export const driveLocation=(model:number)=>model<3?0:1;
 export const driveShape=(model:number)=>model-driveLocation(model)*3;
 export const driveName=(model:number)=>locations[driveLocation(model)]+' · '+shapes[driveShape(model)];
 
@@ -58,20 +39,19 @@ function pickup(x:number,d:number,model:number){
     default:return Math.sign(x)*Math.max(0,Math.min(.72,(Math.abs(x)-.22)*6));
   }
 }
-export function response(model:number,d:number,reference=1){
+export function response(model:number,d:number,cleanBow=false){
   if(!d)return (x:number)=>x;
-  if(model<3)return (x:number)=>stringDrive(x*reference,d,model as DriveCharacter)/reference;
-  if(model<6){
+  if(model<3){
     // Display the effect of 100 ms of bridge losses at A3.
-    const loss=2*d+14*d*d, wet=loss/(220+.5*loss), scale=4*(.6-.48*d);
+    const loss=(2*d+14*d*d)*(cleanBow?(model===2 ? .17 : .35):1), wet=loss/(220+.5*loss), scale=4*(.6-.48*d);
     return (x:number)=>{
-      for(let i=0;i<22;i++)x+=wet*(saturate(x,(model-3) as DriveCharacter,scale)-x);
+      for(let i=0;i<22;i++)x+=wet*(saturate(x,model as DriveCharacter,scale)-x);
       return x;
     };
   }
   let dc=0;
-  if(model===9||model===10)for(let i=0;i<128;i++)dc+=pickup(Math.sin(i*Math.PI/64),d,model)/128;
-  return (x:number)=>x+d*(Math.max(-1,Math.min(1,pickup(x,d,model)-dc))-x);
+  if(model===6||model===7)for(let i=0;i<128;i++)dc+=pickup(Math.sin(i*Math.PI/64),d,model+3)/128;
+  return (x:number)=>x+d*(Math.max(-1,Math.min(1,pickup(x,d,model+3)-dc))-x);
 }
 const cycle=Array.from({length:128},(_,i)=>i*Math.PI/64);
 const basis=Array.from({length:12},(_,i)=>cycle.map(t=>[Math.cos((i+1)*t),Math.sin((i+1)*t)]));

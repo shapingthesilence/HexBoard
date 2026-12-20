@@ -323,7 +323,7 @@ describe("Advanced physical editor", () => {
     expect(physicalParameters[21].describe(exciterValues.natural)).toBe("Natural bow");
   });
   it("recalls each SkyBow attack with its material controls and preserves old strike words",()=>{
-    for(const mode of ["strike","felt","double","scrape","pluck","plectrum","brush"] as const){
+    for(const mode of ["strike","felt","double","scrape","pluck","plectrum","brush","reed","jet","ebow","tremolo"] as const){
       const value=exciterValues[mode];
       const patch=physicalPresetFromUnknown({...initialPreset,parameters:initialPreset.parameters.map((v,i)=>i===21?value:i===8?65535:v)});
       expect(exciterKind(patch.parameters[21])).toBe(mode);
@@ -332,7 +332,12 @@ describe("Advanced physical editor", () => {
       try{
         const html=renderToStaticMarkup(createElement(PhysicalSynthEditor));
         expect(html).toContain(`<option value="${mode}" selected="">${exciterNames[mode]}</option>`);
-        if(mode==="plectrum"||mode==="brush"){
+        if(mode==="reed"||mode==="jet"||mode==="ebow"||mode==="tremolo"){
+          const axis={reed:"Embouchure",jet:"Overblow",ebow:"Upper partials",tremolo:"strokes/s"};
+          expect(html).toContain(axis[mode]);
+          expect(html.includes('class="feedback-zone"')).toBe(mode!=="tremolo");
+          expect(html).not.toContain('aria-label="Striker material preset"');
+        }else if(mode==="plectrum"||mode==="brush"){
           expect(html).toContain(mode==="plectrum"?"Pick stiffness":"Bristle stiffness");
           expect(html).toContain(mode==="plectrum"?"Travel speed":"bristles/s");
           expect(html).not.toContain('aria-label="Striker material preset"');
@@ -463,5 +468,6 @@ it('offers only playable contacts while retaining earlier contact IDs and pickup
    expect(tabs).not.toMatch(/Bounce|Rattle/);
    expect(html).toMatch(/Legacy .*Bounce/);
    expect(html).toContain('Pickup · Octave');
+   expect(html).not.toContain('>Original</button>');
  }finally{vi.unstubAllGlobals();}
 });
