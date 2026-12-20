@@ -30,7 +30,7 @@ interface Connection {
   depth: number; text: string;
   /** Sources a modifier may read, and sources that could take the connection over. */
   choices: SourceOption[]; swaps: SourceOption[];
-  toggle: () => void; remove: () => void; setDepth: (depth: number) => void; setSource: (source: number) => void;
+  toggle: () => void; remove: () => void; setDepth: (depth: number) => void; setSource: (source: number) => void | boolean;
   /** A voice route's curve and how to change it; FX connections read their source linearly. */
   curve?: number; setCurve?: (curve: number) => void;
   /** Which way it reads its source (modulation.ts). */

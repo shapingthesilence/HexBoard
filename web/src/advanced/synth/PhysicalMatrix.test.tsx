@@ -17,6 +17,9 @@ it("shows SkyBow source IDs for voice, rack and bypassed connections",()=>{
       destination:"Striker hardness",source:fromPhysical(source),depth:15000,range:0,text:"23%",bypassed:false,
       swaps:[{id:0,label:"Velocity"}],setDepth:vi.fn(),remove:vi.fn(),setSource:vi.fn(),setRange:vi.fn(),toggle:vi.fn(),
     }:undefined}/>);
+  expect(markup).toContain("Edit curve 4");
+  expect(markup).toContain("+ Modifier");
+  expect(markup).toContain("Mod Spring → Striker hardness: curve");
   expect(markup).toContain("Remove Mod Spring → Striker hardness");
   expect(markup).toContain("Bypass LFO 2 → FX");
   expect(markup).toContain("Bring back Joystick → FX");

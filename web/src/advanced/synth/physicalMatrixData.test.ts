@@ -1,0 +1,37 @@
+import {it,expect} from 'vitest';
+import {initialPreset,physicalPresetFromUnknown,prunePhysicalMatrix,effectiveParameters} from './schema.ts';
+import {physicalCost} from './dspBudget.ts';
+import {curveWordsOf,matrixCurvePresets} from './wavetableSchema.ts';
+import {routePatch} from './physicalRoutes.ts';
+import {connectionScale,writeModifier,moveCell,routeCurve,matrixModifiers,cellOf,rackStart} from './physicalMatrixData.ts';
+const cell=cellOf(23,5);
+const base=[...Array(96).fill(0),...matrixCurvePresets.flatMap(c=>curveWordsOf(c.nodes))];
+base[0]=cell+(3<<10);
+const words=writeModifier(base,0,{route:cell,source:8,curve:0,depth:-32767});
+it('round trips signed matrix words, source order and bypassed connections',()=>{
+  const p=physicalPresetFromUnknown({...initialPreset,matrix:words});
+  expect(matrixModifiers(p.matrix!)[0]).toEqual({route:cell,source:8,curve:0,depth:-32767});
+  expect(connectionScale(words,cell,Array(12).fill(.25))).toBe(.75);
+  expect(prunePhysicalMatrix({...p,bypassed:{'23:5':1000}})).toBe(p.matrix);
+  expect(prunePhysicalMatrix(p)?.slice(0,96).some(Boolean)).toBe(false);
+  const next=moveCell(words,cell,cell+1);
+  expect(routeCurve(next,cell+1)).toBe(3);
+  expect(matrixModifiers(next)[0].route).toBe(cell+1);
+});
+it('prices and previews a shaped route with a modifier',()=>{
+  const p=routePatch(initialPreset,23,5,16384);
+  const shaped={...p,matrix:words},sources=Array(12).fill(0);
+  sources[5]=.5;sources[11]=1;
+  expect(physicalCost(shaped).us-physicalCost(p).us).toBe(11);
+  expect(effectiveParameters(shaped,sources)[23]).toBeCloseTo(p.parameters[23]/65535);
+  sources[11]=0;
+  expect(effectiveParameters(shaped,sources)[23]).toBeCloseTo(p.parameters[23]/65535+.125);
+});
+it('rejects corrupt curves, duplicate assignments and per-note sources on shared effects',()=>{
+  const perNote=writeModifier(base,0,{route:rackStart,source:1,curve:0,depth:2000});
+  expect(()=>physicalPresetFromUnknown({...initialPreset,matrix:perNote})).toThrow(/matrix/);
+  for(const [i,v] of [[96,9],[1,base[0]],[48,rackStart+141],[50,32768],[49,15]]){
+    const bad=[...words];bad[i]=v;
+    expect(()=>physicalPresetFromUnknown({...initialPreset,matrix:bad})).toThrow(/matrix/);
+  }
+});

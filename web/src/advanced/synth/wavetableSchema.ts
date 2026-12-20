@@ -1,7 +1,8 @@
+import {curveAt} from './envelopeCurve.ts';
 import {Range, keptRange, lfoBank, rangeCount, ranged, readSource, swings} from './modulation.ts';
 import {validateAttack,attackId,isAssetId,type WavetableAttack,validAttackDescriptor,attackDescriptor,sampleChecksum,factoryAttackSamples,attackPitchCents,attackPitchWord,attackPitchCentre,attackPitchRange,attackRootHz,builtInAttackRootHz,type AttackSample} from './wavetableAttack.ts';
 import {validateMono, type MonoConfig} from './mono.ts';
-import {curveBend, curveWord, envelopeCurve, linearCurveWord} from './envelopeCurve.ts';
+import {curveBend, curveWord, linearCurveWord} from './envelopeCurve.ts';
 import {defaultFx,validateFx,fxSharedRow,fxShared,fxSourceCount,fxSourceIds,fxTargetIds,type FxRack,modulationSeconds} from './schema.ts';
 import {validBypassed, type BypassedRoutes} from './schema.ts';
 import {fxRoutePatch} from './fxRouting.ts';
@@ -173,15 +174,7 @@ export function curveWordsOf(nodes: CurveNode[], start = 0): number[] {
   return [...words, ...Array(curveWords - words.length).fill(0)];
 }
 /** y for x in 0..1, as the board reads the curve. */
-export function curveAt(words: number[], x: number, at = 0): number {
-  let x0 = 0, y0 = curveStart(words, at); const count = curveCount(words, at);
-  for (let i = 0; i < count; ++i) {
-    const last = i + 1 === count, x1 = last ? 1 : Math.max(x0, words[at + 1 + 3 * i] / 65535), y1 = words[at + 2 + 3 * i] / 65535;
-    if (x <= x1 || last) { const span = x1 - x0, t = span > 0 ? Math.max(0, Math.min(1, (x - x0) / span)) : 1; return y0 + (y1 - y0) * envelopeCurve(t, curveBend(words[at + 3 + 3 * i])); }
-    x0 = x1; y0 = y1;
-  }
-  return x;
-}
+export {curveAt};
 /** The phase remap a curve warp applies at full Warp amount: 0..1 to 0..1. */
 export function warpShape(mode: number, x: number, drawn?: number[]): number {
   const u = 1 - x;

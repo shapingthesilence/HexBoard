@@ -1,5 +1,5 @@
 import {storedExtras,type SoundExtras} from './soundExtras.ts';
-import {physicalPresetFromUnknown,defaultSample,type PhysicalPreset} from './schema.ts';
+import {prunePhysicalMatrix,physicalPresetFromUnknown,defaultSample,type PhysicalPreset} from './schema.ts';
 import {bakedWavetable,wavetableFromUnknown,wavetableFormat,wavetableReferences,type WavetablePreset} from './wavetableSchema.ts';
 import {wavetableDraftKey} from './editorDraft.ts';
 import {libraryFolder} from './presetFolders.ts';
@@ -14,7 +14,7 @@ export interface LibraryPreset {id:string;folder:string;favorite:boolean;updated
  * connections and muted layers are left out rather than saved bypassed. */
 export function bakedSound(p:SoundPreset):SoundPreset{
  if(isWavetablePreset(p))return bakedWavetable(p);
- if(isPhysicalPreset(p)&&p.bypassed){const {bypassed:_,...rest}=p;return rest;}
+ if(isPhysicalPreset(p)&&p.bypassed){const {bypassed:_,...rest}=p;return rest.matrix?{...rest,matrix:prunePhysicalMatrix(rest)}:rest;}
  return p;
 }
 export const presetEngine=(p:SoundPreset):2|7=>isWavetablePreset(p)?7:2;

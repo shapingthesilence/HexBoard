@@ -1,3 +1,5 @@
+import {cellOf,moveCell,routeCurve} from './physicalMatrixData.ts';
+import {prunePhysicalMatrix} from './schema.ts';
 import {PhysicalMatrix} from "./PhysicalMatrix.tsx";
 import {MatrixButton,type ConnectionControlsData} from "./ModulationMatrix.tsx";
 import {rackDragOffset,rackDrop,rackRouteCount} from './fxRouting.ts';
@@ -244,6 +246,17 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     setPreset(p => ({ ...p, sample:id===32?{...p.sample,direct:value}:p.sample, parameters: p.parameters.map((v, i) => i === id ? value : v) }));
     queue(`p${id}`, () => client!.parameter(id, value));
   };
+  const changeMatrix=(matrix:number[])=>{
+    if(!admit({...preset,matrix}))return false;
+    retainedDraft.current=true;
+    setPreset(p=>({...p,matrix}));
+    queue("matrix",()=>client!.setMatrix(matrix));
+    return true;
+  };
+  useEffect(()=>{
+    const next=prunePhysicalMatrix(preset);
+    if(next&&next!==preset.matrix)changeMatrix(next);
+  },[preset]);
   // A connection's depth; its range stays unless one is given (modulation.ts).
   const setRoute = (id: number, which: number, value: number, preflighted=false, range=routeRange(preset,id,which), base=preset) => {
     const next=routePatch(base,id,which,value,range);
@@ -360,11 +373,12 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
         else{
           const kept=keptRange(fromPhysical(next),range);
           const cleared=routePatch(preset,target,source,0);
-          if(!admit(routePatch(cleared,target,next,depth,kept)))return;
+          if(!admit(routePatch(cleared,target,next,depth,kept)))return false;
           // Both ranges can share a settings word. Send the combined edit.
           setRoute(target,source,0,true);
           setRoute(target,next,depth,true,kept,cleared);
         }
+        if(preset.matrix)changeMatrix(moveCell(preset.matrix,cellOf(target,source),cellOf(target,next)));
         if(routeMenu)setRouteMenu({...routeMenu,source:next});
       }
     };
@@ -396,7 +410,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
       <KnobValue label={modulating?`${physicalSources[source]} to ${p.name}`:p.name} title={`${"strike" in p ? "Next strike" : "Live"}: ${p.describe(Math.round(effective*65535))}`}
         text={modulating ? depthPercent(value) : p.describe(value)} parse={modulating ? depthParser : readoutParser(p.describe)} disabled={busy||unavailable||routeFull}
         onCommit={v => { if (!modulating) { setParameter(id, v); return; } setRoute(id, source, v); if (!locked) setTool("value"); }}/></>}</PreviewValues>
-      <KnobRoutes routes={[...routes.map(r=>({i:r.i,short:sourceShortNames[r.i],label:r.label,color:sourceColors[r.i],depth:r.depth,range:r.range})),...physicalSources.flatMap((label,i)=>!routeDepth(preset,id,i)&&routeBypass.depth(id,i)?[{i,short:sourceShortNames[i],label:String(label),color:sourceColors[i],depth:routeBypass.depth(id,i),range:routeBypass.range(id,i),bypassed:true}]:[])]} target={p.name} prefer={source} disabled={busy} onDepth={(i,d)=>{if(routeBypass.depth(id,i))routeBypass.set(id,i,d);else setRoute(id,i,d);}} onMenu={menu}/>
+      <KnobRoutes routes={[...routes.map(r=>({i:r.i,curve:preset.matrix?routeCurve(preset.matrix,cellOf(id,r.i)):0,short:sourceShortNames[r.i],label:r.label,color:sourceColors[r.i],depth:r.depth,range:r.range})),...physicalSources.flatMap((label,i)=>!routeDepth(preset,id,i)&&routeBypass.depth(id,i)?[{i,short:sourceShortNames[i],label:String(label),color:sourceColors[i],depth:routeBypass.depth(id,i),range:routeBypass.range(id,i),bypassed:true}]:[])]} target={p.name} prefer={source} disabled={busy} onDepth={(i,d)=>{if(routeBypass.depth(id,i))routeBypass.set(id,i,d);else setRoute(id,i,d);}} onMenu={menu}/>
 
     </div>;
   };
@@ -448,6 +462,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
       onClearAll={()=>{const target=sourceMenu.target;let base=preset;physicalSources.forEach((_,i)=>{if(routeDepth(base,target,i))base=setRoute(target,i,0,true,0,base);if(routeBypass.depth(target,i))routeBypass.set(target,i,0);});}}
       onPick={i=>{const {target,x,y}=sourceMenu;setSourceMenu(undefined);if(!routeDepth(preset,target,i))setRoute(target,i,dropDepth);setSource(i);setRouteMenu({target,source:i,x,y});}}/>}
     {matrixOpen&&<PhysicalMatrix preset={preset} disabled={busy} bypass={bypassEdit} voice={voiceConnection}
+      onMatrix={changeMatrix}
       setRack={effects=>{if(!admit({...preset,effects}))return false;setRackControls(effects);return true;}}
       onClose={()=>setMatrixOpen(false)}/>}
     {routeMenu&&(()=>{

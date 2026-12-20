@@ -1,3 +1,5 @@
+import {matrixWords,validateMatrix} from './physicalMatrixData.ts';
+import {fxSourceIds,fxTargetIds} from './schema.ts';
 import { pagedLimits, residentLimits } from "./sampler/limits.mjs";
 import {type TuningGrid} from './wavetableIntervals.ts';
 import {SerialAudioUpload} from "./serialAudioUpload.ts";
@@ -117,6 +119,8 @@ export class PhysicalSynthClient {
   private sample=defaultSample();private sampleCrc=0;
   // DAC driver startup takes 1.6 s; a short preview must begin afterward.
   private previewNeedsStartup=true;
+  private matrix?:number[];
+  private matrixSupport?:boolean;
   private modulation = defaultModulation();
   private dualModulation?:boolean;
   private mono=defaultMono();
@@ -266,8 +270,29 @@ export class PhysicalSynthClient {
   controls(){return this.request<ControllerState>(52); }
   monoSettings(config?:MonoConfig){return this.request<MonoConfig>(56,config?[config.flags,...encodeU21(config.glideMs),...(config.poly?[config.poly]:[])]:[]);}
   async controllerRoute(id:number,source:number,value:number){await this.request<number[]>(54,[id,source,...encodeU21(value+65536)]);return this.request(0);}
+  private async readMatrix(){
+    if(!this.advanced||this.matrixSupport===false)return;
+    this.matrix=await this.request<number[]|undefined>(99);
+  }
+  async setMatrix(words?:number[]){
+    const value=validateMatrix(words,fxSourceIds,fxTargetIds);
+    if(!this.advanced||this.matrixSupport===false){
+      if(value)throw Error("Update Advanced firmware to use SkyBow modifiers and curves.");
+      return this.status();
+    }
+    const data=(value??Array(matrixWords).fill(0)).flatMap(encodeU21);
+    for(let attempt=0;;attempt++){
+      try{this.matrix=await this.request<number[]|undefined>(99,data);break;}
+      catch(error){
+        if(attempt>=12||!(error instanceof Error)||error.message!=="The board rejected this synth operation.")throw error;
+        await new Promise(resolve=>setTimeout(resolve,30));
+      }
+    }
+    return this.status();
+  }
   async read() {
     let state=await this.request(0);if(this.advanced){this.controllerRoutes=await this.request<number[]>(55);this.mono=await this.monoSettings();}this.fx=await this.request<FxRack>(10);this.motion=await this.request<MotionState>(12);this.modulation=await this.request<ModulationSources>(16);
+    await this.readMatrix();
     const meta=await this.request<SampleMeta>(20);
     if(!meta.busy&&(meta.crc!==this.sampleCrc||meta.length!==this.sample.frames.length)){
       if(state.state!=="stopped"){await this.stopAndWait();state=await this.request(0);}
@@ -278,7 +303,7 @@ export class PhysicalSynthClient {
       this.sample={...defaultSample(),name:meta.length?"Imported sample":"",frames};this.sampleCrc=meta.crc;
     }
     this.sample={...this.sample,enabled:meta.enabled&&this.sample.frames.length>0,gain:meta.gain,direct:meta.direct,loop:meta.loop};
-    const preset={...state.preset,mono:this.mono,controllerRoutes:this.controllerRoutes,sample:this.sample,modulation:this.modulation,effects:this.fx,tiltRoutes:this.motion.tiltRoutes};return {...state,state:state.state!=="stopped"&&meta.busy&&meta.enabled?"loading":state.state,preset};
+    const preset={...state.preset,matrix:this.matrix,mono:this.mono,controllerRoutes:this.controllerRoutes,sample:this.sample,modulation:this.modulation,effects:this.fx,tiltRoutes:this.motion.tiltRoutes};return {...state,state:state.state!=="stopped"&&meta.busy&&meta.enabled?"loading":state.state,preset};
   }
   async setSample(value:SampleExciter,force=false){
     const sample=validateSample(value),crc=sampleChecksum(sample.frames);
@@ -596,10 +621,13 @@ export class PhysicalSynthClient {
   async apply(preset: PhysicalPreset,withSample=true) {
     const p = physicalPresetFromUnknown(preset);
     if(!physicalCost(p).fits)throw Error("DSP budget full. Reduce the effects, Drive, Pin or modulation before loading this patch.");
+    await this.readMatrix();
+    if(p.matrix&&(!this.advanced||this.matrixSupport===false))throw Error("Update Advanced firmware to use SkyBow modifiers and curves.");
     if(this.advanced)await this.monoSettings(validateMono(p.mono));
     const retry=async(run:()=>Promise<unknown>)=>{for(let attempt=0;;++attempt){try{return await run();}catch(error){if(attempt>=24||!(error instanceof Error)||error.message!=="The board rejected this synth operation.")throw error;await new Promise(r=>setTimeout(r,30));}}};
     // Clear cost before allocating a replacement. This runs during an explicit
     // patch load, never on a normal note or expression update.
+    if(this.matrix)await retry(()=>this.setMatrix());
     if(this.advanced)await retry(()=>this.request(53,Array(66).fill(65536).flatMap(encodeU21)));
     // A staged save never touches the device's sample: the live sound keeps it.
     if(withSample){await this.request<SampleMeta>(24,[0,...encodeU21(p.sample.gain),...encodeU21(p.sample.direct)]);this.sample={...this.sample,enabled:false};}
@@ -612,7 +640,7 @@ export class PhysicalSynthClient {
     for(let attempt=0;;++attempt){try{this.motion=await this.request<MotionState>(13,p.tiltRoutes.flatMap(v=>encodeU21(v+65536)));break;}catch(error){if(attempt>=20 || !(error instanceof Error) || error.message!=="The board rejected this synth operation.")throw error;await new Promise(resolve=>setTimeout(resolve,30));}}
     for(let attempt=0;;++attempt){try{await this.setModulation(p.modulation);break;}catch(error){if(attempt>=20||!(error instanceof Error)||error.message!=="The board rejected this synth operation.")throw error;await new Promise(resolve=>setTimeout(resolve,30));}}
     // The model batch may still be draining through SPI. Retry rack backpressure.
-    for(let attempt=0;;++attempt){try{await this.effects(p.effects);if(this.advanced)await retry(()=>this.request(53,(p.controllerRoutes??Array(66).fill(0)).flatMap(v=>encodeU21(v+65536))));const result=withSample?await this.setSample(p.sample,!p.sample.frames.length):await this.request(0);return result;}catch(error){if(attempt>=12 || !(error instanceof Error) || error.message!=="The board rejected this synth operation.")throw error;await new Promise(resolve=>setTimeout(resolve,30));}}
+    for(let attempt=0;;++attempt){try{await this.effects(p.effects);if(this.advanced)await retry(()=>this.request(53,(p.controllerRoutes??Array(66).fill(0)).flatMap(v=>encodeU21(v+65536))));if(p.matrix)await this.setMatrix(p.matrix);const result=withSample?await this.setSample(p.sample,!p.sample.frames.length):await this.request(0);return result;}catch(error){if(attempt>=12 || !(error instanceof Error) || error.message!=="The board rejected this synth operation.")throw error;await new Promise(resolve=>setTimeout(resolve,30));}}
   }
   private transferBlocks(operation:number,bytes:Uint8Array,progress?:(done:number,total:number)=>void){
     const task=this.tail.catch(()=>undefined).then(async()=>{
@@ -652,6 +680,7 @@ export class PhysicalSynthClient {
           const frame = decodePresetSyncFrame(bytes);
           if (frame.transactionId !== transaction) return;
           if (frame.message === 7) {
+            if(operation===99&&[3,13].includes(frame.payload[1])&&!data.length){this.matrixSupport=false;finish();return;}
             finish(Error((operation===98||operation===41)&&frame.payload[1]===8?boardBusy:operation===98?jiRefused:operation===41?"Update Advanced main firmware to use the global arpeggiator.":frame.payload[1] === 3 ? operation>=16?"Update Advanced firmware for envelope and LFO modulation.":"Update Advanced main firmware for preset velocity engines." : frame.payload[1] === 9 ? "DSP budget full. Reduce another effect, feature or modulation first." : frame.payload[1] === 8 ? "Stop Learn or Calibration and release keys before changing the velocity engine or loading a sound." : operation===21?"Release the keys and stop the synth before importing a sample.":operation===25?"Release the keys before sample preview.":operation===42?"Release the keys before switching Arp on/off or changing its output. If playback is being tested, wait for it to finish.":operation===44?"The board is loading a sound. Save performance settings again in a moment.":"The board rejected this synth operation."));
           } else if(operation===93&&frame.message===0x5a){
             const p=frame.payload;if(p.length!==159||p[0]!==17||![0,2,3,4,5,6,7].includes(p[6]))throw Error('Invalid HexBoard sound notification.');
@@ -719,6 +748,11 @@ export class PhysicalSynthClient {
             const p=frame.payload;if(p.length!==182||p[0]!==17||p[1]!==1||p[2]>31||p[3]>64||p[4]>1||p[5]>1||p[6]>1)throw Error('Invalid performance response.');
             const config=performanceFromWords(Array.from({length:56},(_,i)=>decodeU21(p.slice(14+i*3,17+i*3))));
             finish(undefined,{config,step:p[2],notes:p[3],running:!!p[4],limited:!!p[5],external:!!p[6],bpm10:decodeU14(p.slice(7,9)),skipped:decodeU21(p.slice(9,12)),full:decodeU14(p.slice(12,14))} as T);
+          } else if(operation===99&&frame.message===0x5f){
+            const p=frame.payload;
+            if(p[0]!==17||p.length!==1+3*matrixWords)throw Error("Invalid SkyBow matrix reply.");
+            this.matrixSupport=true;
+            finish(undefined,validateMatrix(Array.from({length:matrixWords},(_,i)=>decodeU21(p.slice(1+3*i,4+3*i))),fxSourceIds,fxTargetIds) as T);
           } else if(operation===98&&frame.message===0x5f){
             finish(undefined,decodeJiState(frame.payload) as T);
           } else if(operation>=30&&operation<=35&&frame.message===0x3d){
@@ -730,7 +764,7 @@ export class PhysicalSynthClient {
             if(operation===26){const p=frame.payload;if(p[0]!==17||p.length!==2+3*p[1]||p[1]>64)throw Error("Invalid sample chunk.");const values=Array.from({length:p[1]},(_,i)=>decodeU21(p.slice(2+3*i,5+3*i))-32768);if(values.some(v=>v<-32768||v>32767))throw Error("Invalid sample PCM.");finish(undefined,values as T);}
             else finish(undefined,decodeSample(frame.payload) as T);
           } else if(frame.message===0x42&&operation===56){const p=frame.payload;if((p.length!==5&&p.length!==6)||p[0]!==17)throw Error('Invalid mono response.');this.mono=validateMono({flags:p[1],glideMs:decodeU21(p.slice(2,5)),poly:p[5]});finish(undefined,this.mono as T);
-          } else if (frame.message === (operation === 8 ? 0x36 : (operation===28||operation===45||operation===72) ? 0x35 : operation>=16 ? 0x39 : operation>=12 ? 0x38 : operation>=10 ? 0x37 : 0x35)) { if(operation>=16&&operation!==28&&operation!==45&&operation!==72){this.dualModulation=frame.payload.length===1+3*(modulationSettingCount+66);this.modulation=decodeModulation(frame.payload);finish(undefined,this.modulation as T);}else if(operation>=12&&operation!==28&&operation!==45&&operation!==72){this.motion=decodeMotion(frame.payload);finish(undefined,this.motion as T);}else if(operation>=10&&operation!==28&&operation!==45&&operation!==72){this.fx=decodeFx(frame.payload);finish(undefined,this.fx as T);}else if(operation===8){const e=decodePhysicalExpression(frame.payload);publishMeter(e.peak??0,e.limiter??1);finish(undefined,e as T);}else {const state=decodePhysicalState(frame.payload);finish(undefined,{...state,preset:{...state.preset,mono:this.mono,controllerRoutes:this.controllerRoutes,sample:this.sample,modulation:this.modulation,effects:this.fx,tiltRoutes:this.motion.tiltRoutes}} as T);} }
+          } else if (frame.message === (operation === 8 ? 0x36 : (operation===28||operation===45||operation===72) ? 0x35 : operation>=16 ? 0x39 : operation>=12 ? 0x38 : operation>=10 ? 0x37 : 0x35)) { if(operation>=16&&operation!==28&&operation!==45&&operation!==72){this.dualModulation=frame.payload.length===1+3*(modulationSettingCount+66);this.modulation=decodeModulation(frame.payload);finish(undefined,this.modulation as T);}else if(operation>=12&&operation!==28&&operation!==45&&operation!==72){this.motion=decodeMotion(frame.payload);finish(undefined,this.motion as T);}else if(operation>=10&&operation!==28&&operation!==45&&operation!==72){this.fx=decodeFx(frame.payload);finish(undefined,this.fx as T);}else if(operation===8){const e=decodePhysicalExpression(frame.payload);publishMeter(e.peak??0,e.limiter??1);finish(undefined,e as T);}else {const state=decodePhysicalState(frame.payload);finish(undefined,{...state,preset:{...state.preset,matrix:this.matrix,mono:this.mono,controllerRoutes:this.controllerRoutes,sample:this.sample,modulation:this.modulation,effects:this.fx,tiltRoutes:this.motion.tiltRoutes}} as T);} }
         } catch (error) { finish(error instanceof Error ? error : Error("Invalid synth response.")); }
       });
       void this.transport.send(encodeDefaultPresetSyncFrame(0x34, transaction, [17, operation, ...data]))

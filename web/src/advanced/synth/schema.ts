@@ -1,3 +1,4 @@
+import {validateMatrix,curveReader,cellOf,routeCurve,connectionScale} from './physicalMatrixData.ts';
 import {driveModel,driveName} from './stringDrive.ts';
 import {routeDepth,routeRange} from './physicalRoutes.ts';
 import {Range,fromPhysical,lfoBank,rangeCount,readSource,validWord,wordDepth,wordRange} from './modulation.ts';
@@ -277,7 +278,7 @@ export function validBypassed(value:unknown):BypassedRoutes|undefined{
   const entries=Object.entries(value).filter(([key,depth])=>key.length<=24&&/^[a-z0-9:]+$/.test(key)&&typeof depth==='number'&&Number.isFinite(depth)&&depth!==0&&Number.isInteger(depth)&&wordRange(depth)>=0&&wordRange(depth)<rangeCount&&Math.abs(wordDepth(depth))<=65536).slice(0,512);
   return entries.length?Object.fromEntries(entries) as BypassedRoutes:undefined;
 }
-export interface PhysicalPreset { bypassed?:BypassedRoutes; mono?:MonoConfig; controllerRoutes?:number[]; format: "hexboard.physical.v26"; modulation:ModulationSources; tiltRoutes: number[]; effects: FxRack; sample:SampleExciter; name: string; parameters: number[]; routes: number[]; velocityEngine: PhysicalVelocityEngine }
+export interface PhysicalPreset { matrix?:number[]; bypassed?:BypassedRoutes; mono?:MonoConfig; controllerRoutes?:number[]; format: "hexboard.physical.v26"; modulation:ModulationSources; tiltRoutes: number[]; effects: FxRack; sample:SampleExciter; name: string; parameters: number[]; routes: number[]; velocityEngine: PhysicalVelocityEngine }
 export const initialPreset: PhysicalPreset = {
   mono:{flags:0,glideMs:0},format: "hexboard.physical.v26", modulation:defaultModulation(), tiltRoutes: Array(66).fill(0), controllerRoutes:Array(66).fill(0), effects: defaultFx(), sample:defaultSample(), name: "Pressure Sweep", velocityEngine: 0,
   parameters: [56000, 9000, 36000, 30000, 24000, 12000, 14000, 43690, 0, 65535, 30000, 18000, 10000, 18000, 50000, 32768, 32768, 0, 32768, 22000, 16000],
@@ -352,6 +353,7 @@ export function physicalPresetFromUnknown(value: unknown): PhysicalPreset {
   if(!Array.isArray((p.effects as FxRack)?.steps)||((p.effects as FxRack).values[2][3]>127||(p.effects as FxRack).values[0][2]>4))throw Error("Invalid volume step configuration.");
   if(p.controllerRoutes!==undefined&&(!validRoutes(p.controllerRoutes,66,i=>7+i%2)||[8,21,27,31].some(id=>(p.controllerRoutes as number[]).slice(id*2,id*2+2).some(Boolean))))throw Error("Invalid controller modulation routes.");
   const result:PhysicalPreset={mono:validateMono(p.mono),controllerRoutes:[...((p.controllerRoutes as number[]|undefined)??Array(66).fill(0))],format:"hexboard.physical.v26",sample:validateSample({...validateSample(p.sample),direct:p.parameters[32]}),modulation:validateModulation(modulation),tiltRoutes:[...(p.tiltRoutes as number[])],effects:validateFx(effects),name:p.name.trim(),parameters:[...p.parameters],routes:[...p.routes],velocityEngine:offeredVelocityEngine(p.velocityEngine)};
+  const matrix=validateMatrix(p.matrix,fxSourceIds,fxTargetIds);if(matrix)result.matrix=matrix;
   const bypassed=validBypassed((p as {bypassed?:unknown}).bypassed);if(bypassed)result.bypassed=bypassed;
   return result;
 }
@@ -359,15 +361,37 @@ export function physicalPresetFromUnknown(value: unknown): PhysicalPreset {
 /** What one of a sound's connections reads: levels are the two LFOs' delays and fades so far. */
 export const physicalReading=(p:PhysicalPreset,id:number,source:number,value:number,levels:readonly number[]=[1,1])=>{
   const bank=lfoBank(fromPhysical(source));
-  return readSource(value,fromPhysical(source),routeRange(p,id,source),bank<0?undefined:{unipolar:!!p.modulation.settings[bank?pitchWords.secondMod+14:14],level:levels[bank]});
+  return readSource(value,fromPhysical(source),routeRange(p,id,source),bank<0?undefined:{unipolar:!!p.modulation.settings[bank?pitchWords.secondMod+14:14],level:levels[bank]},p.matrix?curveReader(p.matrix,routeCurve(p.matrix,cellOf(id,source))):undefined);
 };
+// Removing a route releases its matrix slots. A temporarily bypassed
+// connection keeps them until the sound is baked for storage.
+export function prunePhysicalMatrix(p:PhysicalPreset){
+  const words=p.matrix;if(!words)return;
+  const live=(cell:number)=>{
+    if(cell<408){
+      const target=Math.floor(cell/12),source=cell%12;
+      return routeDepth(p,target,source)||p.bypassed?.[target+":"+source];
+    }
+    const i=cell-408,target=fxTargetIds[Math.floor(i/fxSourceCount)],source=fxSourceIds[i%fxSourceCount];
+    return p.effects.routes?.[i]||p.bypassed?.["fx:"+target+":"+source];
+  };
+  let next=words;
+  for(let i=0;i<96;i+=i<48?1:3){
+    if(words[i]&&!live(i<48?words[i]&1023:words[i]-1)){
+      if(next===words)next=[...words];
+      next.fill(0,i,i+(i<48?1:3));
+    }
+  }
+  return next;
+}
 export function effectiveParameters(p: PhysicalPreset, sources: number[], levels?: readonly number[]): number[] {
-  const moved=(id:number,source:number,rest=0)=>routeDepth(p,id,source)/65536*(physicalReading(p,id,source,sources[source]??rest,levels));
+  const depth=(id:number,source:number)=>routeDepth(p,id,source)/65536*connectionScale(p.matrix,cellOf(id,source),sources);
+  const moved=(id:number,source:number,rest=0)=>depth(id,source)*(physicalReading(p,id,source,sources[source]??rest,levels));
   return p.parameters.map((base,id)=>{
     // Level scales the voice about unity; an envelope or pedal read from
     // nothing up closes it instead of opening it.
     if(id===7){
-      const gate=(source:number)=>routeRange(p,7,source)===Range.Bipolar?0:routeDepth(p,7,source)/65536;
+      const gate=(source:number)=>routeRange(p,7,source)===Range.Bipolar?0:depth(7,source);
       const gain=[5,6,7,8,10,11].reduce((sum,source)=>sum+moved(7,source,source===8?1:0)-([5,8,10].includes(source)?gate(source):0),1);
       return Math.max(0,Math.min(1,base/65535*Math.max(0,Math.min(2,gain))));
     }
