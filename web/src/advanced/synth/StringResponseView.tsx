@@ -1,89 +1,90 @@
 import {useCallback, useMemo} from 'react';
 import {CanvasPlot, type PlotColors} from './CanvasPlot.tsx';
 import {PreviewValues} from './SynthVisualPreview.tsx';
-import {releaseSeconds} from './schema.ts';
-import {driveCeiling, driveCharacter, driveWet, saturate, stringDrive, type DriveCharacter} from './stringDrive.ts';
+import {exciterValues,releaseSeconds} from './schema.ts';
+import {driveModel,driveName,driveWords,harmonics,response} from './stringDrive.ts';
 
-// Ring time, Release time, Drive, Saturation character, Irregularity.
-const inputIds = [0, 3, 26, 27, 28] as const;
-const characterNames = ['Warm', 'Edge', 'Fold'];
-// Plot geometry in viewBox units: the transfer square on the left, the ring on the right.
-const width = 600, height = 124, top = 10, size = 104, ringX = 138, ringWidth = 454;
-const ringSamples = 640, curvePoints = 97, peak = .9, cycles = 26;
-// Redraws follow audible changes, not floating-point jitter from modulation.
-const settle = (value: number) => Math.round(value * 1000) / 1000;
-
-/** Bridge saturation and decay of a struck note: shape at each level, then how it rings out. */
-export function StringResponseView({disabled}: {disabled: boolean}) {
-  return <PreviewValues ids={inputIds}>{([ring, release, drive, character, irregularity]) =>
-    <ResponsePlot ring={settle(ring)} release={settle(release)} drive={settle(drive)} character={driveCharacter(character)} irregularity={settle(irregularity)} disabled={disabled}/>}
+const inputIds=[0,3,26,27,28,21] as const;
+const settle=(v:number)=>Math.round(v*1000)/1000;
+const width=600,height=156;
+export function StringResponseView({disabled}:{disabled:boolean}){
+  return <PreviewValues ids={inputIds}>{([ring,release,drive,character,wander,exciter])=>
+    <ResponsePlot ring={settle(ring)} release={settle(release)} drive={settle(drive)}
+      model={driveModel(character*65535)} wander={settle(wander)} exciter={Math.round(exciter*65535)} disabled={disabled}/>}
   </PreviewValues>;
 }
 
-function ResponsePlot({ring, release, drive, character, irregularity, disabled}: {ring: number; release: number; drive: number; character: DriveCharacter; irregularity: number; disabled: boolean}) {
-  const ringSeconds = .15 * Math.exp(4.38202663 * ring), releaseTime = releaseSeconds(release * 65535);
-  // Fixed-size buffers, rebuilt only when an input changes.
-  const data = useMemo(() => {
-    // Hold long enough to see the ring, then show the release down to about −40 dB.
-    const hold = Math.min(ringSeconds * .2, 2.5), after = Math.min(ringSeconds, releaseTime), total = hold + after * .67;
-    const clean = new Float32Array(ringSamples), driven = new Float32Array(ringSamples), curve = new Float32Array(curvePoints);
-    const wander = irregularity * irregularity * .12;
-    let phase = 0;
-    for (let i = 0; i < ringSamples; ++i) {
-      const t = i / (ringSamples - 1) * total;
-      const level = t <= hold ? Math.exp(-6.907755 * t / ringSeconds) : Math.exp(-6.907755 * hold / ringSeconds - 6.907755 * (t - hold) / after);
-      phase += 2 * Math.PI * cycles / ringSamples * (1 + wander * Math.sin(i / ringSamples * 2 * Math.PI * 2.3));
-      const value = peak * level * (Math.sin(phase) + .3 * Math.sin(2 * phase) + .15 * Math.sin(3 * phase)) / 1.25;
-      clean[i] = value; driven[i] = stringDrive(value, drive, character);
+function ResponsePlot({ring,release,drive,model,wander,exciter,disabled}:{
+  ring:number; release:number; drive:number; model:number; wander:number; exciter:number; disabled:boolean;
+}){
+  const seconds=.15*Math.exp(4.38202663*ring),tail=releaseSeconds(release*65535);
+  const reference=exciter===exciterValues.brush ? .035:exciter===exciterValues.plectrum ? .08:
+    exciter===exciterValues.natural ? .09:exciter===exciterValues.clean ? .8:1;
+  const data=useMemo(()=>{
+    const shape=response(model,drive,reference),bars=harmonics(shape);
+    const curve=Float32Array.from({length:129},(_,i)=>shape(i/64-1));
+    const clean=new Float32Array(512),wet=new Float32Array(512);
+    const hold=Math.min(seconds*.2,2.5),after=Math.min(seconds,tail),total=hold+after*.67;
+    let phase=0;
+    for(let i=0;i<512;i++){
+      const t=total*i/511;
+      const amp=Math.exp(-6.907755*(Math.min(hold,t)/seconds+Math.max(0,t-hold)/after));
+      phase+=Math.PI/16*(1+wander*wander*.12*Math.sin(i*.03));
+      const x=Math.sin(phase);
+      clean[i]=amp*x;
+      wet[i]=model>=6?amp*shape(x):shape(clean[i]);
     }
-    for (let i = 0; i < curvePoints; ++i) curve[i] = stringDrive(peak * (2 * i / (curvePoints - 1) - 1), drive, character);
-    return {clean, driven, curve, noteOff: hold / total, ceiling: driveCeiling(drive), wet: driveWet(drive)};
-  }, [ringSeconds, releaseTime, drive, character, irregularity]);
+    return {curve,bars,clean,wet,off:hold/total};
+  },[seconds,tail,drive,model,wander,reference]);
 
-  const paint = useCallback((ctx: CanvasRenderingContext2D, c: PlotColors) => {
-    const {clean, driven, curve, noteOff, ceiling, wet} = data, mid = top + size / 2, unit = size / 2 / peak;
-    const gradient = (x0: number, x1: number) => { const g = ctx.createLinearGradient(x0, 0, x1, 0); g.addColorStop(0, c.trace); g.addColorStop(1, c.accent); return g; };
-    ctx.lineCap = ctx.lineJoin = 'round';
-    // Frames and the zero line.
-    ctx.strokeStyle = c.border; ctx.lineWidth = 1;
-    ctx.strokeRect(8.5, top + .5, size - 1, size - 1);
-    ctx.beginPath(); ctx.moveTo(ringX, mid); ctx.lineTo(ringX + ringWidth, mid); ctx.stroke();
-    // The output ceiling every shape is bounded by.
-    if (wet) {
-      ctx.strokeStyle = c.accent; ctx.globalAlpha = .55; ctx.setLineDash([3, 4]); ctx.beginPath();
-      for (const y of [mid - ceiling * unit, mid + ceiling * unit]) { ctx.moveTo(8, y); ctx.lineTo(8 + size, y); ctx.moveTo(ringX, y); ctx.lineTo(ringX + ringWidth, y); }
-      ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+  const paint=useCallback((ctx:CanvasRenderingContext2D,c:PlotColors)=>{
+    const {curve,bars,clean,wet,off}=data;
+    ctx.save();
+    ctx.lineJoin=ctx.lineCap='round';
+    ctx.font='12px '+c.font;
+    ctx.fillStyle=c.text;
+    ctx.fillText('Input → output',10,16);
+    ctx.fillText('Harmonics',138,16);
+    ctx.fillText('Ring & release',326,16);
+    const gradient=ctx.createLinearGradient(0,26,0,132);
+    gradient.addColorStop(0,c.accent);gradient.addColorStop(1,c.trace);
+    const line=(x:number,y:number,u:number,v:number)=>{
+      ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke();
+    };
+    ctx.strokeStyle=c.border;ctx.lineWidth=1;
+    ctx.strokeRect(10,26,106,106);
+    line(10,79,116,79);line(63,26,63,132);line(138,132,303,132);line(326,79,590,79);
+    ctx.setLineDash([3,4]);ctx.strokeStyle=c.text;ctx.globalAlpha=.45;
+    line(10,132,116,26);
+    const lift=326+264*off;
+    line(lift,26,lift,132);ctx.setLineDash([]);
+    const trace=(a:Float32Array,x:number,w:number)=>{
+      ctx.beginPath();
+      a.forEach((v,i)=>ctx.lineTo(x+w*i/(a.length-1),79-52*v));
+      ctx.stroke();
+    };
+    trace(clean,326,264);
+    ctx.globalAlpha=disabled ? .45:1;
+    ctx.lineWidth=2.3;ctx.strokeStyle=gradient;
+    trace(curve,10,106);
+    ctx.lineWidth=1.6;trace(wet,326,264);
+    for(let i=0;i<bars.length;i++){
+      const h=104*Math.min(1,Math.max(0,1+Math.log10(Math.max(.001,bars[i]))/3));
+      ctx.fillStyle=c.text;ctx.save();ctx.globalAlpha=.09;ctx.fillRect(138+14*i,28,9,104);ctx.restore();
+      ctx.fillStyle=gradient;ctx.fillRect(138+14*i,132-h,9,h);
+      ctx.fillStyle=c.text;ctx.textAlign='center';ctx.fillText(String(i+1),143+14*i,147);
     }
-    // Transfer: the clean diagonal and the driven curve.
-    ctx.strokeStyle = c.text; ctx.globalAlpha = .35; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(8, top + size); ctx.lineTo(8 + size, top); ctx.stroke(); ctx.setLineDash([]);
-    ctx.globalAlpha = disabled ? .4 : 1; ctx.strokeStyle = gradient(8, 8 + size); ctx.lineWidth = 2.6; ctx.beginPath();
-    for (let i = 0; i < curvePoints; ++i) { const x = 8 + i * size / (curvePoints - 1), y = mid - curve[i] * unit; if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
-    ctx.stroke();
-    // Ring: the clean note behind, the driven note on top.
-    const trace = (wave: Float32Array) => { ctx.beginPath(); for (let i = 0; i < ringSamples; ++i) { const x = ringX + i * ringWidth / (ringSamples - 1), y = mid - wave[i] * unit; if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); } ctx.stroke(); };
-    if (wet) { ctx.globalAlpha = .28; ctx.strokeStyle = c.text; ctx.lineWidth = 1; trace(clean); }
-    ctx.globalAlpha = disabled ? .45 : 1; ctx.strokeStyle = gradient(ringX, ringX + ringWidth); ctx.lineWidth = 1.7; trace(driven);
-    // Note-off marker and labels.
-    const offX = ringX + noteOff * ringWidth;
-    ctx.globalAlpha = .6; ctx.strokeStyle = c.text; ctx.lineWidth = 1; ctx.setLineDash([2, 3]); ctx.beginPath(); ctx.moveTo(offX, top); ctx.lineTo(offX, top + size); ctx.stroke(); ctx.setLineDash([]);
-    ctx.fillStyle = c.text; ctx.globalAlpha = .85; ctx.font = `9px ${c.font}`;
-    ctx.fillText('in → out', 12, top + size - 4);
-    ctx.fillText('note off', offX + 4, top + size - 4);
-    ctx.fillText(wet ? 'driven · clean behind' : 'clean', ringX + 4, top + 9);
-    if (wet) { ctx.textAlign = 'right'; ctx.fillStyle = c.accent; ctx.fillText('ceiling', ringX + ringWidth - 2, mid - ceiling * unit - 3); }
-    ctx.globalAlpha = 1; ctx.textAlign = 'left';
-  }, [data, disabled]);
-
-  const label = `String response: ${characterNames[character]} drive ${Math.round(drive * 100)}%, ring ${ringSeconds.toFixed(2)} s, release ${releaseTime < 1 ? `${Math.round(releaseTime * 1000)} ms` : `${releaseTime.toFixed(2)} s`}`;
+    ctx.textAlign='left';ctx.fillStyle=c.text;
+    ctx.fillText(Math.round(drive*100)+'% drive',10,147);
+    ctx.fillText('Key up',Math.min(548,lift),147);
+    ctx.fillStyle=c.accent;ctx.textAlign='right';ctx.fillText(driveName(model),590,16);
+    ctx.restore();
+  },[data,drive,model,disabled]);
+  const label=driveName(model)+' drive '+Math.round(drive*100)+'%, test wave, first twelve harmonics, ring '+seconds.toFixed(2)+' s, release '+tail.toFixed(2)+' s';
   return <CanvasPlot className="string-response-plot" width={width} height={height} role="img" aria-label={label} paint={paint}/>;
 }
 
-/** Static button glyphs: each character's shape at full Drive. */
-export const driveGlyphs = ([0, 1, 2] as DriveCharacter[]).map(character => {
-  let path = '';
-  for (let i = 0; i <= 24; ++i) {
-    const value = saturate(.75 * (i / 12 - 1), character, .8);
-    path += `${i ? 'L' : 'M'}${i} ${(7 - value / .2 * 5).toFixed(1)}`;
-  }
-  return path;
+export const driveGlyphs=driveWords.map((_,model)=>{
+  const shape=response(model,1);
+  return Array.from({length:49},(_,i)=>(i?'L':'M')+i+' '+(14-12*shape(i/24-1)).toFixed(1)).join('');
 });

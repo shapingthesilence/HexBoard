@@ -1,6 +1,6 @@
 // A bounded visual analogy of one reported key; no audio samples or transport.
 import {releaseSeconds} from './schema.ts';
-import {driveCharacter,stringDrive} from './stringDrive.ts';
+import {driveModel,response} from './stringDrive.ts';
 const loopLevel=1.2;
 export interface MotionInput {values:number[];held:boolean;key:number|null;velocity:number;playing:boolean}
 interface Ball {x:number;y:number;speed:number;energy:number;age:number;bounce:number;touching:boolean}
@@ -48,13 +48,15 @@ export class StringMotion {
     }
 
     const amplitude=24*clamp(this.energy),time=this.age*(bowed?3+6*v[23]:4.5);
+    const model=driveModel(v[27]*65535);
+    const bridge=model<6?response(model,v[26],loopLevel):undefined;
     const displacement=(x:number)=>{
       let wave=0;const hardness=bowed?v[23]:v[2],position=.05+.9*v[4];
       for(let n=1;n<=5;++n){const weight=n===1?1:(.08+.65*hardness)/n;wave+=weight*Math.sin(Math.PI*n*x)*Math.cos(time*n*(1+.09*v[6]*n*n))*Math.sin(Math.PI*n*position);}
       if(!bowed)wave+=.2*v[12]*Math.sin(Math.PI*7*x)*Math.cos(time*12)*Math.exp(-this.age*4);
       if(mode===4)wave+=.2*v[25]*Math.sin(Math.PI*9*x)*Math.cos(time*13)*Math.exp(-(this.age-this.lastImpact)*8);
       // The engine's bridge saturation; the drawing's peak maps to a loud loop level.
-      wave=stringDrive(wave/1.7*loopLevel,v[26],driveCharacter(v[27]))/loopLevel;
+      wave=bridge?bridge(wave/1.7):wave/1.7;
       if(!bowed&&v[29]>0){const pin=.05+.9*v[30];wave+=(.4*v[29])*Math.sin(Math.PI*13*x)*Math.cos(time*8)*Math.exp(-8*Math.abs(x-pin));wave*=1-.35*v[29];}
       return clamp(wave,-1,1)*amplitude;
     };

@@ -30,6 +30,7 @@ import {PhysicalPreview} from "./enginePreview.ts";
 import {PreviewContext, PreviewValues, PreviewSource, PreviewExpression} from "./SynthVisualPreview.tsx";
 import {startVisibleAnimation} from "../../animation.ts";
 import { StringAnimation } from "./StringAnimation.tsx";
+import {driveLocation,driveModel,driveShape,driveWords,locations,shapes} from "./stringDrive.ts";
 import { StringResponseView, driveGlyphs } from "./StringResponseView.tsx";
 import { SampleEditor } from "./SampleEditor.tsx";
 import { ModSourceEditor, modSourceHelp } from "./ModSourceEditor.tsx";
@@ -279,7 +280,8 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     if(id===23)return pick?"Travel speed":brush?"Density":undefined;
     if(id===28&&bowMode)return pick?"Travel drift":brush?"Density drift":"Bow texture";
   };
-  const marbleMode = Math.round(preset.parameters[8]*4/65535)===4;
+  const contact=Math.round(preset.parameters[8]*4/65535),marbleMode=contact===4;
+  const model=driveModel(preset.parameters[27]),stage=driveLocation(model),shape=driveShape(model);
   const position = (id: number) => 30 + (0.05 + 0.9 * preset.parameters[id] / 65535) * 540;
   const dragPosition = (event: React.PointerEvent<SVGGElement>, id: number) => {
     if (busy) return;
@@ -462,7 +464,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     </SynthHeader>
 
     <div className="physical-workspace"><div className="instrument-workspace">
-    <div className="physical-grid compact-shaping"><fieldset className={`material-panel exciter-panel${preset.sample.enabled&&!bowMode?" sample-exciter":""}`} disabled={busy}><legend>Exciter</legend>
+    <div className="physical-grid compact-shaping" data-simple-contact={contact===0||contact===3}><fieldset className={`material-panel exciter-panel${preset.sample.enabled&&!bowMode?" sample-exciter":""}`} disabled={busy}><legend>Exciter</legend>
 
 
         <div className="material-body"><div className="material-surface"><select className="exciter-mode" aria-label="Exciter" value={exciter} onChange={e=>chooseExciter(e.target.value as ExciterMode)}>{exciterModes.map(mode=><option key={mode} value={mode}>{exciterNames[mode]}</option>)}<option value="sample">Sample</option></select>
@@ -521,18 +523,34 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
       <div className="pin-controls">{[29,30].map(control)}</div>
     </fieldset>
 
-    <fieldset className="response-panel" disabled={busy}><legend>String response</legend><StringResponseView disabled={driveUnavailable}/><div className="knob-bank">{control(0)}{control(3)}{control(26)}{control(28)}{control(pitchTarget)}{control(7)}</div><div className="source-tabs drive-characters" role="group" aria-label="Saturation character" aria-disabled={driveUnavailable} data-unavailable={driveUnavailable||undefined} >{["Warm","Edge","Fold"].map((name,i)=><button type="button" key={name} disabled={busy||driveUnavailable} aria-pressed={Math.round(preset.parameters[27]*2/65535)===i} onClick={()=>setParameter(27,Math.round(i*65535/2))}><svg className="drive-glyph" viewBox="0 0 24 14" aria-hidden="true"><path d={driveGlyphs[i]}/></svg>{name}</button>)}</div></fieldset>
+    <fieldset className="response-panel" disabled={busy}><legend>String response</legend><StringResponseView disabled={driveUnavailable}/><div className="knob-bank">{control(0)}{control(3)}{control(26)}{control(28)}{control(pitchTarget)}{control(7)}</div>
+      <div className="source-tabs drive-characters" role="group" aria-label="Drive location">
+        {locations.map((name,i)=><button key={name} type="button" aria-pressed={stage===i} disabled={busy}
+          onClick={()=>setParameter(27,driveWords[i*3+(shape>2&&i!==2?0:shape)])}>{name}</button>)}
+      </div>
+      <div className="source-tabs drive-shapes" role="group" aria-label="Saturation character">
+        {shapes.slice(0,stage===2?6:3).map((name,i)=><button type="button" key={name} disabled={busy}
+          aria-pressed={i===shape} onClick={()=>setParameter(27,driveWords[stage*3+i])}>
+          <svg viewBox="0 0 48 28" aria-hidden="true"><path d="M0 14H48 M24 0V28" opacity=".2"/><path d={driveGlyphs[stage*3+i]}/></svg>{name}
+        </button>)}
+      </div>
+      <p className="panel-note">{stage===2?"After each string · keeps the vibration intact":stage===1?"At the bridge · changes the way the string rings":"Original bridge · retains the earlier gain and decay"}</p>
+    </fieldset>
 
     <fieldset className="contact-panel" disabled={busy}><legend>Contact</legend>
-      <div className="source-tabs" aria-label="Contact mode">{["Off", "Bounce", "Rattle", "Mute", "Marbles"].map((mode, index) => <button key={mode} aria-pressed={Math.round(preset.parameters[8]*4/65535) === index} onClick={() => setParameter(8,Math.round(index*65535/4))}>{mode}</button>)}</div>
-
+      <div className="source-tabs" role="group" aria-label="Contact mode">
+        {([["Off",0],["Mute",3],["Marbles",4]] as const).map(([mode,index])=><button key={mode} aria-pressed={contact===index} onClick={()=>setParameter(8,Math.round(index*65535/4))}>{mode}</button>)}
+      </div>
+      {(contact===1||contact===2)&&<p className="panel-note">Legacy {contact===1?"Bounce":"Rattle"} · choose another contact to replace it.</p>}
+      {contact!==0&&<>
       <div className="source-tabs" role="group" aria-label="Contact starts"><button type="button" aria-pressed={preset.parameters[31]<=32767} onClick={()=>setParameter(31,0)}>Note on</button><button type="button" aria-pressed={preset.parameters[31]>32767} onClick={()=>setParameter(31,65535)}>Note off</button></div>
       {preset.parameters[31]>32767&&<p className="panel-note">Contact begins on key release · raise Release time for longer gestures</p>}
-      <div className="knob-bank">{(marbleMode ? [16,17,18,19,20] : [16,9,10,11,13]).map(control)}</div>
+      <div className="knob-bank">{(marbleMode ? [16,17,18,19,20] : contact===3 ? [16,9,10] : [16,9,10,11,13]).map(control)}</div>
       {marbleMode && materialMenu("Marble",24,25,strikerMaterials)}
       {marbleMode && <div className="contact-material"><div className="material-surface"><div className="material-pad" role="slider" tabIndex={busy?-1:0} aria-label="Marble material" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(preset.parameters[24]/65535*100)} aria-valuetext={`${Math.round(preset.parameters[24]/65535*100)} percent hardness, ${Math.round(preset.parameters[25]/65535*100)} percent resonance`}
         onPointerDown={e=>{if(!busy){e.currentTarget.setPointerCapture(e.pointerId);marbleMaterialMove(e);}}} onPointerMove={e=>{if(!busy&&e.currentTarget.hasPointerCapture(e.pointerId))marbleMaterialMove(e);}} onPointerUp={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}}
         onKeyDown={e=>{if(busy)return;const axis=e.key==="ArrowLeft"||e.key==="ArrowRight"?24:25;if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key)){e.preventDefault();setParameter(axis,Math.max(0,Math.min(65535,preset.parameters[axis]+(e.key==="ArrowRight"||e.key==="ArrowUp"?1:-1)*(e.shiftKey?6554:1311))));}}}><PadLabels corners={["Wood","Steel","Rubber","Plastic"]} x="Hardness" y="Resonance"/><span className="material-dot" style={{left:`${preset.parameters[24]/65535*100}%`,top:`${100-preset.parameters[25]/65535*100}%`}} /></div></div><div className="physical-grid mini-controls">{[24,25].map(control)}</div></div>}
+      </>}
     </fieldset>
 
 

@@ -30,3 +30,16 @@ describe('string bridge saturation', () => {
     expect(saturate(2, 2, 1)).toBeCloseTo(-.25, 6);
   });
 });
+
+import {driveWords,driveModel,harmonics,response} from './stringDrive.ts';
+it('keeps original selector bins and all drive models distinct at the wire boundary',()=>{
+  expect(driveModel(32767)).toBe(1);
+  driveWords.forEach((word,i)=>{
+    expect(driveModel(Math.fround(word/65535)*65535)).toBe(i);
+    expect(response(i,0)(-.33)).toBe(-.33);
+    for(const value of harmonics(response(i,1)))expect(Number.isFinite(value)).toBe(true);
+  });
+  const octave=harmonics(response(10,1));
+  expect(octave[1]).toBeGreaterThan(.6);
+  expect(octave[0]).toBeLessThan(.001);
+});

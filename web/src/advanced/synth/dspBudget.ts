@@ -1,3 +1,4 @@
+import {driveModel} from './stringDrive.ts';
 import {exciterValues,fxBypassed,fxRouteCount,fxSourceCount,fxSourceIds,type FxRack,type PhysicalPreset} from './schema.ts';
 import {pitchTarget} from './modSpring.ts';
 import {monoEnabled} from './mono.ts';
@@ -65,7 +66,7 @@ export function physicalCost(p:PhysicalPreset){
   else if(p.sample.enabled&&p.sample.frames.length)us+=price(770,200);
   else if(v[21]===exciterValues.double)us+=price(200,55);
   else if(v[21]===exciterValues.scrape)us+=price(60,20);
-  if(on(26))us+=price(150,40);          // Drive.
+  if(on(26))us+=driveModel(v[27])>=6?price(350,90):price(150,40);          // Drive.
   if(on(29)&&!bow)us+=price(200,55);    // Pin.
   if(on(28))us+=price(60,20);           // Irregularity.
   if(v[8])us+=price(70,25);             // Contact mode.

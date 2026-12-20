@@ -450,3 +450,18 @@ it('reveals cached names top to bottom while a folder is still loading, without 
 });
 
 it('recovers an abandoned table upload when returning to Basic Shapes',async()=>{const transport=new Transport();transport.tableCandidate=true;transport.tableAudioActive=true;const client=new PhysicalSynthClient(transport,undefined,true);try{await client.selectWavetableTable(0);expect(transport.tableCandidate).toBe(false);expect(transport.sent.map(x=>decodePresetSyncFrame(x).payload[1]).slice(-2)).toEqual([76,77]);}finally{client.close();}});
+
+it('offers only playable contacts while retaining earlier contact IDs and pickup choices',()=>{
+ const parameters=[...initialPreset.parameters];
+ parameters[8]=16384;parameters[27]=0xd508;
+ vi.stubGlobal('window',{localStorage:{getItem:(key:string)=>key.endsWith('draft.v1')?JSON.stringify({...initialPreset,parameters}):'[]'}});
+ try{
+   const html=renderToStaticMarkup(createElement(PhysicalSynthEditor));
+   const tabs=html.split('aria-label="Contact mode">')[1].split('</div>')[0];
+   expect(tabs).toContain('Mute');
+   expect(tabs).toContain('Marbles');
+   expect(tabs).not.toMatch(/Bounce|Rattle/);
+   expect(html).toMatch(/Legacy .*Bounce/);
+   expect(html).toContain('Pickup · Octave');
+ }finally{vi.unstubAllGlobals();}
+});

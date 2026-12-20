@@ -455,8 +455,8 @@
 .physical-editor .spatial-panel>.mini-controls { display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0; }
 .physical-editor .spatial-panel>.mini-controls .physical-control { width:100%; }
 .physical-editor .pin-controls { gap:8px; }
-.physical-editor .response-panel .knob-bank { grid-template-columns:repeat(4,minmax(0,1fr)); }
-.physical-editor .string-response-plot { display:block;width:100%;height:auto;max-height:150px;margin:0 0 6px;border-radius:7px;background:var(--synth-scope); }
+.physical-editor .response-panel .knob-bank { grid-template-columns:repeat(3,minmax(0,1fr)); }
+.physical-editor .string-response-plot { display:block;width:100%;height:auto;max-height:185px;margin:0 0 6px;border-radius:7px;background:var(--synth-scope); }
 .physical-editor .drive-characters button { display:inline-flex;align-items:center;justify-content:center;gap:6px; }
 .physical-editor .drive-glyph { width:22px;height:13px;flex:none;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round; }
 .physical-editor .body-panel { margin:0;padding:10px 8px 8px; }
@@ -471,6 +471,9 @@
  .physical-editor .compact-shaping {
   grid-template-columns:minmax(170px,1fr) minmax(170px,1fr) minmax(310px,1.7fr);
   grid-template-areas:"exciter resonator string" "contact contact response";
+ }
+ .physical-editor .compact-shaping[data-simple-contact="true"] {
+  grid-template-areas:"exciter resonator string" "contact response response";
  }
  .physical-editor .exciter-panel,.physical-editor .resonator-panel,.physical-editor .spatial-panel { align-self:stretch; }
 }
@@ -635,3 +638,23 @@
   font-size:.78rem;color:var(--muted);
 }
 .physical-editor .material-choice select {flex:1;min-width:0;height:30px;}
+.physical-editor .drive-shapes {
+  display:grid;
+  grid-template-columns:repeat(3,minmax(0,1fr));
+  gap:4px;
+}
+.physical-editor .drive-shapes button {
+  display:flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  padding:5px 3px;
+  font-size:11px;
+}
+.physical-editor .drive-shapes svg {
+  width:32px;
+  fill:none;
+  stroke:currentColor;
+  stroke-width:2.3;
+  stroke-linejoin:round;
+}

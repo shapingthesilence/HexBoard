@@ -1,3 +1,4 @@
+import {driveModel,driveName} from './stringDrive.ts';
 import {routeDepth,routeRange} from './physicalRoutes.ts';
 import {Range,fromPhysical,lfoBank,rangeCount,readSource,validWord,wordDepth,wordRange} from './modulation.ts';
 import {pitchSettingDefaults,pitchSpringUpgrade,pitchWords,settingsRangeWords,springLegacyDirection,springRowDefaults,springUpgrade,validSettingsRanges} from './modSpring.ts';
@@ -29,8 +30,8 @@ export const physicalParameters = [
  ,{id:23,name:"Bow speed",describe:(v:number)=>`${Math.round(v/65535*100)}%`,behavior:"Faster bow"},
   { id: 24, name: "Marble hardness", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "Harder marble impacts" },
   { id: 25, name: "Marble resonance", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "More marble ringing" },
-  { id: 26, name: "Drive", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "More bridge saturation" },
-  { id: 27, name: "Saturation character", describe: (v: number) => ["Warm", "Edge", "Fold"][Math.round(v / 65535 * 2)], behavior: "" },
+  { id: 26, name: "Drive", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "More saturation per string" },
+  { id: 27, name: "Saturation character", describe: (v: number) => driveName(driveModel(v)), behavior: "" },
   { id: 28, name: "Irregularity", describe: (v: number) => `${Math.round(v/65535*100)}%`, behavior: "More pitch wandering" },
   { id: 29, name: "Pin pressure", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "Tighter pin contact" },
   { id: 30, name: "Pin position", describe: (v: number) => `${Math.round(5+90*v/65535)}% along string`, behavior: "Pin toward bridge" },
