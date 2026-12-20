@@ -332,6 +332,8 @@ describe("Advanced physical editor", () => {
       try{
         const html=renderToStaticMarkup(createElement(PhysicalSynthEditor));
         expect(html).toContain(`<option value="${mode}" selected="">${exciterNames[mode]}</option>`);
+        expect(html).toContain(`aria-label="${exciterNames[mode]}"`);
+        expect(html).toContain(`data-exciter="${mode}"`);
         if(mode==="reed"||mode==="jet"||mode==="ebow"||mode==="tremolo"){
           const axis={reed:"Embouchure",jet:"Overblow",ebow:"Upper partials",tremolo:"strokes/s"};
           expect(html).toContain(axis[mode]);
@@ -466,7 +468,8 @@ it('offers only playable contacts while retaining earlier contact IDs and pickup
    const tabs=html.split('aria-label="Contact mode">')[1].split('</div>')[0];
    expect(tabs).toContain('Mute');
    expect(tabs).toContain('Marbles');
-   expect(tabs).not.toMatch(/Bounce|Rattle/);
+   expect(tabs).toContain('Rattle');
+   expect(tabs).not.toContain('Bounce');
    expect(html).toMatch(/Legacy .*Bounce/);
    expect(html).toContain('Pickup · Octave');
    expect(html).not.toContain('>Original</button>');

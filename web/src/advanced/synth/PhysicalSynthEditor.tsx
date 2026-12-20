@@ -286,12 +286,14 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   const stringGradient = `string-gradient-${useId().replace(/:/g, "")}`;
   const bow=bowKind(preset.parameters[21]),bowMode=bow!=="strike";
   const exciter:ExciterMode=!bowMode&&preset.sample.enabled?"sample":exciterKind(preset.parameters[21]);
+  const exciterLabel=exciter==="sample"?"Sample":exciterNames[exciter];
   const showBowPad=bowMode;
   const pick=exciter==="plectrum",brush=exciter==="brush";
   const sustained=exciter==="reed"||exciter==="jet"||exciter==="ebow";
   const gesture=exciter==="reed"?["Breath","Embouchure"]:exciter==="jet"?["Breath","Overblow"]:
     exciter==="ebow"?["Level","Upper partials"]:exciter==="tremolo"?["Depth","Rate"]:undefined;
   const contactName=(id:number)=>{
+    if(id===4)return exciterLabel+" position";
     if(gesture && (id===22||id===23))return gesture[id-22];
     if(gesture && id===28)return exciter==="tremolo"?"Rate drift":"Color drift";
     if(id===22)return pick?"Pick stiffness":brush?"Bristle stiffness":undefined;
@@ -521,7 +523,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
 
 
       </fieldset>
-      <fieldset className="spatial-panel" disabled={busy}><legend>String workspace</legend><div className="string-workspace-heading"><span>Drag the strike and pickups</span><span className="string-motion-actions"><span title="Approximation of the last reported key, not an audio waveform">Motion preview</span><button type="button" disabled={!motionEnabled} aria-label="Replay string motion preview" title="Replay motion · visual only" onClick={()=>setMotionReplay(v=>v+1)}>▷</button><button type="button" aria-label={motionEnabled?"Pause string animation":"Enable string animation"} aria-pressed={motionEnabled} title={motionEnabled?"Pause animation":"Enable animation"} onClick={()=>setMotionEnabled(v=>!v)}>{motionEnabled?"Ⅱ":"↻"}</button></span></div>
+      <fieldset className="spatial-panel" disabled={busy}><legend>String workspace</legend><div className="string-workspace-heading"><span>Drag the exciter and pickups</span><span className="string-motion-actions"><span title="Approximation of the last reported key, not an audio waveform">Motion preview</span><button type="button" disabled={!motionEnabled} aria-label="Replay string motion preview" title="Replay motion · visual only" onClick={()=>setMotionReplay(v=>v+1)}>▷</button><button type="button" aria-label={motionEnabled?"Pause string animation":"Enable string animation"} aria-pressed={motionEnabled} title={motionEnabled?"Pause animation":"Enable animation"} onClick={()=>setMotionEnabled(v=>!v)}>{motionEnabled?"Ⅱ":"↻"}</button></span></div>
       <PreviewValues ids={previewParameterIds}>{effective => {
         const pickup=.05+.9*effective[5], rightPickup=.05+.9*effective[14], dropCenter=.05+.9*effective[18], dropRadius=.45*effective[19];
         return <PreviewExpression>{live => <svg className="string-view" viewBox={marbleMode ? "0 -32 600 177" : "0 0 600 145"} role="group" aria-label="String positions">
@@ -529,11 +531,11 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
         <defs><linearGradient id={stringGradient} gradientUnits="userSpaceOnUse" x1="30" x2="570" y1="0" y2="0"><stop offset="0" stopColor="var(--synth-1)"/><stop offset="1" stopColor="var(--synth-2)"/></linearGradient></defs>
         <line className="string-glow" x1="30" x2="570" y1="82" y2="82" stroke={`url(#${stringGradient})`} />
         <line className="string-rest" x1="30" x2="570" y1="82" y2="82" stroke={`url(#${stringGradient})`} />
-        <StringAnimation values={effective} signature={preset.parameters.join(",")+preset.routes.join(",")+preset.modulation.routes.join(",")} live={live} playing={device?.state==="playing"} replay={motionReplay} enabled={motionEnabled}/>
+        <StringAnimation exciter={exciter} values={effective} signature={exciter+preset.parameters.join(",")+preset.routes.join(",")+preset.modulation.routes.join(",")} live={live} playing={device?.state==="playing"} replay={motionReplay} enabled={motionEnabled}/>
         {[5,14].map(id=><circle key={id} cx={position(id)} cy="82" r="6" fill="var(--synth-scope)" stroke={id === 5 ? "var(--synth-1)" : "var(--synth-2)"} strokeWidth="2" />)}
         <line x1={30 + pickup * 540} x2={30 + pickup * 540} y1="64" y2="104" stroke="var(--synth-1)" strokeWidth="2" strokeDasharray="4 3" opacity=".8" />
         <line x1={30 + rightPickup * 540} x2={30 + rightPickup * 540} y1="70" y2="115" stroke="var(--synth-2)" strokeWidth="2" strokeDasharray="4 3" opacity=".8" />
-        {marbleMode && <><line x1={30+540*Math.max(.05,dropCenter-dropRadius)} x2={30+540*Math.min(.95,dropCenter+dropRadius)} y1="0" y2="0" stroke="#b9d6f0" strokeWidth="8" opacity=".4" />{handle(18,"Drop center",0,"#b9d6f0")}</>}{handle(4, bowMode?"Bow":"Strike", 40, "#d7ac68")}{handle(5, "Pickup L", 75, "var(--synth-1)")}{handle(14, "Pickup R", 106, "var(--synth-2)")}
+        {marbleMode && <><line x1={30+540*Math.max(.05,dropCenter-dropRadius)} x2={30+540*Math.min(.95,dropCenter+dropRadius)} y1="0" y2="0" stroke="#b9d6f0" strokeWidth="8" opacity=".4" />{handle(18,"Drop center",0,"#b9d6f0")}</>}{handle(4, exciterLabel, 40, "#d7ac68")}{handle(5, "Pickup L", 75, "var(--synth-1)")}{handle(14, "Pickup R", 106, "var(--synth-2)")}
         <text x="30" y="99" fill="currentColor" fontSize="11">Nut</text><text x="570" y="99" textAnchor="end" fill="currentColor" fontSize="11">Bridge</text>
       {!bowMode&&preset.parameters[29]>0&&<g className="preparation-pin" role="slider" tabIndex={busy?-1:0} aria-label="Preparation pin position and pressure" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(preset.parameters[30]/65535*100)} aria-valuetext={`${Math.round(preset.parameters[30]/65535*100)} percent position, ${Math.round(preset.parameters[29]/65535*100)} percent pressure`}
         onPointerDown={e=>{if(!busy){e.preventDefault();pinDrag.current={y:e.clientY,pressure:preset.parameters[29]};e.currentTarget.setPointerCapture(e.pointerId);}}}
@@ -562,9 +564,10 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
 
     <fieldset className="contact-panel" disabled={busy}><legend>Contact</legend>
       <div className="source-tabs" role="group" aria-label="Contact mode">
-        {([["Off",0],["Mute",3],["Marbles",4]] as const).map(([mode,index])=><button key={mode} aria-pressed={contact===index} onClick={()=>setParameter(8,Math.round(index*65535/4))}>{mode}</button>)}
+        {([["Off",0],["Rattle",2],["Mute",3],["Marbles",4]] as const).map(([mode,index])=><button key={mode} aria-pressed={contact===index} onClick={()=>setParameter(8,Math.round(index*65535/4))}>{mode}</button>)}
       </div>
-      {(contact===1||contact===2)&&<p className="panel-note">Legacy {contact===1?"Bounce":"Rattle"} · choose another contact to replace it.</p>}
+      {contact===2&&<p className="panel-note">Lower Clearance to catch quieter notes. Raise Mass for a lower ring.</p>}
+      {contact===1&&<p className="panel-note">Legacy Bounce · choose another contact to replace it.</p>}
       {contact!==0&&<>
       <div className="source-tabs" role="group" aria-label="Contact starts"><button type="button" aria-pressed={preset.parameters[31]<=32767} onClick={()=>setParameter(31,0)}>Note on</button><button type="button" aria-pressed={preset.parameters[31]>32767} onClick={()=>setParameter(31,65535)}>Note off</button></div>
       {preset.parameters[31]>32767&&<p className="panel-note">Contact begins on key release · raise Release time for longer gestures</p>}
