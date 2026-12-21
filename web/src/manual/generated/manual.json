@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "86db46b-dirty",
+ "firmware": "00bfaa5-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -1242,7 +1242,7 @@
      "start": "hold; push scale",
      "begin": "Open Scale from the quick menu (bottom of the hexagon).",
      "more": "",
-     "text": "**Transpose** moves every note up or down a step at a time, so you can play a song in another key with the shapes your hands know. The colours move with the notes: each note keeps its own colour, wherever it is now.",
+     "text": "**Transpose** moves every note up or down a step at a time, so you can play a song in another key with the shapes your hands know. The colours move with the notes: each note keeps its own colour, wherever it is now. Keys that end up too low or too high to play go dark.",
      "steps": [
       {
        "do": "Flick right on Transpose to edit it.",
@@ -1878,7 +1878,7 @@
    "keys": [
     "ContentFolders: Scale"
    ],
-   "text": "Transposition, the key and the scale. Transpose, Key and Scale Lock come first, then the scales. Transpose moves every note up or down, up to 63 steps of the tuning either way; in 12 EDO a step is a semitone. The colours and the scale move with the notes. Keys set to a fixed MIDI note stay as they are. Choosing another tuning sets Transpose back to 0. Key moves the scale to another starting note and leaves the pitches alone. The keys light the notes of the scale; with Scale Lock on, notes outside it do not play.",
+   "text": "Transposition, the key and the scale. Transpose, Key and Scale Lock come first, then the scales. Transpose moves every note up or down by steps of the tuning; in 12 EDO a step is a semitone. It goes up to 127 steps either way, or five octaves in a tuning where that is more. Keep holding the stick to go faster in a tuning with many steps. The colours and the scale move with the notes. Keys whose notes end up too low or too high to play go dark, and light again when you come back. Keys set to a fixed MIDI note stay as they are. Choosing another tuning sets Transpose back to 0. Key moves the scale to another starting note and leaves the pitches alone. The keys light the notes of the scale; with Scale Lock on, notes outside it do not play.",
    "rows": {},
    "more": ""
   },
@@ -1910,7 +1910,7 @@
    "keys": [
     "Stick"
    ],
-   "text": "What the stick does on Performance. The picture below the rows shows what each push does now. Pitch bend and Modulation follow the stick and spring back with it. The other jobs act once for each flick: Octave moves every note by one octave (or by whatever the tuning repeats at), Step by one step of the tuning, and Profile goes to the next or previous profile you have saved. Octave and Step move Transpose, up to 63 steps either way; notes you are holding keep their pitch. Profile waits until you let go of the keys. Holding the button still opens the menu, and a double-click still keeps an idea. The jobs are the board's own: profiles do not change them.\n\nIf neither direction has Modulation, sounds that use the stick (Joystick) as a source get nothing from it.",
+   "text": "What the stick does on Performance. The picture below the rows shows what each push does now. Pitch bend and Modulation follow the stick and spring back with it. The other jobs act once for each flick: Octave moves every note by one octave (or by whatever the tuning repeats at), Step by one step of the tuning, and Profile goes to the next or previous profile you have saved. Octave and Step move Transpose, as far as it goes in the Scale menu; notes you are holding keep their pitch. Profile waits until you let go of the keys. Holding the button still opens the menu, and a double-click still keeps an idea. The jobs are the board's own: profiles do not change them.\n\nIf neither direction has Modulation, sounds that use the stick (Joystick) as a source get nothing from it.",
    "rows": {
     "Left/right": "The job for pushing left and right.",
     "Up/down": "The job for pushing up and down.",
