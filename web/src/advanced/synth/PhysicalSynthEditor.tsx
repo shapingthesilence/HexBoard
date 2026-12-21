@@ -1,3 +1,4 @@
+import {Partials, ResonantBody} from './Resonance.tsx';
 import {cellOf,moveCell,routeCurve} from './physicalMatrixData.ts';
 import {prunePhysicalMatrix} from './schema.ts';
 import {PhysicalMatrix} from "./PhysicalMatrix.tsx";
@@ -92,7 +93,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   const [blockedTip,setBlockedTip]=useState<{x:number;y:number}>();
   const [unsaved,setUnsaved]=useState(false);
   const [sourceEditor,setSourceEditor]=useState<number>();
-  const pinDrag=useRef<{y:number;pressure:number}|undefined>(undefined);
+
   const [motionReplay,setMotionReplay]=useState(0),[motionEnabled,setMotionEnabled]=useState(true);
   const [tool, setTool] = useState<"value" | "modulate">("value"), [locked, setLocked] = useState(false);
   const [routeMenu, setRouteMenu] = useState<{target:number;source:number;x:number;y:number}>(),[sourceMenu,setSourceMenu]=useState<{target:number;x:number;y:number}>();
@@ -295,6 +296,8 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   const activity=failed?undefined:progress??(loading?{label:operationLabel}:device?.state==="loading"?{label:"Starting synth…"}:undefined);
   const busy = loading || (!failed&&device?.state === "loading") || Boolean(progress);
   const stringGradient = `string-gradient-${useId().replace(/:/g, "")}`;
+  const modes=preset.modulation.settings;
+  const harmonic=modes[pitchWords.touchNode]+2, partner=modes[pitchWords.partner], sensor=modes[pitchWords.pickup];
   const bow=bowKind(preset.parameters[21]),bowMode=bow!=="strike";
   const exciter:ExciterMode=!bowMode&&preset.sample.enabled?"sample":exciterKind(preset.parameters[21]);
   const exciterLabel=exciter==="sample"?"Sample":exciterNames[exciter];
@@ -355,7 +358,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   const driveUnavailable=performanceGated(26);
   /** Whether a source can reach a knob, and why not when it cannot. */
   const targetState=(id:number,src:number)=>{
-    const sampleGate=performanceGated(id), unavailable = (id===coarseTarget&&client?.supportsCoarse===false)||sampleGate || ([29,30].includes(id) && bowMode) || (id===32&&(bowMode||!preset.sample.enabled));
+    const sampleGate=performanceGated(id), unavailable = (id===coarseTarget&&client?.supportsCoarse===false)||sampleGate || (id===30&&!partner) || (id===32&&(bowMode||!preset.sample.enabled));
     // Level takes the envelope, LFO, joystick and expression only.
     const modulatable = !unavailable && ![8,21,27,31].includes(id) && (id!==7 || (src>=5&&src!==springSource));
     const full=modulatable&&!dspRouteAllows(preset,id,src);
@@ -434,15 +437,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
 
     </div>;
   };
-  const bodyPanel=<fieldset className="body-panel" disabled={busy}><legend>Body EQ</legend><div className="body-layout">
-      <div className="material-surface"><div className="material-pad body-pad" role="slider" tabIndex={busy?-1:0} aria-label="Body size and material" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(preset.effects.values[4][1]/65535*100)} aria-valuetext={`${Math.round(preset.effects.values[4][1]/65535*100)} percent size, ${Math.round(preset.effects.values[4][2]/65535*100)} percent metal`}
-        onPointerDown={e=>{if(!busy)e.currentTarget.setPointerCapture(e.pointerId);}}
-        onPointerMove={e=>{if(!busy&&e.currentTarget.hasPointerCapture(e.pointerId)){const r=e.currentTarget.getBoundingClientRect();const values=preset.effects.values.map(row=>[...row]);values[4][1]=Math.round(Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*65535);values[4][2]=Math.round((1-Math.max(0,Math.min(1,(e.clientY-r.top)/r.height)))*65535);const effects={...preset.effects,values};retainedDraft.current=true;setPreset(p=>({...p,effects}));if(fxWaiting)setEffects(effects);else queue("fx",()=>client!.effects(effects));}}}
-        onPointerUp={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}}
-        onKeyDown={e=>{if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key)){e.preventDefault();const id=e.key==="ArrowLeft"||e.key==="ArrowRight"?1:2;setBody(id,Math.max(0,Math.min(65535,preset.effects.values[4][id]+(e.key==="ArrowRight"||e.key==="ArrowUp"?1:-1)*(e.shiftKey?6554:1311))));}}}>
-        <PadLabels corners={["Bell","Plate","Wood","Cabinet"]} x="Size" y="Color"/><span className="material-dot" style={{left:`${preset.effects.values[4][1]/65535*100}%`,top:`${100-preset.effects.values[4][2]/65535*100}%`}}/></div></div>
-      <div className="body-levels">{["Intensity","Focus"].map((label,i)=>{const id=i?3:0;return <label key={label}><span>{label}</span><input type="range" aria-label={`Body ${label}`} min="0" max="65535" step="1" value={preset.effects.values[4][id]} disabled={busy} onChange={e=>setBody(id,Number(e.target.value))}/><output>{Math.round(preset.effects.values[4][id]/65535*100)}%</output></label>;})}</div>
-    </div></fieldset>;
+  const bodyPanel=<ResonantBody values={preset.effects.values[4]} edit={setBody} busy={busy}/>;
   const secondEditor=sourceEditor!==undefined&&sourceEditor>=10;
   const sourceOffset=secondEditor?pitchWords.secondMod:0;
   const sourceSettings=preset.modulation.settings.slice(sourceOffset,sourceOffset+18);
@@ -537,6 +532,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
           <span className="material-dot" style={{ left: `${preset.parameters[6] / 65535 * 100}%`, top: `${preset.parameters[1] / 65535 * 100}%` }} />
         </div>
         </div><div className="physical-grid mini-controls">{[coarseTarget,pitchTarget,6,1].map(control)}</div></div>
+        <PreviewValues ids={previewParameterIds}>{v=><Partials v={v}/>}</PreviewValues>
 
 
       </fieldset>
@@ -563,20 +559,28 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
         <defs><linearGradient id={stringGradient} gradientUnits="userSpaceOnUse" x1="30" x2="570" y1="0" y2="0"><stop offset="0" stopColor="var(--synth-1)"/><stop offset="1" stopColor="var(--synth-2)"/></linearGradient></defs>
         <line className="string-glow" x1="30" x2="570" y1="82" y2="82" stroke={`url(#${stringGradient})`} />
         <line className="string-rest" x1="30" x2="570" y1="82" y2="82" stroke={`url(#${stringGradient})`} />
-        <StringAnimation exciter={exciter} values={effective} signature={exciter+preset.parameters.join(",")+preset.routes.join(",")+preset.modulation.routes.join(",")} live={live} playing={device?.state==="playing"} replay={motionReplay} enabled={motionEnabled}/>
+        <StringAnimation harmonic={harmonic} partner={partner} exciter={exciter} values={effective} signature={exciter+harmonic+partner+sensor+preset.parameters.join(",")+preset.routes.join(",")+preset.modulation.routes.join(",")} live={live} playing={device?.state==="playing"} replay={motionReplay} enabled={motionEnabled}/>
         {[5,14].map(id=><circle key={id} cx={position(id)} cy="82" r="6" fill="var(--synth-scope)" stroke={id === 5 ? "var(--synth-1)" : "var(--synth-2)"} strokeWidth="2" />)}
         <line x1={30 + pickup * 540} x2={30 + pickup * 540} y1="64" y2="104" stroke="var(--synth-1)" strokeWidth="2" strokeDasharray="4 3" opacity=".8" />
         <line x1={30 + rightPickup * 540} x2={30 + rightPickup * 540} y1="70" y2="115" stroke="var(--synth-2)" strokeWidth="2" strokeDasharray="4 3" opacity=".8" />
         {marbleMode && <><line x1={30+540*Math.max(.05,dropCenter-dropRadius)} x2={30+540*Math.min(.95,dropCenter+dropRadius)} y1="0" y2="0" stroke="#b9d6f0" strokeWidth="8" opacity=".4" />{handle(18,"Drop center",0,"#b9d6f0")}</>}{handle(4, exciterLabel, 40, "#d7ac68")}{handle(5, "Pickup L", 75, "var(--synth-1)")}{handle(14, "Pickup R", 106, "var(--synth-2)")}
         <text x="30" y="99" fill="currentColor" fontSize="11">Nut</text><text x="570" y="99" textAnchor="end" fill="currentColor" fontSize="11">Bridge</text>
-      {!bowMode&&preset.parameters[29]>0&&<g className="preparation-pin" role="slider" tabIndex={busy?-1:0} aria-label="Preparation pin position and pressure" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(preset.parameters[30]/65535*100)} aria-valuetext={`${Math.round(preset.parameters[30]/65535*100)} percent position, ${Math.round(preset.parameters[29]/65535*100)} percent pressure`}
-        onPointerDown={e=>{if(!busy){e.preventDefault();pinDrag.current={y:e.clientY,pressure:preset.parameters[29]};e.currentTarget.setPointerCapture(e.pointerId);}}}
-        onPointerMove={e=>{if(!busy&&e.currentTarget.hasPointerCapture(e.pointerId)){const r=e.currentTarget.ownerSVGElement!.getBoundingClientRect();setParameter(30,Math.round(Math.max(0,Math.min(1,((e.clientX-r.left)/r.width*600-57)/486))*65535));setParameter(29,Math.round(Math.max(0,Math.min(1,(pinDrag.current?.pressure??preset.parameters[29])/65535+(e.clientY-(pinDrag.current?.y??e.clientY))/100))*65535));}}}
-        onPointerUp={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}}
-        onKeyDown={e=>{if(!busy&&["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key)){e.preventDefault();const id=e.key==="ArrowLeft"||e.key==="ArrowRight"?30:29;setParameter(id,Math.max(0,Math.min(65535,preset.parameters[id]+(e.key==="ArrowRight"||e.key==="ArrowDown"?1:-1)*(e.shiftKey?6554:1311))));}}}>
-        <title>Drag along the string; pull down to tighten contact</title><path d={`M${57+486*effective[30]},${38+18*effective[29]} v26`} stroke="#f0b56b" strokeWidth="5"/><circle cx={57+486*effective[30]} cy={38+18*effective[29]} r="9" fill="#f0b56b"/><circle cx={57+486*effective[30]} cy={38+18*effective[29]} r="18" fill="transparent"/>
-      </g>}</svg>}</PreviewExpression>; }}</PreviewValues>
-      <div className="physical-grid mini-controls" data-pin={!bowMode}>{(bowMode?[4,5,14,15]:[4,5,14,15,29,30]).map(control)}</div>
+      <g pointerEvents="none">
+        {Array.from({length:harmonic-1},(_,i)=><path key={i} transform={`translate(${30+540*(i+1)/harmonic} 82)`}
+          d="M0 -9L6 0 0 9 -6 0Z" stroke="#efb86b" strokeWidth="2" fill="#efb86b" fillOpacity={effective[29]} opacity={.35+.65*effective[29]}/>)}
+        {!!sensor&&[pickup,rightPickup].map((x,i)=><path key={i} stroke={i?'var(--synth-2)':'var(--synth-1)'} strokeWidth="2" fill="none"
+          transform={`translate(${30+540*(sensor===2?.2+.8*x:x)} 82)`}
+          d={sensor===1?'M-6 -10L0 -16L6 -10':sensor===2?'M-4 -7H4V7H-4Z':'M-10 -6Q-17 0 -10 6M10 -6Q17 0 10 6'}/>)}
+      </g></svg>}</PreviewExpression>; }}</PreviewValues>
+      <div className="string-modes">{([
+        [pitchWords.touchNode,"Touch node",["½ · Octave","⅓ · Twelfth","¼ · Two octaves"]],
+        [pitchWords.partner,"Partner",["Off","Detune +7¢","Fifth","Octave"]],
+        [pitchWords.pickup,"Pickup",["Standard","Bright","Twin coil","Magnetic"]]
+      ] as const).map(([id,label,options])=><label key={id}>{label}
+        <select value={modes[id]} disabled={busy||client?.supportsStringModes===false} onChange={e=>setModSetting(id,Number(e.target.value))}>
+          {options.map((name,i)=><option key={i} value={i}>{name}</option>)}
+        </select></label>)}</div>
+      <div className="physical-grid mini-controls" data-modes="true">{[4,5,14,15,29,30].map(control)}</div>
     </fieldset>
 
     <fieldset className="contact-panel" disabled={busy}><legend>Contact</legend>

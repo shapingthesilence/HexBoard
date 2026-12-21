@@ -1,29 +1,29 @@
 import {useCallback, useMemo} from 'react';
 import {CanvasPlot, type PlotColors} from './CanvasPlot.tsx';
 import {PreviewValues} from './SynthVisualPreview.tsx';
-import {exciterValues,releaseSeconds} from './schema.ts';
+import {exciterValues,ringSeconds,releaseSeconds} from './schema.ts';
 import {driveModel,driveName,driveWords,harmonics,response} from './stringDrive.ts';
 
-const inputIds=[0,3,26,27,28,21] as const;
+const inputIds=[0,3,26,27,28,21,1] as const;
 const settle=(v:number)=>Math.round(v*1000)/1000;
 const width=600,height=156;
 export function StringResponseView({disabled}:{disabled:boolean}){
-  return <PreviewValues ids={inputIds}>{([ring,release,drive,character,wander,exciter])=>
-    <ResponsePlot ring={settle(ring)} release={settle(release)} drive={settle(drive)}
+  return <PreviewValues ids={inputIds}>{([ring,release,drive,character,wander,exciter,loss])=>
+    <ResponsePlot loss={settle(loss)} ring={settle(ring)} release={settle(release)} drive={settle(drive)}
       model={driveModel(character*65535)} wander={settle(wander)} exciter={Math.round(exciter*65535)} disabled={disabled}/>}
   </PreviewValues>;
 }
 
-function ResponsePlot({ring,release,drive,model,wander,exciter,disabled}:{
-  ring:number; release:number; drive:number; model:number; wander:number; exciter:number; disabled:boolean;
+function ResponsePlot({loss,ring,release,drive,model,wander,exciter,disabled}:{
+  loss:number; ring:number; release:number; drive:number; model:number; wander:number; exciter:number; disabled:boolean;
 }){
-  const seconds=.15*Math.exp(4.38202663*ring),tail=releaseSeconds(release*65535);
+  const seconds=ringSeconds(ring*65535,loss),tail=releaseSeconds(release*65535);
   const cleanBow=exciter===exciterValues.clean;
   const data=useMemo(()=>{
     const shape=response(model,drive,cleanBow),bars=harmonics(shape);
     const curve=Float32Array.from({length:129},(_,i)=>shape(i/64-1));
     const clean=new Float32Array(512),wet=new Float32Array(512);
-    const hold=Math.min(seconds*.2,2.5),after=Math.min(seconds,tail),total=hold+after*.67;
+    const hold=Math.min(seconds*.2,2.5),after=tail,total=hold+after*.67;
     let phase=0;
     for(let i=0;i<512;i++){
       const t=total*i/511;

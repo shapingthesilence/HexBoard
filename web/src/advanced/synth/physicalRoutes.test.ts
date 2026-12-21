@@ -14,9 +14,9 @@ const contact=(mode:number)=>Math.round(mode*65535/4);
 describe('controls out of use',()=>{
   it('follow the exciter, its recording and Contact',()=>{
     const p=plain(),off=[9,10,11,13,16,17,18,19,20,24,25];
-    expect(waiting(p)).toEqual([...off,22,23,32].sort((a,b)=>a-b));
-    expect(waiting({...p,sample})).toEqual([2,12,...off,22,23].sort((a,b)=>a-b));
-    expect(waiting({...parameterPatch(p,21,exciterValues.reed),sample})).toEqual([2,12,...off,29,30,32].sort((a,b)=>a-b));
+    expect(waiting(p)).toEqual([...off,22,23,30,32].sort((a,b)=>a-b));
+    expect(waiting({...p,sample})).toEqual([2,12,...off,22,23,30].sort((a,b)=>a-b));
+    expect(waiting({...parameterPatch(p,21,exciterValues.reed),sample})).toEqual([2,12,...off,30,32].sort((a,b)=>a-b));
     const inUse=(mode:number)=>off.filter(id=>!idleControl(parameterPatch(p,8,contact(mode)),id));
     expect(inUse(2)).toEqual([9,10,11,13,16]);expect(inUse(3)).toEqual([9,10,16]);expect(inUse(4)).toEqual([16,17,18,19,20,24,25]);
   });

@@ -1,6 +1,6 @@
 import {driveModel} from './stringDrive.ts';
 import {exciterValues,fxBypassed,fxRouteCount,fxSourceCount,fxSourceIds,type FxRack,type PhysicalPreset} from './schema.ts';
-import {coarseTarget,pitchTarget} from './modSpring.ts';
+import {pitchWords,coarseTarget,pitchTarget} from './modSpring.ts';
 import {monoEnabled} from './mono.ts';
 import {idleControl,physicalSourceCount,physicalTargetCount,playingDepth,routeDepth,routePatch} from './physicalRoutes.ts';
 import {rackStart} from './physicalMatrixData.ts';
@@ -63,13 +63,15 @@ export function physicalCost(p:PhysicalPreset){
   const moves=Array.from({length:physicalTargetCount},(_,id)=>Array.from({length:physicalSourceCount},(_,s)=>playingDepth(p,id,s)).filter(Boolean).length);
   const plays=(cell:number)=>cell>=rackStart||!idleControl(p,Math.floor(cell/12));
   const on=(id:number)=>v[id]>0||moves[id]>0;
-  let us=price(1250,650)+(p.effects.values[4][0]?80:0);  // The shared Body.
+  let us=price(1250,650)+(p.effects.values[4][0]?145:0);  // The shared Body.
   if(bow)us+=v[21]>=exciterValues.reed&&v[21]<=exciterValues.ebow?price(600,150):price(350,100);
   else if(p.sample.enabled&&p.sample.frames.length)us+=price(770,200);
   else if(v[21]===exciterValues.double)us+=price(200,55);
   else if(v[21]===exciterValues.scrape)us+=price(60,20);
   if(on(26))us+=driveModel(v[27])>=3?price(350,90):price(150,40);          // Drive.
-  if(on(29)&&!bow)us+=price(200,55);    // Pin.
+  if(on(29))us+=price(110,30);
+  if(p.modulation.settings[pitchWords.partner])us+=price(265,70);
+  if(p.modulation.settings[pitchWords.pickup])us+=price(135,40);
   if(on(28))us+=price(60,20);           // Irregularity.
   if(v[8])us+=price(70,25);             // Contact mode.
   // Each control something moves, and each connection to it; Pitch retunes the string.

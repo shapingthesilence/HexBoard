@@ -4,10 +4,14 @@ import {playingDepth,routeDepth,routeRange} from './physicalRoutes.ts';
 import {Range,fromPhysical,lfoBank,rangeCount,readSource,validWord,wordDepth,wordRange} from './modulation.ts';
 import {coarseTarget,coarseSpan,pitchSettingDefaults,pitchSpringUpgrade,pitchWords,settingsRangeWords,springLegacyDirection,springRowDefaults,springUpgrade,validSettingsRanges} from './modSpring.ts';
 import {type MonoConfig,validateMono} from "./mono.ts";
-export function releaseSeconds(value:number) { const v=value/65535; return v<=.8 ? .03+.7125*v : .6*Math.exp(14.978661*(v-.8)); }
+export function ringSeconds(value:number,loss=0) {
+  const v=value/65535,stretch=Math.max(0,5*v-4);
+  return .15*Math.exp(4.38202663*v+1.61*stretch-2.5*loss*(1-stretch));
+}
+export function releaseSeconds(value:number) { const v=value/65535; return v<=.8 ? .03+.7125*v : .6*Math.exp((14.978661+5*1.61)*(v-.8)); }
 export function releaseDescription(value:number) { const t=releaseSeconds(value); return t<1 ? `${Math.round(t*1000)} ms` : `${t.toFixed(2)} s`; }
 export const physicalParameters = [
-  { id: 0, name: "Ring time", describe: (v: number) => `${(0.15 * Math.exp(4.38202663 * v / 65535)).toFixed(2)} s`, behavior: "Longer ring" },
+  { id: 0, name: "Ring time", describe: (v: number) => `${(ringSeconds(v)).toFixed(2)} s`, behavior: "Longer ring" },
   { id: 1, name: "Material loss", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "More damping" },
   { id: 2, name: "Striker hardness", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "Harder attack", strike: true },
   { id: 3, name: "Release time", describe: (v: number) => releaseDescription(v), behavior: "Longer release" },
@@ -34,8 +38,8 @@ export const physicalParameters = [
   { id: 26, name: "Drive", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "More saturation per string" },
   { id: 27, name: "Saturation character", describe: (v: number) => driveName(driveModel(v)), behavior: "" },
   { id: 28, name: "Irregularity", describe: (v: number) => `${Math.round(v/65535*100)}%`, behavior: "More pitch wandering" },
-  { id: 29, name: "Pin pressure", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "Tighter pin contact" },
-  { id: 30, name: "Pin position", describe: (v: number) => `${Math.round(5+90*v/65535)}% along string`, behavior: "Pin toward bridge" },
+  { id: 29, name: "Touch", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "Stronger harmonic touch" },
+  { id: 30, name: "Coupling", describe: (v: number) => `${Math.round(v/65535*100)}%`, behavior: "More energy exchanged between strings" },
   { id: 31, name: "Contact starts", describe:(v:number)=>v>32767?"Note off":"Note on", behavior:"" },
   { id: 32, name: "Direct sample", describe:(v:number)=>`${Math.round(v/65535*100)}%`, behavior:"More direct sample" },
 ] as const;
@@ -57,7 +61,7 @@ export const offeredVelocityEngine = (id: unknown): PhysicalVelocityEngine => id
 export const fxSourceIds=[3,4,6,7,8,9,11];
 export const fxSourceCount=fxSourceIds.length;
 // Mirrors Advanced src/synth/fx_rack.h: effects 1-4 use rows 0-3, row 4 is
-// Body EQ, Filter (5) row 5, Ensemble (6) row 6, EQ (7) row 7 and Bitcrusher
+// Resonant body, Filter (5) row 5, Ensemble (6) row 6, EQ (7) row 7 and Bitcrusher
 // (8) row 9. Row 8 holds what every sound has whatever its rack contains:
 // input gain, room size and the two tilt sources' polarity. Rows 10 and 11
 // carry the rest of the EQ and the output gain; row 12 the shelves' Q, the
@@ -221,8 +225,8 @@ export interface ModulationSources { settings:number[]; routes:number[] }
 // 18-word Modulators layout: words 6/16/17 are attack/decay/release curves (32768 straight).
 // Physical Strings follows them with Pitch, its ten route depths and Mod
 // Spring's 33 (see pitchWords in modSpring.ts).
-export const singleModulationSettingCount=pitchWords.secondMod, previousModulationSettingCount=pitchWords.coarse,modulationSettingCount=pitchWords.coarseRanges+2;
-const coarseDefaults=[coarseSpan,...Array(12).fill(32768),0,0];
+export const singleModulationSettingCount=pitchWords.secondMod, previousModulationSettingCount=pitchWords.coarse,coarseSettingCount=pitchWords.touchNode,modulationSettingCount=pitchWords.pickup+1;
+const modeDefaults=[0,0,0],coarseDefaults=[coarseSpan,...Array(12).fill(32768),0,0,...modeDefaults];
 /** Settings before connections had ranges. */
 const unrangedSettingCount=pitchWords.ranges;
 const modulatorDefaults=[14000,30000,42000,34000,0,0,32768,0,30000,0,65535,0,0,0,0,0,32768,32768];
@@ -237,8 +241,11 @@ export function validateModulation(value:unknown):ModulationSources {
   const m=legacy?.settings?.length===singleModulationSettingCount?
     {...legacy,settings:[...legacy.settings,...secondModDefaults]}:legacy?.settings?.length===unrangedSettingCount?
     {...legacy,settings:[...legacy.settings,...Array(settingsRangeWords).fill(0),...coarseDefaults]}:legacy?.settings?.length===previousModulationSettingCount?
-    {...legacy,settings:[...legacy.settings,...coarseDefaults]}:legacy;
-  if(!m||!Array.isArray(m.settings)||m.settings.length!==modulationSettingCount||m.settings[pitchWords.coarse]>2*coarseSpan||[7,8,21,27,31].some(id=>m.settings[pitchWords.spring+id]!==32768)||m.settings.some(v=>!Number.isInteger(v)||v<0||v>65535)||[7,10,14].some(i=>m.settings[i]!==0&&m.settings[i]!==65535)||m.settings[9]%13107!==0||
+    {...legacy,settings:[...legacy.settings,...coarseDefaults]}:legacy?.settings?.length===coarseSettingCount?
+    {...legacy,settings:[...legacy.settings,...modeDefaults]}:legacy;
+  if(!m||!Array.isArray(m.settings)||m.settings.length!==modulationSettingCount||
+    m.settings[pitchWords.touchNode]>2||m.settings[pitchWords.partner]>3||m.settings[pitchWords.pickup]>3||
+    m.settings[pitchWords.coarse]>2*coarseSpan||[7,8,21,27,31].some(id=>m.settings[pitchWords.spring+id]!==32768)||m.settings.some(v=>!Number.isInteger(v)||v<0||v>65535)||[7,10,14].some(i=>m.settings[i]!==0&&m.settings[i]!==65535)||m.settings[9]%13107!==0||
     [7,10,14].some(i=>![0,65535].includes(m.settings[pitchWords.secondMod+i]))||
     m.settings[pitchWords.secondMod+9]%13107!==0||
     [8,21,27,31].some(id=>m.settings.slice(pitchWords.secondRoutes+2*id,pitchWords.secondRoutes+2*id+2).some(v=>v!==32768))||
@@ -315,14 +322,17 @@ for(const preset of factoryPhysicalPresets) {
 for(const preset of factoryPhysicalPresets){preset.parameters.push(preset.sample.direct);preset.routes.push(0,0,0);}
 const alienPiano=physicalPresetFromUnknown({...initialPreset,name:"Otherworldly Piano",parameters:initialPreset.parameters.map((v,i)=>({2:16000,3:63000,6:38000,12:18000,28:0,29:18000} as Record<number,number>)[i]??v),routes:initialPreset.routes.map((v,i)=>i===88?12000:v)});
 factoryPhysicalPresets.push(alienPiano);
-for(const spec of [{name:"Wooden Cabinet",body:[36000,51000,7000,30000],pin:0,wander:0},{name:"Glass Chamber",body:[43000,19000,57000,50000],pin:0,wander:0},{name:"Pinned Piano",body:[30000,48000,24000,30000],pin:40000,wander:0},{name:"Drifting Wire",body:[24000,40000,52000,39000],pin:13000,wander:43000}]){
+for(const spec of [{name:"Wooden Cabinet",body:[36000,51000,7000,30000],pin:0,wander:0},{name:"Glass Chamber",body:[43000,19000,27000,50000],pin:0,wander:0},{name:"Pinned Piano",body:[30000,48000,24000,30000],pin:40000,wander:0},{name:"Drifting Wire",body:[24000,40000,52000,39000],pin:13000,wander:43000}]){
  const preset=physicalPresetFromUnknown({...initialPreset,name:spec.name,parameters:initialPreset.parameters.map((v,i)=>i===29?spec.pin:i===28?spec.wander:i===30?26000:v)});
  preset.effects.values[4]=spec.body;factoryPhysicalPresets.push(preset);
 }
 export const materialChoices = [
   { name: "Nylon", stiffness: 1300, loss: 19000 }, { name: "Wood", stiffness: 6500, loss: 42000 },
   { name: "Wire", stiffness: 16000, loss: 5000 }, { name: "Glass", stiffness: 46000, loss: 3000 },
-  { name: "Metal", stiffness: 61000, loss: 8000 }
+  { name: "Metal", stiffness: 61000, loss: 8000 },
+  { name: "Light wire", stiffness: 57700, loss: 4000 },
+  { name: "Chime", stiffness: 61500, loss: 4000 },
+  { name: "Bell lattice", stiffness: 65100, loss: 4000 }
 ];
 export const strikerChoices = [{name:"Rubber",hardness:3300,resonance:0},{name:"Wood",hardness:23000,resonance:9800},{name:"Plastic",hardness:36000,resonance:6500},{name:"Glass",hardness:52000,resonance:49000},{name:"Steel",hardness:65535,resonance:46000}];
 export function physicalPresetFromUnknown(value: unknown): PhysicalPreset {

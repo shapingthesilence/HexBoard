@@ -1,12 +1,12 @@
 // A bounded visual analogy of one reported key; no audio samples or transport.
-import {releaseSeconds,exciterKind,type ExciterKind} from './schema.ts';
+import {ringSeconds,releaseSeconds,exciterKind,type ExciterKind} from './schema.ts';
 import {driveModel,response} from './stringDrive.ts';
 
 export type Tool=ExciterKind|'sample';
 export const toolFor=(v:number[])=>exciterKind(Math.round((v[21]??0)*65535));
-export interface MotionInput {exciter?:Tool;values:number[];held:boolean;key:number|null;velocity:number;playing:boolean}
+export interface MotionInput {harmonic?:number;partner?:number;exciter?:Tool;values:number[];held:boolean;key:number|null;velocity:number;playing:boolean}
 interface Ball {x:number;y:number;speed:number;energy:number;age:number;bounce:number;touching:boolean}
-export interface MotionFrame {path:string;amplitude:number;balls:{x:number;y:number;r:number;opacity:number;touching:boolean}[];pickups:number[];tip:{x:number;y:number;angle:number};bead?:{x:number;y:number;r:number;glow:number};contact:boolean;active:boolean}
+export interface MotionFrame {companion:string;path:string;amplitude:number;balls:{x:number;y:number;r:number;opacity:number;touching:boolean}[];pickups:number[];tip:{x:number;y:number;angle:number};bead?:{x:number;y:number;r:number;glow:number};contact:boolean;active:boolean}
 const clamp=(v:number,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const continuous=(tool:Tool)=>['natural','clean','brush','tremolo','reed','jet','ebow'].includes(tool);
 export class StringMotion {
@@ -31,8 +31,8 @@ export class StringMotion {
     const alive=this.seeded&&(this.held||this.tail<release);
     const contact=alive&&mode>0&&(v[31]<=.5||!this.held);
     const newContact=contact&&!this.contact;if(newContact)this.nextDrop=0;this.contact=contact;
-    const loss=v[1],ring=.15*Math.exp(4.382*v[0]);
-    this.energy*=Math.exp(-dt*(1+2.5*loss)/(this.held?Math.max(.15,ring):Math.max(.12,release)));
+    const ring=ringSeconds(v[0]*65535,v[1]);
+    this.energy*=Math.exp(-dt*3/(this.held?Math.max(.15,ring):Math.max(.12,release)));
     const stroke=this.age*(4+16*v[23]);
     if(sustained&&this.held){
       const pulse=kind==='tremolo'?Math.exp(-2*(stroke%1)):kind==='brush'?.8+.2*Math.sin(stroke*4):1;
@@ -73,7 +73,8 @@ export class StringMotion {
       if(mode===4)wave+=.2*v[25]*Math.sin(Math.PI*9*x)*Math.cos(time*13)*Math.exp(-(this.age-this.lastImpact)*8);
       // The engine's bridge saturation; the drawing's peak maps to a loud loop level.
       wave=bridge?bridge(wave/1.7):wave/1.7;
-      if(!sustained&&v[29]>0){const pin=.05+.9*v[30];wave+=(.4*v[29])*Math.sin(Math.PI*13*x)*Math.cos(time*8)*Math.exp(-8*Math.abs(x-pin));wave*=1-.35*v[29];}
+      const n=input.harmonic??2;
+      wave+=(.75*Math.sin(Math.PI*n*x)*Math.cos(time*n)-wave)*v[29];
       return clamp(wave,-1,1)*amplitude;
     };
     const wandering=!sustained&&alive?v[28]*v[28]*Math.sin(this.age*.8)*2:0;
@@ -120,7 +121,12 @@ export class StringMotion {
       const lift=Math.abs(Math.sin(this.age*(12+18*v[11])/(1+v[10])));
       bead={x:30+540*positions[i],y:pickups[i]-r-gap-7*level*lift,r,glow:level*(1-v[13]*lift)};
     }
-    return {path,amplitude,balls:this.balls.map(b=>({x:30+540*b.x,y:b.y,r:3+3*b.energy+(mode===4?0:3*v[10]),opacity:clamp(b.energy+.2),touching:b.touching})),
+    const ratio=input.partner===1?1.004:input.partner===2?1.5:2.001;
+    const companion=input.partner?Array.from({length:49},(_,i)=>{
+      const x=i/48,y=99+amplitude*v[30]*Math.sin(Math.PI*x)*Math.cos(time*ratio);
+      return `${i?'L':'M'}${(30+540*x/ratio).toFixed(1)},${y.toFixed(1)}`;
+    }).join(' '):'';
+    return {companion,path,amplitude,balls:this.balls.map(b=>({x:30+540*b.x,y:b.y,r:3+3*b.energy+(mode===4?0:3*v[10]),opacity:clamp(b.energy+.2),touching:b.touching})),
       pickups,tip,bead,contact,active:amplitude>.08||this.balls.length>0||alive&&((sustained&&this.held&&v[22]>.001)||(contact&&v[16]>.001&&(mode===1||mode===4&&v[17]>0)))};
   }
 }

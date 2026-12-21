@@ -199,7 +199,7 @@ describe("Advanced physical editor", () => {
     expect(() => physicalPresetFromUnknown({ ...bounce, routes: bounce.routes.map((v,i) => i === 25 ? 1 : v) })).toThrow();
   });
   it("supports long releases and independent bow controls",()=>{
-    expect(releaseSeconds(65535)).toBeCloseTo(12,3);
+    expect(releaseSeconds(65535)).toBeCloseTo(60,0);
     const bow=factoryPhysicalPresets.find(p=>p.name==="Pressure Bow")!;
     expect(bow.parameters[21]).toBe(65535);expect(effectiveParameters(bow,[.8,1,0])[22]).toBeGreaterThan(effectiveParameters(bow,[.8,0,0])[22]);
     expect(()=>physicalPresetFromUnknown({...bow,routes:bow.routes.map((v,i)=>i===64?1:v)})).toThrow();
@@ -379,12 +379,12 @@ it('applies loop geometry while stopped and resumes after configuration',async()
  try{await c.setSample({enabled:true,gain:32768,direct:65535,name:'Loop',frames:Array(1600).fill(10000),loop:{mode:1,start:100,end:1400,crossfade:160}});const commands=t.sent.map(decodePresetSyncFrame).map(f=>f.payload);const loop=commands.findIndex(p=>p[1]===27);expect(commands[loop]).toEqual([17,27,1,...encodeU21(100),...encodeU21(1400),...encodeU21(160)]);expect(commands.slice(0,loop).some(p=>p[1]===2)).toBe(true);expect(commands.slice(loop+1).some(p=>p[1]===1)).toBe(true);expect(t.state).toBe(1);}finally{c.close();}
 });
 
-it('keeps Drive and Pin explicit choices with the full sample rack',()=>{
+it('keeps Drive and Touch explicit choices with the full sample rack',()=>{
  for(const fullRack of [false,true]){
   const patch={...initialPreset,sample:{...initialPreset.sample,enabled:true,frames:[0,12000,-12000,0]},effects:{...defaultFx(),order:fullRack?[1,2,3]:[1,2]}};
   vi.stubGlobal('window',{localStorage:{getItem:(key:string)=>key.endsWith('draft.v1')?JSON.stringify(patch):'[]'}});
   try{const html=renderToStaticMarkup(createElement(PhysicalSynthEditor));
-   for(const name of ['Drive','Pin pressure','Pin position']){const group=html.match(new RegExp('<div class="physical-control"([^>]*)><strong>'+name+'</strong>'));expect(group).not.toBeNull();expect(group![1]).not.toContain('data-unavailable="true"');}
+   for(const name of ['Drive','Touch']){const group=html.match(new RegExp('<div class="physical-control"([^>]*)><strong>'+name+'</strong>'));expect(group).not.toBeNull();expect(group![1]).not.toContain('data-unavailable="true"');}
    const characters=html.match(/<div class="source-tabs drive-characters"([^>]*)>([\s\S]*?)<\/div>/)!;expect(characters[1].includes('data-unavailable="true"')).toBe(false);
   }finally{vi.unstubAllGlobals();}
  }
@@ -497,4 +497,17 @@ it('offers one freely routable SkyBow Pitch knob and recalls both modulation ban
    const recalled=display(patch);
    expect(recalled).toContain(name+' → Pitch '+(source%2?'-100¢':'+12.5¢'));
  }
+});
+
+it("keeps Coarse routes when opening pre-resonance SkyBow sounds and bounds the new selectors",()=>{
+  const m=defaultModulation();
+  m.settings[169]=12345;
+  expect(validateModulation({...m,settings:m.settings.slice(0,173)})).toEqual(m);
+  m.settings.splice(173,3,2,3,3);
+  expect(validateModulation(m).settings.slice(173)).toEqual([2,3,3]);
+  for(const id of [173,174,175]){
+    const settings=[...m.settings];
+    settings[id]++;
+    expect(()=>validateModulation({...m,settings})).toThrow();
+  }
 });

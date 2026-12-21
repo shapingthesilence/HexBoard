@@ -23,7 +23,7 @@ export function idleControl(p:PhysicalPreset,id:number){
   switch(id){
     case 2:case 12:return bow||sampled(p);
     case 22:case 23:return !bow;
-    case 29:case 30:return bow;
+    case 30:return !p.modulation.settings[pitchWords.partner];
     case 32:return bow||!sampled(p);
     case 16:return contact===0;
     case 9:case 10:return contact===0||contact===4;

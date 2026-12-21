@@ -41,7 +41,7 @@ describe('DSP estimate',()=>{
 describe('Physical Strings admission',()=>{
  it('counts a shared eight-voice pool for samples, the rack and feedback features',()=>{
   const p=plain();expect(physicalCost(p).us).toBe(1250);p.sample.enabled=true;p.sample.frames=[0,1000,-1000,0];p.effects.order=[1,2,3,4];
-  p.parameters[26]=65535;expect(physicalCost(p).fits).toBe(true);const both=parameterPatch(p,29,65535);expect(physicalCost(both).fits).toBe(false);expect(dspAllows(p,both)).toBe(false);expect(dspAllows(both,p)).toBe(true);
+  p.parameters[26]=65535;expect(physicalCost(p).fits).toBe(true);const both=parameterPatch(p,29,65535);both.modulation.settings=[...both.modulation.settings];both.modulation.settings[174]=2;expect(physicalCost(both).fits).toBe(false);expect(dspAllows(p,both)).toBe(false);expect(dspAllows(both,p)).toBe(true);
  });
  it('charges a control once however many sources move it',()=>{
   const base=plain(),one=routePatch(base,5,7,20000),two=routePatch(one,5,8,20000),first=physicalCost(one).us-physicalCost(base).us,second=physicalCost(two).us-physicalCost(one).us;

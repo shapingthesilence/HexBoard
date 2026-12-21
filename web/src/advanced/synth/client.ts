@@ -19,7 +19,7 @@ import {fromPhysical,validWord} from './modulation.ts';
 import type {SynthProgress} from './progress.ts';
 import type { MidiTransport } from "../../midi/types.ts";
 import { decodePresetSyncFrame, encodeDefaultPresetSyncFrame, encodeU14, encodeU21, decodeU14, decodeU21 } from "../../protocol/index.ts";
-import { physicalPresetFromUnknown, singleModulationSettingCount, previousModulationSettingCount, modulationSettingCount, defaultSample, defaultSampleLoop, validateSample, type SampleLoop, type SampleExciter, defaultModulation, validateModulation, type ModulationSources, defaultFx, validateFx, roomFxSchema, fxSlotCount, fxRowCount, fxRouteCount, type FxRack, type PhysicalPreset, type PhysicalVelocityEngine, encodeLogPitchHz } from "./schema.ts";
+import { physicalPresetFromUnknown, singleModulationSettingCount, previousModulationSettingCount, coarseSettingCount, modulationSettingCount, defaultSample, defaultSampleLoop, validateSample, type SampleLoop, type SampleExciter, defaultModulation, validateModulation, type ModulationSources, defaultFx, validateFx, roomFxSchema, fxSlotCount, fxRowCount, fxRouteCount, type FxRack, type PhysicalPreset, type PhysicalVelocityEngine, encodeLogPitchHz } from "./schema.ts";
 
 /** missing: a recalled sound plays without its table (bit 0) or attack recording (bit 1), which the board does not hold. */
 /** The names a sound's table and attack go by on the board, each with the CRC32 it names. */
@@ -95,7 +95,7 @@ export function decodeFx(payload:number[]): FxRack {
   return validateFx({room:true,steps:Array.from({length:16},(_,i)=>decodeU21(payload.slice(fxStepsAt+i*3,fxStepsAt+3+i*3))),order:padded.filter(Boolean),routes:Array.from({length:fxRouteCount},(_,i)=>decodeU21(payload.slice(fxRoutesAt+i*3,fxRoutesAt+3+i*3))-65536),values:Array.from({length:fxRowCount},(_,i)=>Array.from({length:4},(_,j)=>decodeU21(payload.slice(fxValuesAt+(i*4+j)*3,fxValuesAt+3+(i*4+j)*3))))});
 }
 export function decodeModulation(payload:number[]):ModulationSources {
-  const n=(payload.length-1)/3-66;if(![singleModulationSettingCount,previousModulationSettingCount,modulationSettingCount].includes(n)||payload[0]!==17)throw Error("Update Advanced firmware for Mod Spring.");
+  const n=(payload.length-1)/3-66;if(![singleModulationSettingCount,previousModulationSettingCount,coarseSettingCount,modulationSettingCount].includes(n)||payload[0]!==17)throw Error("Update Advanced firmware for Mod Spring.");
   return validateModulation({settings:Array.from({length:n},(_,i)=>decodeU21(payload.slice(1+i*3,4+i*3))),routes:Array.from({length:66},(_,i)=>decodeU21(payload.slice(1+3*n+i*3,4+3*n+i*3))-65536)});
 }
 export {sampleChecksum} from './sampleEditing.ts';
@@ -123,14 +123,15 @@ export class PhysicalSynthClient {
   private matrixSupport?:boolean;
   private modulation = defaultModulation();
   private settingCount?:number;
-  get supportsCoarse(){return this.settingCount===undefined||this.settingCount>=modulationSettingCount;}
+  get supportsCoarse(){return this.settingCount===undefined||this.settingCount>=coarseSettingCount;}
+  get supportsStringModes(){return this.settingCount===undefined||this.settingCount>=modulationSettingCount;}
   private async supportedSettings(m:ModulationSources){
     if(this.settingCount===undefined)await this.request<ModulationSources>(16);
     const count=this.settingCount??modulationSettingCount;
     if(count<modulationSettingCount){
       const defaults=defaultModulation().settings;
       if(m.settings.some((v,i)=>i>=count&&v!==defaults[i]))
-        throw Error(count===singleModulationSettingCount?"Update Advanced firmware to load the second envelope and LFO.":"Update Advanced firmware to use SkyBow Coarse tuning.");
+        throw Error(count===coarseSettingCount?"Update Advanced firmware to change harmonic touch, coupled strings and pickups.":count===singleModulationSettingCount?"Update Advanced firmware to load the second envelope and LFO.":"Update Advanced firmware to use SkyBow Coarse tuning.");
     }
     return m.settings.slice(0,count);
   }

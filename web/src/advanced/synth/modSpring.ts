@@ -32,7 +32,7 @@ export const springRise=(v:number)=>3.89/(2*Math.PI*springHertz(v));
 // settings, after the eighteen envelope/LFO words: Pitch, Pitch's depth from
 // each of the ten sources, then Mod Spring's depth to each of the 33
 // parameters. Signed words are centred on 32768.
-export const pitchWords={pitch:18,routes:19,spring:29, secondMod:62, secondRoutes:80, secondPitch:146, ranges:148,coarse:158,coarseRoutes:159,coarseRanges:171} as const;
+export const pitchWords={pitch:18,routes:19,spring:29, secondMod:62, secondRoutes:80, secondPitch:146, ranges:148,coarse:158,coarseRoutes:159,coarseRanges:171,touchNode:173,partner:174,pickup:175} as const;
 export const pitchTarget=33,coarseTarget=34,coarseSpan=24,springSource=9,secondModSource=10,pitchCents=200;
 export const pitchSettingDefaults=()=>Array(44).fill(32768) as number[];
 /** The settings word that holds a Physical Strings route kept in the settings block. */

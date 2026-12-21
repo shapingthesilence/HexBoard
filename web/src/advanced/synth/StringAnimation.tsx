@@ -22,15 +22,16 @@ const symbols:Record<Tool,string>={
   clean:'M-22 -9L22 9L24 5L-20 -13Z M-15 -6L-13 -10',
   sample:'M-15 -6V-10 M-10 -2V-14 M-5 -7V-9 M0 0V-18 M5 -4V-12 M10 -2V-14 M15 -6V-10'
 };
-export function StringAnimation({values,exciter=toolFor(values),signature,live,playing,replay,enabled}:{exciter?:Tool;values:number[];signature:string;live?:PhysicalExpression;playing:boolean;replay:number;enabled:boolean}){
+export function StringAnimation({harmonic,partner,values,exciter=toolFor(values),signature,live,playing,replay,enabled}:{harmonic?:number;partner?:number;exciter?:Tool;values:number[];signature:string;live?:PhysicalExpression;playing:boolean;replay:number;enabled:boolean}){
   const preview=useContext(PreviewContext);
   const root=useRef<SVGGElement>(null),engine=useMemo(()=>new StringMotion(),[]);
   const inputs=useRef<MotionInput>({values,held:false,key:null,velocity:.8,playing});
-  inputs.current={exciter,values,held:!!live?.held,key:live?.key??null,velocity:(live?.velocity??100)/127,playing};
+  inputs.current={harmonic,partner,exciter,values,held:!!live?.held,key:live?.key??null,velocity:(live?.velocity??100)/127,playing};
   const wake=useRef(()=>{}),demo=useRef(()=>{});
   const state=useRef({signature,replay,playing,enabled});
   useEffect(()=>{
     const node=root.current!;const wave=node.querySelector<SVGPathElement>('[data-motion="wave"]')!;
+    const companion=node.querySelector<SVGPathElement>('[data-motion="companion"]')!;
     const pickup=Array.from(node.querySelectorAll<SVGCircleElement>('[data-motion="pickup"]'));
     const balls=Array.from(node.querySelectorAll<SVGCircleElement>('[data-motion="ball"]'));
     const tool=node.querySelector<SVGGElement>('[data-motion="exciter"]')!;
@@ -41,7 +42,7 @@ export function StringAnimation({values,exciter=toolFor(values),signature,live,p
     const paint=(now:number)=>{
       const v=inputs.current.values,f=engine.frame(now/1000,inputs.current);
       const model=driveModel(v[27]*65535),drive=model<3?v[26]:0;
-      wave.setAttribute('d',f.path);
+      wave.setAttribute('d',f.path);companion.setAttribute('d',f.companion);
       wave.style.strokeWidth=String(3+1.5*drive);
       wave.style.stroke=model<3?`color-mix(in srgb, var(--synth-1) ${100-70*drive}%, ${['#efb86b','#ef9479','#b29aff'][model]})`:'var(--synth-1)';
       pickup.forEach((c,i)=>{c.setAttribute('cx',String(30+540*(.05+.9*v[i?14:5])));c.setAttribute('cy',String(f.pickups[i]));c.style.opacity=f.amplitude>.1?'.85':'0';});
@@ -60,7 +61,7 @@ export function StringAnimation({values,exciter=toolFor(values),signature,live,p
     const tick=(now:number)=>{
       if(!visible||now-last<1000/30-.001)return;last=now;
       if(!state.current.enabled||preference.matches){
-        if(dirty){wave.setAttribute('d','M30 82H570');tool.setAttribute('transform',`translate(${57+486*inputs.current.values[4]} 76)`);[...pickup,...balls,bead,mute].forEach(e=>e.style.opacity='0');dirty=false;}
+        if(dirty){companion.setAttribute('d',companion.dataset.rest!);wave.setAttribute('d','M30 82H570');tool.setAttribute('transform',`translate(${57+486*inputs.current.values[4]} 76)`);[...pickup,...balls,bead,mute].forEach(e=>e.style.opacity='0');dirty=false;}
       }else if(active)active=paint(now);
     };
     wake.current=schedule;demo.current=()=>{if(!inputs.current.playing||!inputs.current.held){engine.replay(performance.now()/1000,inputs.current.values,inputs.current.exciter);schedule();}};
@@ -76,7 +77,9 @@ export function StringAnimation({values,exciter=toolFor(values),signature,live,p
     state.current={signature,replay,playing,enabled};
     if(old.replay!==replay||old.signature!==signature&&(!playing||!live?.held))demo.current();else wake.current();
   },[signature,replay,playing,enabled,effective,live?.held,live?.key,live?.velocity]);
+  const rest=partner?'M30 99H'+(partner===1?568:partner===2?390:300):'';
   return <g ref={root} className="string-animation" aria-hidden="true">
+    <path data-motion="companion" data-rest={rest} d={rest} fill="none" stroke="#efb86b" strokeWidth="2" opacity={.3+.7*values[30]}/>
     <path data-motion="wave" d="M30 82H570" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
     <circle data-motion="pickup" r="5" fill="var(--synth-1)" opacity="0"/><circle data-motion="pickup" r="5" fill="var(--synth-2)" opacity="0"/>
     {Array.from({length:6},(_,i)=><circle data-motion="ball" key={i} r="4" fill="#b9d6f0" stroke="var(--surface)" strokeWidth="1" opacity="0"/>)}

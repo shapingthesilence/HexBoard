@@ -57,3 +57,13 @@ it('ties Rattle to the stronger pickup on release without adding energy or free 
  expect(f.path).toBe(dry.frame(1.04,input(off,false)).path);
  v[16]=0;expect(s.frame(1.08,input(v,false)).bead).toBeUndefined();
 });
+
+it('shows harmonic nodes and a shorter coupled fifth on a sustained note',()=>{
+  const v=values();v[21]=1;v[22]=1;v[29]=1;v[30]=1;
+  const frame=(harmonic:number,partner:number)=>new StringMotion().frame(1,{...input(v),harmonic,partner});
+  const octave=frame(2,0), fifth=frame(3,2);
+  expect(octave.companion).toBe('');
+  expect(octave.path.split(' ')[32]).toBe('L300.0,82.0');
+  expect(fifth.path).not.toEqual(octave.path);
+  expect(fifth.companion).toMatch(/L390\.0,99\.0$/);
+});
