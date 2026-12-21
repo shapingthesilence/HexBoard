@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "9c7bf69-dirty",
+ "firmware": "81c5f8d-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -52,7 +52,8 @@
   "DynamicJi",
   "RetuneMotion",
   "PurityMotion",
-  "Glide"
+  "Glide",
+  "RestoreDefaults"
  ],
  "flags": {
   "editing": 1,
@@ -1406,19 +1407,19 @@
      ]
     },
     {
-     "id": "split-ideas",
+     "id": "split-sketches",
      "title": "Choose when a new idea starts",
      "start": "hold; push setup",
      "begin": "Open Setup from the quick menu (lower left of the hexagon).",
      "more": "",
-     "text": "A double-click keeps what you played since your last pause. **Split ideas** sets how long that pause is: from half a second to five seconds with no key held. Make it longer if your ideas have rests in them, or shorter to keep short phrases apart.",
+     "text": "A double-click keeps what you played since your last pause. **Split sketches** sets how long that pause is: from half a second to five seconds with no key held. Make it longer if your ideas have rests in them, or shorter to keep short phrases apart.",
      "steps": [
       {
-       "do": "Flick down to Split ideas.",
+       "do": "Flick down to Split sketches.",
        "show": "flick down; flick down; flick down; flick down; flick down; flick down; flick down",
        "until": {
         "page": "Settings",
-        "label": "Split ideas"
+        "label": "Split sketches"
        },
        "hint": "",
        "then": ""
@@ -1428,7 +1429,7 @@
        "show": "flick right; flick up",
        "until": {
         "page": "Settings",
-        "label": "Split ideas",
+        "label": "Split sketches",
         "editing": "yes"
        },
        "hint": "",
@@ -1439,7 +1440,7 @@
        "show": "flick down; flick left",
        "until": {
         "page": "Settings",
-        "label": "Split ideas",
+        "label": "Split sketches",
         "editing": "no"
        },
        "hint": "",
@@ -1616,6 +1617,45 @@
      ]
     },
     {
+     "id": "restore-defaults",
+     "title": "Start again with the default settings",
+     "start": "hold; push setup",
+     "begin": "Open Setup from the quick menu (lower left of the hexagon).",
+     "more": "",
+     "text": "If the board is set up in a way you did not mean, **Restore defaults** puts its settings back to how a new board has them: Setup, lights, pedal, arpeggiator, tuning, layout and scale. Your key and joystick calibration, sounds, tunings and Sketchbook stay.",
+     "steps": [
+      {
+       "do": "Flick down to Restore defaults, below Save settings now.",
+       "show": "flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down",
+       "until": {
+        "page": "Settings",
+        "label": "Restore defaults"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right. The board asks first.",
+       "show": "flick right",
+       "until": {
+        "page": "RestoreDefaults"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Keep my settings is chosen. Flick right to go back without changing anything.",
+       "show": "flick right",
+       "until": {
+        "page": "Settings",
+        "label": "Restore defaults"
+       },
+       "hint": "",
+       "then": "To restore them, flick down to Restore defaults on that page and flick right. It cannot be undone."
+      }
+     ]
+    },
+    {
      "id": "calibrate",
      "title": "Keep the board calibrated",
      "start": "",
@@ -1744,13 +1784,25 @@
     "Turn screen": "On, the screen, stick and tilt turn with a layout that is played with the board turned. Off keeps them upright, for playing flat on a table.",
     "Stick dead zone": "How far the stick must move before it counts, 3 to 40%.",
     "Note display": "What the screen shows for the notes you hold while you play: Label (note names with their octave), Number (scale step and octave), MIDI (note number) or Off.",
-    "Split ideas": "How long you pause, with no key held, before the next note starts a new Sketchbook idea: 0.5 to 5 seconds.",
+    "Split sketches": "How long you pause, with no key held, before the next note starts a new Sketchbook idea: 0.5 to 5 seconds.",
     "Calibrate joystick": "Teaches the board where the stick rests and how far it reaches.",
     "Calibrate keys": "Measures every key at rest and fully pressed, so all of them respond alike.",
     "Save settings now": "Writes your settings at once, instead of a few seconds after the last change.",
+    "Restore defaults": "Puts the settings back to how a new board has them. It asks first.",
     "Scanner diagnostics": "Timing of the key scanner, for checking the board.",
     "Firmware": "The version on the board. Choosing it gets the board ready for an update from your computer: it shows what to do, then restarts as a USB drive to copy the update file onto.",
     "Serial no.": "This board's own number. It never changes, and firmware updates keep it."
+   },
+   "more": ""
+  },
+  {
+   "keys": [
+    "RestoreDefaults"
+   ],
+   "text": "Puts the settings back to how a new board has them: Setup, lights, the pedal, the arpeggiator and metronome, and the tuning, layout, scale and transposition. Key and joystick calibration, the volume, the sound you are playing, your saved sounds and tunings, and your Sketchbook stay as they are. Let go of the keys first.",
+   "rows": {
+    "Keep my settings": "Goes back without changing anything.",
+    "Restore defaults": "Restores the settings at once and saves them. It cannot be undone."
    },
    "more": ""
   },
@@ -2773,7 +2825,7 @@
      "kind": "value"
     },
     {
-     "label": "Split ideas",
+     "label": "Split sketches",
      "value": "2.5 s",
      "kind": "value"
     },
@@ -2789,6 +2841,11 @@
     {
      "label": "Save settings now",
      "value": ""
+    },
+    {
+     "label": "Restore defaults",
+     "value": "",
+     "opens": "RestoreDefaults"
     },
     {
      "label": "Scanner diagnostics",
@@ -3178,10 +3235,29 @@
    "kind": "page"
   },
   {
+   "key": "RestoreDefaults",
+   "page": "RestoreDefaults",
+   "title": "Restore defaults?",
+   "path": "hold; push setup; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "Keep my settings",
+     "value": "",
+     "opens": "Settings"
+    },
+    {
+     "label": "Restore defaults",
+     "value": "",
+     "opens": "Settings"
+    }
+   ],
+   "kind": "page"
+  },
+  {
    "key": "Diagnostics",
    "page": "Diagnostics",
    "title": "Scanner",
-   "path": "hold; push setup; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
+   "path": "hold; push setup; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
    "rows": [
     {
      "label": "",
