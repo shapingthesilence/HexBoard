@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "5f01b08",
+ "firmware": "e6920f3-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -955,7 +955,7 @@
   {
    "id": "tuning-layout-scale",
    "title": "Tuning, layout and scale",
-   "summary": "Try other tunings and layouts on the keys, and set the key and scale.",
+   "summary": "Try other tunings and layouts on the keys, transpose, and set the key and scale.",
    "lessons": [
     {
      "id": "tuning",
@@ -1232,6 +1232,60 @@
      ]
     },
     {
+     "id": "transpose",
+     "title": "Transpose",
+     "start": "hold; push scale",
+     "begin": "Open Scale from the quick menu (bottom of the hexagon).",
+     "more": "",
+     "text": "**Transpose** moves every note up or down a step at a time, so you can play a song in another key with the shapes your hands know. The colours move with the notes: each note keeps its own colour, wherever it is now.",
+     "steps": [
+      {
+       "do": "Flick right on Transpose to edit it.",
+       "show": "flick right",
+       "until": {
+        "title": "Scale",
+        "label": "Transpose",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick up twice and watch the colours move. Play the keys you know: they sound two steps higher.",
+       "show": "flick up; flick up",
+       "until": {
+        "title": "Scale",
+        "label": "Transpose",
+        "~value": "+2"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick down twice to come back to 0.",
+       "show": "flick down; flick down",
+       "until": {
+        "title": "Scale",
+        "label": "Transpose",
+        "~value": "0"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick left to finish.",
+       "show": "flick left",
+       "until": {
+        "title": "Scale",
+        "label": "Transpose",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": "In 12 EDO a step is a semitone and 12 steps are an octave. Choosing another tuning sets Transpose back to 0."
+      }
+     ]
+    },
+    {
      "id": "key-and-scale",
      "title": "Set the key and scale",
      "start": "hold; push scale",
@@ -1240,8 +1294,8 @@
      "text": "The keys light the notes of the scale. **Key** moves the scale to another starting note, and **Scale Lock** silences notes outside it, so every key you press fits.",
      "steps": [
       {
-       "do": "Flick right on Key to edit it.",
-       "show": "flick right",
+       "do": "Flick down to Key and flick right to edit it.",
+       "show": "flick down; flick right",
        "until": {
         "title": "Scale",
         "label": "Key",
@@ -1301,7 +1355,7 @@
   {
    "id": "sketchbook",
    "title": "The Sketchbook",
-   "summary": "Every idea you keep, ready to hear again.",
+   "summary": "Every idea you keep, ready to hear again, and when a new one starts.",
    "lessons": [
     {
      "id": "sketchbook",
@@ -1348,6 +1402,48 @@
        },
        "hint": "",
        "then": "On an idea's page, Recall setup keeps its sound, tuning and layout for you to play. Rename and export ideas in Sync's Sketchbook."
+      }
+     ]
+    },
+    {
+     "id": "split-ideas",
+     "title": "Choose when a new idea starts",
+     "start": "hold; push setup",
+     "begin": "Open Setup from the quick menu (lower left of the hexagon).",
+     "more": "",
+     "text": "A double-click keeps what you played since your last pause. **Split ideas** sets how long that pause is: from half a second to five seconds with no key held. Make it longer if your ideas have rests in them, or shorter to keep short phrases apart.",
+     "steps": [
+      {
+       "do": "Flick down to Split ideas.",
+       "show": "flick down; flick down; flick down; flick down; flick down; flick down; flick down",
+       "until": {
+        "page": "Settings",
+        "label": "Split ideas"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right, then flick up for a longer pause or down for a shorter one.",
+       "show": "flick right; flick up",
+       "until": {
+        "page": "Settings",
+        "label": "Split ideas",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick left when it shows the time you want.",
+       "show": "flick down; flick left",
+       "until": {
+        "page": "Settings",
+        "label": "Split ideas",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": "It applies to what you play next. Ideas you have already kept stay as they are."
       }
      ]
     }
@@ -1631,7 +1727,7 @@
    "keys": [
     "ContentFolders: Scale"
    ],
-   "text": "The key and the scale. Key and Scale Lock come first, then the scales. The keys light the notes of the scale; with Scale Lock on, notes outside it do not play.",
+   "text": "Transposition, the key and the scale. Transpose, Key and Scale Lock come first, then the scales. Transpose moves every note up or down, up to 63 steps of the tuning either way; in 12 EDO a step is a semitone. The colours and the scale move with the notes. Keys set to a fixed MIDI note stay as they are. Choosing another tuning sets Transpose back to 0. Key moves the scale to another starting note and leaves the pitches alone. The keys light the notes of the scale; with Scale Lock on, notes outside it do not play.",
    "rows": {},
    "more": ""
   },
@@ -1648,6 +1744,7 @@
     "Turn screen": "On, the screen, stick and tilt turn with a layout that is played with the board turned. Off keeps them upright, for playing flat on a table.",
     "Stick dead zone": "How far the stick must move before it counts, 3 to 40%.",
     "Note display": "What the screen shows for the notes you hold while you play: Label (note names with their octave), Number (scale step and octave), MIDI (note number) or Off.",
+    "Split ideas": "How long you pause, with no key held, before the next note starts a new Sketchbook idea: 0.5 to 5 seconds.",
     "Calibrate joystick": "Teaches the board where the stick rests and how far it reaches.",
     "Calibrate keys": "Measures every key at rest and fully pressed, so all of them respond alike.",
     "Save settings now": "Writes your settings at once, instead of a few seconds after the last change.",
@@ -2617,6 +2714,11 @@
    "path": "hold; push scale",
    "rows": [
     {
+     "label": "Transpose",
+     "value": "0",
+     "kind": "value"
+    },
+    {
      "label": "Key",
      "value": "C",
      "kind": "value"
@@ -2625,10 +2727,6 @@
      "label": "Scale Lock",
      "value": "Off",
      "kind": "switch"
-    },
-    {
-     "label": "All Notes",
-     "value": ""
     }
    ],
    "kind": "list"
@@ -2672,6 +2770,11 @@
     {
      "label": "Note display",
      "value": "Label",
+     "kind": "value"
+    },
+    {
+     "label": "Split ideas",
+     "value": "2.5 s",
      "kind": "value"
     },
     {
@@ -3065,7 +3168,7 @@
    "key": "JoystickCalibration",
    "page": "JoystickCalibration",
    "title": "Joystick",
-   "path": "hold; push setup; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
+   "path": "hold; push setup; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
    "rows": [
     {
      "label": "",
@@ -3078,7 +3181,7 @@
    "key": "Diagnostics",
    "page": "Diagnostics",
    "title": "Scanner",
-   "path": "hold; push setup; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
+   "path": "hold; push setup; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
    "rows": [
     {
      "label": "",
