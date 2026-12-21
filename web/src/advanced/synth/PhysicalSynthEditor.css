@@ -694,3 +694,9 @@
 .physical-editor .resonance label {display:grid;grid-template-columns:34px 1fr 52px;align-items:center;margin:3px 0}
 .physical-editor .resonance label span {text-align:right}
 .physical-editor .resonance input {min-width:0;width:100%;margin:0}
+.physical-editor .string-details {display:grid;grid-template-columns:repeat(auto-fit,minmax(205px,1fr));gap:4px 10px;margin:6px 0}
+.physical-editor .string-detail {display:grid;grid-template-columns:54px minmax(42px,1fr) 68px;align-items:center;font-size:11px}
+.physical-editor .string-detail input {width:100%;min-width:0;margin:0;accent-color:var(--brand)}
+.physical-editor .string-detail output {text-align:right;font-variant-numeric:tabular-nums}
+.physical-editor .resonance label.bank-morph {grid-template-columns:42px 1fr}
+.physical-editor .resonance>output {display:block;font-size:11px;text-align:center}

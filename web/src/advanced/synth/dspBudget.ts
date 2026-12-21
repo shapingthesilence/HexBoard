@@ -70,7 +70,8 @@ export function physicalCost(p:PhysicalPreset){
   else if(v[21]===exciterValues.scrape)us+=price(60,20);
   if(on(26))us+=driveModel(v[27])>=3?price(350,90):price(150,40);          // Drive.
   if(on(29))us+=price(110,30);
-  if(p.modulation.settings[pitchWords.partner])us+=price(265,70);
+  if(p.modulation.settings[pitchWords.partner])us+=price(310,80);
+  if(p.modulation.settings[pitchWords.surface])us+=price(145,40);
   if(p.modulation.settings[pitchWords.pickup])us+=price(135,40);
   if(on(28))us+=price(60,20);           // Irregularity.
   if(v[8])us+=price(70,25);             // Contact mode.

@@ -4,7 +4,7 @@ import {driveModel,response} from './stringDrive.ts';
 
 export type Tool=ExciterKind|'sample';
 export const toolFor=(v:number[])=>exciterKind(Math.round((v[21]??0)*65535));
-export interface MotionInput {harmonic?:number;partner?:number;exciter?:Tool;values:number[];held:boolean;key:number|null;velocity:number;playing:boolean}
+export interface MotionInput {balance?:number;harmonic?:number;partner?:number;exciter?:Tool;values:number[];held:boolean;key:number|null;velocity:number;playing:boolean}
 interface Ball {x:number;y:number;speed:number;energy:number;age:number;bounce:number;touching:boolean}
 export interface MotionFrame {companion:string;path:string;amplitude:number;balls:{x:number;y:number;r:number;opacity:number;touching:boolean}[];pickups:number[];tip:{x:number;y:number;angle:number};bead?:{x:number;y:number;r:number;glow:number};contact:boolean;active:boolean}
 const clamp=(v:number,a=0,b=1)=>Math.max(a,Math.min(b,v));
@@ -121,10 +121,10 @@ export class StringMotion {
       const lift=Math.abs(Math.sin(this.age*(12+18*v[11])/(1+v[10])));
       bead={x:30+540*positions[i],y:pickups[i]-r-gap-7*level*lift,r,glow:level*(1-v[13]*lift)};
     }
-    const ratio=input.partner===1?1.004:input.partner===2?1.5:2.001;
+    const ratio=input.partner||1;
     const companion=input.partner?Array.from({length:49},(_,i)=>{
-      const x=i/48,y=99+amplitude*v[30]*Math.sin(Math.PI*x)*Math.cos(time*ratio);
-      return `${i?'L':'M'}${(30+540*x/ratio).toFixed(1)},${y.toFixed(1)}`;
+      const x=i/48,y=99+amplitude*v[30]*Math.min(1,(input.balance??50)/50)*Math.sin(Math.PI*x)*Math.cos(time*ratio);
+      return `${i?'L':'M'}${(30+540*x/Math.max(1,ratio)).toFixed(1)},${y.toFixed(1)}`;
     }).join(' '):'';
     return {companion,path,amplitude,balls:this.balls.map(b=>({x:30+540*b.x,y:b.y,r:3+3*b.energy+(mode===4?0:3*v[10]),opacity:clamp(b.energy+.2),touching:b.touching})),
       pickups,tip,bead,contact,active:amplitude>.08||this.balls.length>0||alive&&((sustained&&this.held&&v[22]>.001)||(contact&&v[16]>.001&&(mode===1||mode===4&&v[17]>0)))};

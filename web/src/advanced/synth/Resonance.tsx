@@ -10,14 +10,21 @@ const banks=[
 ] as const;
 
 export function ResonantBody({values,edit,busy}:{values:number[],edit:(id:number,v:number)=>void,busy:boolean}){
-  const [amount,size,model,decay]=values, index=model*6>>>16;
+  const [amount,size,model,decay]=values;
+  const position=Math.max(0,Math.min(5,model*6/65536-.5));
+  const index=Math.floor(position), blend=position-index, next=Math.min(5,index+1);
+  const morph=blend<.001?banks[index][0]:blend>.999?banks[next][0]:
+    banks[index][0].split(' · ').pop()+' → '+banks[next][0].split(' · ').pop()+' '+Math.round(blend*100)+'%';
   const mix=amount/65535, pitch=1-size/32768, seconds=.1*2**(decay/11500);
-  const modes=banks[index][1].map(hz=>hz*2**pitch);
+  const modes=banks[index][1].map((hz,i)=>(hz+(banks[next][1][i]-hz)*blend)*2**pitch);
   const descriptions=[mix?Math.round(mix*100)+'%':'Off',(pitch*12).toFixed(1)+' st','',seconds.toFixed(2)+' s'];
   return <fieldset className="body-panel resonance" disabled={busy}><legend>Resonance</legend>
-    <select aria-label="Resonance bank" value={index} onChange={e=>edit(2,Math.floor((Number(e.target.value)+.5)*65536/6))}>
+    <select aria-label="Resonance bank" value={Math.round(position)} onChange={e=>edit(2,Math.floor((Number(e.target.value)+.5)*65536/6))}>
       {banks.map(([name],i)=><option key={name} value={i}>{name}</option>)}
     </select>
+    <label className="bank-morph">Morph<input type="range" min="0" max="5000" value={Math.round(position*1000)}
+      aria-valuetext={morph} onChange={e=>edit(2,Math.round((Number(e.target.value)/1000+.5)*65536/6))}/></label>
+    <output>{morph}</output>
     <svg viewBox="0 0 260 48" role="img" aria-label={`Resonances in Hz, ${modes.map(Math.round).join(', ')}`}>
       <path d="M4 35H256" stroke="currentColor" opacity=".3"/>
       {modes.map((hz,i)=>{

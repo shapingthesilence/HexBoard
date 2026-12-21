@@ -297,7 +297,15 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   const busy = loading || (!failed&&device?.state === "loading") || Boolean(progress);
   const stringGradient = `string-gradient-${useId().replace(/:/g, "")}`;
   const modes=preset.modulation.settings;
-  const harmonic=modes[pitchWords.touchNode]+2, partner=modes[pitchWords.partner], sensor=modes[pitchWords.pickup];
+  const node=modes[pitchWords.touchNode], interval=modes[pitchWords.partner], sensor=modes[pitchWords.pickup];
+  const tune=modes[pitchWords.partnerTune]-2400, balance=modes[pitchWords.partnerMix], tone=modes[pitchWords.partnerTone];
+  const material=modes[pitchWords.surface], surface=material>100?100-material:material;
+  const partner=interval===4?2**(tune/1200):[0,1.004,1.5,2.001][interval];
+  const details=client?.supportsStringDetails!==false;
+  const detailSlider=(id:number,label:string,v:number,min:number,max:number,description:string,encode=(x:number)=>x)=>
+    <label className="string-detail">{label}<input type="range" aria-label={label} aria-valuetext={description}
+      disabled={busy||!details} min={min} max={max} value={v} onDoubleClick={()=>setModSetting(id,encode((min+max)/2))}
+      onChange={e=>setModSetting(id,encode(Number(e.target.value)))}/><output>{description}</output></label>;
   const bow=bowKind(preset.parameters[21]),bowMode=bow!=="strike";
   const exciter:ExciterMode=!bowMode&&preset.sample.enabled?"sample":exciterKind(preset.parameters[21]);
   const exciterLabel=exciter==="sample"?"Sample":exciterNames[exciter];
@@ -553,33 +561,42 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     <div className="string-column">
       <fieldset className="spatial-panel" disabled={busy}><legend>String workspace</legend><div className="string-workspace-heading"><span>Drag the exciter and pickups</span><span className="string-motion-actions"><span title="Approximation of the last reported key, not an audio waveform">Motion preview</span><button type="button" disabled={!motionEnabled} aria-label="Replay string motion preview" title="Replay motion · visual only" onClick={()=>setMotionReplay(v=>v+1)}>▷</button><button type="button" aria-label={motionEnabled?"Pause string animation":"Enable string animation"} aria-pressed={motionEnabled} title={motionEnabled?"Pause animation":"Enable animation"} onClick={()=>setMotionEnabled(v=>!v)}>{motionEnabled?"Ⅱ":"↻"}</button></span></div>
       <PreviewValues ids={previewParameterIds}>{effective => {
+        const harmonic=node===7?2+Math.max(0,effective[29]-.1)*6/.9:node+2;
         const pickup=.05+.9*effective[5], rightPickup=.05+.9*effective[14], dropCenter=.05+.9*effective[18], dropRadius=.45*effective[19];
         return <PreviewExpression>{live => <svg className="string-view" viewBox={marbleMode ? "0 -32 600 177" : "0 0 600 145"} role="group" aria-label="String positions">
 
         <defs><linearGradient id={stringGradient} gradientUnits="userSpaceOnUse" x1="30" x2="570" y1="0" y2="0"><stop offset="0" stopColor="var(--synth-1)"/><stop offset="1" stopColor="var(--synth-2)"/></linearGradient></defs>
         <line className="string-glow" x1="30" x2="570" y1="82" y2="82" stroke={`url(#${stringGradient})`} />
         <line className="string-rest" x1="30" x2="570" y1="82" y2="82" stroke={`url(#${stringGradient})`} />
-        <StringAnimation harmonic={harmonic} partner={partner} exciter={exciter} values={effective} signature={exciter+harmonic+partner+sensor+preset.parameters.join(",")+preset.routes.join(",")+preset.modulation.routes.join(",")} live={live} playing={device?.state==="playing"} replay={motionReplay} enabled={motionEnabled}/>
+        <StringAnimation harmonic={harmonic} partner={partner} exciter={exciter} values={effective} balance={balance} tone={tone} signature={exciter+node+partner+sensor+surface+balance+tone+preset.parameters.join(",")+preset.routes.join(",")+preset.modulation.routes.join(",")} live={live} playing={device?.state==="playing"} replay={motionReplay} enabled={motionEnabled}/>
         {[5,14].map(id=><circle key={id} cx={position(id)} cy="82" r="6" fill="var(--synth-scope)" stroke={id === 5 ? "var(--synth-1)" : "var(--synth-2)"} strokeWidth="2" />)}
         <line x1={30 + pickup * 540} x2={30 + pickup * 540} y1="64" y2="104" stroke="var(--synth-1)" strokeWidth="2" strokeDasharray="4 3" opacity=".8" />
         <line x1={30 + rightPickup * 540} x2={30 + rightPickup * 540} y1="70" y2="115" stroke="var(--synth-2)" strokeWidth="2" strokeDasharray="4 3" opacity=".8" />
         {marbleMode && <><line x1={30+540*Math.max(.05,dropCenter-dropRadius)} x2={30+540*Math.min(.95,dropCenter+dropRadius)} y1="0" y2="0" stroke="#b9d6f0" strokeWidth="8" opacity=".4" />{handle(18,"Drop center",0,"#b9d6f0")}</>}{handle(4, exciterLabel, 40, "#d7ac68")}{handle(5, "Pickup L", 75, "var(--synth-1)")}{handle(14, "Pickup R", 106, "var(--synth-2)")}
         <text x="30" y="99" fill="currentColor" fontSize="11">Nut</text><text x="570" y="99" textAnchor="end" fill="currentColor" fontSize="11">Bridge</text>
       <g pointerEvents="none">
-        {Array.from({length:harmonic-1},(_,i)=><path key={i} transform={`translate(${30+540*(i+1)/harmonic} 82)`}
+        {Array.from({length:Math.ceil(harmonic)-1},(_,i)=><path key={i} transform={`translate(${30+540*(i+1)/harmonic} 82)`}
           d="M0 -9L6 0 0 9 -6 0Z" stroke="#efb86b" strokeWidth="2" fill="#efb86b" fillOpacity={effective[29]} opacity={.35+.65*effective[29]}/>)}
+        {!!surface&&<path d={surface>0?'M505 89l5 -7 5 7 5 -7 5 7 5 -7 5 7':'M505 82h30'}
+          stroke={surface>0?'#efb86b':'#b29aff'} fill="none" strokeLinecap="round" strokeWidth={2+Math.abs(surface)*.07}/>}
         {!!sensor&&[pickup,rightPickup].map((x,i)=><path key={i} stroke={i?'var(--synth-2)':'var(--synth-1)'} strokeWidth="2" fill="none"
           transform={`translate(${30+540*(sensor===2?.2+.8*x:x)} 82)`}
           d={sensor===1?'M-6 -10L0 -16L6 -10':sensor===2?'M-4 -7H4V7H-4Z':'M-10 -6Q-17 0 -10 6M10 -6Q17 0 10 6'}/>)}
       </g></svg>}</PreviewExpression>; }}</PreviewValues>
       <div className="string-modes">{([
-        [pitchWords.touchNode,"Touch node",["½ · Octave","⅓ · Twelfth","¼ · Two octaves"]],
-        [pitchWords.partner,"Partner",["Off","Detune +7¢","Fifth","Octave"]],
+        [pitchWords.touchNode,"Touch node",["½ · Octave","⅓ · Twelfth","¼ · Two octaves",...(details?["⅕ · Fifth partial","⅙ · Sixth partial","⅐ · Seventh partial","⅛ · Eighth partial","Sweep 2–8"]:[])]],
+        [pitchWords.partner,"Partner",["Off","Detune +7¢","Fifth","Octave",...(details?["Custom"]:[])]],
         [pitchWords.pickup,"Pickup",["Standard","Bright","Twin coil","Magnetic"]]
       ] as const).map(([id,label,options])=><label key={id}>{label}
         <select value={modes[id]} disabled={busy||client?.supportsStringModes===false} onChange={e=>setModSetting(id,Number(e.target.value))}>
           {options.map((name,i)=><option key={i} value={i}>{name}</option>)}
         </select></label>)}</div>
+      {details&&<div className="string-details">
+        {detailSlider(pitchWords.surface,"Surface",surface,-100,100,surface?(surface<0?"Felt ":"Buzz ")+Math.abs(surface)+"%":"Clean",x=>x<0?100-x:x)}
+        {interval===4&&detailSlider(pitchWords.partnerTune,"Interval",tune,-2400,2400,(tune/100).toFixed(2)+" st",x=>x+2400)}
+        {!!interval&&detailSlider(pitchWords.partnerMix,"Balance",balance,0,100,balance===50?"Equal":balance<50?"Main "+(100-2*balance)+"%":"Pair "+(2*balance-100)+"%")}
+        {!!interval&&detailSlider(pitchWords.partnerTone,"Pair tone",tone,0,100,tone+"%")}
+      </div>}
       <div className="physical-grid mini-controls" data-modes="true">{[4,5,14,15,29,30].map(control)}</div>
     </fieldset>
 

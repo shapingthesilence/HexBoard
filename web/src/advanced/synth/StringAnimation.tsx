@@ -22,11 +22,11 @@ const symbols:Record<Tool,string>={
   clean:'M-22 -9L22 9L24 5L-20 -13Z M-15 -6L-13 -10',
   sample:'M-15 -6V-10 M-10 -2V-14 M-5 -7V-9 M0 0V-18 M5 -4V-12 M10 -2V-14 M15 -6V-10'
 };
-export function StringAnimation({harmonic,partner,values,exciter=toolFor(values),signature,live,playing,replay,enabled}:{harmonic?:number;partner?:number;exciter?:Tool;values:number[];signature:string;live?:PhysicalExpression;playing:boolean;replay:number;enabled:boolean}){
+export function StringAnimation({balance=50,tone=50,harmonic,partner,values,exciter=toolFor(values),signature,live,playing,replay,enabled}:{balance?:number;tone?:number;harmonic?:number;partner?:number;exciter?:Tool;values:number[];signature:string;live?:PhysicalExpression;playing:boolean;replay:number;enabled:boolean}){
   const preview=useContext(PreviewContext);
   const root=useRef<SVGGElement>(null),engine=useMemo(()=>new StringMotion(),[]);
   const inputs=useRef<MotionInput>({values,held:false,key:null,velocity:.8,playing});
-  inputs.current={harmonic,partner,exciter,values,held:!!live?.held,key:live?.key??null,velocity:(live?.velocity??100)/127,playing};
+  inputs.current={balance,harmonic,partner,exciter,values,held:!!live?.held,key:live?.key??null,velocity:(live?.velocity??100)/127,playing};
   const wake=useRef(()=>{}),demo=useRef(()=>{});
   const state=useRef({signature,replay,playing,enabled});
   useEffect(()=>{
@@ -77,10 +77,10 @@ export function StringAnimation({harmonic,partner,values,exciter=toolFor(values)
     state.current={signature,replay,playing,enabled};
     if(old.replay!==replay||old.signature!==signature&&(!playing||!live?.held))demo.current();else wake.current();
   },[signature,replay,playing,enabled,effective,live?.held,live?.key,live?.velocity]);
-  const rest=partner?'M30 99H'+(partner===1?568:partner===2?390:300):'';
+  const rest=partner?'M30 99H'+(30+540/Math.max(1,partner)):'';
   return <g ref={root} className="string-animation" aria-hidden="true">
-    <path data-motion="companion" data-rest={rest} d={rest} fill="none" stroke="#efb86b" strokeWidth="2" opacity={.3+.7*values[30]}/>
-    <path data-motion="wave" d="M30 82H570" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
+    <path data-motion="companion" data-rest={rest} d={rest} fill="none" stroke={tone>65?"#ffd680":tone<35?"#ad8ced":"#efb86b"} strokeWidth="2" opacity={.18+.82*values[30]*Math.min(1,balance/50)}/>
+    <path data-motion="wave" opacity={partner?Math.max(.2,Math.min(1,2-balance/50)):1} d="M30 82H570" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
     <circle data-motion="pickup" r="5" fill="var(--synth-1)" opacity="0"/><circle data-motion="pickup" r="5" fill="var(--synth-2)" opacity="0"/>
     {Array.from({length:6},(_,i)=><circle data-motion="ball" key={i} r="4" fill="#b9d6f0" stroke="var(--surface)" strokeWidth="1" opacity="0"/>)}
     <circle data-motion="bead" opacity="0" fill="var(--synth-scope)" stroke="#b9d6f0"/>

@@ -503,9 +503,10 @@ it("keeps Coarse routes when opening pre-resonance SkyBow sounds and bounds the 
   const m=defaultModulation();
   m.settings[169]=12345;
   expect(validateModulation({...m,settings:m.settings.slice(0,173)})).toEqual(m);
-  m.settings.splice(173,3,2,3,3);
-  expect(validateModulation(m).settings.slice(173)).toEqual([2,3,3]);
-  for(const id of [173,174,175]){
+  expect(validateModulation({...m,settings:m.settings.slice(0,176)})).toEqual(m);
+  m.settings.splice(173,7,7,4,3,4800,100,100,200);
+  expect(validateModulation(m).settings.slice(173)).toEqual([7,4,3,4800,100,100,200]);
+  for(const id of [173,174,175,176,177,178,179]){
     const settings=[...m.settings];
     settings[id]++;
     expect(()=>validateModulation({...m,settings})).toThrow();
