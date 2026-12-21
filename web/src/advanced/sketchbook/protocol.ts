@@ -1,10 +1,8 @@
 import type { MidiTransport } from "../../midi/types.ts";
+import { BoardRequests } from "../boardRequests.ts";
 import {
   ErrorCode,
   MessageType,
-  decodeNackPayload,
-  decodePresetSyncFrame,
-  encodeDefaultPresetSyncFrame,
   encodeU14,
   encodeU21,
   encodeU28,
@@ -156,19 +154,13 @@ const errorText: Record<number, string> = {
   [ErrorCode.UnknownMessage]: "This HexBoard firmware has no Sketchbook. Update it to use this tab."
 };
 
-let nextTransaction = 9000;
-/** One request at a time; each answer carries the request's operation. */
-export class SketchbookClient {
-  private queue: Promise<unknown> = Promise.resolve();
+export class SketchbookClient extends BoardRequests {
   private legacyStatus = false;
-  constructor(private readonly transport: MidiTransport) {}
-
-  request(payload: number[], timeoutMs = 4000): Promise<number[]> {
-    const run = () => this.exchange(payload, timeoutMs);
-    const next = this.queue.then(run, run);
-    this.queue = next.catch(() => undefined);
-    return next;
+  constructor(transport: MidiTransport) {
+    super(transport, MessageType.SketchbookRequest, MessageType.SketchbookResponse,
+      code => new SketchbookError(errorText[code] ?? `The HexBoard refused this request (error ${code}).`, code));
   }
+
   async status(): Promise<SketchStatus> {
     if (!this.legacyStatus) {
       try { return decodeStatus(await this.request([SketchOp.Status, 1])); }
@@ -221,26 +213,5 @@ export class SketchbookClient {
     for (const [list, words] of [[0, adjectives], [1, nouns]] as const)
       for (const chunk of wordChunks(words)) await this.request([SketchOp.AddWords, list, ...ascii(chunk)]);
     await this.request([SketchOp.CommitWords], 8000);
-  }
-
-  private exchange(payload: number[], timeoutMs: number): Promise<number[]> {
-    const transaction = nextTransaction++ % 16383 + 1;
-    return new Promise((resolve, reject) => {
-      let unsubscribe = () => {};
-      const timer = setTimeout(() => { unsubscribe(); reject(new Error("The HexBoard did not answer. Check the connection and try again.")); }, timeoutMs);
-      const finish = (error?: Error, value?: number[]) => { clearTimeout(timer); unsubscribe(); if (error) reject(error); else resolve(value ?? []); };
-      unsubscribe = this.transport.subscribe(bytes => {
-        if (bytes[0] !== 0xf0 || bytes[1] !== 0x7d || bytes[2] !== 0x10) return;
-        let frame;
-        try { frame = decodePresetSyncFrame(bytes); } catch { return; }
-        if (frame.transactionId !== transaction) return;
-        if (frame.message === MessageType.Nack) {
-          const nack = decodeNackPayload(frame.payload);
-          if (nack.message !== MessageType.SketchbookRequest) return;
-          finish(new SketchbookError(errorText[nack.errorCode] ?? `The HexBoard refused this request (error ${nack.errorCode}).`, nack.errorCode));
-        } else if (frame.message === MessageType.SketchbookResponse && frame.payload[0] === payload[0]) finish(undefined, frame.payload);
-      });
-      this.transport.send(encodeDefaultPresetSyncFrame(MessageType.SketchbookRequest, transaction, payload)).catch(error => finish(error as Error));
-    });
   }
 }

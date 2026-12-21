@@ -60,7 +60,7 @@ export const fxSourceCount=fxSourceIds.length;
 // Body EQ, Filter (5) row 5, Ensemble (6) row 6, EQ (7) row 7 and Bitcrusher
 // (8) row 9. Row 8 holds what every sound has whatever its rack contains:
 // input gain, room size and the two tilt sources' polarity. Rows 10 and 11
-// carry the rest of the EQ and the output gain; row 12 the shelves' Q, the
+// carry the rest of the EQ, the output gain and Pressure's smoothing; row 12 the shelves' Q, the
 // bypass switches and Mod Spring's direction; row 13 the rest of Mod Spring.
 export const fxTargetIds=[0,1,4,5,6,8,9,10,12,13,14,20,21,22,24,25,32,36,37,38];
 export const fxSlotCount=8,fxEffectCount=8,fxRowCount=14,fxRouteCount=fxTargetIds.length*fxSourceCount;
@@ -80,6 +80,10 @@ export const fxInputUnity=41285;
 /** Where each EQ setting and the output gain live: [row, column]. */
 export const eqCells={lowGain:[7,0],bell1Gain:[7,1],bell1Hz:[7,2],highGain:[7,3],lowHz:[10,0],highHz:[10,1],bell1Q:[10,2],bell2Gain:[10,3],bell2Hz:[11,0],bell2Q:[11,1],lowQ:[12,0],highQ:[12,1]} as const;
 export const fxOutputCell=[11,2] as const;
+/** How slowly held pressure moves this sound: 0 is the quickest, as every sound before it. */
+export const fxPressureCell=[11,3] as const;
+export const pressureSmoothingMs=(word:number)=>8*2**(6.643856*word/65535);
+export function pressureSmoothingPatch(rack:FxRack,word:number):FxRack{const values=rack.values.map(row=>[...row]);values[fxPressureCell[0]][fxPressureCell[1]]=word;return {...rack,values};}
 /** One bypass bit per effect (bit id − 1). */
 export const fxBypassCell=[12,2] as const;
 export const fxBypassed=(rack:{values:number[][]},id:number)=>((rack.values[fxBypassCell[0]]?.[fxBypassCell[1]]??0)>>(id-1)&1)===1;
@@ -90,7 +94,7 @@ export const fxFilterDefaultResonance=10196;
 export const tiltPolarities=["Bipolar","Either way","Positive tilt only","Negative tilt only"] as const;
 export interface FxRack { room?: true; order: number[]; values: number[][]; steps:number[]; routes?:number[] }
 // Every band flat: bells at 500 Hz and 1.5 kHz, corners at 200 Hz and 4 kHz,
-// Q 0.9. The last row also holds the output gain (unity) and a spare.
+// Q 0.9. The last row also holds the output gain (unity) and Pressure's smoothing.
 export const eqDefaults=()=>[32768,32768,27626,32768];
 export const eqDefaults2=()=>[35208,32768,21928,32768];
 export const eqDefaults3=()=>[39643,21928,fxInputUnity,0];

@@ -49,7 +49,7 @@ import {Knob, KnobValue, ModSourceButton, modulationCursor} from './SynthControl
 import {depthParser, depthPercent, eitherParser, readoutParser, signedCents} from './valueEntry.ts';
 import {targetingEscape, sourceClickTool} from './modulationTargeting.ts';
 import {KnobRoutes, RouteMenu, SourceMenu, dropDepth, useSourceDrag, bypassStore, withBypassed, type BypassEdit} from './modulationGestures.tsx';
-import {type FxRack,fxSharedRow,fxShared,modulationRate, modulationSeconds} from './schema.ts';
+import {type FxRack,fxPressureCell, pressureSmoothingPatch, fxSharedRow,fxShared,modulationRate, modulationSeconds} from './schema.ts';
 import {
   P, S, Warp, curveWords, driveCustom, subNames, driveNames, unisonNames,bodyMotionNames,partialBase,partialField,modSettingCount, osc2Names, osc2IndependentTable, osc2LinkedTable, filterNames, filterHasAmount, filterGain, modulatable, option, optionValue, parameterCount,
   resonatorNames, tableCrc, routeDepth, routesUsed, sameWavetable, activeSource, transientNames, warpAmountDescription, warpNames, wavetableEngine,
@@ -629,14 +629,15 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
       sources={wavetableSources.map((label, i) => !label ? null : <ModSourceButton key={label} label={label} color={wavetableSourceColors[i]} pressed={tool === 'modulate' && source === i} locked={locked && tool === 'modulate' && source === i}
         title={i < S.Env1 ? modSourceHelp(i) : label} editorOpen={sourceEditor === i} count={routeCount(preset.routes.filter(r => r.source === i && r.depth).length+rackRouteCount(preset.effects,toRackSource(i)))} events={{...dragBind(i), onPointerEnter: () => setBudgetSource(i), onPointerLeave: () => setBudgetSource(undefined), onFocus: () => setBudgetSource(i), onBlur: () => setBudgetSource(undefined)}}
         onSelect={lock => { if (dragged()) return; if (sourceClickTool(tool === 'modulate' && source === i, lock) === 'value') { setTool('value'); setLocked(false); setSourceEditor(undefined); return; } setSource(i); setLocked(lock || (locked && tool === 'modulate')); setTool('modulate'); setSourceEditor(v => v === i ? v : undefined); }}
-        onEditor={(i >= S.Env1 && i <= S.Lfo2) || i === S.TiltX || i === S.TiltY || i === S.Spring ? () => { setSourceEditor(v => v === i ? undefined : i); } : undefined}/>)}
+        onEditor={(i >= S.Env1 && i <= S.Lfo2) || i === S.Pressure || i === S.TiltX || i === S.TiltY || i === S.Spring ? () => { setSourceEditor(v => v === i ? undefined : i); } : undefined}/>)}
       tools={<MatrixButton open={matrixOpen} disabled={busy} onOpen={()=>setMatrixOpen(true)}/>}
       hint={hint}
       budget={<><ModulationBudget label="DSP budget" capacity={dspLimitUs} used={cost.us} connections={routesUsed(preset)} projected={hoverCost}
         contribution={budgetSource !== undefined ? wavetableSourceCost(preset, budgetSource) : undefined} blocked={!cost.fits ? 'Over budget · may drop audio' : undefined} flash={budgetAlerts}/>
         <small title="Fitted to measured 8-voice workloads. The board refuses changes that exceed the budget.">8 voices + 2 tails · estimated</small></>}>
-      {sourceEditor !== undefined && <ModSourceEditor source={sourceEditor === S.TiltX || sourceEditor === S.TiltY ? sourceEditor : sourceEditor === S.Env1 || sourceEditor === S.Env2 ? 5 : 6} title={wavetableSources[sourceEditor].replace('Env ', 'Envelope ')} settings={preset.mod[editorBank]}
+      {sourceEditor !== undefined && <ModSourceEditor source={sourceEditor === S.Pressure || sourceEditor === S.TiltX || sourceEditor === S.TiltY ? sourceEditor : sourceEditor === S.Env1 || sourceEditor === S.Env2 ? 5 : 6} title={wavetableSources[sourceEditor].replace('Env ', 'Envelope ')} settings={preset.mod[editorBank]}
         spring={sourceEditor === S.Spring ? {settings: springSettings(preset.effects), live: S.Spring, onChange: (setting, value) => setEffects(springPatch(preset.effects, setting, value))} : undefined}
+        pressure={sourceEditor === S.Pressure ? {smoothing: preset.effects.values[fxPressureCell[0]][fxPressureCell[1]], onChange: word => setEffects(pressureSmoothingPatch(preset.effects, word))} : undefined}
         tilt={sourceEditor === S.TiltX || sourceEditor === S.TiltY ? {mode: preset.effects.values[fxSharedRow][sourceEditor === S.TiltX ? fxShared.tiltX : fxShared.tiltY], onChange: mode => { const values = preset.effects.values.map(row => [...row]); values[fxSharedRow][sourceEditor === S.TiltX ? fxShared.tiltX : fxShared.tiltY] = mode; setEffects({...preset.effects, values}); }} : undefined}
         onChange={(id, v) => setModSetting(editorBank, id, v)} onClose={() => setSourceEditor(undefined)} onAssign={() => { setSource(sourceEditor); setTool('modulate'); setSourceEditor(undefined); }} disabled={busy}
         renderControl={(id, label) => <div className="mod-source-control"><span>{label}</span><Knob label={label} value={preset.mod[editorBank][id]} disabled={busy} onChange={v => setModSetting(editorBank, id, Math.round(v))}/><KnobValue label={label} text={modText(id, preset.mod[editorBank][id], Math.round(preset.mod[editorBank][9] / 13107) === 5)} disabled={busy} parse={readoutParser(v => modText(id, v))} onCommit={v => typedStep(() => setModSetting(editorBank, id, v))}/></div>}/>}
