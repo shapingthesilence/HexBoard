@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "7dc6ad6-dirty",
+ "firmware": "86db46b-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -1603,7 +1603,7 @@
      "start": "hold; push setup",
      "begin": "Open Setup from the quick menu (lower left of the hexagon).",
      "more": "",
-     "text": "On Performance the stick bends the pitch and adds modulation. **Stick** gives each of its two directions, left and right or up and down, the job you want:\n\n- **Pitch bend** and **Modulation** follow the stick, and spring back with it.\n- **Octave**, **Step** and **Profile** change once for each flick. Let the stick come back to the middle before the next one.",
+     "text": "On Performance the stick bends the pitch and adds modulation. **Stick** gives each of its two directions, left and right or up and down, the job you want:\n\n- **Pitch bend** and **Modulation** follow the stick, and spring back with it. Up or right adds, down or left takes away.\n- **Octave**, **Step** and **Profile** change once for each flick. Let the stick come back to the middle before the next one.",
      "steps": [
       {
        "do": "Flick down to Stick and flick right to open it.",
@@ -1846,7 +1846,7 @@
    ],
    "text": "What moves Retune while you play, one row per source. At +100% a source's full reach adds a second. At a minus depth it takes time away. Below the rows is the time now.",
    "rows": {
-    "Joystick": "Pushing the stick up or down as you play.",
+    "Joystick": "The stick as you play. Up adds, down takes away.",
     "X tilt": "Tilting the board left or right.",
     "Y tilt": "Tilting the board toward you or away.",
     "Expression": "An expression pedal. With no expression pedal set up it reads as fully forward, so its depth always applies."
@@ -1859,7 +1859,7 @@
    ],
    "text": "What moves Purity while you play, one row per source. At +100% a source's full reach adds all of Purity. At a minus depth it takes Purity away. Below the rows is Purity now.",
    "rows": {
-    "Joystick": "Pushing the stick up or down as you play.",
+    "Joystick": "The stick as you play. Up adds, down takes away.",
     "X tilt": "Tilting the board left or right.",
     "Y tilt": "Tilting the board toward you or away.",
     "Expression": "An expression pedal. With no expression pedal set up it reads as fully forward, so its depth always applies."
@@ -2566,7 +2566,7 @@
     "LFO 1": "The first LFO.",
     "Env 2": "The second envelope.",
     "LFO 2": "The second LFO.",
-    "Joystick": "The stick on Performance, up and down.",
+    "Joystick": "The stick on Performance. Up adds, down takes away.",
     "Expression": "An expression pedal.",
     "Mod Spring": "A springy source that follows and overshoots how you play.",
     "Key tracking": "The note you play, from the lowest MIDI note to the highest."
@@ -2617,7 +2617,7 @@
     "LFO 1": "The first LFO.",
     "Env 2": "The second envelope.",
     "LFO 2": "The second LFO.",
-    "Joystick": "The stick on Performance, up and down.",
+    "Joystick": "The stick on Performance. Up adds, down takes away.",
     "Expression": "An expression pedal.",
     "Mod Spring": "A springy source that follows and overshoots how you play.",
     "Key tracking": "The note you play, across the whole MIDI range: higher notes move the control further."
