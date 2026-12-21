@@ -2,7 +2,7 @@ import {it,expect} from 'vitest';
 import {initialPreset,physicalPresetFromUnknown,prunePhysicalMatrix,effectiveParameters} from './schema.ts';
 import {physicalCost} from './dspBudget.ts';
 import {curveWordsOf,matrixCurvePresets} from './wavetableSchema.ts';
-import {routePatch} from './physicalRoutes.ts';
+import {parameterPatch,routePatch} from './physicalRoutes.ts';
 import {connectionScale,writeModifier,moveCell,routeCurve,matrixModifiers,cellOf,rackStart,coarseStart} from './physicalMatrixData.ts';
 const cell=cellOf(23,5);
 const base=[...Array(96).fill(0),...matrixCurvePresets.flatMap(c=>curveWordsOf(c.nodes))];
@@ -19,7 +19,7 @@ it('round trips signed matrix words, source order and bypassed connections',()=>
   expect(matrixModifiers(next)[0].route).toBe(cell+1);
 });
 it('prices and previews a shaped route with a modifier',()=>{
-  const p=routePatch(initialPreset,23,5,16384);
+  const p=routePatch(parameterPatch(initialPreset,21,65535),23,5,16384);
   const shaped={...p,matrix:words},sources=Array(12).fill(0);
   sources[5]=.5;sources[11]=1;
   expect(physicalCost(shaped).us-physicalCost(p).us).toBe(11);

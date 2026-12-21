@@ -22,7 +22,7 @@ import {useEditHistory} from "./useEditHistory.ts";
 import {samePhysicalSound} from "./physicalHistory.ts";
 import {usePerformance,usePerformanceTempo,S as PerformanceSetting} from './performanceSchema.ts';
 import {ControllerControls} from "./ControllerControls.tsx";
-import {parameterPatch,routeDepth,routePatch,routeRange} from "./physicalRoutes.ts";
+import {exciterEdits,exciterPatch,sendRoute,idleControl,parameterPatch,playingDepth,routeDepth,routePatch,routeRange} from "./physicalRoutes.ts";
 import {depthWord,fromPhysical,keptRange,swings} from "./modulation.ts";
 import {PerformanceRow} from './PerformanceRow.tsx';
 import type {SynthProgress as Progress} from './progress.ts';
@@ -39,6 +39,7 @@ import { SampleEditor } from "./SampleEditor.tsx";
 import { ModSourceEditor, modSourceHelp } from "./ModSourceEditor.tsx";
 import { modulationSeconds, modulationRate, fxSharedRow, fxShared, type FxRack, type SampleExciter, bowKind, exciterValues, exciterKind, exciterNames, type ExciterKind, materialChoices, strikerChoices, initialPreset, physicalParameters, physicalSources, physicalPresetFromUnknown, type PhysicalPreset } from "./schema.ts";
 import "./PhysicalSynthEditor.css";
+import "./WavetableSynthEditor.css"; // The Matrix and its curves, which both editors share.
 import "./SynthIdentity.css";
 import {targetingEscape, sourceClickTool} from "./modulationTargeting.ts";
 import {KnobRoutes,RouteMenu,SourceMenu,dropDepth,useSourceDrag,bypassStore,withBypassed,type BypassEdit} from "./modulationGestures.tsx";
@@ -208,19 +209,21 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   };
   const applySample=async(sample:SampleExciter,preview=false)=>{
     sample={...sample,direct:preset.parameters[32]};
-    if(!admit({...parameterPatch(preset,21,0),sample}))throw Error("DSP budget full. Reduce the rack or string processing before loading this sample.");
+    const next=exciterPatch(preset,0,sample);
+    if(!admit(next))throw Error("DSP budget full. Reduce the rack or string processing before loading this sample.");
     retainedDraft.current=true;edits.current.delete("p21");setOperationLabel("Loading sample…");setFailed(false);setLoading(true);
-    setPreset(p=>({...p,sample:{...sample,direct:p.parameters[32]},parameters:p.parameters.map((v,i)=>i===21?0:v)}));
-    try{if(client&&ready){if(preview){await client.parameter(21,0);await client.setSample(sample);await client.previewSample();}else{edits.current.clear();clearTimeout(fxTimer.current);setFxWaiting(false);await client.load({...preset,sample,parameters:preset.parameters.map((v,i)=>i===21?0:v)});}setDevice(await client.read());setFailed(false);}else if(preview)throw Error("Connect Advanced to preview through the string.");}
+    setPreset(p=>exciterPatch(p,0,{...sample,direct:p.parameters[32]}));
+    try{if(client&&ready){if(preview){for(const [key,send] of exciterEdits(preset,next))if(key!=="sample")await send(client);await client.setSample(sample);await client.previewSample();}else{edits.current.clear();clearTimeout(fxTimer.current);setFxWaiting(false);await client.load(next);}setDevice(await client.read());setFailed(false);}else if(preview)throw Error("Connect Advanced to preview through the string.");}
     catch(error){fail(error);throw error;}finally{setLoading(false);}
   };
   const chooseExciter=(mode:ExciterMode)=>{
     if(mode==="sample"&&!preset.sample.frames.length){setSampleEditor(true);return;}
     const value=mode==="sample"?0:exciterValues[mode],sample={...preset.sample,enabled:mode==="sample"};
-    if(!admit({...parameterPatch(preset,21,value),sample}))return;
-    retainedDraft.current=true;setPreset(p=>({...p,sample,parameters:p.parameters.map((v,i)=>i===21?value:v)}));
-    queue("p21",()=>client!.parameter(21,value));
-    if(sample.enabled!==preset.sample.enabled)queue("sample",()=>client!.setSample(sample));
+    const next=exciterPatch(preset,value,sample);
+    if(!admit(next))return;
+    retainedDraft.current=true;setPreset(()=>next);setRouteMenu(undefined);
+    // An edit still waiting under the same key would keep its earlier place.
+    for(const [key,send] of exciterEdits(preset,next)){edits.current.delete(key);queue(key,()=>send(client!));}
   };
   // A material is one undoable edit of the two pad coordinates. The
   // current connections and any unrelated edits stay in the sound.
@@ -280,7 +283,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     }
     setPreset(p=>routePatch(p,id,which,value,range));
     const word=depthWord(value,range);
-    queue(`r${id}:${which}`,()=>which>=7?client!.controllerRoute(id,which-7,word):which>=5?client!.modRoute(id,which-5,word):which>=3?client!.tiltRoute(id,which-3,word):client!.route(id,which,word));
+    queue(`r${id}:${which}`,()=>sendRoute(client!,id,which,word));
     return next;
   };
 
@@ -359,8 +362,10 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     return {sampleGate,unavailable,modulatable,full};
   };
   // The knob menu and matrix edit the same connections, including routes
-  // held in the sound while bypassed and depth words kept with Pitch.
+  // held in the sound while bypassed and depth words kept with Pitch. One
+  // whose knob is out of use waits with it, unlisted.
   const voiceConnection=(target:number,source:number):ConnectionControlsData|undefined=>{
+    if(idleControl(preset,target))return;
     const active=routeDepth(preset,target,source),depth=active||routeBypass.depth(target,source);
     if(!depth)return;
     const range=active?routeRange(preset,target,source):routeBypass.range(target,source);
@@ -457,7 +462,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
       setTool("value"); setLocked(false); setSourceEditor(undefined); setBudgetSource(undefined);
     }} history={<SoundHistory canUndo={canUndo} canRedo={canRedo} disabled={busy||sampleEditor} onUndo={()=>restoreHistory("undo")} onRedo={()=>restoreHistory("redo")}/>}
       sources={physicalSources.map((label,i) => <ModSourceButton key={label} label={label} color={sourceColors[i]} pressed={tool === "modulate" && source === i} locked={locked && tool === "modulate" && source === i}
-        title={i<5?modSourceHelp(i):undefined} count={routeCount(Array.from({length:coarseTarget+1},(_,id)=>id).reduce((n,id)=>n+(routeDepth(preset,id,i)?1:0),0)+rackRouteCount(preset.effects,i))} editorOpen={sourceEditor===i}
+        title={i<5?modSourceHelp(i):undefined} count={routeCount(Array.from({length:coarseTarget+1},(_,id)=>id).reduce((n,id)=>n+(playingDepth(preset,id,i)?1:0),0)+rackRouteCount(preset.effects,i))} editorOpen={sourceEditor===i}
         events={{...dragBind(i),onPointerEnter:()=>{setBudgetTarget(undefined);setBudgetSource(i);},onPointerLeave:()=>setBudgetSource(undefined),onFocus:()=>{setBudgetSource(i);setBudgetFocus(undefined);},onBlur:()=>setBudgetSource(undefined)}}
         onSelect={lock => { if(dragged())return; if(sourceClickTool(tool==="modulate"&&source===i,lock)==="value"){setTool("value");setLocked(false);setSourceEditor(undefined);setBlockedTip(undefined);return;} setSource(i); setLocked(lock||(locked&&tool==="modulate")); setTool("modulate"); setSourceEditor(v=>v===i?v:undefined); }}
         onEditor={(i>=3&&i<7)||i===springSource||i>=10?() => { setSourceEditor(v=>v===i?undefined:i); }:undefined}/>)}

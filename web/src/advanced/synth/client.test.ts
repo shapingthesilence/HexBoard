@@ -368,6 +368,7 @@ describe("Advanced physical editor", () => {
 it("round-trips direct sample mix with live pressure/LFO routes",()=>{
  const preset=structuredClone(initialPreset);preset.parameters[32]=17000;preset.sample.direct=17000;
  preset.routes[97]=22000;preset.modulation.routes[65]=16000;
+ preset.sample.enabled=true;preset.sample.frames=[0,1000,-1000,0];
  const loaded=physicalPresetFromUnknown(JSON.parse(JSON.stringify(preset)));
  expect(loaded).toEqual(preset);
  expect(effectiveParameters(loaded,[0,1,0,0,0,0,1])[32]).toBeCloseTo(17000/65535+38000/65536);

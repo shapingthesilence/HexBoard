@@ -1,6 +1,6 @@
 import {validateMatrix,curveReader,rackStart,coarseStart,cellOf,routeCurve,connectionScale} from './physicalMatrixData.ts';
 import {driveModel,driveName} from './stringDrive.ts';
-import {routeDepth,routeRange} from './physicalRoutes.ts';
+import {playingDepth,routeDepth,routeRange} from './physicalRoutes.ts';
 import {Range,fromPhysical,lfoBank,rangeCount,readSource,validWord,wordDepth,wordRange} from './modulation.ts';
 import {coarseTarget,coarseSpan,pitchSettingDefaults,pitchSpringUpgrade,pitchWords,settingsRangeWords,springLegacyDirection,springRowDefaults,springUpgrade,validSettingsRanges} from './modSpring.ts';
 import {type MonoConfig,validateMono} from "./mono.ts";
@@ -387,7 +387,7 @@ export function prunePhysicalMatrix(p:PhysicalPreset){
   return next;
 }
 export function effectiveParameters(p: PhysicalPreset, sources: number[], levels?: readonly number[]): number[] {
-  const depth=(id:number,source:number)=>routeDepth(p,id,source)/65536*connectionScale(p.matrix,cellOf(id,source),sources);
+  const depth=(id:number,source:number)=>playingDepth(p,id,source)/65536*connectionScale(p.matrix,cellOf(id,source),sources);
   const moved=(id:number,source:number,rest=0)=>depth(id,source)*(physicalReading(p,id,source,sources[source]??rest,levels));
   return p.parameters.map((base,id)=>{
     // Level scales the voice about unity; an envelope or pedal read from

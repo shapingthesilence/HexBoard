@@ -8,6 +8,7 @@ import {SynthPopover} from "./SynthPopover.tsx";
 import {fxSourceIds,fxTargetIds,physicalParameters,physicalSources,type PhysicalPreset} from "./schema.ts";
 import {fxRouteDepth,fxRouteRange,fxRoutePatch} from "./fxRouting.ts";
 import {fromPhysical,keptRange} from "./modulation.ts";
+import {idleControl} from "./physicalRoutes.ts";
 import {bypassStore,type BypassEdit} from "./modulationGestures.tsx";
 import {coarseTarget,pitchTarget} from "./modSpring.ts";
 import {depthPercent} from "./valueEntry.ts";
@@ -49,7 +50,10 @@ export function PhysicalMatrix({preset,bypass,disabled,voice,setRack,onMatrix,on
   const [editing,setEditing]=useState<number>();
   const curves=matrixCurvePresets.map(({nodes},i)=>preset.matrix?.slice(curvesAt+25*i,curvesAt+25*(i+1))??curveWordsOf(nodes));
   const words=preset.matrix??[...Array(curvesAt).fill(0),...curves.flat()];
-  const modifiers=matrixModifiers(words),free=modifiers.findIndex(m=>m.source===sourceCount);
+  const modifiers=matrixModifiers(words),waiting=(route:number)=>route<rackStart&&idleControl(preset,Math.floor(route/12));
+  const stored=modifiers.filter(m=>m.source!==sourceCount),shownModifiers=stored.filter(m=>!waiting(m.route)).length;
+  const modifierTotal=modifierCount-stored.length+shownModifiers;  // Those a waiting connection keeps are not on offer.
+  const free=modifiers.findIndex(m=>m.source===sourceCount);
   const choices=physicalSources.map((label,id)=>({label,id:fromPhysical(id)}));
   const edit=(next:number[])=>onMatrix?.(next)??false;
   const address=(rack:boolean,id:number,source:number)=>rack?
@@ -78,7 +82,7 @@ export function PhysicalMatrix({preset,bypass,disabled,voice,setRack,onMatrix,on
         {!rackRow&&<CurveSelect label={name+": curve"} curve={shape} curves={curves} disabled={disabled||full} onChange={setCurve} onEdit={k=>setEditing(k-1)}/>}
       </ConnectionControls>
       <ModifierList name={name} modifiers={attached} choices={rackRow&&target!==32?fxSourceIds.map(id=>choices[id]):choices}
-        disabled={disabled} free={free} total={modifierCount} onModifier={(i,m)=>edit(writeModifier(words,i,m))}
+        disabled={disabled} free={free} total={modifierTotal} onModifier={(i,m)=>edit(writeModifier(words,i,m))}
         onAdd={i=>edit(writeModifier(words,i,newModifier(cell,c.source,rackRow)))}/>
     </li>];
   }));
@@ -86,7 +90,7 @@ export function PhysicalMatrix({preset,bypass,disabled,voice,setRack,onMatrix,on
   const effects=rows(true,fxTargetIds,fxSourceIds,fx);
   return <>
     <SynthPopover title="Modulation matrix" className="matrix-popover" onClose={onClose}
-      actions={<small className="matrix-count">{modifiers.filter(m=>m.source!==sourceCount).length}/{modifierCount} modifiers</small>}>
+      actions={<small className="matrix-count">{shownModifiers}/{modifierTotal} modifiers</small>}>
       <p className="panel-note">Drag a source onto a knob to add a connection. Choose a curve to shape the response. A positive modifier opens the connection as its source rises. A negative one closes it.</p>
       {!voices.length&&!effects.length&&<p className="matrix-empty">No connections yet.</p>}
       {!!voices.length&&<ol className="matrix-routes" aria-label="Voice connections">{voices}</ol>}
@@ -95,7 +99,7 @@ export function PhysicalMatrix({preset,bypass,disabled,voice,setRack,onMatrix,on
         <strong>Curves</strong>
         {curves.map((wordsForCurve,k)=><button key={k} type="button" disabled={disabled} onClick={()=>setEditing(k)} aria-label={`Edit curve ${k+1}`}>
           <CurveThumb words={wordsForCurve}/><span>Curve {k+1}</span>
-          <small>{(modifiers.filter(m=>m.curve===k+1).length+words.slice(0,assignmentCount).filter(v=>(v>>10)===k+1).length)||''}</small>
+          <small>{(modifiers.filter(m=>m.curve===k+1&&!waiting(m.route)).length+words.slice(0,assignmentCount).filter(v=>(v>>10)===k+1&&!waiting(v&1023)).length)||''}</small>
         </button>)}
       </section>
     </SynthPopover>
