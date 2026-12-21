@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "1539f1b-dirty",
+ "firmware": "7dc6ad6-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -55,7 +55,9 @@
   "Glide",
   "RestoreDefaults",
   "Profiles",
-  "ProfileSlot"
+  "ProfileSlot",
+  "Stick",
+  "StickTry"
  ],
  "flags": {
   "editing": 1,
@@ -78,7 +80,7 @@
      "start": "",
      "begin": "",
      "more": "",
-     "text": "The HexBoard Advanced has three things you use all the time:\n\n- **The keys.** 133 hexagonal keys, each lit in its own colour. They feel how hard and how fast you strike, and how firmly you keep pressing.\n- **The screen** at the top left, to the left of the keys, which shows where you are in the menu. In a sound name, a dot inside a zero distinguishes it from the letter O.\n- **The stick**, just below the screen. It moves in every direction and it is also a button: press straight down on it.\n\nOn the side, the **rocker** sets the volume (press it to mute) and the **power button** turns the board on and off on battery: hold it for half a second to start, two seconds to turn off.\n\nThe **jacks** run down the left side, beside the screen. From the top: **Link 1**, **Link 2**, **MIDI Out**, **MIDI In** and **Pedal**, then **Audio** near the bottom, just above the rocker.\n\n![The board from above, with each jack on its left side named](ports.svg)\n\nWhen the board starts, the screen shows **Performance**: the sound, tuning and layout you are playing. Just play. On this page the stick bends the pitch (left and right, two semitones each way) and adds modulation (up and down).",
+     "text": "The HexBoard Advanced has three things you use all the time:\n\n- **The keys.** 133 hexagonal keys, each lit in its own colour. They feel how hard and how fast you strike, and how firmly you keep pressing.\n- **The screen** at the top left, to the left of the keys, which shows where you are in the menu. In a sound name, a dot inside a zero distinguishes it from the letter O.\n- **The stick**, just below the screen. It moves in every direction and it is also a button: press straight down on it.\n\nOn the side, the **rocker** sets the volume (press it to mute) and the **power button** turns the board on and off on battery: hold it for half a second to start, two seconds to turn off.\n\nThe **jacks** run down the left side, beside the screen. From the top: **Link 1**, **Link 2**, **MIDI Out**, **MIDI In** and **Pedal**, then **Audio** near the bottom, just above the rocker.\n\n![The board from above, with each jack on its left side named](ports.svg)\n\nWhen the board starts, the screen shows **Performance**: the sound, tuning and layout you are playing. Just play. On this page the stick bends the pitch (left and right, two semitones each way) and adds modulation (up and down). You can give it other jobs, such as changing octave, in Setup under **Stick**.",
      "steps": []
     },
     {
@@ -203,10 +205,10 @@
      "text": "Rows with a value on the right change in place. Flick right to start editing: the value gets a white box. Then flick up to raise it and down to lower it, one step per flick (hold the stick there to keep going), and flick left when you are done.",
      "steps": [
       {
-       "do": "Flick down to Stick dead zone.",
-       "show": "flick down; flick down; flick down; flick down; flick down; flick down",
+       "do": "Flick down to Split sketches.",
+       "show": "flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down",
        "until": {
-        "label": "Stick dead zone"
+        "label": "Split sketches"
        },
        "hint": "",
        "then": ""
@@ -215,7 +217,7 @@
        "do": "Flick right to edit it.",
        "show": "flick right",
        "until": {
-        "label": "Stick dead zone",
+        "label": "Split sketches",
         "editing": "yes"
        },
        "hint": "",
@@ -225,7 +227,7 @@
        "do": "Flick up or down to change it. Either way works: at the end of its range it only goes the other way.",
        "show": "flick up",
        "until": {
-        "label": "Stick dead zone",
+        "label": "Split sketches",
         "editing": "yes"
        },
        "hint": "",
@@ -235,7 +237,7 @@
        "do": "Set it where you want it, then flick left to finish.",
        "show": "flick down; flick left",
        "until": {
-        "label": "Stick dead zone",
+        "label": "Split sketches",
         "editing": "no"
        },
        "hint": "",
@@ -1596,6 +1598,66 @@
      ]
     },
     {
+     "id": "stick-jobs",
+     "title": "Choose what the stick does",
+     "start": "hold; push setup",
+     "begin": "Open Setup from the quick menu (lower left of the hexagon).",
+     "more": "",
+     "text": "On Performance the stick bends the pitch and adds modulation. **Stick** gives each of its two directions, left and right or up and down, the job you want:\n\n- **Pitch bend** and **Modulation** follow the stick, and spring back with it.\n- **Octave**, **Step** and **Profile** change once for each flick. Let the stick come back to the middle before the next one.",
+     "steps": [
+      {
+       "do": "Flick down to Stick and flick right to open it.",
+       "show": "flick down; flick down; flick down; flick down; flick down; flick right",
+       "until": {
+        "page": "Stick"
+       },
+       "hint": "",
+       "then": "The picture at the bottom shows what each push does now."
+      },
+      {
+       "do": "Flick down to Up/down, then flick right to change it.",
+       "show": "flick down; flick right",
+       "until": {
+        "page": "Stick",
+        "label": "Up/down",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick up until it shows Octave, then flick left.",
+       "show": "flick up; flick left",
+       "until": {
+        "page": "Stick",
+        "label": "Up/down",
+        "value": "Octave",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick down to Try it and flick right. The stick now plays instead of moving the menu.",
+       "show": "flick down; flick down; flick right",
+       "until": {
+        "page": "StickTry"
+       },
+       "hint": "",
+       "then": "Push the stick up and let go: every note is an octave higher, and the colours move with the notes. Notes you are holding keep their pitch."
+      },
+      {
+       "do": "Click the stick button to go back.",
+       "show": "click",
+       "until": {
+        "page": "Stick"
+       },
+       "hint": "",
+       "then": "With Profile, flicking moves through the profiles you have saved. A new one waits until you let go of the keys."
+      }
+     ]
+    },
+    {
      "id": "power",
      "title": "Battery and sleep",
      "start": "hold; push setup",
@@ -1675,7 +1737,7 @@
      "steps": [
       {
        "do": "Flick down to Restore defaults, below Save settings now.",
-       "show": "flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down",
+       "show": "flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down",
        "until": {
         "page": "Settings",
         "label": "Restore defaults"
@@ -1710,7 +1772,7 @@
      "start": "",
      "begin": "",
      "more": "",
-     "text": "Two things on the board are measured, so they respond the way you expect:\n\n- **The keys.** Setup \u2192 Calibrate keys measures every key at rest and fully pressed, so all 133 feel alike. Do it once when the board is new, and again if a key ever feels different from its neighbours.\n- **The stick.** Setup \u2192 Calibrate joystick learns where the stick rests and how far it reaches: let go, roll it round the edge, then try it and click to save. If the board says **Stick off center?** when it starts, this is the fix.\n\nKey calibration walks you through each step on the screen. The joystick calibration saves with a click at the end; hold the stick button to leave it without saving.",
+     "text": "Two things on the board are measured, so they respond the way you expect:\n\n- **The keys.** Setup \u2192 Calibrate keys measures every key at rest and fully pressed, so all 133 feel alike. Do it once when the board is new, and again if a key ever feels different from its neighbours.\n- **The stick.** Setup \u2192 Stick \u2192 Calibrate joystick learns where the stick rests and how far it reaches: let go, roll it round the edge, then try it and click to save. If the board says **Stick off center?** when it starts, this is the fix.\n\nKey calibration walks you through each step on the screen. The joystick calibration saves with a click at the end; hold the stick button to leave it without saving.",
      "steps": []
     }
    ]
@@ -1721,7 +1783,7 @@
    "keys": [
     "Performance"
    ],
-   "text": "The page you play from. Look for **HexBoard** at the top. Below it are the sound, tuning and layout in use and a listening tape of the last 20 seconds. The stick bends the pitch left and right (two semitones each way) and adds modulation up and down. Hold the stick button to open the quick menu; double-click it to keep what you just played in the Sketchbook. While you hold keys, and for three seconds after, their names take the top of the page: each note in the colour of its key's light, lowest first. In a tuning with twelve equal steps, the chord they make is named above them. **Note display** in Setup chooses how the notes read, or turns this off. While Dynamic JI is on, the chord you hold also shows its reading, the drift and a chart of how each note moves, with the names in the chart's colours.",
+   "text": "The page you play from. Look for **HexBoard** at the top. Below it are the sound, tuning and layout in use and a listening tape of the last 20 seconds. The stick bends the pitch left and right (two semitones each way) and adds modulation up and down, unless you gave it other jobs in Setup, under Stick. A flick that changes the octave, step or profile shows the result at the bottom for a moment. Hold the stick button to open the quick menu; double-click it to keep what you just played in the Sketchbook. While you hold keys, and for three seconds after, their names take the top of the page: each note in the colour of its key's light, lowest first. In a tuning with twelve equal steps, the chord they make is named above them. **Note display** in Setup chooses how the notes read, or turns this off. While Dynamic JI is on, the chord you hold also shows its reading, the drift and a chart of how each note moves, with the names in the chart's colours.",
    "rows": {},
    "more": "dynamic-ji"
   },
@@ -1831,11 +1893,10 @@
     "MIDI": "MIDI over USB and from the MIDI Out jack, each on or off, and All notes off.",
     "Expression": "Pressure and the velocity curve.",
     "Pedal setup": "The pedal plugged into the pedal jack.",
+    "Stick": "What the stick does while you play, and its calibration.",
     "Turn screen": "On, the screen, stick and tilt turn with a layout that is played with the board turned. Off keeps them upright, for playing flat on a table.",
-    "Stick dead zone": "How far the stick must move before it counts, 3 to 40%.",
     "Note display": "What the screen shows for the notes you hold while you play: Label (note names with their octave), Number (scale step and octave), MIDI (note number) or Off.",
     "Split sketches": "How long you pause, with no key held, before the next note starts a new Sketchbook idea: 0.5 to 5 seconds.",
-    "Calibrate joystick": "Teaches the board where the stick rests and how far it reaches.",
     "Calibrate keys": "Measures every key at rest and fully pressed, so all of them respond alike.",
     "Save settings now": "Writes your settings at once, instead of a few seconds after the last change.",
     "Restore defaults": "Puts the settings back to how a new board has them. It asks first.",
@@ -1843,6 +1904,29 @@
     "Firmware": "The version on the board. Choosing it gets the board ready for an update from your computer: it shows what to do, then restarts as a USB drive to copy the update file onto.",
     "Serial no.": "This board's own number. It never changes, and firmware updates keep it."
    },
+   "more": ""
+  },
+  {
+   "keys": [
+    "Stick"
+   ],
+   "text": "What the stick does on Performance. The picture below the rows shows what each push does now. Pitch bend and Modulation follow the stick and spring back with it. The other jobs act once for each flick: Octave moves every note by one octave (or by whatever the tuning repeats at), Step by one step of the tuning, and Profile goes to the next or previous profile you have saved. Octave and Step move Transpose, up to 63 steps either way; notes you are holding keep their pitch. Profile waits until you let go of the keys. Holding the button still opens the menu, and a double-click still keeps an idea. The jobs are the board's own: profiles do not change them.\n\nIf neither direction has Modulation, sounds that use the stick (Joystick) as a source get nothing from it.",
+   "rows": {
+    "Left/right": "The job for pushing left and right.",
+    "Up/down": "The job for pushing up and down.",
+    "Bend range": "How far Pitch bend goes at the edge, from a quarter of a semitone to two semitones each way.",
+    "Try it": "Plays the stick as on Performance, so you can try its jobs here.",
+    "Menu dead zone": "How far the stick must move before the menu follows it, 3 to 40%.",
+    "Calibrate joystick": "Teaches the board where the stick rests and how far it reaches."
+   },
+   "more": ""
+  },
+  {
+   "keys": [
+    "StickTry"
+   ],
+   "text": "The stick plays as on Performance. Each job lights while you push that way, and what a flick changed shows at the top. Click the stick button to go back.",
+   "rows": {},
    "more": ""
   },
   {
@@ -2885,14 +2969,14 @@
      "opens": "Pedal"
     },
     {
+     "label": "Stick",
+     "value": "",
+     "opens": "Stick"
+    },
+    {
      "label": "Turn screen",
      "value": "On",
      "kind": "switch"
-    },
-    {
-     "label": "Stick dead zone",
-     "value": "15%",
-     "kind": "value"
     },
     {
      "label": "Note display",
@@ -2903,11 +2987,6 @@
      "label": "Split sketches",
      "value": "2.5 s",
      "kind": "value"
-    },
-    {
-     "label": "Calibrate joystick",
-     "value": "",
-     "opens": "JoystickCalibration"
     },
     {
      "label": "Calibrate keys",
@@ -3321,14 +3400,40 @@
    "kind": "page"
   },
   {
-   "key": "JoystickCalibration",
-   "page": "JoystickCalibration",
-   "title": "Joystick",
-   "path": "hold; push setup; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
+   "key": "Stick",
+   "page": "Stick",
+   "title": "Stick",
+   "path": "hold; push setup; flick down; flick down; flick down; flick down; flick down; flick right",
    "rows": [
     {
-     "label": "",
-     "value": ""
+     "label": "Left/right",
+     "value": "Pitch bend",
+     "kind": "value"
+    },
+    {
+     "label": "Up/down",
+     "value": "Modulation",
+     "kind": "value"
+    },
+    {
+     "label": "Bend range",
+     "value": "2 st",
+     "kind": "value"
+    },
+    {
+     "label": "Try it",
+     "value": "",
+     "opens": "StickTry"
+    },
+    {
+     "label": "Menu dead zone",
+     "value": "15%",
+     "kind": "value"
+    },
+    {
+     "label": "Calibrate joystick",
+     "value": "",
+     "opens": "JoystickCalibration"
     }
    ],
    "kind": "page"
@@ -3337,7 +3442,7 @@
    "key": "RestoreDefaults",
    "page": "RestoreDefaults",
    "title": "Restore defaults?",
-   "path": "hold; push setup; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
+   "path": "hold; push setup; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
    "rows": [
     {
      "label": "Keep my settings",
@@ -3356,7 +3461,7 @@
    "key": "Diagnostics",
    "page": "Diagnostics",
    "title": "Scanner",
-   "path": "hold; push setup; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
+   "path": "hold; push setup; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
    "rows": [
     {
      "label": "",
@@ -3800,6 +3905,32 @@
      "label": "Clear",
      "value": "",
      "kind": "switch"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "StickTry",
+   "page": "StickTry",
+   "title": "Try the stick",
+   "path": "hold; push setup; flick down; flick down; flick down; flick down; flick down; flick right; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "",
+     "value": ""
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "JoystickCalibration",
+   "page": "JoystickCalibration",
+   "title": "Joystick",
+   "path": "hold; push setup; flick down; flick down; flick down; flick down; flick down; flick right; flick down; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "",
+     "value": ""
     }
    ],
    "kind": "page"
