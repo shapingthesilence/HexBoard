@@ -593,7 +593,24 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
         </select></label>)}</div>
       {details&&<div className="string-details">
         {detailSlider(pitchWords.surface,"Surface",surface,-100,100,surface?(surface<0?"Felt ":"Buzz ")+Math.abs(surface)+"%":"Clean",x=>x<0?100-x:x)}
-        {interval===4&&detailSlider(pitchWords.partnerTune,"Interval",tune,-2400,2400,(tune/100).toFixed(2)+" st",x=>x+2400)}
+        {interval===4&&<div className="string-detail">Interval
+          <input type="range" aria-label="Interval" aria-valuetext={tune+" cents"} min={-2400} max={2400}
+            value={tune} disabled={busy} onDoubleClick={()=>setModSetting(pitchWords.partnerTune,2400)}
+            onChange={e=>setModSetting(pitchWords.partnerTune,2400+Number(e.target.value))}/>
+          <label className="pair-interval"><input key={tune} type="number" aria-label="Partner semitones"
+            min="-24" max="24" step=".01" defaultValue={(tune/100).toFixed(2)} disabled={busy}
+            onKeyDown={e=>{
+              e.stopPropagation();
+              if(e.key==="Escape")e.currentTarget.value=(tune/100).toFixed(2);
+              if(e.key==="Enter"||e.key==="Escape"){e.preventDefault();e.currentTarget.blur();}
+            }}
+            onBlur={e=>{
+              const x=e.target.valueAsNumber;
+              const cents=Number.isFinite(x)?Math.round(100*Math.max(-24,Math.min(24,x))):tune;
+              e.target.value=(cents/100).toFixed(2);
+              if(cents!==tune)setModSetting(pitchWords.partnerTune,2400+cents);
+            }}/>st</label>
+        </div>}
         {!!interval&&detailSlider(pitchWords.partnerMix,"Balance",balance,0,100,balance===50?"Equal":balance<50?"Main "+(100-2*balance)+"%":"Pair "+(2*balance-100)+"%")}
         {!!interval&&detailSlider(pitchWords.partnerTone,"Pair tone",tone,0,100,tone+"%")}
       </div>}

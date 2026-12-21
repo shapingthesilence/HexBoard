@@ -700,3 +700,6 @@
 .physical-editor .string-detail output {text-align:right;font-variant-numeric:tabular-nums}
 .physical-editor .resonance label.bank-morph {grid-template-columns:42px 1fr}
 .physical-editor .resonance>output {display:block;font-size:11px;text-align:center}
+.physical-editor .pair-interval {display:flex;align-items:center;gap:2px;margin-left:4px}
+.physical-editor .pair-interval input {appearance:textfield;padding:2px;text-align:right;font:inherit;font-variant-numeric:tabular-nums}
+.physical-editor .pair-interval input::-webkit-inner-spin-button {appearance:none}
