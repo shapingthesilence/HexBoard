@@ -302,11 +302,15 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   const modes=preset.modulation.settings;
   const node=modes[pitchWords.touchNode], interval=modes[pitchWords.partner], sensor=modes[pitchWords.pickup];
   const details=client?.supportsStringDetails!==false, extended=client?.supportsDetailRoutes!==false;
-  const pages=["Position","Touch","Partner"];
-  const [stringPage,setStringPage]=useState(pages[0]);
   const numerator=(interval>>4&15)+1, denominator=(interval&15)+1;
   const fraction=numerator+"/"+denominator;
   const setRatio=(n:number,d:number)=>setModSetting(pitchWords.partner,ratioWord(n,d));
+  const modeSelect=(id:number,label:string,options:string[])=><label>{label}
+    <select value={modes[id]>=256?5:modes[id]} disabled={busy||client?.supportsStringModes===false}
+      onChange={e=>Number(e.target.value)===5?setRatio(3,2):setModSetting(id,Number(e.target.value))}>
+      {options.map((name,i)=><option key={i} value={i}>{name}</option>)}
+    </select>
+  </label>;
   const bow=bowKind(preset.parameters[21]),bowMode=bow!=="strike";
   const exciter:ExciterMode=!bowMode&&preset.sample.enabled?"sample":exciterKind(preset.parameters[21]);
   const exciterLabel=exciter==="sample"?"Sample":exciterNames[exciter];
@@ -456,7 +460,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
           onChange={v => modulating ? setRoute(id, source, Math.round(v)) : setParameter(id, Math.round(v))} onRelease={() => { if (modulating&&!locked) setTool("value"); }} />}
       </div>
       <KnobValue label={modulating?`${physicalSources[source]} to ${p.name}`:p.name} title={`${"strike" in p ? "Next strike" : "Live"}: ${p.describe(Math.round(effective*(coarse?2*coarseSpan:65535)))}`}
-        text={modulating ? (format??depthPercent)(value) : p.describe(value)}
+        text={modulating ? (format??depthPercent)(value) : [4,5,14].includes(id)?p.describe(value).replace(" along string",""):p.describe(value)}
         parse={modulating ? (coarse||id===35?parseCoarseDepth:id===pitchTarget?parsePitchDepth:depthParser) : readoutParser(p.describe,0,coarse?2*coarseSpan:65535)} disabled={busy||unavailable||blocked||routeFull}
         onCommit={v => { if (!modulating) { setParameter(id, v); return; } setRoute(id, source, v); if (!locked) setTool("value"); }}/></>}</PreviewValues>
       <KnobRoutes format={format} routes={[...routes.map(r=>({i:r.i,curve:preset.matrix?routeCurve(preset.matrix,cellOf(id,r.i)):0,short:sourceShortNames[r.i],label:r.label,color:sourceColors[r.i],depth:r.depth,range:r.range})),...physicalSources.flatMap((label,i)=>!routeDepth(preset,id,i)&&routeBypass.depth(id,i)?[{i,short:sourceShortNames[i],label:String(label),color:sourceColors[i],depth:routeBypass.depth(id,i),range:routeBypass.range(id,i),bypassed:true}]:[])]} target={p.name} prefer={source} disabled={busy} onDepth={(i,d)=>{if(routeBypass.depth(id,i))routeBypass.set(id,i,d);else setRoute(id,i,d);}} onMenu={menu}/>
@@ -526,7 +530,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     </SynthHeader>
 
     <div className="physical-workspace"><div className="instrument-workspace">
-    <div className="physical-grid compact-shaping" data-contact-off={contact===0}><fieldset className={`material-panel exciter-panel${preset.sample.enabled&&!bowMode?" sample-exciter":""}`} disabled={busy}><legend>Exciter</legend>
+    <div className="physical-grid compact-shaping"><fieldset className={`material-panel exciter-panel${preset.sample.enabled&&!bowMode?" sample-exciter":""}`} disabled={busy}><legend>Exciter</legend>
 
 
         <div className="material-body"><div className="material-surface"><select className="exciter-mode" aria-label="Exciter" value={exciter} onChange={e=>chooseExciter(e.target.value as ExciterMode)}>{exciterModes.map(mode=><option key={mode} value={mode}>{exciterNames[mode]}</option>)}<option value="sample">Sample</option></select>
@@ -563,15 +567,17 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
 
       </fieldset>
     <fieldset className="response-panel" disabled={busy}><legend>String response</legend><StringResponseView disabled={driveUnavailable}/><div className="knob-bank">{control(0)}{control(3)}{control(26)}{control(28)}{control(7)}</div>
-      <div className="source-tabs drive-characters" role="group" aria-label="Drive location">
-        {locations.map((name,i)=><button key={name} type="button" aria-pressed={stage===i} disabled={busy}
-          onClick={()=>setParameter(27,driveWords[i*3+(shape>2&&i!==1?0:shape)])}>{name}</button>)}
-      </div>
-      <div className="source-tabs drive-shapes" role="group" aria-label="Saturation character">
-        {shapes.slice(0,stage===1?6:3).map((name,i)=><button type="button" key={name} disabled={busy}
-          aria-pressed={i===shape} onClick={()=>setParameter(27,driveWords[stage*3+i])}>
-          <svg viewBox="0 0 48 28" aria-hidden="true"><path d="M0 14H48 M24 0V28" opacity=".2"/><path d={driveGlyphs[stage*3+i]}/></svg>{name}
-        </button>)}
+      <div className="drive-controls">
+        <div className="source-tabs drive-characters" role="group" aria-label="Drive location">
+          {locations.map((name,i)=><button key={name} type="button" aria-pressed={stage===i} disabled={busy}
+            onClick={()=>setParameter(27,driveWords[i*3+(shape>2&&i!==1?0:shape)])}>{name}</button>)}
+        </div>
+        <div className="source-tabs drive-shapes" role="group" aria-label="Saturation character">
+          {shapes.slice(0,stage===1?6:3).map((name,i)=><button type="button" key={name} disabled={busy}
+            aria-pressed={i===shape} onClick={()=>setParameter(27,driveWords[stage*3+i])}>
+            <svg viewBox="0 0 48 28" aria-hidden="true"><path d="M0 14H48 M24 0V28" opacity=".2"/><path d={driveGlyphs[stage*3+i]}/></svg>{name}
+          </button>)}
+        </div>
       </div>
       <p className="panel-note">{stage===1?"After each string · keeps the vibration intact":"At the bridge · changes the way the string rings"}</p>
     </fieldset>
@@ -603,33 +609,33 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
           transform={`translate(${30+540*(sensor===2?.2+.8*x:x)} 82)`}
           d={sensor===1?'M-6 -10L0 -16L6 -10':sensor===2?'M-4 -7H4V7H-4Z':'M-10 -6Q-17 0 -10 6M10 -6Q17 0 10 6'}/>)}
       </g></svg>}</PreviewExpression>; }}</PreviewValues>
-      <div className="source-tabs string-pages" role="group" aria-label="String controls">
-        {pages.map(page=><button key={page} type="button" aria-pressed={stringPage===page}
-          onClick={()=>setStringPage(page)}>{page}{page==="Partner"&&interval?" •":""}</button>)}
+      <div className="string-controls">
+        <div className="string-group" role="group" aria-label="Position">
+          <div className="string-modes">{modeSelect(pitchWords.pickup,"Pickup",["Standard","Bright","Twin coil","Magnetic"])}</div>
+          <div className="knob-bank">{[4,5,14,15].map(control)}</div>
+        </div>
+        <div className="string-group" role="group" aria-label="Harmonics and surface">
+          <div className="string-modes">{modeSelect(pitchWords.touchNode,"Touch node",["½ · Octave","⅓ · Twelfth","¼ · Two octaves",...(details?["⅕ · Fifth partial","⅙ · Sixth partial","⅐ · Seventh partial","⅛ · Eighth partial","Sweep 2–8"]:[])])}</div>
+          <div className="knob-bank">{control(29)}{details&&control(38)}</div>
+        </div>
       </div>
-      <div className="string-modes">{([
-        [pitchWords.pickup,"Pickup",["Standard","Bright","Twin coil","Magnetic"]],
-        [pitchWords.touchNode,"Touch node",["½ · Octave","⅓ · Twelfth","¼ · Two octaves",...(details?["⅕ · Fifth partial","⅙ · Sixth partial","⅐ · Seventh partial","⅛ · Eighth partial","Sweep 2–8"]:[])]],
-        [pitchWords.partner,"Partner",["Off","Detune +7¢","Fifth","Octave",...(details?["Custom"]:[]),...(extended?["Ratio"]:[])]]
-      ] as const).map(([id,label,options],i)=>stringPage===pages[i]&&<label key={id}>{label}
-        <select value={modes[id]>=256?5:modes[id]} disabled={busy||client?.supportsStringModes===false}
-          onChange={e=>Number(e.target.value)===5?setRatio(3,2):setModSetting(id,Number(e.target.value))}>
-          {options.map((name,i)=><option key={i} value={i}>{name}</option>)}
-        </select></label>)}
-        {stringPage==="Partner"&&interval>=256&&<>
-          <label>Ratio<select value={fraction} onChange={e=>{const [n,d]=e.target.value.split("/").map(Number);setRatio(n,d);}}>
-            {!ratioChoices.some(([v])=>v===fraction)&&<option>{fraction}</option>}
-            {ratioChoices.map(([v,label])=><option key={v} value={v}>{v} · {label}</option>)}
-          </select></label>
-          <div className="pair-ratio">{["Numerator","Denominator"].map((name,i)=><select key={name} aria-label={name} title={name} value={i?denominator:numerator}
-            onChange={e=>i?setRatio(numerator,Number(e.target.value)):setRatio(Number(e.target.value),denominator)}>
-            {Array.from({length:16},(_,j)=><option key={j}>{j+1}</option>)}
-          </select>)}</div>
-        </>}
-      </div>
-      <div className="physical-grid mini-controls" data-modes="true">
-        {(stringPage==="Position"?[4,5,14,15]:stringPage==="Touch"?(details?[29,38]:[29]):
-          details&&(extended||interval===4)?[30,35,36,37]:details?[30,36,37]:[30]).map(control)}
+      <div className="string-group string-partner" role="group" aria-label="Partner string">
+        <div className="string-modes">
+          {modeSelect(pitchWords.partner,"Partner",["Off","Detune +7¢","Fifth","Octave",...(details?["Custom"]:[]),...(extended?["Ratio"]:[])])}
+          {interval>=256&&<>
+            <label>Ratio<select value={fraction} onChange={e=>{const [n,d]=e.target.value.split("/").map(Number);setRatio(n,d);}}>
+              {!ratioChoices.some(([v])=>v===fraction)&&<option>{fraction}</option>}
+              {ratioChoices.map(([v,label])=><option key={v} value={v}>{v} · {label}</option>)}
+            </select></label>
+            <div className="pair-ratio">{["Numerator","Denominator"].map((name,i)=><select key={name} aria-label={name} title={name} value={i?denominator:numerator}
+              onChange={e=>i?setRatio(numerator,Number(e.target.value)):setRatio(Number(e.target.value),denominator)}>
+              {Array.from({length:16},(_,j)=><option key={j}>{j+1}</option>)}
+            </select>)}</div>
+          </>}
+        </div>
+        <div className="knob-bank">
+          {control(30)}{details&&(extended||interval===4)&&control(35)}{details&&control(36)}{details&&control(37)}
+        </div>
       </div>
     </fieldset>
 

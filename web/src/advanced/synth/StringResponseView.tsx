@@ -6,7 +6,7 @@ import {driveModel,driveName,driveWords,harmonics,response} from './stringDrive.
 
 const inputIds=[0,3,26,27,28,21,1] as const;
 const settle=(v:number)=>Math.round(v*1000)/1000;
-const width=600,height=156;
+const width=480,height=106;
 export function StringResponseView({disabled}:{disabled:boolean}){
   return <PreviewValues ids={inputIds}>{([ring,release,drive,character,wander,exciter,loss])=>
     <ResponsePlot loss={settle(loss)} ring={settle(ring)} release={settle(release)} drive={settle(drive)}
@@ -40,43 +40,45 @@ function ResponsePlot({loss,ring,release,drive,model,wander,exciter,disabled}:{
     const {curve,bars,clean,wet,off}=data;
     ctx.save();
     ctx.lineJoin=ctx.lineCap='round';
-    ctx.font='12px '+c.font;
+    ctx.font='11px '+c.font;
     ctx.fillStyle=c.text;
-    ctx.fillText('Input → output',10,16);
-    ctx.fillText('Harmonics',138,16);
-    ctx.fillText('Ring & release',326,16);
-    const gradient=ctx.createLinearGradient(0,26,0,132);
+    ctx.fillText('Drive',10,14);
+    ctx.fillText('Harmonics',98,14);
+    ctx.fillText('Ring & release',248,14);
+    const top=20,mid=53,bottom=86,barX=98,ringX=248,ringWidth=width-ringX-10;
+    const gradient=ctx.createLinearGradient(0,top,0,bottom);
     gradient.addColorStop(0,c.accent);gradient.addColorStop(1,c.trace);
     const line=(x:number,y:number,u:number,v:number)=>{
       ctx.beginPath();ctx.moveTo(x,y);ctx.lineTo(u,v);ctx.stroke();
     };
     ctx.strokeStyle=c.border;ctx.lineWidth=1;
-    ctx.strokeRect(10,26,106,106);
-    line(10,79,116,79);line(63,26,63,132);line(138,132,303,132);line(326,79,590,79);
+    ctx.strokeRect(10,top,66,66);
+    line(10,mid,76,mid);line(43,top,43,bottom);line(barX,bottom,229,bottom);line(ringX,mid,width-10,mid);
     ctx.setLineDash([3,4]);ctx.strokeStyle=c.text;ctx.globalAlpha=.45;
-    line(10,132,116,26);
-    const lift=326+264*off;
-    line(lift,26,lift,132);ctx.setLineDash([]);
+    line(10,bottom,76,top);
+    const lift=ringX+ringWidth*off;
+    line(lift,top,lift,bottom);ctx.setLineDash([]);
     const trace=(a:Float32Array,x:number,w:number)=>{
       ctx.beginPath();
-      a.forEach((v,i)=>ctx.lineTo(x+w*i/(a.length-1),79-52*v));
+      a.forEach((v,i)=>ctx.lineTo(x+w*i/(a.length-1),mid-32*v));
       ctx.stroke();
     };
-    trace(clean,326,264);
+    trace(clean,ringX,ringWidth);
     ctx.globalAlpha=disabled ? .45:1;
-    ctx.lineWidth=2.3;ctx.strokeStyle=gradient;
-    trace(curve,10,106);
-    ctx.lineWidth=1.6;trace(wet,326,264);
+    ctx.lineWidth=2;ctx.strokeStyle=gradient;
+    trace(curve,10,66);
+    ctx.lineWidth=1.5;trace(wet,ringX,ringWidth);
     for(let i=0;i<bars.length;i++){
-      const h=104*Math.min(1,Math.max(0,1+Math.log10(Math.max(.001,bars[i]))/3));
-      ctx.fillStyle=c.text;ctx.save();ctx.globalAlpha=.09;ctx.fillRect(138+14*i,28,9,104);ctx.restore();
-      ctx.fillStyle=gradient;ctx.fillRect(138+14*i,132-h,9,h);
-      ctx.fillStyle=c.text;ctx.textAlign='center';if(!i||i%2)ctx.fillText(String(i+1),143+14*i,147);
+      const h=66*Math.min(1,Math.max(0,1+Math.log10(Math.max(.001,bars[i]))/3));
+      const x=barX+11*i;
+      ctx.fillStyle=c.text;ctx.save();ctx.globalAlpha=.09;ctx.fillRect(x,top,8,66);ctx.restore();
+      ctx.fillStyle=gradient;ctx.fillRect(x,bottom-h,8,h);
+      ctx.fillStyle=c.text;ctx.textAlign='center';if(!i||i%2)ctx.fillText(String(i+1),x+4,100);
     }
     ctx.textAlign='left';ctx.fillStyle=c.text;
-    ctx.fillText(Math.round(drive*100)+'% drive',10,147);
-    ctx.fillText('Key up',Math.min(548,lift),147);
-    ctx.fillStyle=c.accent;ctx.textAlign='right';ctx.fillText(driveName(model),590,16);
+    ctx.fillText(Math.round(drive*100)+'% drive',10,100);
+    ctx.fillText('Key up',Math.min(width-52,lift),100);
+    ctx.fillStyle=c.accent;ctx.textAlign='right';ctx.fillText(driveName(model),width-10,14);
     ctx.restore();
   },[data,drive,model,disabled]);
   const label=driveName(model)+' drive '+Math.round(drive*100)+'%, test wave, first twelve harmonics, ring '+seconds.toFixed(2)+' s, release '+tail.toFixed(2)+' s';
