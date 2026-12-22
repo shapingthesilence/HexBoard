@@ -421,17 +421,13 @@
 .physical-editor .physical-workspace { grid-template-columns:minmax(0,1fr) 222px;gap:8px; }
 .physical-editor .compact-shaping {
  grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;
- grid-template-areas:"exciter resonator" "string string" "response response" "contact contact" "meters meters";
+ grid-template-areas:"exciter resonator" "string string" "response response";
  align-items:start;
 }
 .physical-editor .exciter-panel { grid-area:exciter; }
 .physical-editor .resonator-panel { grid-area:resonator; }
 .physical-editor .spatial-panel { grid-area:string;display:block; }
-.physical-editor .contact-panel { grid-area:contact; }
 .physical-editor .response-panel { grid-area:response; }
-.strings-editor .string-column { display:contents; }
-.strings-editor .monitor-grid { grid-area:meters;margin:0; }
-.strings-editor .expression-panel { grid-template-columns:repeat(auto-fit,minmax(140px,1fr)); }
 .strings-editor .source-meter meter { min-width:0;width:100%; }
 .strings-editor .compact-shaping > fieldset { padding:6px 8px; }
 .strings-editor .compact-shaping .physical-knob { width:52px;height:52px; }
@@ -472,11 +468,9 @@
 @media(min-width:1100px){
  .physical-editor .compact-shaping {
   grid-template-columns:repeat(2,minmax(170px,1fr)) minmax(420px,2fr);
-  grid-template-areas:"exciter resonator workspace" "response response workspace";
+  grid-template-areas:"exciter resonator string" "response response string";
   grid-template-rows:auto 1fr;
  }
- .strings-editor .string-column { grid-area:workspace;display:grid;gap:6px;min-width:0;grid-template-areas:"string" "contact" "meters";grid-template-columns:minmax(0,1fr); }
- .strings-editor .string-column > fieldset { padding:6px 8px; }
 }
 @media(max-width:1099px) and (min-width:781px){
  .physical-editor .monitor-grid { grid-template-columns:minmax(0,1fr); }
@@ -485,7 +479,7 @@
  .physical-editor .physical-workspace { grid-template-columns:minmax(0,1fr); }
 }
 @media(max-width:650px){
- .physical-editor .compact-shaping { grid-template-columns:minmax(0,1fr);grid-template-areas:"exciter" "resonator" "string" "response" "contact" "meters"; }
+ .physical-editor .compact-shaping { grid-template-columns:minmax(0,1fr);grid-template-areas:"exciter" "resonator" "string" "response"; }
  .physical-editor .monitor-grid { grid-template-columns:minmax(0,1fr); }
  .physical-editor .response-panel .knob-bank { grid-template-columns:repeat(2,minmax(0,1fr)); }
  .physical-editor .preset-controls label,.physical-editor .preset-controls input,.physical-editor .preset-controls select { max-width:100%; }
@@ -690,7 +684,15 @@
 .strings-editor .string-group .knob-bank {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px}
 .strings-editor .string-controls .string-group:last-child {border-left:1px solid var(--edge);padding-left:6px}
 .strings-editor .string-controls .string-group:last-child .knob-bank {grid-template-columns:repeat(2,minmax(0,1fr))}
-.strings-editor .string-partner {border-top:1px solid var(--edge);padding-top:4px;margin-top:5px}
+.strings-editor .engine-side {align-content:start;gap:8px}
+.strings-editor .engine-side .expression-panel {grid-template-columns:minmax(0,1fr);gap:3px}
+.strings-editor .engine-side .source-meter {grid-template-columns:62px minmax(0,1fr) 34px}
+.strings-editor .contact-header {display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:3px 0}
+.strings-editor .contact-header strong {font-size:11px;font-weight:500}
+.strings-editor .contact-header .source-tabs {flex:1 1 216px;margin:0;flex-wrap:nowrap}
+.strings-editor .contact-header .source-tabs + .source-tabs {flex:0 1 166px;align-items:center;font-size:11px}
+.strings-editor .contact-header button {white-space:nowrap;font-size:11px;padding:4px}
+.strings-editor .contact-panel,.strings-editor .string-partner {border-top:1px solid var(--edge);padding-top:4px;margin-top:5px}
 .strings-editor .string-modes {display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:4px 0 6px}
 .strings-editor .string-modes label {display:flex;align-items:center;gap:6px;white-space:nowrap;flex:1 1 128px;min-width:0}
 .strings-editor .string-modes select {flex:1;min-width:0;height:27px}
@@ -698,7 +700,7 @@
 .strings-editor .pair-ratio::before {content:"/";order:1}
 .strings-editor .pair-ratio select:last-child {order:2}
 .strings-editor .resonance>.mini-controls {grid-template-columns:repeat(2,minmax(0,1fr))}
-@container (max-width:550px) {
+@container (max-width:610px) {
  .strings-editor .string-controls .string-modes label {display:block}
 }
 @container (max-width:390px) {

@@ -460,7 +460,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
           onChange={v => modulating ? setRoute(id, source, Math.round(v)) : setParameter(id, Math.round(v))} onRelease={() => { if (modulating&&!locked) setTool("value"); }} />}
       </div>
       <KnobValue label={modulating?`${physicalSources[source]} to ${p.name}`:p.name} title={`${"strike" in p ? "Next strike" : "Live"}: ${p.describe(Math.round(effective*(coarse?2*coarseSpan:65535)))}`}
-        text={modulating ? (format??depthPercent)(value) : [4,5,14].includes(id)?p.describe(value).replace(" along string",""):p.describe(value)}
+        text={modulating ? (format??depthPercent)(value) : [4,5,14,18,19].includes(id)?p.describe(value).split(" ")[0]:p.describe(value)}
         parse={modulating ? (coarse||id===35?parseCoarseDepth:id===pitchTarget?parsePitchDepth:depthParser) : readoutParser(p.describe,0,coarse?2*coarseSpan:65535)} disabled={busy||unavailable||blocked||routeFull}
         onCommit={v => { if (!modulating) { setParameter(id, v); return; } setRoute(id, source, v); if (!locked) setTool("value"); }}/></>}</PreviewValues>
       <KnobRoutes format={format} routes={[...routes.map(r=>({i:r.i,curve:preset.matrix?routeCurve(preset.matrix,cellOf(id,r.i)):0,short:sourceShortNames[r.i],label:r.label,color:sourceColors[r.i],depth:r.depth,range:r.range})),...physicalSources.flatMap((label,i)=>!routeDepth(preset,id,i)&&routeBypass.depth(id,i)?[{i,short:sourceShortNames[i],label:String(label),color:sourceColors[i],depth:routeBypass.depth(id,i),range:routeBypass.range(id,i),bypassed:true}]:[])]} target={p.name} prefer={source} disabled={busy} onDepth={(i,d)=>{if(routeBypass.depth(id,i))routeBypass.set(id,i,d);else setRoute(id,i,d);}} onMenu={menu}/>
@@ -549,7 +549,14 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
 
       {!bowMode&&!preset.sample.enabled&&materialMenu("Striker",2,12,strikerMaterials)}
       {sustained&&<p className="panel-note">Feedback starts at 40% and increases toward the right. Route Env 1 to {gesture?.[1]} for a rough attack that settles.</p>}
-      <div className="sample-panel-controls">{preset.sample.enabled&&!bowMode&&<>{control(32)}</>}</div><div className="sample-access"><button type="button" disabled={busy} onClick={()=>setSampleEditor(true)}>{preset.sample.frames.length?"Edit sample…":"Import sample…"}</button><span>{preset.sample.frames.length?`${preset.sample.name} · ${Math.round(preset.sample.frames.length/16)} ms`: "Recorded impacts & textures"}</span></div>      {!sustained&&(bowMode||preset.sample.enabled)&&<p className="panel-note">{exciter==="tremolo"?"Rate sets the spacing between strokes. Add Rate drift to loosen the rhythm.":pick?"The pick pushes until it slips free. Travel speed applies to the next note. Try 60% stiffness and 50% speed.":brush?"Bristles keep flicking the string while you hold a note. Try 60% stiffness and sweep Density.":bow==="natural"?"Pressure moves from airy to raucous; speed sets loudness, and a slow bow bites harder.":bowMode?"Pressure controls force; speed moves from creaking drag through singing to scrape.":"Direct blends the recording with the string."}</p>}
+      {exciter==="sample"&&<>
+        <div className="sample-panel-controls">{control(32)}</div>
+        <div className="sample-access">
+          <button type="button" disabled={busy} onClick={()=>setSampleEditor(true)}>{preset.sample.frames.length?"Edit sample…":"Import sample…"}</button>
+          {preset.sample.frames.length>0&&<span>{preset.sample.name} · {Math.round(preset.sample.frames.length/16)} ms</span>}
+        </div>
+      </>}
+      {!sustained&&(bowMode||preset.sample.enabled)&&<p className="panel-note">{exciter==="tremolo"?"Rate sets the spacing between strokes. Add Rate drift to loosen the rhythm.":pick?"The pick pushes until it slips free. Travel speed applies to the next note. Try 60% stiffness and 50% speed.":brush?"Bristles keep flicking the string while you hold a note. Try 60% stiffness and sweep Density.":bow==="natural"?"Pressure moves from airy to raucous; speed sets loudness, and a slow bow bites harder.":bowMode?"Pressure controls force; speed moves from creaking drag through singing to scrape.":"Direct blends the recording with the string."}</p>}
 </fieldset>
       <fieldset className="material-panel resonator-panel" disabled={busy}><legend>Resonator</legend>
         <div className="material-body"><div className="material-surface">{materialMenu("String",6,1,stringMaterials)}
@@ -582,7 +589,6 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
       <p className="panel-note">{stage===1?"After each string · keeps the vibration intact":"At the bridge · changes the way the string rings"}</p>
     </fieldset>
 
-    <div className="string-column">
       <fieldset className="spatial-panel" disabled={busy}><legend>String workspace</legend><div className="string-workspace-heading"><span>Drag the exciter and pickups</span><span className="string-motion-actions"><span title="Approximation of the last reported key, not an audio waveform">Motion preview</span><button type="button" disabled={!motionEnabled} aria-label="Replay string motion preview" title="Replay motion · visual only" onClick={()=>setMotionReplay(v=>v+1)}>▷</button><button type="button" aria-label={motionEnabled?"Pause string animation":"Enable string animation"} aria-pressed={motionEnabled} title={motionEnabled?"Pause animation":"Enable animation"} onClick={()=>setMotionEnabled(v=>!v)}>{motionEnabled?"Ⅱ":"↻"}</button></span></div>
       <PreviewValues ids={previewParameterIds}>{effective => {
         const balance=effective[36]*100,tone=effective[37]*100,surface=Math.round((effective[38]*2-1)*100);
@@ -615,9 +621,29 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
           <div className="knob-bank">{[4,5,14,15].map(control)}</div>
         </div>
         <div className="string-group" role="group" aria-label="Harmonics and surface">
-          <div className="string-modes">{modeSelect(pitchWords.touchNode,"Touch node",["½ · Octave","⅓ · Twelfth","¼ · Two octaves",...(details?["⅕ · Fifth partial","⅙ · Sixth partial","⅐ · Seventh partial","⅛ · Eighth partial","Sweep 2–8"]:[])])}</div>
+          <div className="string-modes">{modeSelect(pitchWords.touchNode,"Harmonic node",["½ · Octave","⅓ · Twelfth","¼ · Two octaves",...(details?["⅕ · Fifth partial","⅙ · Sixth partial","⅐ · Seventh partial","⅛ · Eighth partial","Sweep 2–8"]:[])])}</div>
           <div className="knob-bank">{control(29)}{details&&control(38)}</div>
         </div>
+      </div>
+      <div className="contact-panel" role="group" aria-label="String contact">
+        <div className="contact-header">
+          <strong>Contact</strong>
+          <div className="source-tabs" role="group" aria-label="Contact mode">
+            {([["Off",0],["Rattle",2],["Mute",3],["Marbles",4]] as const).map(([mode,index])=><button key={mode} aria-pressed={contact===index} onClick={()=>setParameter(8,Math.round(index*65535/4))}>{mode}</button>)}
+          </div>
+          {contact!==0&&<div className="source-tabs" role="group" aria-label="Contact starts"><span>Starts</span><button type="button" aria-pressed={preset.parameters[31]<=32767} onClick={()=>setParameter(31,0)}>Note on</button><button type="button" aria-pressed={preset.parameters[31]>32767} onClick={()=>setParameter(31,65535)}>Note off</button></div>}
+        </div>
+        {contact===2&&<p className="panel-note">Lower Clearance to catch quieter notes. Raise Mass for a lower ring.</p>}
+        {contact===3&&<p className="panel-note">Lower Clearance to damp the string sooner.</p>}
+        {contact===1&&<p className="panel-note">Legacy Bounce · choose another contact to replace it.</p>}
+        {contact!==0&&<>
+          {preset.parameters[31]>32767&&<p className="panel-note">Contact begins on key release · raise Release time for longer gestures</p>}
+          <div className="knob-bank">{(marbleMode ? [16,17,18,19,20] : contact===3 ? [16,9,10] : [16,9,10,11,13]).map(control)}</div>
+          {marbleMode && materialMenu("Marble",24,25,strikerMaterials)}
+          {marbleMode && <div className="contact-material"><div className="material-surface"><div className="material-pad" role="slider" tabIndex={busy?-1:0} aria-label="Marble material" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(preset.parameters[24]/65535*100)} aria-valuetext={`${Math.round(preset.parameters[24]/65535*100)} percent hardness, ${Math.round(preset.parameters[25]/65535*100)} percent resonance`}
+            onPointerDown={e=>{if(!busy){e.currentTarget.setPointerCapture(e.pointerId);marbleMaterialMove(e);}}} onPointerMove={e=>{if(!busy&&e.currentTarget.hasPointerCapture(e.pointerId))marbleMaterialMove(e);}} onPointerUp={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}}
+            onKeyDown={e=>{if(busy)return;const axis=e.key==="ArrowLeft"||e.key==="ArrowRight"?24:25;if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key)){e.preventDefault();setParameter(axis,Math.max(0,Math.min(65535,preset.parameters[axis]+(e.key==="ArrowRight"||e.key==="ArrowUp"?1:-1)*(e.shiftKey?6554:1311))));}}}><PadLabels corners={["Wood","Steel","Rubber","Plastic"]} x="Hardness" y="Resonance"/><span className="material-dot" style={{left:`${preset.parameters[24]/65535*100}%`,top:`${100-preset.parameters[25]/65535*100}%`}} /></div></div><div className="physical-grid mini-controls">{[24,25].map(control)}</div></div>}
+        </>}
       </div>
       <div className="string-group string-partner" role="group" aria-label="Partner string">
         <div className="string-modes">
@@ -639,35 +665,18 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
       </div>
     </fieldset>
 
-    <fieldset className="contact-panel" disabled={busy}><legend>Contact</legend>
-      <div className="source-tabs" role="group" aria-label="Contact mode">
-        {([["Off",0],["Rattle",2],["Mute",3],["Marbles",4]] as const).map(([mode,index])=><button key={mode} aria-pressed={contact===index} onClick={()=>setParameter(8,Math.round(index*65535/4))}>{mode}</button>)}
-      </div>
-      {contact===2&&<p className="panel-note">Lower Clearance to catch quieter notes. Raise Mass for a lower ring.</p>}
-      {contact===1&&<p className="panel-note">Legacy Bounce · choose another contact to replace it.</p>}
-      {contact!==0&&<>
-      <div className="source-tabs" role="group" aria-label="Contact starts"><button type="button" aria-pressed={preset.parameters[31]<=32767} onClick={()=>setParameter(31,0)}>Note on</button><button type="button" aria-pressed={preset.parameters[31]>32767} onClick={()=>setParameter(31,65535)}>Note off</button></div>
-      {preset.parameters[31]>32767&&<p className="panel-note">Contact begins on key release · raise Release time for longer gestures</p>}
-      <div className="knob-bank">{(marbleMode ? [16,17,18,19,20] : contact===3 ? [16,9,10] : [16,9,10,11,13]).map(control)}</div>
-      {marbleMode && materialMenu("Marble",24,25,strikerMaterials)}
-      {marbleMode && <div className="contact-material"><div className="material-surface"><div className="material-pad" role="slider" tabIndex={busy?-1:0} aria-label="Marble material" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(preset.parameters[24]/65535*100)} aria-valuetext={`${Math.round(preset.parameters[24]/65535*100)} percent hardness, ${Math.round(preset.parameters[25]/65535*100)} percent resonance`}
-        onPointerDown={e=>{if(!busy){e.currentTarget.setPointerCapture(e.pointerId);marbleMaterialMove(e);}}} onPointerMove={e=>{if(!busy&&e.currentTarget.hasPointerCapture(e.pointerId))marbleMaterialMove(e);}} onPointerUp={e=>{if(e.currentTarget.hasPointerCapture(e.pointerId))e.currentTarget.releasePointerCapture(e.pointerId);}}
-        onKeyDown={e=>{if(busy)return;const axis=e.key==="ArrowLeft"||e.key==="ArrowRight"?24:25;if(["ArrowLeft","ArrowRight","ArrowUp","ArrowDown"].includes(e.key)){e.preventDefault();setParameter(axis,Math.max(0,Math.min(65535,preset.parameters[axis]+(e.key==="ArrowRight"||e.key==="ArrowUp"?1:-1)*(e.shiftKey?6554:1311))));}}}><PadLabels corners={["Wood","Steel","Rubber","Plastic"]} x="Hardness" y="Resonance"/><span className="material-dot" style={{left:`${preset.parameters[24]/65535*100}%`,top:`${100-preset.parameters[25]/65535*100}%`}} /></div></div><div className="physical-grid mini-controls">{[24,25].map(control)}</div></div>}
-      </>}
-    </fieldset>
-
-
-    <div className="monitor-grid">
+    </div>
+    </div>
+    <div className="engine-side">
+      <FxRackEditor bypass={bypassEdit} before={bodyPanel} rack={preset.effects} canApply={rack=>dspAllows(preset,{...preset,effects:rack})} onPreview={rack=>{setFxPreview(rack);setBudgetSource(undefined);}} targeting={{tool,source,values:[],lfoUnipolar:[!!preset.modulation.settings[14],!!preset.modulation.settings[pitchWords.secondMod+14]],drag,highlight,finish:()=>{if(!locked)setTool("value");},focus:()=>setSourceEditor(undefined)}} busy={busy} waiting={fxWaiting} onChange={(rack,reorder)=>reorder?setEffects(rack):setRackControls(rack)}/>
     <ExpressionPanel className="expression-panel" disabled={busy}>
       <PreviewExpression>{live => <>{client&&ready&&<p className="panel-note">Tilt X ± {((live?.tiltX??0)*45).toFixed(1)}° · Y {((live?.tiltY??0)*45).toFixed(1)}° · {live?.motionValid?"Live":live?.motionDetected?"Waiting for valid gravity":"Connect for tilt"} {client&&ready&&<button disabled={busy||!live?.motionValid} onClick={()=>void operation(async()=>{await client.zeroMotion();return client.read();})}>Set tilt neutral</button>}</p>}
       <p className="panel-note">{client && ready ? live?.key === null || live?.key === undefined ? "Play a key to see its pressure." : `Key ${live.key} · ${live.held ? "held" : "released"}` : "Connect to see live key expression."}</p></>}</PreviewExpression>
-      {physicalSources.map((label, i) => <div className="source-meter" key={label} style={{"--meter-color":sourceColors[i]} as CSSProperties}><span>{sourceShortNames[i]}{(i===5||i===6||i>=10)?" · preview":""}</span><PreviewSource id={i}>{value => <><meter aria-label={`${label}${i>=5?" preview":""} meter`} min={i<3||i===5||(i===6&&preset.modulation.settings[14])||i===8||i===10||(i===11&&preset.modulation.settings[pitchWords.secondMod+14])?0:-1} max={1} value={value} /><output aria-live="off">{i<3||i>=5?`${Math.round(value*100)}%`:tiltDegrees(value)}</output></>}</PreviewSource></div>)}
+      {physicalSources.map((label, i) => <div className="source-meter" key={label} style={{"--meter-color":sourceColors[i]} as CSSProperties}><span>{sourceShortNames[i]}</span><PreviewSource id={i}>{value => <><meter aria-label={`${label}${i===5||i===6||i>=10?" preview":""} meter`} min={i<3||i===5||(i===6&&preset.modulation.settings[14])||i===8||i===10||(i===11&&preset.modulation.settings[pitchWords.secondMod+14])?0:-1} max={1} value={value} /><output aria-live="off">{i<3||i>=5?`${Math.round(value*100)}%`:tiltDegrees(value)}</output></>}</PreviewSource></div>)}
           <p className="panel-note preview-caution">LFO and envelope meters, and the controls they move, are previews. They won’t line up exactly with the sound.</p>
     </ExpressionPanel>
     </div>
     </div>
-    </div>
-    </div><div className="engine-side"><FxRackEditor bypass={bypassEdit} before={bodyPanel} rack={preset.effects} canApply={rack=>dspAllows(preset,{...preset,effects:rack})} onPreview={rack=>{setFxPreview(rack);setBudgetSource(undefined);}} targeting={{tool,source,values:[],lfoUnipolar:[!!preset.modulation.settings[14],!!preset.modulation.settings[pitchWords.secondMod+14]],drag,highlight,finish:()=>{if(!locked)setTool("value");},focus:()=>setSourceEditor(undefined)}} busy={busy} waiting={fxWaiting} onChange={(rack,reorder)=>reorder?setEffects(rack):setRackControls(rack)}/></div></div>
     {sampleEditor&&<SampleEditor progress={progress} sample={preset.sample} onApply={sample=>applySample(sample)} onPreview={sample=>applySample(sample,true)} onClose={()=>setSampleEditor(false)}/>}
       </section></PreviewContext.Provider>;
 }
