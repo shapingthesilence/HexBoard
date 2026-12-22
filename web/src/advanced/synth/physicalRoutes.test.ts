@@ -86,14 +86,15 @@ describe('changing exciter',()=>{
 });
 
 it('preserves the first Partner controls while centering fine pitch on earlier sounds',()=>{
-  for(const length of [470,486]){
+  for(const length of [470,486,502]){
     const p=plain();
     p.modulation.settings[390]=42000;
     p.modulation.settings.length=length;
     const {settings}=physicalPresetFromUnknown(p).modulation;
     expect(settings[390]).toBe(42000);
     expect(settings[486]).toBe(32768);
-    expect(settings).toHaveLength(502);
+    expect(settings[502]).toBe(0);  // Partner follows String, as it always did.
+    expect(settings).toHaveLength(503);
   }
 });
 

@@ -385,7 +385,7 @@ it('applies loop geometry while stopped and resumes after configuration',async()
  try{await c.setSample({enabled:true,gain:32768,direct:65535,name:'Loop',frames:Array(1600).fill(10000),loop:{mode:1,start:100,end:1400,crossfade:160}});const commands=t.sent.map(decodePresetSyncFrame).map(f=>f.payload);const loop=commands.findIndex(p=>p[1]===27);expect(commands[loop]).toEqual([17,27,1,...encodeU21(100),...encodeU21(1400),...encodeU21(160)]);expect(commands.slice(0,loop).some(p=>p[1]===2)).toBe(true);expect(commands.slice(loop+1).some(p=>p[1]===1)).toBe(true);expect(t.state).toBe(1);}finally{c.close();}
 });
 
-it('shows the stored Partner cents separately from its fixed interval',()=>{
+it('names both strings\' pitch knobs alike and shows whether Partner follows String',()=>{
  for(const interval of [4,ratioWord(3,2),1]){
   const patch=structuredClone(initialPreset);
   patch.modulation.settings[pitchWords.partner]=interval;
@@ -393,8 +393,10 @@ it('shows the stored Partner cents separately from its fixed interval',()=>{
   vi.stubGlobal('window',{localStorage:{getItem:(key:string)=>key.endsWith('draft.v1')?JSON.stringify(patch):'[]'}});
   try{
    const html=renderToStaticMarkup(createElement(PhysicalSynthEditor));
-   expect(html).toMatch(/aria-label="Partner offset in cents"[^>]*value="-13"/);
-   expect(html).toContain('-13¢');
+   expect(html.match(/<strong>Offset<\/strong>/g)).toHaveLength(2);expect(html.match(/<strong>Fine<\/strong>/g)).toHaveLength(2);
+   for(const name of ['String Offset','String Fine','Partner Offset','Partner Fine'])expect(html).toContain('aria-label="'+name+'"');
+   expect(html).toMatch(/aria-pressed="true"[^>]*>Follow String</);
+   expect(html).toContain('-0.13 st');
    expect(html).not.toContain('Custom detune');
    expect(html).toContain('aria-label="Numerator"');
    for(const name of ['Pair ring','Feed point','AM','Hold'])expect(html).toContain('<strong>'+name+'</strong>');
@@ -412,7 +414,7 @@ it('keeps Drive and Touch explicit choices with the full sample rack',()=>{
   vi.stubGlobal('window',{localStorage:{getItem:(key:string)=>key.endsWith('draft.v1')?JSON.stringify(patch):'[]'}});
   try{const html=renderToStaticMarkup(createElement(PhysicalSynthEditor));
    expect(html).toContain('Edit sample…');
-   for(const name of ['Left pickup','Touch','Surface','Pair tune','Balance','Pair tone'])expect(html).toContain('<strong>'+name+'</strong>');
+   for(const name of ['Left pickup','Touch','Surface','Offset','Balance','Pair tone'])expect(html).toContain('<strong>'+name+'</strong>');
    for(const name of ['Drive','Touch','Morph','Decay']){const group=html.match(new RegExp('<div class="physical-control"([^>]*)><strong>'+name+'</strong>'));expect(group).not.toBeNull();expect(group![1]).not.toContain('data-unavailable="true"');}
    const characters=html.match(/<div class="source-tabs drive-characters"([^>]*)>([\s\S]*?)<\/div>/)!;expect(characters[1].includes('data-unavailable="true"')).toBe(false);
   }finally{vi.unstubAllGlobals();}
@@ -538,7 +540,7 @@ it('offers only playable contacts while retaining earlier contact IDs and pickup
  }finally{vi.unstubAllGlobals();}
 });
 
-it('offers one freely routable SkyBow Pitch knob and recalls both modulation banks in cents',()=>{
+it('offers one freely routable fine pitch knob for the string and recalls both modulation banks in cents',()=>{
  const display=(preset:typeof initialPreset)=>{
   vi.stubGlobal('window',{localStorage:{getItem:(key:string)=>key.endsWith('draft.v1')?JSON.stringify(preset):'[]'}});
   try{return renderToStaticMarkup(createElement(PhysicalSynthEditor));}
@@ -548,15 +550,15 @@ it('offers one freely routable SkyBow Pitch knob and recalls both modulation ban
  const labels=Array.from(html.matchAll(/class="source-dot"[^>]*><\/span>([^<]+)/g),m=>m[1]);
  expect(labels.slice(0,13)).toEqual(['Velocity','Pressure','Release','X tilt','Y tilt','Env 1','LFO 1','Env 2','LFO 2','Joystick','Expression','Mod Spring','Key tracking']);
  expect(html.match(/data-mod-target="33"/g)).toHaveLength(1);
- expect(html).toMatch(/id="sky-string".*data-mod-target="33"[^>]+data-modulatable="true"[^>]*><strong>Pitch<\/strong>/);
- expect(html).not.toMatch(/Global pitch bend|(?:LFO|Env) [12] to Pitch/);
+ expect(html).toMatch(/id="sky-string".*data-mod-target="33"[^>]+data-modulatable="true"[^>]*><strong>Fine<\/strong>/);
+ expect(html).not.toMatch(/Global pitch bend|(?:LFO|Env) [12] to String Fine/);
  for(const source of [5,6,10,11]){
    const name=physicalSources[source];
    expect(html).toContain('aria-label="'+name+' settings"');
    expect(routeDepth(initialPreset,pitchTarget,source)).toBe(0);
    const patch=physicalPresetFromUnknown(routePatch(initialPreset,pitchTarget,source,source%2?-32768:4096));
    const recalled=display(patch);
-   expect(recalled).toContain(name+' → Pitch '+(source%2?'-100¢':'+12.5¢'));
+   expect(recalled).toContain(name+' → String Fine '+(source%2?'-100¢':'+12.5¢'));
  }
 });
 

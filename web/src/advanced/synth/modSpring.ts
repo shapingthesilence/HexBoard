@@ -42,6 +42,8 @@ export const extensions=keyRanges+keyRangeWords,extStride=16;
 export const pairAM=44,pairRing=45,pairFeed=46,pairPoint=47,regeneration=48,sweepTarget=49,pairPitch=50;
 export const extensionTargets=[pairAM,pairRing,pairFeed,pairPoint,regeneration,sweepTarget,pairPitch];
 export const extensionWord=(id:number)=>extensions+(id-pairAM)*extStride;
+/** 0: String's Offset and Fine move both strings. 1: only the main string. */
+export const partnerAlone=extensionWord(pairPitch+1);
 export const keyTarget=(id:number)=>id>=0&&id<=contourTarget&&![8,21,27,31,39,40,41,42].includes(id);
 export const detailTargets=[35,36,37,38,39,40,41,42,contourTarget], bodyTarget=39;
 export const detailStart=(id:number)=>id===contourTarget?contourRoutes:180+(id-35)*14;

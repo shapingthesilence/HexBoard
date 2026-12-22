@@ -6,7 +6,7 @@ import {StringAnimation} from './StringAnimation.tsx';
 import type {Tool} from './stringMotion.ts';
 import {response,driveModel,driveLocation} from './stringDrive.ts';
 import {ringSeconds,releaseSeconds} from './schema.ts';
-import {pairPitch,sweepTarget,pitchCents,pairAM,pairRing,pairFeed,pairPoint,regeneration,partnerRatio} from './modSpring.ts';
+import {pairPitch,coarseTarget,coarseSpan,pitchTarget,sweepTarget,pitchCents,pairAM,pairRing,pairFeed,pairPoint,regeneration,partnerRatio} from './modSpring.ts';
 import {EffectPower} from './FxRackEditor.tsx';
 import './StringBlocks.css';
 
@@ -24,13 +24,17 @@ export interface StringUi {
   pickupSelect:ReactNode;pickupKnobs:number[];
   driveControls:ReactNode;driveKnobs:number[];
   body:ReactNode;
-  stage:{ids:number[];interval:number;exciter:Tool;exciterName:string;signature:string;playing:boolean;replay:number;enabled:boolean;
+  stage:{ids:number[];interval:number;follows:boolean;exciter:Tool;exciterName:string;signature:string;playing:boolean;replay:number;enabled:boolean;
     pluck:()=>void;pause:()=>void;handle:(id:number,label:string)=>SVGAttributes<SVGGElement>;
     reach:(id:number)=>{color:string;from:number;to:number}[]};
 }
 const order:Part[]=['exciter','string','partner','touch','contact','pickups','drive','body'];
 const at=(v:number)=>30+540*(.05+.9*v);
-const tunedPartner=(interval:number,tune:number,pitch:number)=>partnerRatio(interval)*2**((tune*2-1)*2+(pitch*65535-32768)/32767*pitchCents/1200);
+const fineOctaves=(pitch:number)=>(pitch*65535-32768)/32767*pitchCents/1200;
+// Against the main string as it sounds now. A Partner that keeps its own pitch
+// does not go along with String's Offset and Fine.
+const tunedPartner=({interval,follows}:{interval:number;follows:boolean},tune:number,pitch:number,offset:number,fine:number)=>
+  partnerRatio(interval)*2**((tune*2-1)*2+fineOctaves(pitch)-(follows?0:(offset*2-1)*coarseSpan/12+fineOctaves(fine)));
 // A hair of slack keeps an exact fraction from gaining a node.
 const harmonicOf=(position:number)=>2+6*position, nodesIn=(harmonic:number)=>Math.ceil(harmonic-.01)-1;
 
@@ -40,7 +44,7 @@ function Stage({ui,hot,setHot,pick}:{ui:StringUi;hot?:Part;setHot:(p?:Part)=>voi
   const hover=(part:Part)=>({'data-part':part,onPointerEnter:()=>setHot(part),onPointerLeave:()=>setHot(undefined),onClick:()=>pick(part)});
   return <div className="sky-stage" data-lit={hot}>
     <PreviewValues ids={s.ids}>{v=>{
-      const ratio=tunedPartner(s.interval,v[35],v[pairPitch]),partner=ui.parts.partner.on?ratio:0;
+      const ratio=tunedPartner(s,v[35],v[pairPitch],v[coarseTarget],v[pitchTarget]),partner=ui.parts.partner.on?ratio:0;
       const balance=v[36]*100,harmonic=harmonicOf(v[sweepTarget]),surface=v[38]*2-1;
       const model=driveModel(v[27]*65535),bridge=driveLocation(model)===0,contact=Math.round(v[8]*4);
       const left=at(v[5]),right=at(v[14]),tool=at(v[4]);
@@ -98,8 +102,8 @@ const RingPicture=()=><PreviewValues ids={[0,1,3,regeneration]}>{([ring,loss,rel
     <path className="fill" d={line(level)+line(x=>-level(1-x)).replace('M','L').replace(/([ML])([\d.]+)/g,(_,c,x)=>c+(W-Number(x)).toFixed(1))+'Z'}/><path d={line(level)}/><path d={line(x=>-level(x))}/>
     <path className="guide" d={`M${up} 4V60`}/><text x={up>150?up-4:up+4} y="12" textAnchor={up>150?'end':'start'}>Key up</text></Picture>;
 }}</PreviewValues>;
-const PartnerPicture=({interval}:{interval:number})=><PreviewValues ids={[30,35,36,37,pairAM,pairRing,pairFeed,pairPoint,pairPitch]}>{([coupling,tune,balance,tone,am,ring,feed,point,pitch])=>{
-  const ratio=tunedPartner(interval,tune,pitch)||1;
+const PartnerPicture=(tuning:{interval:number;follows:boolean})=><PreviewValues ids={[30,35,36,37,pairAM,pairRing,pairFeed,pairPoint,pairPitch,coarseTarget,pitchTarget]}>{([coupling,tune,balance,tone,am,ring,feed,point,pitch,offset,fine])=>{
+  const ratio=tunedPartner(tuning,tune,pitch,offset,fine)||1;
   const pair=(x:number)=>{
     const phase=x*6*Math.PI*ratio;
     return (Math.sin(phase)+.22*tone*Math.sin(3*phase))*Math.min(1,5*coupling+feed)*Math.exp(-4*x*(1-ring)**2);
@@ -135,7 +139,7 @@ const DrivePicture=({on}:{on:boolean})=><PreviewValues ids={[26,27]}>{([drive,wo
 const BodyPicture=()=><Picture label="A body's resonances">{[18,47,74,98,124,150,176,202].map((x,i)=><path key={x} d={`M${x-15} 56Q${x-2} 56 ${x} ${10+[0,16,6,22,14,28,24,32][i]}Q${x+2} 56 ${x+15} 56`}/>)}</Picture>;
 
 /* ---- Boxes ---- */
-const picture=(ui:StringUi,part:Part):ReactNode=>part==='partner'?<PartnerPicture interval={ui.stage.interval||2}/>:part==='touch'?<TouchPicture/>:
+const picture=(ui:StringUi,part:Part):ReactNode=>part==='partner'?<PartnerPicture interval={ui.stage.interval||2} follows={ui.stage.follows}/>:part==='touch'?<TouchPicture/>:
   part==='contact'?<ContactPicture/>:part==='pickups'?<PickupPicture/>:part==='drive'?<DrivePicture on={ui.parts.drive.on}/>:part==='body'?<BodyPicture/>:undefined;
 function contents(ui:StringUi,part:Part):ReactNode{
   const knobs=(ids:number[])=><div className="sky-knobs" data-pair-pitch={ids.includes(pairPitch)||undefined}>{ids.map(ui.control)}</div>;
