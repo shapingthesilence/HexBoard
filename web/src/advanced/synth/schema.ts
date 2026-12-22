@@ -225,8 +225,9 @@ export interface ModulationSources { settings:number[]; routes:number[] }
 // 18-word Modulators layout: words 6/16/17 are attack/decay/release curves (32768 straight).
 // Physical Strings follows them with Pitch, its ten route depths and Mod
 // Spring's 33 (see pitchWords in modSpring.ts).
-export const singleModulationSettingCount=pitchWords.secondMod, previousModulationSettingCount=pitchWords.coarse,coarseSettingCount=pitchWords.touchNode,stringSettingCount=pitchWords.partnerTune,modulationSettingCount=pitchWords.surface+1;
-const detailDefaults=[2400,50,50,0],modeDefaults=[0,0,0,...detailDefaults],coarseDefaults=[coarseSpan,...Array(12).fill(32768),0,0,...modeDefaults];
+export const singleModulationSettingCount=pitchWords.secondMod, previousModulationSettingCount=pitchWords.coarse,coarseSettingCount=pitchWords.touchNode,stringSettingCount=pitchWords.partnerTune,detailSettingCount=pitchWords.surface+1,modulationSettingCount=292;
+const routeDefaults=Array.from({length:8},()=>[...Array(12).fill(32768),0,0]).flat();
+const detailDefaults=[2400,50,50,0,...routeDefaults],modeDefaults=[0,0,0,...detailDefaults],coarseDefaults=[coarseSpan,...Array(12).fill(32768),0,0,...modeDefaults];
 /** Settings before connections had ranges. */
 const unrangedSettingCount=pitchWords.ranges;
 const modulatorDefaults=[14000,30000,42000,34000,0,0,32768,0,30000,0,65535,0,0,0,0,0,32768,32768];
@@ -243,11 +244,13 @@ export function validateModulation(value:unknown):ModulationSources {
     {...legacy,settings:[...legacy.settings,...Array(settingsRangeWords).fill(0),...coarseDefaults]}:legacy?.settings?.length===previousModulationSettingCount?
     {...legacy,settings:[...legacy.settings,...coarseDefaults]}:legacy?.settings?.length===coarseSettingCount?
     {...legacy,settings:[...legacy.settings,...modeDefaults]}:legacy?.settings?.length===stringSettingCount?
-    {...legacy,settings:[...legacy.settings,...detailDefaults]}:legacy;
+    {...legacy,settings:[...legacy.settings,...detailDefaults]}:legacy?.settings?.length===detailSettingCount?
+    {...legacy,settings:[...legacy.settings,...routeDefaults]}:legacy;
   if(!m||!Array.isArray(m.settings)||m.settings.length!==modulationSettingCount||
     m.settings[pitchWords.partnerTune]>4800||m.settings[pitchWords.partnerMix]>100||
     m.settings[pitchWords.partnerTone]>100||m.settings[pitchWords.surface]>200||
-    m.settings[pitchWords.touchNode]>7||m.settings[pitchWords.partner]>4||m.settings[pitchWords.pickup]>3||
+    m.settings[pitchWords.touchNode]>7||(m.settings[pitchWords.partner]>4&&(m.settings[pitchWords.partner]<256||m.settings[pitchWords.partner]>511))||
+    m.settings.some((v,i)=>i>=236&&(i-236)%14<12&&!fxSourceIds.includes((i-236)%14)&&v!==32768)||m.settings[pitchWords.pickup]>3||
     m.settings[pitchWords.coarse]>2*coarseSpan||[7,8,21,27,31].some(id=>m.settings[pitchWords.spring+id]!==32768)||m.settings.some(v=>!Number.isInteger(v)||v<0||v>65535)||[7,10,14].some(i=>m.settings[i]!==0&&m.settings[i]!==65535)||m.settings[9]%13107!==0||
     [7,10,14].some(i=>![0,65535].includes(m.settings[pitchWords.secondMod+i]))||
     m.settings[pitchWords.secondMod+9]%13107!==0||
@@ -384,7 +387,7 @@ export function prunePhysicalMatrix(p:PhysicalPreset){
   const words=p.matrix;if(!words)return;
   const live=(cell:number)=>{
     if(cell<rackStart||cell>=coarseStart){
-      const target=cell>=coarseStart?coarseTarget:Math.floor(cell/12),source=(cell>=coarseStart?cell-coarseStart:cell)%12;
+      const target=cell>=coarseStart?coarseTarget+Math.floor((cell-coarseStart)/12):Math.floor(cell/12),source=(cell>=coarseStart?cell-coarseStart:cell)%12;
       return routeDepth(p,target,source)||p.bypassed?.[target+":"+source];
     }
     const i=cell-rackStart,target=fxTargetIds[Math.floor(i/fxSourceCount)],source=fxSourceIds[i%fxSourceCount];

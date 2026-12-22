@@ -2,7 +2,7 @@ import {useState} from "react";
 import {CurveEditor} from "./CurveEditor.tsx";
 import {CurveSelect, CurveThumb, ModifierList, newModifier} from "./ConnectionEditor.tsx";
 import {matrixCurvePresets,curveWordsOf,modifierCount,sourceCount} from "./wavetableSchema.ts";
-import {cellOf,rackStart,curvesAt,assignmentCount,matrixModifiers,moveCell,routeCurve,writeModifier} from "./physicalMatrixData.ts";
+import {cellOf,coarseStart,rackStart,curvesAt,assignmentCount,matrixModifiers,moveCell,routeCurve,writeModifier} from "./physicalMatrixData.ts";
 import {ConnectionControls,fxNames,type ConnectionControlsData} from "./ModulationMatrix.tsx";
 import {SynthPopover} from "./SynthPopover.tsx";
 import {fxSourceIds,fxTargetIds,physicalParameters,physicalSources,type PhysicalPreset} from "./schema.ts";
@@ -10,7 +10,7 @@ import {fxRouteDepth,fxRouteRange,fxRoutePatch} from "./fxRouting.ts";
 import {fromPhysical,keptRange} from "./modulation.ts";
 import {idleControl} from "./physicalRoutes.ts";
 import {bypassStore,type BypassEdit} from "./modulationGestures.tsx";
-import {coarseTarget,pitchTarget} from "./modSpring.ts";
+import {coarseTarget,pitchTarget,bodyTarget} from "./modSpring.ts";
 import {depthPercent} from "./valueEntry.ts";
 
 interface Props {
@@ -50,7 +50,7 @@ export function PhysicalMatrix({preset,bypass,disabled,voice,setRack,onMatrix,on
   const [editing,setEditing]=useState<number>();
   const curves=matrixCurvePresets.map(({nodes},i)=>preset.matrix?.slice(curvesAt+25*i,curvesAt+25*(i+1))??curveWordsOf(nodes));
   const words=preset.matrix??[...Array(curvesAt).fill(0),...curves.flat()];
-  const modifiers=matrixModifiers(words),waiting=(route:number)=>route<rackStart&&idleControl(preset,Math.floor(route/12));
+  const modifiers=matrixModifiers(words),waiting=(route:number)=>route>=coarseStart?!idleControl(preset,34+Math.floor((route-coarseStart)/12)):route<rackStart&&idleControl(preset,Math.floor(route/12));
   const stored=modifiers.filter(m=>m.source!==sourceCount),shownModifiers=stored.filter(m=>!waiting(m.route)).length;
   const modifierTotal=modifierCount-stored.length+shownModifiers;  // Those a waiting connection keeps are not on offer.
   const free=modifiers.findIndex(m=>m.source===sourceCount);
@@ -81,13 +81,13 @@ export function PhysicalMatrix({preset,bypass,disabled,voice,setRack,onMatrix,on
       <ConnectionControls c={wrapped} menuSource={source} rackRow={rackRow} disabled={disabled} name={name}>
         {!rackRow&&<CurveSelect label={name+": curve"} curve={shape} curves={curves} disabled={disabled||full} onChange={setCurve} onEdit={k=>setEditing(k-1)}/>}
       </ConnectionControls>
-      <ModifierList name={name} modifiers={attached} choices={rackRow&&target!==32?fxSourceIds.map(id=>choices[id]):choices}
+      <ModifierList name={name} modifiers={attached} choices={((rackRow&&target!==32)||target>=bodyTarget)?fxSourceIds.map(id=>choices[id]):choices}
         disabled={disabled} free={free} total={modifierTotal} onModifier={(i,m)=>edit(writeModifier(words,i,m))}
-        onAdd={i=>edit(writeModifier(words,i,newModifier(cell,c.source,rackRow)))}/>
+        onAdd={i=>edit(writeModifier(words,i,newModifier(cell,c.source,rackRow||target>=bodyTarget)))}/>
     </li>];
   }));
-  const voices=rows(false,[...physicalParameters.map(p=>p.id),pitchTarget,coarseTarget],physicalSources.map((_,i)=>i),voice);
-  const effects=rows(true,fxTargetIds,fxSourceIds,fx);
+  const voices=rows(false,[...physicalParameters.map(p=>p.id),pitchTarget,coarseTarget,35,36,37,38],physicalSources.map((_,i)=>i),voice);
+  const effects=[...rows(false,[39,40,41,42],fxSourceIds,voice),...rows(true,fxTargetIds,fxSourceIds,fx)];
   return <>
     <SynthPopover title="Modulation matrix" className="matrix-popover" onClose={onClose}
       actions={<small className="matrix-count">{shownModifiers}/{modifierTotal} modifiers</small>}>

@@ -36,8 +36,13 @@ export const pitchWords={pitch:18,routes:19,spring:29, secondMod:62, secondRoute
 export const pitchTarget=33,coarseTarget=34,coarseSpan=24,springSource=9,secondModSource=10,pitchCents=200;
 export const pitchSettingDefaults=()=>Array(44).fill(32768) as number[];
 /** The settings word that holds a Physical Strings route kept in the settings block. */
-export const routeInSettings=(id:number,source:number)=>id===coarseTarget||id===pitchTarget||source===springSource||source>=secondModSource;
+export const detailTargets=[35,36,37,38,39,40,41,42], bodyTarget=39;
+export const detailStart=(id:number)=>180+(id-35)*14;
+export const ratioWord=(n:number,d:number)=>256+16*(n-1)+d-1;
+export const partnerRatio=(id:number)=>id>=256?((id>>4&15)+1)/((id&15)+1):[0,1.004,1.5,2.001,1][id];
+export const routeInSettings=(id:number,source:number)=>id>=coarseTarget||id===pitchTarget||source===springSource||source>=secondModSource;
 export const settingsRouteWord=(id:number,source:number)=>{
+  if(id>=35)return detailStart(id)+source;
   if(id===coarseTarget)return pitchWords.coarseRoutes+source;
   if(source>=secondModSource)return (id===pitchTarget?pitchWords.secondPitch:pitchWords.secondRoutes+2*id)+source-secondModSource;
   return id===pitchTarget?pitchWords.routes+source:pitchWords.spring+id;
@@ -47,17 +52,17 @@ export const settingsRouteWord=(id:number,source:number)=>{
 // LFO's connections and of everything onto Pitch follow them, two bits each,
 // eight to a word. Zero reads the source as it comes.
 export const settingsRangeWords=10,settingsRangeCount=78;
-const rangeIndex=(id:number,source:number)=>id===coarseTarget?source:id===pitchTarget?66+source:source>=secondModSource?2*id+source-secondModSource:-1;
+const rangeIndex=(id:number,source:number)=>id>=coarseTarget?source:id===pitchTarget?66+source:source>=secondModSource?2*id+source-secondModSource:-1;
 export function settingsRange(settings:number[]|undefined,id:number,source:number){
-  const at=rangeIndex(id,source);return at<0?0:(settings?.[(id===coarseTarget?pitchWords.coarseRanges:pitchWords.ranges)+Math.floor(at/8)]??0)>>2*(at%8)&3;
+  const at=rangeIndex(id,source);return at<0?0:(settings?.[(id>=35?detailStart(id)+12:id===coarseTarget?pitchWords.coarseRanges:pitchWords.ranges)+Math.floor(at/8)]??0)>>2*(at%8)&3;
 }
 /** The settings word that holds a connection's range, and its value with that range changed; undefined when it has none. */
 export function settingsRangePatch(settings:number[],id:number,source:number,range:number){
   const at=rangeIndex(id,source);if(at<0)return undefined;
-  const word=(id===coarseTarget?pitchWords.coarseRanges:pitchWords.ranges)+Math.floor(at/8),shift=2*(at%8);return {word,value:settings[word]&~(3<<shift)|range<<shift};
+  const word=(id>=35?detailStart(id)+12:id===coarseTarget?pitchWords.coarseRanges:pitchWords.ranges)+Math.floor(at/8),shift=2*(at%8);return {word,value:settings[word]&~(3<<shift)|range<<shift};
 }
-export const validSettingsRanges=(settings:number[])=>Array.from({length:16},(_,at)=>settings[pitchWords.coarseRanges+Math.floor(at/8)]>>2*(at%8)&3)
-  .every((range,at)=>!range||(range<rangeCount&&at<12&&ranged(fromPhysical(at))))&&
+export const validSettingsRanges=(settings:number[])=>[coarseTarget,...detailTargets].every(id=>Array.from({length:16},(_,at)=>settingsRange(settings,id,at))
+  .every((range,at)=>!range||(range<rangeCount&&at<12&&ranged(fromPhysical(at)))))&&
   Array.from({length:settingsRangeWords*8},(_,at)=>settings[pitchWords.ranges+Math.floor(at/8)]>>2*(at%8)&3)
   .every((range,at)=>!range||(range<rangeCount&&at<settingsRangeCount&&(at<66||ranged(fromPhysical(at-66)))));
 

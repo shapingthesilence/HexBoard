@@ -3,7 +3,7 @@ import {exciterValues,fxBypassed,fxRouteCount,fxSourceCount,fxSourceIds,type FxR
 import {pitchWords,coarseTarget,pitchTarget} from './modSpring.ts';
 import {monoEnabled} from './mono.ts';
 import {idleControl,physicalSourceCount,physicalTargetCount,playingDepth,routeDepth,routePatch} from './physicalRoutes.ts';
-import {rackStart} from './physicalMatrixData.ts';
+import {rackStart,coarseStart} from './physicalMatrixData.ts';
 import {attackEncoding,AttackEncoding} from './wavetableAttack.ts';
 import {P,Warp,openResonance,option,rackConnection,routeActive,sourceCount,unusedModifier,type WavetablePatch} from './wavetableSchema.ts';
 // What a sound costs to play: microseconds of an audio block's 2,902 µs, at the
@@ -61,7 +61,7 @@ export function wavetableSourceCost(p:WavetablePatch&{effects?:FxRack},source:nu
 export function physicalCost(p:PhysicalPreset){
   const mono=monoEnabled(p),price=(poly:number,one:number)=>mono?one:poly,v=p.parameters,bow=v[21]>32767;
   const moves=Array.from({length:physicalTargetCount},(_,id)=>Array.from({length:physicalSourceCount},(_,s)=>playingDepth(p,id,s)).filter(Boolean).length);
-  const plays=(cell:number)=>cell>=rackStart||!idleControl(p,Math.floor(cell/12));
+  const plays=(cell:number)=>cell>=coarseStart?!idleControl(p,34+Math.floor((cell-coarseStart)/12)):cell>=rackStart||!idleControl(p,Math.floor(cell/12));
   const on=(id:number)=>v[id]>0||moves[id]>0;
   let us=price(1250,650)+(p.effects.values[4][0]?145:0);  // The shared Body.
   if(bow)us+=v[21]>=exciterValues.reed&&v[21]<=exciterValues.ebow?price(600,150):price(350,100);
@@ -71,12 +71,15 @@ export function physicalCost(p:PhysicalPreset){
   if(on(26))us+=driveModel(v[27])>=3?price(350,90):price(150,40);          // Drive.
   if(on(29))us+=price(110,30);
   if(p.modulation.settings[pitchWords.partner])us+=price(310,80);
-  if(p.modulation.settings[pitchWords.surface])us+=price(145,40);
+  if(moves[38]||p.modulation.settings[pitchWords.surface])us+=price(145,40);
   if(p.modulation.settings[pitchWords.pickup])us+=price(135,40);
   if(on(28))us+=price(60,20);           // Irregularity.
   if(v[8])us+=price(70,25);             // Contact mode.
   // Each control something moves, and each connection to it; Pitch retunes the string.
-  moves.forEach((n,id)=>{if(n)us+=(id===pitchTarget||(id===coarseTarget&&!moves[pitchTarget])?price(200,65):price(16,5))+price(3,1)*n;});
+  moves.forEach((n,id)=>{
+    if(!n)return;
+    if(id>=39){us+=3*n+(id===39?(p.effects.values[4][0]?0:145):30);return;}
+    us+=(id===35?price(90,25):id===pitchTarget||(id===coarseTarget&&!moves[pitchTarget])?price(200,65):price(16,5))+price(3,1)*n;});
   if(p.matrix){
     for(let i=0;i<48;i++)if(p.matrix[i]&&plays(p.matrix[i]&1023))us+=price(5,2);
     for(let i=48;i<96;i+=3)if(p.matrix[i]&&p.matrix[i+2]&&plays(p.matrix[i]-1))us+=price(p.matrix[i+1]>>4?10:6,3);

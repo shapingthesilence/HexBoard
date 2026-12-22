@@ -1,3 +1,5 @@
+import type {ReactNode} from "react";
+import {PreviewValues} from "./SynthVisualPreview.tsx";
 import {ringSeconds} from './schema.ts';
 
 const banks=[
@@ -9,34 +11,32 @@ const banks=[
   ['Sympathetic · Choir',[294,367,440,514,587,661,734,881]]
 ] as const;
 
-export function ResonantBody({values,edit,busy}:{values:number[],edit:(id:number,v:number)=>void,busy:boolean}){
-  const [amount,size,model,decay]=values;
-  const position=Math.max(0,Math.min(5,model*6/65536-.5));
-  const index=Math.floor(position), blend=position-index, next=Math.min(5,index+1);
-  const morph=blend<.001?banks[index][0]:blend>.999?banks[next][0]:
-    banks[index][0].split(' · ').pop()+' → '+banks[next][0].split(' · ').pop()+' '+Math.round(blend*100)+'%';
-  const mix=amount/65535, pitch=1-size/32768, seconds=.1*2**(decay/11500);
-  const modes=banks[index][1].map((hz,i)=>(hz+(banks[next][1][i]-hz)*blend)*2**pitch);
-  const descriptions=[mix?Math.round(mix*100)+'%':'Off',(pitch*12).toFixed(1)+' st','',seconds.toFixed(2)+' s'];
+export function ResonantBody({values,edit,busy,controls}:{controls:ReactNode,values:number[],edit:(id:number,v:number)=>void,busy:boolean}){
   return <fieldset className="body-panel resonance" disabled={busy}><legend>Resonance</legend>
-    <select aria-label="Resonance bank" value={Math.round(position)} onChange={e=>edit(2,Math.floor((Number(e.target.value)+.5)*65536/6))}>
+    <select aria-label="Resonance bank" value={Math.max(0,Math.min(5,Math.round(values[2]*6/65536-.5)))} onChange={e=>edit(2,Math.floor((Number(e.target.value)+.5)*65536/6))}>
       {banks.map(([name],i)=><option key={name} value={i}>{name}</option>)}
     </select>
-    <label className="bank-morph">Morph<input type="range" min="0" max="5000" value={Math.round(position*1000)}
-      aria-valuetext={morph} onChange={e=>edit(2,Math.round((Number(e.target.value)/1000+.5)*65536/6))}/></label>
-    <output>{morph}</output>
-    <svg viewBox="0 0 260 48" role="img" aria-label={`Resonances in Hz, ${modes.map(Math.round).join(', ')}`}>
-      <path d="M4 35H256" stroke="currentColor" opacity=".3"/>
-      {modes.map((hz,i)=>{
-        const x=8+34*Math.log2(hz/50), width=2+8/(1+seconds*5), h=6+26*mix/(1+hz/3100);
-        return <path key={i} d={`M${x-width} 35 Q${x} 35 ${x} ${35-h} Q${x} 35 ${x+width} 35`}
-          fill="var(--synth-2)" stroke="var(--synth-2)" opacity={.3+.7*mix}><title>{Math.round(hz)} Hz</title></path>;
-      })}
-      {[100,400,1600,6400].map((hz,i)=><text key={hz} x={42+i*68} y="46" textAnchor="middle" fill="currentColor" fontSize="10">{hz}</text>)}
-    </svg>
-    {['Mix','Tune','','Decay'].map((label,i)=>label&&<label key={label}>{label}
-      <input type="range" min="0" max="65535" value={i===1?65535-values[i]:values[i]} aria-label={'Resonance '+label}
-        aria-valuetext={descriptions[i]} onChange={e=>edit(i,i===1?65535-Number(e.target.value):Number(e.target.value))}/><span>{descriptions[i]}</span></label>)}
+    <PreviewValues ids={[39,40,41,42]}>{v=>{
+      const [amount,size,model,decay]=v.map((x,i)=>(i===1?1-x:x)*65535);
+      const position=Math.max(0,Math.min(5,model*6/65536-.5));
+      const index=Math.floor(position), blend=position-index, next=Math.min(5,index+1);
+      const morph=blend<.001?banks[index][0]:blend>.999?banks[next][0]:
+        banks[index][0].split(' · ').pop()+' → '+banks[next][0].split(' · ').pop()+' '+Math.round(blend*100)+'%';
+      const mix=amount/65535, pitch=1-size/32768, seconds=.1*2**(decay/11500);
+      const modes=banks[index][1].map((hz,i)=>(hz+(banks[next][1][i]-hz)*blend)*2**pitch);
+      return <>
+        <output>{morph}</output>
+        <svg viewBox="0 0 260 48" role="img" aria-label={`Resonances in Hz, ${modes.map(Math.round).join(', ')}`}>
+          <path d="M4 35H256" stroke="currentColor" opacity=".3"/>
+          {modes.map((hz,i)=>{
+            const x=8+34*Math.log2(hz/50), width=2+8/(1+seconds*5), h=6+26*mix/(1+hz/3100);
+            return <path key={i} d={`M${x-width} 35 Q${x} 35 ${x} ${35-h} Q${x} 35 ${x+width} 35`}
+              fill="var(--synth-2)" stroke="var(--synth-2)" opacity={.3+.7*mix}><title>{Math.round(hz)} Hz</title></path>;
+          })}
+          {[100,400,1600,6400].map((hz,i)=><text key={hz} x={42+i*68} y="46" textAnchor="middle" fill="currentColor" fontSize="10">{hz}</text>)}
+        </svg></>;
+    }}</PreviewValues>
+    <div className="physical-grid mini-controls">{controls}</div>
   </fieldset>;
 }
 

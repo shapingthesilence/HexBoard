@@ -30,7 +30,7 @@ it('prices and previews a shaped route with a modifier',()=>{
 it('rejects corrupt curves, duplicate assignments and per-note sources on shared effects',()=>{
   const perNote=writeModifier(base,0,{route:rackStart,source:1,curve:0,depth:2000});
   expect(()=>physicalPresetFromUnknown({...initialPreset,matrix:perNote})).toThrow(/matrix/);
-  for(const [i,v] of [[96,9],[1,base[0]],[48,coarseStart+13],[50,32768],[49,15]]){
+  for(const [i,v] of [[96,9],[1,base[0]],[48,coarseStart+109],[50,32768],[49,15]]){
     const bad=[...words];bad[i]=v;
     expect(()=>physicalPresetFromUnknown({...initialPreset,matrix:bad})).toThrow(/matrix/);
   }
@@ -46,4 +46,21 @@ it('keeps Coarse curves and modifiers across save and bypass for every source',(
     expect(prunePhysicalMatrix({...initialPreset,matrix,bypassed:{['34:'+source]:32000}})).toEqual(matrix);
     expect(prunePhysicalMatrix({...initialPreset,matrix})?.slice(0,96).some(Boolean)).toBe(false);
   }
+});
+
+it('round trips ratio tuning and shaped string and shared body routes without aliasing rack cells',()=>{
+  const p=structuredClone(initialPreset);
+  p.modulation.settings[174]=289;
+  let next=p;
+  for(let id=35;id<=42;id++){
+    const target=cellOf(id,11);
+    expect(target).toBe(571+12*(id-35));
+    const matrix=moveCell(words,cell,target);
+    next=physicalPresetFromUnknown({...routePatch(next,id,11,32000),matrix});
+    expect(prunePhysicalMatrix(next)).toEqual(matrix);
+  }
+  expect(next.modulation.settings[174]).toBe(289);
+  expect(()=>physicalPresetFromUnknown(routePatch(next,39,1,32000))).toThrow();
+  const bad=writeModifier(base,0,{route:cellOf(42,11),source:1,curve:0,depth:2000});
+  expect(()=>physicalPresetFromUnknown({...next,matrix:bad})).toThrow();
 });

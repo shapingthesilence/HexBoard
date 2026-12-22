@@ -384,7 +384,7 @@ it('keeps Drive and Touch explicit choices with the full sample rack',()=>{
   const patch={...initialPreset,sample:{...initialPreset.sample,enabled:true,frames:[0,12000,-12000,0]},effects:{...defaultFx(),order:fullRack?[1,2,3]:[1,2]}};
   vi.stubGlobal('window',{localStorage:{getItem:(key:string)=>key.endsWith('draft.v1')?JSON.stringify(patch):'[]'}});
   try{const html=renderToStaticMarkup(createElement(PhysicalSynthEditor));
-   for(const name of ['Drive','Touch']){const group=html.match(new RegExp('<div class="physical-control"([^>]*)><strong>'+name+'</strong>'));expect(group).not.toBeNull();expect(group![1]).not.toContain('data-unavailable="true"');}
+   expect(html).toContain('>Touch</button>');for(const name of ['Drive','Morph','Decay']){const group=html.match(new RegExp('<div class="physical-control"([^>]*)><strong>'+name+'</strong>'));expect(group).not.toBeNull();expect(group![1]).not.toContain('data-unavailable="true"');}
    const characters=html.match(/<div class="source-tabs drive-characters"([^>]*)>([\s\S]*?)<\/div>/)!;expect(characters[1].includes('data-unavailable="true"')).toBe(false);
   }finally{vi.unstubAllGlobals();}
  }
@@ -502,10 +502,11 @@ it('offers one freely routable SkyBow Pitch knob and recalls both modulation ban
 it("keeps Coarse routes when opening pre-resonance SkyBow sounds and bounds the new selectors",()=>{
   const m=defaultModulation();
   m.settings[169]=12345;
+  expect(validateModulation({...m,settings:m.settings.slice(0,180)})).toEqual(m);
   expect(validateModulation({...m,settings:m.settings.slice(0,173)})).toEqual(m);
   expect(validateModulation({...m,settings:m.settings.slice(0,176)})).toEqual(m);
   m.settings.splice(173,7,7,4,3,4800,100,100,200);
-  expect(validateModulation(m).settings.slice(173)).toEqual([7,4,3,4800,100,100,200]);
+  expect(validateModulation(m).settings.slice(173,180)).toEqual([7,4,3,4800,100,100,200]);
   for(const id of [173,174,175,176,177,178,179]){
     const settings=[...m.settings];
     settings[id]++;
