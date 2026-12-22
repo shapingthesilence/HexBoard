@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "07b7f95-dirty",
+ "firmware": "9aa5d39-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -762,7 +762,7 @@
      "start": "hold; push synth",
      "begin": "Open Synth from the quick menu.",
      "more": "",
-     "text": "**Synth presets** holds every sound on the board: your favorites first, then all presets, then folders. You hear each sound as soon as you rest on it, so you can play a few notes before you decide. Organize names, folders and favorites in Sync.\n\n\n\n\n\nIf the sound ever stops by itself, the board starts it again after a moment. When it can't, the bottom of the Synth menu reads *Synth off* and why. Choose the sound with the check mark to start it again. If it reads *short*, *too hot* or *power*, turn the volume down and check your headphones and USB power first.",
+     "text": "**Synth presets** holds every sound on the board: your favorites first, then all presets, then folders. You hear each sound as soon as you rest on it, so you can play a few notes before you decide. Organize names, folders and favorites in Sync.\n\n\n\n\n\nIf the sound ever stops by itself, the board starts it again after a moment. The screen then shows *Synth restarted*, the reason and a code for five seconds. If you report the problem, include the code. When the board can't start it again, you see *Synth stopped* instead, and the bottom of the Synth menu reads *Synth off* and why. Choose the sound with the check mark to start it again. If it reads *short*, *too hot* or *power*, turn the volume down and check your headphones and USB power first.",
      "steps": [
       {
        "do": "Flick right on Synth presets.",
