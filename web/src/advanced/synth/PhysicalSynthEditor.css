@@ -421,7 +421,7 @@
 .physical-editor .physical-workspace { grid-template-columns:minmax(0,1fr) 222px;gap:8px; }
 .physical-editor .compact-shaping {
  grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;
- grid-template-areas:"exciter resonator" "string string" "response response";
+ grid-template-areas:"exciter resonator" "tuning tuning" "string string" "response response";
  align-items:start;
 }
 .physical-editor .exciter-panel { grid-area:exciter; }
@@ -468,8 +468,8 @@
 @media(min-width:1100px){
  .physical-editor .compact-shaping {
   grid-template-columns:repeat(2,minmax(170px,1fr)) minmax(420px,2fr);
-  grid-template-areas:"exciter resonator string" "response response string";
-  grid-template-rows:auto 1fr;
+  grid-template-areas:"exciter resonator string" "tuning tuning string" "response response string";
+  grid-template-rows:auto auto 1fr;
  }
 }
 @media(max-width:1099px) and (min-width:781px){
@@ -479,7 +479,7 @@
  .physical-editor .physical-workspace { grid-template-columns:minmax(0,1fr); }
 }
 @media(max-width:650px){
- .physical-editor .compact-shaping { grid-template-columns:minmax(0,1fr);grid-template-areas:"exciter" "resonator" "string" "response"; }
+ .physical-editor .compact-shaping { grid-template-columns:minmax(0,1fr);grid-template-areas:"exciter" "resonator" "tuning" "string" "response"; }
  .physical-editor .monitor-grid { grid-template-columns:minmax(0,1fr); }
  .physical-editor .response-panel .knob-bank { grid-template-columns:repeat(2,minmax(0,1fr)); }
  .physical-editor .preset-controls label,.physical-editor .preset-controls input,.physical-editor .preset-controls select { max-width:100%; }
@@ -679,11 +679,12 @@
  .strings-editor .response-panel .drive-shapes button {flex-direction:column;gap:1px;padding:3px}
 }
 .strings-editor .spatial-panel {container-type:inline-size}
-.strings-editor .string-controls {display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:8px}
+.strings-editor .string-preparation {margin:6px 0 0;padding:0;border:0;border-top:1px solid var(--edge);background:none}
+.strings-editor .string-position,.strings-editor .string-harmonics {display:grid;align-items:center;grid-template-columns:minmax(104px,1fr) minmax(0,3fr);gap:6px}
+.strings-editor .string-harmonics {grid-template-columns:minmax(140px,1fr) minmax(0,1fr)}
 .strings-editor .string-group {min-width:0}
 .strings-editor .string-group .knob-bank {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px}
-.strings-editor .string-controls .string-group:last-child {border-left:1px solid var(--edge);padding-left:6px}
-.strings-editor .string-controls .string-group:last-child .knob-bank {grid-template-columns:repeat(2,minmax(0,1fr))}
+.strings-editor .string-harmonics .knob-bank {grid-template-columns:repeat(2,minmax(0,1fr))}
 .strings-editor .engine-side {align-content:start;gap:8px}
 .strings-editor .engine-side .expression-panel {grid-template-columns:minmax(0,1fr);gap:3px}
 .strings-editor .engine-side .source-meter {grid-template-columns:62px minmax(0,1fr) 34px}
@@ -692,7 +693,7 @@
 .strings-editor .contact-header .source-tabs {flex:1 1 216px;margin:0;flex-wrap:nowrap}
 .strings-editor .contact-header .source-tabs + .source-tabs {flex:0 1 166px;align-items:center;font-size:11px}
 .strings-editor .contact-header button {white-space:nowrap;font-size:11px;padding:4px}
-.strings-editor .contact-panel,.strings-editor .string-partner {border-top:1px solid var(--edge);padding-top:4px;margin-top:5px}
+.strings-editor .contact-panel {border-top:1px solid var(--edge);padding-top:4px;margin-top:5px}
 .strings-editor .string-modes {display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:4px 0 6px}
 .strings-editor .string-modes label {display:flex;align-items:center;gap:6px;white-space:nowrap;flex:1 1 128px;min-width:0}
 .strings-editor .string-modes select {flex:1;min-width:0;height:27px}
@@ -700,10 +701,26 @@
 .strings-editor .pair-ratio::before {content:"/";order:1}
 .strings-editor .pair-ratio select:last-child {order:2}
 .strings-editor .resonance>.mini-controls {grid-template-columns:repeat(2,minmax(0,1fr))}
-@container (max-width:610px) {
- .strings-editor .string-controls .string-modes label {display:block}
-}
+.strings-editor .string-group .string-modes label {display:block}
 @container (max-width:390px) {
- .strings-editor .string-controls {grid-template-columns:minmax(0,1fr)}
- .strings-editor .string-controls .string-group:last-child {border:0;padding:0}
+ .strings-editor .string-position,.strings-editor .string-harmonics {grid-template-columns:minmax(0,1fr)}
 }
+
+.strings-editor .material-panel legend {height:30px;display:flex;align-items:center;gap:8px}
+.strings-editor .material-panel .exciter-mode {margin:0;max-width:clamp(100px,10vw,164px);font-size:12px;letter-spacing:0;text-transform:none;padding:3px 5px;height:27px}
+.strings-editor .compact-shaping .character-pad {width:calc(100% - 32px);max-width:210px;margin:4px auto 23px}
+.strings-editor .character-pad .pad-drag {position:absolute;inset:0;touch-action:none;border-radius:inherit}
+.strings-editor .character-pad button.pad-corner {pointer-events:auto;padding:3px 5px;border:0;background:transparent;line-height:1.25;color:var(--text);cursor:pointer}
+.strings-editor .character-pad button.pad-corner:is(:hover,:focus-visible,[aria-pressed=true]) {background:var(--surface);color:var(--brand)}
+.strings-editor .character-pad .upper-center {left:50%;transform:translateX(-50%);top:3px}
+.strings-editor .character-pad .top-left {left:2px;top:3px}
+.strings-editor .character-pad .top-right {right:2px;top:3px}
+.strings-editor .character-pad .bottom-left {left:2px;bottom:3px}
+.strings-editor .character-pad .bottom-right {right:2px;bottom:3px}
+.strings-editor .string-partner {margin-bottom:5px;border-bottom:1px solid var(--edge);padding-bottom:6px}
+.strings-editor .string-view[data-pair=true] {max-height:166px}
+.strings-editor .tuning-panel {grid-area:tuning}
+.strings-editor .tuning-row {display:grid;grid-template-columns:repeat(2,minmax(58px,15%)) minmax(0,1fr);align-items:center;gap:4px}
+.strings-editor .dispersion-bank {min-width:0;border-left:1px solid var(--edge);padding-left:8px}
+.strings-editor .wire-choices {display:flex;flex-wrap:wrap;gap:3px;margin-top:5px}
+.strings-editor .wire-choices button {font-size:11px;flex:auto;padding:3px 4px}

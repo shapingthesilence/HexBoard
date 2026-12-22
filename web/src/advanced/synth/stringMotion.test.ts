@@ -65,5 +65,14 @@ it('shows harmonic nodes and a shorter coupled fifth on a sustained note',()=>{
   expect(octave.companion).toBe('');
   expect(octave.path.split(' ')[32]).toBe('L300.0,82.0');
   expect(fifth.path).not.toEqual(octave.path);
-  expect(fifth.companion).toMatch(/L390\.0,99\.0$/);
+  expect(fifth.companion).toMatch(/L418\.5,0\.0$/);
+});
+
+it('separates low partner ratios and adds partials with tone while coupling controls motion',()=>{
+  const v=values();v[21]=1;v[22]=1;v[30]=1;
+  const pair=(partner:number,tone:number)=>new StringMotion().frame(1,{...input(v),partner,tone}).companion;
+  expect(pair(.5,50)).not.toEqual(pair(.75,50));
+  expect(pair(1,0)).not.toEqual(pair(1,100));
+  v[30]=0;
+  expect(pair(1,0)).toEqual(pair(1,100));
 });

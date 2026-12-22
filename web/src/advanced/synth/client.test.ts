@@ -318,7 +318,9 @@ describe("Advanced physical editor", () => {
       expect(html).toContain('<option value="natural" selected="">Natural bow</option>');
       expect(html).toContain('<option value="sample">Sample</option>');
       expect(html).not.toContain('aria-label="Striker material preset"');
-      expect(html).toContain('aria-label="String material preset"');
+      expect(html).not.toContain('aria-label="String material preset"');
+      for(const name of ["Nylon","Wood","Glass","Ceramic"])expect(html).toContain('aria-label="String material · '+name+'"');
+      for(const name of ["Wire","Metal","Light wire","Chime","Bell lattice"])expect(html).toContain('>'+name+'</button>');
       expect(html).toContain('aria-label="Bow character"');
     } finally {vi.unstubAllGlobals();}
     expect([0,32767,32768,49151,49152,65535].map(bowKind)).toEqual(["strike","strike","natural","natural","clean","clean"]);
@@ -346,8 +348,9 @@ describe("Advanced physical editor", () => {
           expect(html).toContain(mode==="plectrum"?"Pick stiffness":"Bristle stiffness");
           expect(html).toContain(mode==="plectrum"?"Travel speed":"bristles/s");
           expect(html).not.toContain('aria-label="Striker material preset"');
-        }else expect(html).toContain('aria-label="Striker material preset"');
-        for(const label of ["String","Marble"])expect(html).toContain(`aria-label="${label} material preset"`);
+        }else for(const material of ["Wood","Steel","Plastic","Rubber","Glass"])
+          expect(html).toContain('aria-label="Striker material · '+material+'"');
+        expect(html).toContain('aria-label="Marble material preset"');
       }finally{vi.unstubAllGlobals();}
     }
     expect([1,0x5300,0x5305,32767].map(exciterKind)).toEqual(["strike","strike","strike","strike"]);
@@ -471,8 +474,9 @@ it('offers only playable contacts while retaining earlier contact IDs and pickup
  try{
    const html=renderToStaticMarkup(createElement(PhysicalSynthEditor));
    expect(html).not.toContain('sample-access');
+   expect(html).toContain('<legend>String preparation</legend>');
    expect(html.indexOf('aria-label="String contact"')).toBeGreaterThan(html.indexOf('Harmonic node'));
-   expect(html.indexOf('aria-label="String contact"')).toBeLessThan(html.indexOf('aria-label="Partner string"'));
+   expect(html.indexOf('aria-label="Partner string"')).toBeLessThan(html.indexOf('aria-label="String positions"'));
    expect(html.indexOf('class="expression-panel')).toBeGreaterThan(html.indexOf('class="engine-side"'));
    const tabs=html.split('aria-label="Contact mode">')[1].split('</div>')[0];
    expect(tabs).toContain('Mute');
@@ -493,7 +497,7 @@ it('offers one freely routable SkyBow Pitch knob and recalls both modulation ban
  };
  const html=display(initialPreset);
  expect(html.match(/data-mod-target="33"/g)).toHaveLength(1);
- expect(html).toMatch(/<legend>Resonator<\/legend>.*data-mod-target="33"[^>]+data-modulatable="true"[^>]*><strong>Pitch<\/strong>/);
+ expect(html).toMatch(/<legend>Tuning<\/legend>.*data-mod-target="33"[^>]+data-modulatable="true"[^>]*><strong>Pitch<\/strong>/);
  expect(html).not.toMatch(/Global pitch bend|(?:LFO|Env) [12] to Pitch/);
  for(const source of [5,6,10,11]){
    const name=physicalSources[source];
