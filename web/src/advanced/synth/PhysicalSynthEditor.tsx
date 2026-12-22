@@ -31,7 +31,7 @@ import {useEditHistory} from "./useEditHistory.ts";
 import {samePhysicalSound} from "./physicalHistory.ts";
 import {usePerformance,usePerformanceTempo,S as PerformanceSetting} from './performanceSchema.ts';
 import {ControllerControls} from "./ControllerControls.tsx";
-import {detailBase,detailValue,physicalTargetCount,exciterEdits,exciterPatch,sendRoute,idleControl,parameterPatch,playingDepth,routeDepth,routePatch,routeRange} from "./physicalRoutes.ts";
+import {fractionPosition,detailBase,detailValue,physicalTargetCount,exciterEdits,exciterPatch,sendRoute,idleControl,parameterPatch,playingDepth,routeDepth,routePatch,routeRange} from "./physicalRoutes.ts";
 import {depthWord,fromPhysical,keptRange,swings} from "./modulation.ts";
 import {PerformanceRow} from './PerformanceRow.tsx';
 import type {SynthProgress as Progress} from './progress.ts';
@@ -286,7 +286,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     if(fxWaiting)setEffects(effects);else queue("fx",()=>client!.effects(effects));
   };
   const setParameter = (id: number, value: number) => {
-    if(id>=pairAM){setModSetting(extensionWord(id),value);return;}
+    if(id>=pairAM){setModSetting(extensionWord(id),value);if(id===sweepTarget&&node<7)setModSetting(pitchWords.touchNode,7);return;}
     if(id===contourTarget){setModSetting(contourWord,value);return;}
     if(id>=39){setBody(id-39,detailValue(id,value));return;}
     if(id>=35){setModSetting(pitchWords.partnerTune+id-35,detailValue(id,value));return;}
@@ -336,7 +336,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   const modes=preset.modulation.settings;
   const node=modes[pitchWords.touchNode], interval=modes[pitchWords.partner], sensor=modes[pitchWords.pickup];
   const details=client?.supportsStringDetails!==false, extended=client?.supportsDetailRoutes!==false;
-  const expanded=client?.supportsPartnerControls!==false;
+  const expanded=client?.supportsPartnerControls!==false, positioned=client?.supportsIndependentTuning!==false;
   const numerator=interval>=256?(interval>>4&15)+1:interval===2?3:interval===3?2:1;
   const denominator=interval>=256?(interval&15)+1:interval===2?2:1;
   const setRatio=(n:number,d:number)=>setModSetting(pitchWords.partner,ratioWord(n,d));
@@ -424,7 +424,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   const keyTracking=client?.supportsKeyTracking!==false;
   const shapeEnabled=client?.supportsShapes!==false;
   const targetState=(id:number,src:number)=>{
-    const sampleGate=performanceGated(id), unavailable = (id===sweepTarget&&node!==7)||((id===sweepTarget||id===pairPitch)&&client?.supportsIndependentTuning===false)||(id>=pairAM&&!expanded)||(id===contourTarget&&!shapeEnabled)||(id===coarseTarget&&client?.supportsCoarse===false)||sampleGate || ([30,35,36,37,pairAM,pairRing,pairFeed,pairPoint,pairPitch].includes(id)&&!interval) || (id===32&&(bowMode||!preset.sample.enabled));
+    const sampleGate=performanceGated(id), unavailable = ((id===sweepTarget||id===pairPitch)&&client?.supportsIndependentTuning===false)||(id>=pairAM&&!expanded)||(id===contourTarget&&!shapeEnabled)||(id===coarseTarget&&client?.supportsCoarse===false)||sampleGate || ([30,35,36,37,pairAM,pairRing,pairFeed,pairPoint,pairPitch].includes(id)&&!interval) || (id===32&&(bowMode||!preset.sample.enabled));
     // Level accepts generators, performance controls and tuned note pitch.
     const modulatable = (src!==keySource||keyTracking) && (id<35||extended) && (id===contourTarget?client?.supportsContourRoutes!==false:id<39||id>=pairAM||fxSourceIds.includes(src)) && !unavailable && ![8,21,27,31].includes(id) && (id!==7 || (src>=5&&src!==springSource));
     const full=modulatable&&!dspRouteAllows(preset,id,src);
@@ -482,7 +482,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
       [pairPoint]:"Where Feed excites the Partner, from the end toward the middle",
       [regeneration]:"Return energy while a key or sustain pedal is held. Full freezes the vibration.",
       [pairPitch]:"Fine pitch of the Partner only, up to 200 cents either way",
-      [sweepTarget]:"Sweep the harmonic from 2 to 8 independently of Touch"
+      [sweepTarget]:"Where the finger rests, from the 2nd to the 8th harmonic. The fractions jump to exact spots."
     } as Record<number,string>)[id];
     return {id,name,behavior:tip??(id===contourTarget?"Bends upper partials while holding the fundamental":id>=39&&id<contourTarget?"Shared body":"Per string"),describe:(word:number)=>{
       const value=detailValue(id,word);
@@ -627,9 +627,10 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     stringPad:characterPad("String material",6,1,"Stiffness","Loss",stringCorners,stringMaterials,false),
     stringKnobs:[6,1,contourTarget],ringKnobs,
     partnerModes,partnerKnobs,
-    nodeSelect:<div className="sky-chips" role="group" aria-label="Harmonic node">{["½","⅓","¼",...(details?["⅕","⅙","⅐","⅛","Sweep"]:[])].map((name,i)=>
-      <button key={name} type="button" aria-pressed={node===i} disabled={busy} onClick={()=>setModSetting(pitchWords.touchNode,i)}>{name}</button>)}</div>,
-    touchKnobs:[29,...(node===7&&client?.supportsIndependentTuning!==false?[sweepTarget]:[]),...(details?[38]:[])],
+    nodeSelect:<div className="sky-chips" role="group" aria-label="Harmonic node">{["½","⅓","¼",...(details?["⅕","⅙","⅐","⅛"]:[])].map((name,i)=>
+      <button key={name} type="button" aria-pressed={positioned?Math.abs(detailBase(preset,sweepTarget)-fractionPosition(i))<55:node===i} disabled={busy}
+        onClick={()=>positioned?setParameter(sweepTarget,fractionPosition(i)):setModSetting(pitchWords.touchNode,i)}>{name}</button>)}</div>,
+    touchKnobs:[29,...(positioned?[sweepTarget]:[]),...(details?[38]:[])],
     contactModes:<><div className="sky-chips" role="group" aria-label="Contact mode">{([["Rattle",2],["Mute",3],["Marbles",4]] as const).map(([name,i])=>
       <button key={name} type="button" aria-pressed={contact===i} disabled={busy} onClick={()=>setContact(i)}>{name}</button>)}</div>
       <div className="sky-chips sky-starts" role="group" aria-label="Contact starts"><span>Starts</span>{["Note on","Note off"].map((name,i)=>
@@ -639,7 +640,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     pickupSelect:<div className="sky-chips" role="group" aria-label="Pickup type">{["Standard","Bright","Twin coil","Magnetic"].map((name,i)=>
       <button key={name} type="button" aria-pressed={sensor===i} disabled={busy} onClick={()=>setModSetting(pitchWords.pickup,i)}>{name}</button>)}</div>,
     pickupKnobs:[5,14,15],driveControls,driveKnobs:[26,7],body:bodyPanel,
-    stage:{ids:previewParameterIds,interval,node,exciter,exciterName:exciterLabel,
+    stage:{ids:previewParameterIds,interval,exciter,exciterName:exciterLabel,
       signature:exciter+modes.slice(173,180).join(",")+preset.parameters.join(",")+preset.routes.join(",")+preset.modulation.routes.join(","),
       playing:device?.state==="playing",replay:motionReplay,enabled:motionEnabled,
       pluck:()=>setMotionReplay(v=>v+1),pause:()=>setMotionEnabled(v=>!v),handle:handleProps as StringUi["stage"]["handle"],

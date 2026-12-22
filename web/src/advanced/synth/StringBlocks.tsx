@@ -24,14 +24,15 @@ export interface StringUi {
   pickupSelect:ReactNode;pickupKnobs:number[];
   driveControls:ReactNode;driveKnobs:number[];
   body:ReactNode;
-  stage:{ids:number[];interval:number;node:number;exciter:Tool;exciterName:string;signature:string;playing:boolean;replay:number;enabled:boolean;
+  stage:{ids:number[];interval:number;exciter:Tool;exciterName:string;signature:string;playing:boolean;replay:number;enabled:boolean;
     pluck:()=>void;pause:()=>void;handle:(id:number,label:string)=>SVGAttributes<SVGGElement>;
     reach:(id:number)=>{color:string;from:number;to:number}[]};
 }
 const order:Part[]=['exciter','string','partner','touch','contact','pickups','drive','body'];
 const at=(v:number)=>30+540*(.05+.9*v);
 const tunedPartner=(interval:number,tune:number,pitch:number)=>partnerRatio(interval)*2**((tune*2-1)*2+(pitch*65535-32768)/32767*pitchCents/1200);
-const harmonicOf=(node:number,position:number)=>node===7?2+6*position:node+2;
+// A hair of slack keeps an exact fraction from gaining a node.
+const harmonicOf=(position:number)=>2+6*position, nodesIn=(harmonic:number)=>Math.ceil(harmonic-.01)-1;
 
 /* ---- The string ---- */
 function Stage({ui,hot,setHot,pick}:{ui:StringUi;hot?:Part;setHot:(p?:Part)=>void;pick:(p:Part)=>void}){
@@ -40,10 +41,10 @@ function Stage({ui,hot,setHot,pick}:{ui:StringUi;hot?:Part;setHot:(p?:Part)=>voi
   return <div className="sky-stage" data-lit={hot}>
     <PreviewValues ids={s.ids}>{v=>{
       const ratio=tunedPartner(s.interval,v[35],v[pairPitch]),partner=ui.parts.partner.on?ratio:0;
-      const balance=v[36]*100,harmonic=harmonicOf(s.node,v[sweepTarget]),surface=v[38]*2-1;
+      const balance=v[36]*100,harmonic=harmonicOf(v[sweepTarget]),surface=v[38]*2-1;
       const model=driveModel(v[27]*65535),bridge=driveLocation(model)===0,contact=Math.round(v[8]*4);
       const left=at(v[5]),right=at(v[14]),tool=at(v[4]);
-      const nodes=Array.from({length:Math.ceil(harmonic)-1},(_,i)=>30+540*(i+1)/harmonic);
+      const nodes=Array.from({length:nodesIn(harmonic)},(_,i)=>30+540*(i+1)/harmonic);
       return <>
       <PreviewExpression>{live=><svg className="sky-string" viewBox="0 -10 600 170" role="group" aria-label="String">
         <g {...hover('body')} className="sky-body" data-off={!ui.parts.body.on||undefined}>
@@ -110,10 +111,10 @@ const PartnerPicture=({interval}:{interval:number})=><PreviewValues ids={[30,35,
     {feed>0&&<circle className="bar second" cx={W*(.05+.91*point)} cy="32" r={2+4*feed}/>}
   </Picture>;
 }}</PreviewValues>;
-const TouchPicture=({node}:{node:number})=><PreviewValues ids={[29,sweepTarget]}>{([touch,position])=>{
-  const n=harmonicOf(node,position),h=(x:number)=>22*Math.sin(n*Math.PI*x);
+const TouchPicture=()=><PreviewValues ids={[29,sweepTarget]}>{([touch,position])=>{
+  const n=harmonicOf(position),h=(x:number)=>22*Math.sin(n*Math.PI*x);
   return <Picture label="Where the string is touched and how it divides"><path className="ghost" d={line(x=>22*Math.sin(Math.PI*x))}/><path className="ghost" d={line(x=>-22*Math.sin(Math.PI*x))}/>
-    <g opacity={.2+.8*touch}><path d={line(h)}/><path d={line(x=>-h(x))}/></g>{Array.from({length:Math.ceil(n)-1},(_,i)=><circle key={i} cx={W*(i+1)/n} cy={H/2} r={2+2*touch} opacity={.35+.65*touch}/>)}</Picture>;
+    <g opacity={.2+.8*touch}><path d={line(h)}/><path d={line(x=>-h(x))}/></g>{Array.from({length:nodesIn(n)},(_,i)=><circle key={i} cx={W*(i+1)/n} cy={H/2} r={2+2*touch} opacity={.35+.65*touch}/>)}</Picture>;
 }}</PreviewValues>;
 const ContactPicture=()=><PreviewValues ids={[8,9,10,16,18,19]}>{([mode,gap,mass,strength,center,spread])=>{
   const kind=Math.round(mode*4),r=4+7*mass,y=42;
@@ -134,7 +135,7 @@ const DrivePicture=({on}:{on:boolean})=><PreviewValues ids={[26,27]}>{([drive,wo
 const BodyPicture=()=><Picture label="A body's resonances">{[18,47,74,98,124,150,176,202].map((x,i)=><path key={x} d={`M${x-15} 56Q${x-2} 56 ${x} ${10+[0,16,6,22,14,28,24,32][i]}Q${x+2} 56 ${x+15} 56`}/>)}</Picture>;
 
 /* ---- Boxes ---- */
-const picture=(ui:StringUi,part:Part):ReactNode=>part==='partner'?<PartnerPicture interval={ui.stage.interval||2}/>:part==='touch'?<TouchPicture node={ui.stage.node}/>:
+const picture=(ui:StringUi,part:Part):ReactNode=>part==='partner'?<PartnerPicture interval={ui.stage.interval||2}/>:part==='touch'?<TouchPicture/>:
   part==='contact'?<ContactPicture/>:part==='pickups'?<PickupPicture/>:part==='drive'?<DrivePicture on={ui.parts.drive.on}/>:part==='body'?<BodyPicture/>:undefined;
 function contents(ui:StringUi,part:Part):ReactNode{
   const knobs=(ids:number[])=><div className="sky-knobs" data-pair-pitch={ids.includes(pairPitch)||undefined}>{ids.map(ui.control)}</div>;

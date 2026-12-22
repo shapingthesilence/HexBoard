@@ -21,7 +21,7 @@ const sampled=(p:PhysicalPreset)=>p.sample.enabled&&p.sample.frames.length>0;
  * cost anything until it is back. Mirrors Advanced src/synth/protocol.h idleControls. */
 export function idleControl(p:PhysicalPreset,id:number){
   const bow=bows(p.parameters[21]),contact=Math.round(p.parameters[8]*4/65535);
-  if(id===sweepTarget)return p.modulation.settings[pitchWords.touchNode]!==7;
+  if(id===sweepTarget)return false;
   if(id===pairPitch||(id>=pairAM&&id<regeneration))return !p.modulation.settings[pitchWords.partner];
   switch(id){
     case 2:case 12:return bow||sampled(p);
@@ -90,8 +90,12 @@ export function routePatch(p:PhysicalPreset,id:number,source:number,depth:number
  return source<3?{...p,routes:put(p.routes,id*3+source)}:source<5?{...p,tiltRoutes:put(p.tiltRoutes,id*2+source-3)}:source<7?{...p,modulation:{...p.modulation,routes:put(p.modulation.routes,id*2+source-5)}}
   :{...p,controllerRoutes:put(p.controllerRoutes??Array(66).fill(0),id*2+source-7)};
 }
+/** Position at a fraction of the string: 0 is a half, 6 an eighth. */
+export const fractionPosition=(node:number)=>Math.round(node*65535/6);
 // The knobs and previews share a normalized scale. Keep storage in cents and percent.
 export function detailBase(p:PhysicalPreset,id:number){
+  // Sounds saved before Position keep one of seven fixed fractions.
+  if(id===sweepTarget&&p.modulation.settings[pitchWords.touchNode]<7)return fractionPosition(p.modulation.settings[pitchWords.touchNode]);
   if(id>=pairAM)return p.modulation.settings[extensionWord(id)];
   if(id===contourTarget)return p.modulation.settings[contourWord];
   if(id>=39){const word=p.effects.values[4][id-39];return id===40?65535-word:word;}
@@ -105,5 +109,5 @@ export function detailValue(id:number,word:number){
 }
 export const parameterPatch=(p:PhysicalPreset,id:number,value:number):PhysicalPreset=>id>=39&&id<contourTarget?
   {...p,effects:{...p.effects,values:p.effects.values.map((row,i)=>i!==4?row:row.map((v,j)=>j===id-39?detailValue(id,value):v))}}:
-  id>=35?{...p,modulation:{...p.modulation,settings:p.modulation.settings.map((v,i)=>i===(id>=pairAM?extensionWord(id):id===contourTarget?contourWord:pitchWords.partnerTune+id-35)?detailValue(id,value):v)}}:
+  id>=35?{...p,modulation:{...p.modulation,settings:p.modulation.settings.map((v,i)=>id===sweepTarget&&i===pitchWords.touchNode?7:i===(id>=pairAM?extensionWord(id):id===contourTarget?contourWord:pitchWords.partnerTune+id-35)?detailValue(id,value):v)}}:
   id>=pitchTarget?({...p,modulation:{...p.modulation,settings:p.modulation.settings.map((v,i)=>i===(id===pitchTarget?pitchWords.pitch:pitchWords.coarse)?value:v)}}):({...p,parameters:p.parameters.map((v,i)=>i===id?value:v)});

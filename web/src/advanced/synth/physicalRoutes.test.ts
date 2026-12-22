@@ -2,7 +2,7 @@ import {describe,expect,it} from 'vitest';
 import {dspAccepts,dspLimitUs,physicalCost} from './dspBudget.ts';
 import {Range} from './modulation.ts';
 import {cellOf,curvesAt,matrixModifiers,routeCurve,writeModifier} from './physicalMatrixData.ts';
-import {exciterEdits,exciterPatch,idleControl,parameterPatch,physicalSourceCount,playingDepth,routeDepth,routePatch,routeRange} from './physicalRoutes.ts';
+import {detailBase,exciterEdits,exciterPatch,idleControl,parameterPatch,physicalSourceCount,playingDepth,routeDepth,routePatch,routeRange} from './physicalRoutes.ts';
 import {effectiveParameters,exciterValues,initialPreset,physicalPresetFromUnknown,type PhysicalPreset} from './schema.ts';
 import {curveWordsOf,matrixCurvePresets} from './wavetableSchema.ts';
 
@@ -113,8 +113,6 @@ it('keeps Partner and Hold independent across every source and legacy sound relo
   p=physicalPresetFromUnknown(p);
   expect(playingDepth(p,44,0)).toBe(0);
   expect(playingDepth(p,48,12)).toBe(1552);
-  expect(playingDepth(p,49,12)).toBe(0);
-  p.modulation.settings[173]=7;
   expect(playingDepth(p,49,12)).toBe(1578);
   p.modulation.settings[174]=4;
   for(let id=44;id<=50;id++){
@@ -122,4 +120,17 @@ it('keeps Partner and Hold independent across every source and legacy sound relo
     expect(routeRange(p,id,6)).toBe(Range.Bipolar);
     for(let src=0;src<physicalSourceCount;src++)expect(playingDepth(p,id,src)).toBe(2*cellOf(id,src));
   }
+});
+
+it('shows a saved Touch fraction on Position and moves off it with the knob',()=>{
+  let p=plain();
+  for(let node=0;node<7;node++){
+    p.modulation.settings[173]=node;
+    expect(2+6*detailBase(p,49)/65535).toBeCloseTo(2+node,3);
+  }
+  const before=p.modulation.settings;
+  p=parameterPatch(p,49,20000);
+  expect(p.modulation.settings[173]).toBe(7);
+  expect(detailBase(p,49)).toBe(20000);
+  expect(before[173]).toBe(6);
 });
