@@ -1,5 +1,5 @@
 import {ModulationSources} from "./ModulationSources.tsx";
-import {extensionWord,pairAM,pairRing,pairFeed,pairPoint,regeneration} from './modSpring.ts';
+import {extensionWord,pairAM,pairRing,pairFeed,pairPoint,regeneration,sweepTarget} from './modSpring.ts';
 import {contourTarget} from "./modSpring.ts";
 import {contourWord,contourRoutes,customBodyWord,bodyStart} from "./schema.ts";
 import {ResonantBody} from './Resonance.tsx';
@@ -424,7 +424,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   const keyTracking=client?.supportsKeyTracking!==false;
   const shapeEnabled=client?.supportsShapes!==false;
   const targetState=(id:number,src:number)=>{
-    const sampleGate=performanceGated(id), unavailable = (id>=pairAM&&!expanded)||(id===contourTarget&&!shapeEnabled)||(id===coarseTarget&&client?.supportsCoarse===false)||sampleGate || ([30,35,36,37,pairAM,pairRing,pairFeed,pairPoint].includes(id)&&!interval) || (id===32&&(bowMode||!preset.sample.enabled));
+    const sampleGate=performanceGated(id), unavailable = (id===sweepTarget&&(node!==7||client?.supportsSweepPosition===false))||(id>=pairAM&&!expanded)||(id===contourTarget&&!shapeEnabled)||(id===coarseTarget&&client?.supportsCoarse===false)||sampleGate || ([30,35,36,37,pairAM,pairRing,pairFeed,pairPoint].includes(id)&&!interval) || (id===32&&(bowMode||!preset.sample.enabled));
     // Level accepts generators, performance controls and tuned note pitch.
     const modulatable = (src!==keySource||keyTracking) && (id<35||extended) && (id===contourTarget?client?.supportsContourRoutes!==false:id<39||id>=pairAM||fxSourceIds.includes(src)) && !unavailable && ![8,21,27,31].includes(id) && (id!==7 || (src>=5&&src!==springSource));
     const full=modulatable&&!dspRouteAllows(preset,id,src);
@@ -473,18 +473,20 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   const highlight=drag?.source??budgetSource;
   const pitchControl={id:pitchTarget,name:"Pitch",describe:(v:number)=>signedCents(pitchCents*springSigned(v)),behavior:"Higher pitch"};
   const coarseControl={id:coarseTarget,name:"Coarse",describe:(v:number)=>pitchOffsetText((v-coarseSpan)*100,semitones),behavior:"Semitone offset"};
-  const detailControls=["Pair tune","Balance","Pair tone","Surface","Mix","Tune","Morph","Decay","Contour","AM","Pair ring","Feed","Feed point","Hold"].map((name,index)=>{
+  const detailControls=["Pair tune","Balance","Pair tone","Surface","Mix","Tune","Morph","Decay","Contour","AM","Pair ring","Feed","Feed point","Hold","Position"].map((name,index)=>{
     const id=35+index;
     const tip=({
       [pairAM]:"Partner modulates the output at audio rate",
       [pairRing]:"How long the Partner rings",
       [pairFeed]:"Send the exciter directly to the Partner",
       [pairPoint]:"Where Feed excites the Partner, from the end toward the middle",
-      [regeneration]:"Return energy while a key or sustain pedal is held. Full freezes the vibration."
+      [regeneration]:"Return energy while a key or sustain pedal is held. Full freezes the vibration.",
+      [sweepTarget]:"Sweep the harmonic from 2 to 8 independently of Touch"
     } as Record<number,string>)[id];
     return {id,name,behavior:tip??(id===contourTarget?"Bends upper partials while holding the fundamental":id>=39&&id<contourTarget?"Shared body":"Per string"),describe:(word:number)=>{
       const value=detailValue(id,word);
       switch(id){
+        case sweepTarget:return (2+6*word/65535).toFixed(2)+"×";
         case regeneration:if(word===65535)return "Freeze";return Math.round(word*100/65535)+"%";
         case 35:return signedCents(value-2400);
         case 36:return value===50?"Equal":value<50?"Main "+(100-2*value)+"%":"Pair "+(2*value-100)+"%";
@@ -625,7 +627,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     partnerModes,partnerKnobs,
     nodeSelect:<div className="sky-chips" role="group" aria-label="Harmonic node">{["½","⅓","¼",...(details?["⅕","⅙","⅐","⅛","Sweep"]:[])].map((name,i)=>
       <button key={name} type="button" aria-pressed={node===i} disabled={busy} onClick={()=>setModSetting(pitchWords.touchNode,i)}>{name}</button>)}</div>,
-    touchKnobs:[29,...(details?[38]:[])],
+    touchKnobs:[29,...(node===7&&client?.supportsSweepPosition!==false?[sweepTarget]:[]),...(details?[38]:[])],
     contactModes:<><div className="sky-chips" role="group" aria-label="Contact mode">{([["Rattle",2],["Mute",3],["Marbles",4]] as const).map(([name,i])=>
       <button key={name} type="button" aria-pressed={contact===i} disabled={busy} onClick={()=>setContact(i)}>{name}</button>)}</div>
       <div className="sky-chips sky-starts" role="group" aria-label="Contact starts"><span>Starts</span>{["Note on","Note off"].map((name,i)=>

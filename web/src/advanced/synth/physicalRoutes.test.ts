@@ -90,7 +90,7 @@ it('keeps Partner and Hold independent across every source and legacy sound relo
   p.modulation.settings.length=390;
   p=physicalPresetFromUnknown(p);
   expect([390,406,422,438,454].map(i=>p.modulation.settings[i])).toEqual([0,32768,0,22937,0]);
-  for(let id=44;id<=48;id++){
+  for(let id=44;id<=49;id++){
     p=parameterPatch(p,id,30000+id);
     for(let src=0;src<physicalSourceCount;src++){
       const cell=712+(id-44)*13+src;
@@ -101,8 +101,11 @@ it('keeps Partner and Hold independent across every source and legacy sound relo
   p=physicalPresetFromUnknown(p);
   expect(playingDepth(p,44,0)).toBe(0);
   expect(playingDepth(p,48,12)).toBe(1552);
+  expect(playingDepth(p,49,12)).toBe(0);
+  p.modulation.settings[173]=7;
+  expect(playingDepth(p,49,12)).toBe(1578);
   p.modulation.settings[174]=4;
-  for(let id=44;id<=48;id++){
+  for(let id=44;id<=49;id++){
     expect(p.modulation.settings[390+(id-44)*16]).toBe(30000+id);
     expect(routeRange(p,id,6)).toBe(Range.Bipolar);
     for(let src=0;src<physicalSourceCount;src++)expect(playingDepth(p,id,src)).toBe(2*cellOf(id,src));

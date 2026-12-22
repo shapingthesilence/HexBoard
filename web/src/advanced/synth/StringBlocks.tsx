@@ -1,3 +1,4 @@
+import {sweepTarget} from "./modSpring.ts";
 // SkyBow's editor: one large string, then a box for each part that acts on it,
 // titled on its edge like LunaWave's. The editor owns the sound and its controls.
 import {useState,type ReactNode,type SVGAttributes} from 'react';
@@ -30,7 +31,7 @@ export interface StringUi {
 }
 const order:Part[]=['exciter','string','partner','touch','contact','pickups','drive','body'];
 const at=(v:number)=>30+540*(.05+.9*v);
-const harmonicOf=(node:number,touch:number)=>node===7?2+Math.max(0,touch-.1)*6/.9:node+2;
+const harmonicOf=(node:number,position:number)=>node===7?2+6*position:node+2;
 
 /* ---- The string ---- */
 function Stage({ui,hot,setHot,pick}:{ui:StringUi;hot?:Part;setHot:(p?:Part)=>void;pick:(p:Part)=>void}){
@@ -39,7 +40,7 @@ function Stage({ui,hot,setHot,pick}:{ui:StringUi;hot?:Part;setHot:(p?:Part)=>voi
   return <div className="sky-stage" data-lit={hot}>
     <PreviewValues ids={s.ids}>{v=>{
       const ratio=partnerRatio(s.interval)*2**((v[35]*2-1)*2),partner=ui.parts.partner.on?ratio:0;
-      const balance=v[36]*100,harmonic=harmonicOf(s.node,v[29]),surface=v[38]*2-1;
+      const balance=v[36]*100,harmonic=harmonicOf(s.node,v[sweepTarget]),surface=v[38]*2-1;
       const model=driveModel(v[27]*65535),bridge=driveLocation(model)===0,contact=Math.round(v[8]*4);
       const left=at(v[5]),right=at(v[14]),tool=at(v[4]);
       const nodes=Array.from({length:Math.ceil(harmonic)-1},(_,i)=>30+540*(i+1)/harmonic);
@@ -109,10 +110,10 @@ const PartnerPicture=({interval}:{interval:number})=><PreviewValues ids={[30,35,
     {feed>0&&<circle className="bar second" cx={W*(.05+.91*point)} cy="32" r={2+4*feed}/>}
   </Picture>;
 }}</PreviewValues>;
-const TouchPicture=({node}:{node:number})=><PreviewValues ids={[29]}>{([touch])=>{
-  const n=harmonicOf(node,touch),h=(x:number)=>22*Math.sin(n*Math.PI*x);
+const TouchPicture=({node}:{node:number})=><PreviewValues ids={[29,sweepTarget]}>{([touch,position])=>{
+  const n=harmonicOf(node,position),h=(x:number)=>22*Math.sin(n*Math.PI*x);
   return <Picture label="Where the string is touched and how it divides"><path className="ghost" d={line(x=>22*Math.sin(Math.PI*x))}/><path className="ghost" d={line(x=>-22*Math.sin(Math.PI*x))}/>
-    <g opacity={.2+.8*touch}><path d={line(h)}/><path d={line(x=>-h(x))}/></g>{Array.from({length:Math.ceil(n)-1},(_,i)=><circle key={i} cx={W*(i+1)/n} cy={H/2} r="3.5"/>)}</Picture>;
+    <g opacity={.2+.8*touch}><path d={line(h)}/><path d={line(x=>-h(x))}/></g>{Array.from({length:Math.ceil(n)-1},(_,i)=><circle key={i} cx={W*(i+1)/n} cy={H/2} r={2+2*touch} opacity={.35+.65*touch}/>)}</Picture>;
 }}</PreviewValues>;
 const ContactPicture=()=><PreviewValues ids={[8,9,10,16,18,19]}>{([mode,gap,mass,strength,center,spread])=>{
   const kind=Math.round(mode*4),r=4+7*mass,y=42;
