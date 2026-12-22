@@ -320,7 +320,8 @@ describe("Advanced physical editor", () => {
       expect(html).not.toContain('aria-label="Striker material preset"');
       expect(html).not.toContain('aria-label="String material preset"');
       for(const name of ["Nylon","Wood","Glass","Ceramic"])expect(html).toContain('aria-label="String material · '+name+'"');
-      for(const name of ["Wire","Metal","Light wire","Chime","Bell lattice"])expect(html).toContain('>'+name+'</button>');
+      expect(html).toContain('aria-label="Edit dispersion"');
+      expect(html).toContain('aria-label="Edit resonance"');
       expect(html).toContain('aria-label="Bow character"');
     } finally {vi.unstubAllGlobals();}
     expect([0,32767,32768,49151,49152,65535].map(bowKind)).toEqual(["strike","strike","natural","natural","clean","clean"]);

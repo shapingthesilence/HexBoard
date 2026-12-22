@@ -1,5 +1,6 @@
 import {ratioChoices} from './WavetableIntervalControls.tsx';
-import {Partials, ResonantBody} from './Resonance.tsx';
+import {contourWord,customBodyWord,bodyStart} from "./schema.ts";
+import {Dispersion, ResonantBody} from './Resonance.tsx';
 import {cellOf,moveCell,routeCurve} from './physicalMatrixData.ts';
 import {fxSourceIds,prunePhysicalMatrix} from './schema.ts';
 import {PhysicalMatrix} from "./PhysicalMatrix.tsx";
@@ -506,7 +507,22 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
 
     </div>;
   };
-  const bodyPanel=<ResonantBody values={preset.effects.values[4]} edit={setBody} busy={busy} controls={[39,40,41,42].map(control)}/>;
+  const shapeEnabled=client?.supportsShapes!==false;
+  const writeShape=(words:number[],enabled:boolean)=>{
+    const settings=[...modes];
+    if(words.length)settings.splice(bodyStart,32,...words);
+    settings[customBodyWord]=+enabled;
+    retainedDraft.current=true;
+    setPreset(p=>({...p,modulation:{...p.modulation,settings}}));
+    // Populate the modes before switching from factory to custom.
+    for(let i=bodyStart;i<settings.length;i++)if(settings[i]!==modes[i])
+      queue('ms'+i,()=>client!.modSetting(i,settings[i]));
+    if(settings[customBodyWord]!==modes[customBodyWord]){
+      edits.current.delete('ms'+customBodyWord);
+      queue('ms'+customBodyWord,()=>client!.modSetting(customBodyWord,+enabled));
+    }
+  };
+  const bodyPanel=<ResonantBody settings={modes} write={writeShape} available={shapeEnabled} client={client} values={preset.effects.values[4]} edit={setBody} busy={busy} controls={[39,40,41,42].map(control)}/>;
   const secondEditor=sourceEditor!==undefined&&sourceEditor>=10;
   const sourceOffset=secondEditor?pitchWords.secondMod:0;
   const sourceSettings=preset.modulation.settings.slice(sourceOffset,sourceOffset+18);
@@ -590,12 +606,9 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
       <div className="tuning-row">
         {control(coarseTarget)}{control(pitchTarget)}
         <div className="dispersion-bank">
-          <PreviewValues ids={previewParameterIds}>{v=><Partials v={v}/>}</PreviewValues>
-          <div className="wire-choices" role="group" aria-label="String materials">
-            {wireMaterials.map(({name,x,y})=><button key={name} type="button"
-              aria-pressed={preset.parameters[6]===x&&preset.parameters[1]===y}
-              onClick={()=>setMaterial(6,1,x,y)}>{name}</button>)}
-          </div>
+          <Dispersion ids={previewParameterIds} parameters={preset.parameters} materials={wireMaterials}
+            contour={modes[contourWord]} available={shapeEnabled} setContour={v=>setModSetting(contourWord,v)}
+            material={(x,y)=>setMaterial(6,1,x,y)}/>
         </div>
       </div>
     </fieldset>

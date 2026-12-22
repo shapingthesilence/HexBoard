@@ -665,7 +665,7 @@
 .physical-editor .string-modes select,.physical-editor .resonance select {display:block;width:100%;min-width:0;font-size:12px;padding:3px}
 .physical-editor .partial-view {display:flex;align-items:center;gap:6px}
 .physical-editor .partial-view svg {min-width:0;flex:1;height:28px}
-.physical-editor .resonance svg {display:block;width:100%;max-height:62px}
+.physical-editor .resonance .sky-preview svg {display:block;width:100%;max-height:62px}
 .physical-editor .resonance>output {display:block;font-size:11px;text-align:center}
 .strings-editor .response-panel {container-type:inline-size}
 @container (min-width:370px) {
@@ -722,5 +722,21 @@
 .strings-editor .tuning-panel {grid-area:tuning}
 .strings-editor .tuning-row {display:grid;grid-template-columns:repeat(2,minmax(58px,15%)) minmax(0,1fr);align-items:center;gap:4px}
 .strings-editor .dispersion-bank {min-width:0;border-left:1px solid var(--edge);padding-left:8px}
-.strings-editor .wire-choices {display:flex;flex-wrap:wrap;gap:3px;margin-top:5px}
-.strings-editor .wire-choices button {font-size:11px;flex:auto;padding:3px 4px}
+
+.strings-editor button.sky-preview {display:block;width:100%;min-width:0;padding:5px;font-size:11px;background:var(--panel);color:var(--brand);cursor:zoom-in}
+.strings-editor .sky-preview svg {display:block;width:100%;fill:currentColor}
+.strings-editor .sky-shape {width:min(820px,94vw);max-height:92vh;overflow:auto;padding:0;color:var(--text);background:var(--surface);border:1px solid var(--border-strong);border-radius:12px;font-size:13px}
+.sky-shape::backdrop {background:rgb(7 6 17 / 58%);backdrop-filter:blur(2px)}
+.sky-shape>div {padding:18px;display:grid;gap:12px}
+.sky-shape header,.sky-shape section {display:flex;align-items:center;gap:7px;flex-wrap:wrap}
+.sky-shape header {justify-content:space-between}
+.sky-shape h3,.sky-shape p {margin:0}
+.strings-editor .sky-shape header h3 {font-size:16px;text-transform:none;letter-spacing:0}
+.sky-shape p,.sky-shape section span {color:var(--muted)}
+.strings-editor .sky-shape svg {display:block;width:100%;height:auto;background:var(--panel);border-radius:6px;touch-action:none;user-select:none}
+.strings-editor .sky-shape text {font-size:12px;fill:var(--text);text-anchor:middle;pointer-events:none}
+.strings-editor .sky-shape select {width:auto;min-width:0}
+.strings-editor .sky-shape button[aria-pressed=true] {background:var(--brand);color:white}
+.strings-editor .sky-shape label {display:grid;grid-template-columns:100px 1fr 125px;gap:14px;align-items:center;font-size:13px}
+.strings-editor .sky-shape input {width:100%;accent-color:var(--brand)}
+.strings-editor .sky-shape output {text-align:right;font-size:13px;font-variant-numeric:tabular-nums}

@@ -19,7 +19,7 @@ import {fromPhysical,validWord} from './modulation.ts';
 import type {SynthProgress} from './progress.ts';
 import type { MidiTransport } from "../../midi/types.ts";
 import { decodePresetSyncFrame, encodeDefaultPresetSyncFrame, encodeU14, encodeU21, decodeU14, decodeU21 } from "../../protocol/index.ts";
-import { physicalPresetFromUnknown, singleModulationSettingCount, previousModulationSettingCount, coarseSettingCount, stringSettingCount, detailSettingCount, modulationSettingCount, defaultSample, defaultSampleLoop, validateSample, type SampleLoop, type SampleExciter, defaultModulation, validateModulation, type ModulationSources, defaultFx, validateFx, roomFxSchema, fxSlotCount, fxRowCount, fxRouteCount, type FxRack, type PhysicalPreset, type PhysicalVelocityEngine, encodeLogPitchHz } from "./schema.ts";
+import { physicalPresetFromUnknown, contourWord, singleModulationSettingCount, previousModulationSettingCount, coarseSettingCount, stringSettingCount, detailSettingCount, modulationSettingCount, defaultSample, defaultSampleLoop, validateSample, type SampleLoop, type SampleExciter, defaultModulation, validateModulation, type ModulationSources, defaultFx, validateFx, roomFxSchema, fxSlotCount, fxRowCount, fxRouteCount, type FxRack, type PhysicalPreset, type PhysicalVelocityEngine, encodeLogPitchHz } from "./schema.ts";
 
 /** missing: a recalled sound plays without its table (bit 0) or attack recording (bit 1), which the board does not hold. */
 /** The names a sound's table and attack go by on the board, each with the CRC32 it names. */
@@ -95,7 +95,7 @@ export function decodeFx(payload:number[]): FxRack {
   return validateFx({room:true,steps:Array.from({length:16},(_,i)=>decodeU21(payload.slice(fxStepsAt+i*3,fxStepsAt+3+i*3))),order:padded.filter(Boolean),routes:Array.from({length:fxRouteCount},(_,i)=>decodeU21(payload.slice(fxRoutesAt+i*3,fxRoutesAt+3+i*3))-65536),values:Array.from({length:fxRowCount},(_,i)=>Array.from({length:4},(_,j)=>decodeU21(payload.slice(fxValuesAt+(i*4+j)*3,fxValuesAt+3+(i*4+j)*3))))});
 }
 export function decodeModulation(payload:number[]):ModulationSources {
-  const n=(payload.length-1)/3-66;if(![singleModulationSettingCount,previousModulationSettingCount,coarseSettingCount,stringSettingCount,detailSettingCount,modulationSettingCount].includes(n)||payload[0]!==17)throw Error("Update Advanced firmware for Mod Spring.");
+  const n=(payload.length-1)/3-66;if(![singleModulationSettingCount,previousModulationSettingCount,coarseSettingCount,stringSettingCount,detailSettingCount,contourWord,modulationSettingCount].includes(n)||payload[0]!==17)throw Error("Update Advanced firmware for Mod Spring.");
   return validateModulation({settings:Array.from({length:n},(_,i)=>decodeU21(payload.slice(1+i*3,4+i*3))),routes:Array.from({length:66},(_,i)=>decodeU21(payload.slice(1+3*n+i*3,4+3*n+i*3))-65536)});
 }
 export {sampleChecksum} from './sampleEditing.ts';
@@ -126,13 +126,15 @@ export class PhysicalSynthClient {
   get supportsCoarse(){return this.settingCount===undefined||this.settingCount>=coarseSettingCount;}
   get supportsStringModes(){return this.settingCount===undefined||this.settingCount>=stringSettingCount;}
   get supportsStringDetails(){return this.settingCount===undefined||this.settingCount>=detailSettingCount;}
-  get supportsDetailRoutes(){return this.settingCount===undefined||this.settingCount>=modulationSettingCount;}
+  get supportsDetailRoutes(){return this.settingCount===undefined||this.settingCount>=contourWord;}
+  get supportsShapes(){return this.settingCount===undefined||this.settingCount>=modulationSettingCount;}
   private async supportedSettings(m:ModulationSources){
     if(this.settingCount===undefined)await this.request<ModulationSources>(16);
     const count=this.settingCount??modulationSettingCount;
     if(count<modulationSettingCount){
       const defaults=defaultModulation().settings;
-      if(m.settings[174]>4||count===detailSettingCount&&m.settings.slice(count).some((v,i)=>v!==defaults[count+i]))throw Error("Update Advanced firmware for string ratios and modulation.");
+      if(count===contourWord&&m.settings.slice(count).some(Boolean))throw Error("Update Advanced firmware for custom resonance and dispersion.");
+      if(count<contourWord&&m.settings[174]>4||count===detailSettingCount&&m.settings.slice(count).some((v,i)=>v!==defaults[count+i]))throw Error("Update Advanced firmware for string ratios and modulation.");
       if(count===stringSettingCount&&(m.settings[173]>2||m.settings[174]>3||m.settings.slice(count).some((v,i)=>v!==defaults[count+i])))
         throw Error("Update Advanced firmware to use extended SkyBow controls.");
       if(m.settings.some((v,i)=>i>=count&&v!==defaults[i]))
