@@ -23,7 +23,7 @@ export function ModulationSources({keyTracking=true,localId,selected,locked,edit
     const id=localId?localId(source):source;
     if(id<0||(!keyTracking&&source===S.KeyTracking))return null;
     const label=sourceNames[source],active=selected===id;
-    const editable=source===S.TiltX||source===S.TiltY||(source>=S.Env1&&source<=S.Lfo2)||source===S.Spring;
+    const editable=source===S.Pressure||source===S.TiltX||source===S.TiltY||(source>=S.Env1&&source<=S.Lfo2)||source===S.Spring;
     return <ModSourceButton key={source} label={label} color={sourcePalette[source]} pressed={active} locked={active&&locked}
       title={source<S.Env1?modSourceHelp(source):source===S.KeyTracking?"Follows each note’s tuned pitch before bends and pitch modulation":label}
       count={routeCount(count(id))} editorOpen={editor===id} events={events(id)}

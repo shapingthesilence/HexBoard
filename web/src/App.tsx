@@ -12,6 +12,7 @@ const CalibrationWorkspace = lazy(() => import("./advanced/calibration/Calibrati
 const SynthContext = lazy(() => import("./views/SynthContext.tsx").then(module => ({ default: module.SynthContext })));
 const TuningLayoutEditor = lazy(() => import("./views/TuningLayoutEditor.tsx").then(module => ({ default: module.TuningLayoutEditor })));
 const SketchbookView = lazy(() => import("./advanced/sketchbook/SketchbookView.tsx").then(module => ({ default: module.SketchbookView })));
+const ProfilesView = lazy(() => import("./advanced/profiles/ProfilesView.tsx").then(module => ({ default: module.ProfilesView })));
 const Learn = lazy(() => import("./views/Learn.tsx").then(module => ({ default: module.Learn })));
 const ManualView = lazy(() => import("./manual/ManualView.tsx").then(module => ({ default: module.ManualView })));
 type ThemeMode = "light" | "dark";
@@ -94,6 +95,8 @@ export function App() {
         return advancedConnected && deviceHello ? <CalibrationWorkspace key={transport.label} transport={transport} hello={deviceHello} /> : null;
       case "sketchbook":
         return advancedConnected ? <SketchbookView key={transport.label} transport={transport} /> : null;
+      case "profiles":
+        return advancedConnected ? <ProfilesView key={transport.label} transport={transport} /> : null;
       case "synth":
         return <SynthContext transport={transport} hello={deviceHello} />;
       case "manual":
@@ -112,7 +115,7 @@ export function App() {
           <h1><span className="orbitWordmark">HexBoard</span> <span className="syncLabel">Sync</span></h1>
         </div>
         <nav className="tabs" aria-label="Main views">
-          {[...views, ...(advancedConnected ? [{ key: "sketchbook" as const, label: "Sketchbook" }, { key: "calibration" as const, label: "Calibration" }] : [])].map((view) => (
+          {[...views, ...(advancedConnected ? [{ key: "sketchbook" as const, label: "Sketchbook" }, { key: "profiles" as const, label: "Profiles" }, { key: "calibration" as const, label: "Calibration" }] : [])].map((view) => (
             <button
               key={view.key}
               className={view.key === activeView ? "active" : ""}

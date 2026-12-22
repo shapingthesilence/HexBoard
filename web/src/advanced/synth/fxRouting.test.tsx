@@ -2,7 +2,8 @@ import {springRowDefaults} from './modSpring.ts';
 import {fxSourceCount,roomFxSchema,eqDefaults4,eqShelfQ,fxBypassed,fxBypassPatch,type FxRack as FxRackType} from './schema.ts';
 import {EqEditor} from './EqEditor.tsx';
 import {describe,it,expect} from 'vitest';import {renderToStaticMarkup} from 'react-dom/server';
-import {defaultFx,validateFx,fxRow,fxSharedRow,fxShared,fxInputUnity,sharedFx,fxNeutral,effectDescription,roomDecaySeconds,roomScale,initialPreset,physicalPresetFromUnknown,eqBell,eqDefaults,crusherDefaults,eqDefaults2,eqDefaults3,filterQ,fxFilterDefaultResonance,fxOutputCell,gainWord,gainText,fxCrusher} from './schema.ts';
+import {ModSourceEditor} from './ModSourceEditor.tsx';
+import {fxPressureCell,pressureSmoothingMs,pressureSmoothingPatch,defaultFx,validateFx,fxRow,fxSharedRow,fxShared,fxInputUnity,sharedFx,fxNeutral,effectDescription,roomDecaySeconds,roomScale,initialPreset,physicalPresetFromUnknown,eqBell,eqDefaults,crusherDefaults,eqDefaults2,eqDefaults3,filterQ,fxFilterDefaultResonance,fxOutputCell,gainWord,gainText,fxCrusher} from './schema.ts';
 import {eqBands,eqResponseDb} from './eqResponse.ts';import {filterResponse} from './FilterResponse.tsx';
 import {removeFx,moveFx,fxRoutePatch,fxRouteDepth} from './fxRouting.ts';import {physicalCost,dspSourceContribution} from './dspBudget.ts';import {idleControl,routePatch} from './physicalRoutes.ts';
 import {FxRackEditor} from './FxRackEditor.tsx';import {decodeFx} from './client.ts';import {encodeU21} from '../../protocol/index.ts';
@@ -63,6 +64,12 @@ describe('FX filter and global routing',()=>{
   expect(fxRoutePatch(defaultFx(),fxOutputCell[0]*4+fxOutputCell[1],8,30000)).toEqual(defaultFx());
   const html=renderToStaticMarkup(<FxRackEditor rack={routed} onChange={()=>{}} targeting={{tool:'modulate',source:8,values:[],finish:()=>{}}}/>);
   expect(html).toContain('aria-label="Expression to Input gain"');expect(html).toContain('title="Output gain is not a modulation target"');
+ });
+ it('keeps Pressure\u2019s smoothing in the rack, quickest in every sound without it',()=>{
+  expect(defaultFx().values[fxPressureCell[0]][fxPressureCell[1]]).toBe(0);expect(pressureSmoothingMs(0)).toBe(8);expect(pressureSmoothingMs(65535)).toBeCloseTo(800,0);
+  const smooth=pressureSmoothingPatch(defaultFx(),40000);expect(validateFx(smooth)).toEqual(smooth);expect(smooth.values[11].slice(0,3)).toEqual(eqDefaults3().slice(0,3));
+  const html=renderToStaticMarkup(<ModSourceEditor source={1} settings={[]} disabled={false} onChange={()=>{}} onClose={()=>{}} onAssign={()=>{}} renderControl={()=>null} pressure={{smoothing:0,onChange:()=>{}}}/>);
+  expect(html).toContain('Quick</output>');expect(html).toContain('type="range"');
  });
  it('adds the Bitcrusher with its three knobs and clears its routes when it leaves',()=>{
   const f=fxRoutePatch({...defaultFx(),order:[8,2]},36,7,20000),html=renderToStaticMarkup(<FxRackEditor rack={f} onChange={()=>{}}/>);

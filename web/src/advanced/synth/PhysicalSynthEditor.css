@@ -277,6 +277,10 @@
 .mod-graph-label { fill:var(--text-soft); font-size:8px; }
 .mod-source-editor .source-tabs { margin:6px 0; }
 .mod-source-editor .mod-shapes { display:flex; flex-wrap:wrap; }
+.pressure-smoothing { display:grid; gap:4px; margin:10px 0; }
+.pressure-smoothing > span { display:flex; justify-content:space-between; }
+.pressure-smoothing input { width:100%; }
+.mod-source-editor .pressure-smoothing-ends small { margin:0; }
 .mod-source-help { font-size:.85rem; line-height:1.5; margin:12px 0; }
 .mod-source-help a { display:block; margin-top:8px; color:var(--brand,#9edacd); }
 
