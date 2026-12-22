@@ -76,12 +76,14 @@ export const S = {Velocity: 0, Pressure: 1, Release: 2, TiltX: 3, TiltY: 4, Env1
 export const sourceCount = 11, sourceEnd = 14;
 /** A source a route can use (not the unused marker). */
 export const activeSource = (source: number) => source >= 0 && source < sourceEnd && source !== sourceCount;
-export const wavetableSources = ['Velocity', 'Pressure', 'Release', 'X tilt', 'Y tilt', 'Env 1', 'LFO 1', 'Env 2', 'LFO 2', 'Joystick', 'Expression', '', 'Mod Spring', 'Key tracking'] as const;
+import {sourceNames as wavetableSources} from './modulation.ts';
+export {wavetableSources};
+export {sourcePalette as wavetableSourceColors} from './modulation.ts';
 export const wavetableSourceShort: readonly string[] = wavetableSources.map(name => name === 'Mod Spring' ? 'Spring' : name);
 /** Source ids in the order the editor lists them. */
 export const wavetableSourceIds = wavetableSources.flatMap((name, i) => name ? [i] : []);
 // Shared sources keep Physical Strings colors; the second envelope/LFO get their own.
-export const wavetableSourceColors = ['#efb86b', '#5cdac6', '#b29aff', '#70b8ff', '#ef8eb8', '#f3cf6e', '#91aaff', '#ff9f73', '#62d6ec', '#f39cce', '#a7dc82', '', '#e9e2a6', '#f3aba1'];
+
 // Bend, Mirror and Custom remap the phase through a curve by Warp amount; PWM
 // and Sync have their own kernels. v13 had Off, Fold, Poly, Duty and Sync.
 export const warpNames = ['Off', 'Bend +', 'Bend −', 'Bend ±', 'Mirror', 'PWM', 'Sync', 'Custom'] as const;

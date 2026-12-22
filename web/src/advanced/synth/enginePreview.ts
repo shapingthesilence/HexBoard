@@ -1,4 +1,4 @@
-import {coarseTarget,coarseSpan,pitchTarget,pitchWords,springSigned} from './modSpring.ts';
+import {keySource,coarseTarget,coarseSpan,pitchTarget,pitchWords,springSigned} from './modSpring.ts';
 import {detailBase,physicalTargetCount,routeDepth} from './physicalRoutes.ts';
 import {VisualPreview} from './visualPreview.ts';
 import {connectionScale,cellOf} from './physicalMatrixData.ts';
@@ -10,6 +10,7 @@ export class PhysicalPreview extends VisualPreview {
   protected sample(now: number) {
     const {settings}=this.preset.modulation;
     this.sampleSources([settings,settings.slice(pitchWords.secondMod,pitchWords.secondRoutes)],now);
+    this.sources[keySource]=this.expression?.keyTracking??0;
     const values = effectiveParameters(this.preset, this.sources, this.levels);
     for (let i = 0; i < values.length; ++i) this.parameters[i] = values[i];
     // Pitch, as the knob shows it: the stored word plus its routes, on the same 0…1 scale.

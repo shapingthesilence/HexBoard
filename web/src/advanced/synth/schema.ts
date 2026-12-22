@@ -1,8 +1,8 @@
-import {validateMatrix,curveReader,rackStart,coarseStart,cellOf,routeCurve,connectionScale} from './physicalMatrixData.ts';
+import {voiceSource,voiceTarget,validateMatrix,curveReader,rackStart,coarseStart,cellOf,routeCurve,connectionScale} from './physicalMatrixData.ts';
 import {driveModel,driveName} from './stringDrive.ts';
 import {playingDepth,routeDepth,routeRange} from './physicalRoutes.ts';
-import {Range,fromPhysical,lfoBank,rangeCount,readSource,validWord,wordDepth,wordRange} from './modulation.ts';
-import {contourRoutes,contourWord,coarseTarget,coarseSpan,pitchSettingDefaults,pitchSpringUpgrade,pitchWords,settingsRangeWords,springLegacyDirection,springRowDefaults,springUpgrade,validSettingsRanges} from './modSpring.ts';
+import {physicalIds,sourceNames,Range,fromPhysical,lfoBank,rangeCount,readSource,validWord,wordDepth,wordRange} from './modulation.ts';
+import {keyRoutes,keyRanges,keyRangeWords,keySource,contourRoutes,contourWord,coarseTarget,coarseSpan,pitchSettingDefaults,pitchSpringUpgrade,pitchWords,settingsRangeWords,springLegacyDirection,springRowDefaults,springUpgrade,validSettingsRanges} from './modSpring.ts';
 import {type MonoConfig,validateMono} from "./mono.ts";
 export function ringSeconds(value:number,loss=0) {
   const v=value/65535,stretch=Math.max(0,5*v-4);
@@ -45,7 +45,7 @@ export const physicalParameters = [
 ] as const;
 export const negativePhysicalBehaviors = ["Shorter ring", "Less damping", "Softer attack", "Shorter release", "Pluck toward nut", "Pickup toward nut", "Softer string", "", "", "Less space above string", "Lighter object", "Slower return", "Softer collisions", "More bounce", "Pickup toward nut", "Toward mono", "Weaker impacts", "Fewer marbles", "Drops toward nut", "Narrower drop region", "More regular timing", "", "Less bow pressure", "Slower bow", "Softer marble impacts", "Less marble ringing", "Cleaner bridge"];
 /** Modulation sources, named the same in every Advanced engine editor. */
-export const physicalSources = ["Velocity", "Pressure", "Release", "X tilt", "Y tilt", "Env 1", "LFO 1", "Joystick", "Expression", "Mod Spring", "Env 2", "LFO 2"] as const;
+export const physicalSources=physicalIds.map(id=>sourceNames[id]);
 // The velocity engines players choose. Sounds saved with a retired one (1-3:
 // Expressive Strike, Distance Window, Peak Gesture) open with Threshold Strike.
 export const velocityEngines = [
@@ -226,8 +226,9 @@ export interface ModulationSources { settings:number[]; routes:number[] }
 // Physical Strings follows them with Pitch, its ten route depths and Mod
 // Spring's 33 (see pitchWords in modSpring.ts).
 export {contourWord,contourRoutes};
-export const singleModulationSettingCount=pitchWords.secondMod, previousModulationSettingCount=pitchWords.coarse,coarseSettingCount=pitchWords.touchNode,stringSettingCount=pitchWords.partnerTune,detailSettingCount=pitchWords.surface+1,customBodyWord=contourWord+1,bodyStart=customBodyWord+1,modulationSettingCount=contourRoutes+14;
-const contourDefaults=[...Array(12).fill(32768),0,0];
+export const singleModulationSettingCount=pitchWords.secondMod, previousModulationSettingCount=pitchWords.coarse,coarseSettingCount=pitchWords.touchNode,stringSettingCount=pitchWords.partnerTune,detailSettingCount=pitchWords.surface+1,customBodyWord=contourWord+1,bodyStart=customBodyWord+1,modulationSettingCount=keyRanges+keyRangeWords;
+const keyDefaults=[...Array(keyRanges-keyRoutes).fill(32768),...Array(keyRangeWords).fill(0)];
+const contourDefaults=[...Array(12).fill(32768),0,0,...keyDefaults];
 const shapeDefaults=[...Array(contourRoutes-contourWord).fill(0),...contourDefaults];
 const routeDefaults=[...Array.from({length:8},()=>[...Array(12).fill(32768),0,0]).flat(),...shapeDefaults];
 const detailDefaults=[2400,50,50,0,...routeDefaults],modeDefaults=[0,0,0,...detailDefaults],coarseDefaults=[coarseSpan,...Array(12).fill(32768),0,0,...modeDefaults];
@@ -250,7 +251,8 @@ export function validateModulation(value:unknown):ModulationSources {
     {...legacy,settings:[...legacy.settings,...detailDefaults]}:legacy?.settings?.length===detailSettingCount?
     {...legacy,settings:[...legacy.settings,...routeDefaults]}:legacy?.settings?.length===contourWord?
     {...legacy,settings:[...legacy.settings,...shapeDefaults]}:legacy?.settings?.length===contourRoutes?
-    {...legacy,settings:[...legacy.settings,...contourDefaults]}:legacy;
+    {...legacy,settings:[...legacy.settings,...contourDefaults]}:legacy?.settings?.length===keyRoutes?
+    {...legacy,settings:[...legacy.settings,...keyDefaults]}:legacy;
   if(!m||!Array.isArray(m.settings)||m.settings.length!==modulationSettingCount||
     m.settings[pitchWords.partnerTune]>4800||m.settings[pitchWords.partnerMix]>100||
     m.settings[pitchWords.partnerTone]>100||m.settings[pitchWords.surface]>200||
@@ -392,7 +394,7 @@ export function prunePhysicalMatrix(p:PhysicalPreset){
   const words=p.matrix;if(!words)return;
   const live=(cell:number)=>{
     if(cell<rackStart||cell>=coarseStart){
-      const target=cell>=coarseStart?coarseTarget+Math.floor((cell-coarseStart)/12):Math.floor(cell/12),source=(cell>=coarseStart?cell-coarseStart:cell)%12;
+      const target=voiceTarget(cell),source=voiceSource(cell);
       return routeDepth(p,target,source)||p.bypassed?.[target+":"+source];
     }
     const i=cell-rackStart,target=fxTargetIds[Math.floor(i/fxSourceCount)],source=fxSourceIds[i%fxSourceCount];
@@ -415,7 +417,7 @@ export function effectiveParameters(p: PhysicalPreset, sources: number[], levels
     // nothing up closes it instead of opening it.
     if(id===7){
       const gate=(source:number)=>routeRange(p,7,source)===Range.Bipolar?0:depth(7,source);
-      const gain=[5,6,7,8,10,11].reduce((sum,source)=>sum+moved(7,source,source===8?1:0)-([5,8,10].includes(source)?gate(source):0),1);
+      const gain=[5,6,7,8,10,11,keySource].reduce((sum,source)=>sum+moved(7,source,source===8?1:0)-([5,8,10].includes(source)?gate(source):0),1);
       return Math.max(0,Math.min(1,base/65535*Math.max(0,Math.min(2,gain))));
     }
     return Math.max(0,Math.min(1,base/65535+sources.reduce((sum,_,i)=>sum+moved(id,i),0)));

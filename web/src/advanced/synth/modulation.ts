@@ -2,7 +2,12 @@
 // Wavetable's routes, Physical Strings' depths and the FX rack. Mirrors
 // src/synth/modulation.h in HexBoard Advanced. Source ids here are
 // Wavetable's; Physical Strings and the rack number theirs as they were added.
-export const fromPhysical=(id:number)=>[0,1,2,3,4,5,6,9,10,12,7,8][id]??-1;
+export const sourceNames = ['Velocity', 'Pressure', 'Release', 'X tilt', 'Y tilt', 'Env 1', 'LFO 1', 'Env 2', 'LFO 2', 'Joystick', 'Expression', '', 'Mod Spring', 'Key tracking'] as const;
+export const sourcePalette = ['#efb86b', '#5cdac6', '#b29aff', '#70b8ff', '#ef8eb8', '#f3cf6e', '#91aaff', '#ff9f73', '#62d6ec', '#f39cce', '#a7dc82', '', '#e9e2a6', '#f3aba1'];
+// Storage order differs between engines. Present both in LunaWave order.
+export const physicalIds=[0,1,2,3,4,5,6,9,10,12,7,8,13];
+export const fromPhysical=(id:number)=>physicalIds[id]??-1;
+export const physicalOrder=physicalIds.map((_,i)=>i).sort((a,b)=>fromPhysical(a)-fromPhysical(b));
 /** Which way a connection reads its source: as it comes (an LFO follows its own switch), both ways, or up only. */
 export const Range={Source:0,Bipolar:1,Unipolar:2} as const;
 export const rangeCount=3;

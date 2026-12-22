@@ -30,7 +30,7 @@ it('prices and previews a shaped route with a modifier',()=>{
 it('rejects corrupt curves, duplicate assignments and per-note sources on shared effects',()=>{
   const perNote=writeModifier(base,0,{route:rackStart,source:1,curve:0,depth:2000});
   expect(()=>physicalPresetFromUnknown({...initialPreset,matrix:perNote})).toThrow(/matrix/);
-  for(const [i,v] of [[96,9],[1,base[0]],[48,coarseStart+121],[50,32768],[49,15]]){
+  for(const [i,v] of [[96,9],[1,base[0]],[48,coarseStart+165],[50,32768],[49,15]]){
     const bad=[...words];bad[i]=v;
     expect(()=>physicalPresetFromUnknown({...initialPreset,matrix:bad})).toThrow(/matrix/);
   }
@@ -77,4 +77,23 @@ it('keeps the Contour base and every per-note source separate from resonance ban
     expect(p.modulation.settings.slice(293,326)).toEqual(Array(33).fill(0));
     expect(p.effects.values[4]).toEqual(initialPreset.effects.values[4]);
   }
+});
+
+it('appends Key tracking without shifting old cells and keeps curves and modifiers on recall',()=>{
+  const prior=structuredClone(initialPreset);
+  prior.modulation.settings.length=340;
+  const p=physicalPresetFromUnknown(prior);
+  expect(p.modulation.settings.slice(340,384)).toEqual(Array(44).fill(32768));
+  expect(cellOf(43,11)).toBe(667);
+  const key=cellOf(23,12);
+  expect(key).toBe(691);
+  const matrix=writeModifier(moveCell(base,cell,key),0,{route:key,source:13,curve:0,depth:32767});
+  const next=physicalPresetFromUnknown({...routePatch(p,23,12,16384,1),matrix});
+  expect(next.modulation.settings[386]).toBe(1<<14);
+  expect(prunePhysicalMatrix(next)).toBe(next.matrix);
+  expect(matrixModifiers(matrix)[0].source).toBe(13);
+  expect(routeCurve(matrix,key)).toBe(3);
+  expect(connectionScale(matrix,key,[...Array(12).fill(0),.25])).toBe(.25);
+  expect(prunePhysicalMatrix(routePatch(next,23,12,0))?.slice(0,96).some(Boolean)).toBe(false);
+  expect(()=>physicalPresetFromUnknown(routePatch(p,39,12,4000))).toThrow();
 });

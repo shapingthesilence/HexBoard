@@ -1,3 +1,4 @@
+import {ModulationSources} from "./ModulationSources.tsx";
 import {ratioChoices} from './WavetableIntervalControls.tsx';
 import {contourTarget} from "./modSpring.ts";
 import {contourWord,contourRoutes,customBodyWord,bodyStart} from "./schema.ts";
@@ -9,7 +10,10 @@ import {MatrixButton,type ConnectionControlsData} from "./ModulationMatrix.tsx";
 import {rackDragOffset,rackDrop,rackRouteCount} from './fxRouting.ts';
 import type {SoundPreset} from './presetLibrary.ts';
 import {AssetStorageSelector} from "./AssetStorageSelector.tsx";
-import {signedSemitones} from "./pitchUnits.ts";
+import {physicalIndex} from "./physicalMatrixData.ts";
+import {physicalOrder} from "./modulation.ts";
+import {keySource} from "./modSpring.ts";
+import {isTwelveEqual,pitchOffsetText} from "./pitchUnits.ts";
 import {ratioWord,partnerRatio,coarseTarget,coarseSpan,pitchCents,pitchTarget,pitchWords,routeInSettings,settingsRouteWord,springPatch,springSettings,springSigned,springSource,springWord} from './modSpring.ts';
 import {isPhysicalPreset,presetDraftKey} from './presetLibrary.ts';
 import {PresetLibrary} from './PresetLibrary.tsx';
@@ -40,17 +44,17 @@ import { StringAnimation } from "./StringAnimation.tsx";
 import {driveLocation,driveModel,driveShape,driveWords,locations,shapes} from "./stringDrive.ts";
 import { StringResponseView, driveGlyphs } from "./StringResponseView.tsx";
 import { SampleEditor } from "./SampleEditor.tsx";
-import { ModSourceEditor, modSourceHelp } from "./ModSourceEditor.tsx";
+import { ModSourceEditor } from "./ModSourceEditor.tsx";
 import { modulationSeconds, modulationRate, fxSharedRow, fxShared, type FxRack, type SampleExciter, bowKind, exciterValues, exciterKind, exciterNames, type ExciterKind, materialChoices, strikerChoices, initialPreset, physicalParameters, physicalSources, physicalPresetFromUnknown, type PhysicalPreset } from "./schema.ts";
 import "./PhysicalSynthEditor.css";
 import "./WavetableSynthEditor.css"; // The Matrix and its curves, which both editors share.
 import "./SynthIdentity.css";
-import {targetingEscape, sourceClickTool} from "./modulationTargeting.ts";
+import {targetingEscape} from "./modulationTargeting.ts";
 import {KnobRoutes,RouteMenu,SourceMenu,dropDepth,useSourceDrag,bypassStore,withBypassed,type BypassEdit} from "./modulationGestures.tsx";
-import {Knob,KnobValue,ModSourceButton,sourceColors,sourceShortNames,modulationCursor} from "./SynthControls.tsx";
+import {Knob,KnobValue,sourceColors,sourceShortNames,modulationCursor} from "./SynthControls.tsx";
 import {depthParser,depthPercent,readoutParser,eitherParser,signedCents} from "./valueEntry.ts";
 import {FxRackEditor} from "./FxRackEditor.tsx";
-import {SynthHeader, ModulationToolbar, ExpressionPanel, SoundHistory, SoundSyncButtons, boardState, engineNames, historyKey, routeCount, tiltDegrees} from "./SynthShell.tsx";
+import {SynthHeader, ModulationToolbar, ExpressionPanel, SoundHistory, SoundSyncButtons, boardState, engineNames, historyKey, tiltDegrees} from "./SynthShell.tsx";
 
 const previewParameterIds = Array.from({length:physicalTargetCount},(_,id)=>id);
 const draftKey = "hexboard.physical.draft.v1";
@@ -60,11 +64,8 @@ const strikerMaterials=strikerChoices.map(({name,hardness,resonance})=>({name,x:
 const stringMaterials=materialChoices.map(({name,stiffness,loss})=>({name,x:stiffness,y:loss}));
 // Pitch is bipolar. A full route moves from centre to one end of the dial.
 const pitchDepthText=(depth:number)=>signedCents(depth*pitchCents/65536);
-const coarseDepthText=(depth:number)=>signedSemitones(depth*100*coarseSpan/65536);
 const pairDepthText=(depth:number)=>signedCents(depth*2400/65536);
 const parsePairDepth=eitherParser(readoutParser(pairDepthText,-65536,65536),depthParser);
-const parseCoarseDepth=eitherParser(readoutParser(coarseDepthText,-65536,65536),depthParser);
-const pitchDepthFormat=(id:number)=>id===35?pairDepthText:id===coarseTarget?coarseDepthText:id===pitchTarget?pitchDepthText:undefined;
 const parsePitchDepth=eitherParser(readoutParser(pitchDepthText,-65536,65536),depthParser);
 
 function PartnerCents({value,change,disabled}:{value:number;change:(cents:number)=>void;disabled:boolean}){
@@ -83,7 +84,7 @@ function PartnerCents({value,change,disabled}:{value:number;change:(cents:number
 function readDraft(): PhysicalPreset | undefined {
   try { const raw = window.localStorage.getItem(draftKey); return raw ? physicalPresetFromUnknown(JSON.parse(raw)) : undefined; } catch { return undefined; }
 }
-const padSourceNames=["Vel","Press","Rel","X","Y","E1","L1","Stick","Exp","Spr","E2","L2"];
+const padSourceNames=["Vel","Press","Rel","X","Y","E1","L1","Stick","Exp","Spr","E2","L2","Key"];
 const stringCorners=["Nylon","Glass","Wood","Ceramic"];
 const wireMaterials=stringMaterials.filter(m=>!stringCorners.includes(m.name));
 const padPositions=["top-left","top-right","bottom-left","bottom-right","upper-center"];
@@ -107,6 +108,10 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   const progressRef=useRef<Progress|undefined>(undefined);
   const [device, setDevice] = useState<PhysicalState>(), [ready, setReady] = useState(false), [loading, setLoading] = useState(false);
   const [message, setMessage] = useState(""), [failed, setFailed] = useState(false);
+  const [semitones,setSemitones]=useState(true);
+  const coarseDepthText=(depth:number)=>pitchOffsetText(depth*100*coarseSpan/65536,semitones);
+  const parseCoarseDepth=eitherParser(readoutParser(coarseDepthText,-65536,65536),depthParser);
+  const pitchDepthFormat=(id:number)=>id===35?pairDepthText:id===coarseTarget?coarseDepthText:id===pitchTarget?pitchDepthText:undefined;
   const [source, setSource] = useState(1);
   const [fxPreview,setFxPreview]=useState<FxRack>();
   const [budgetTarget,setBudgetTarget]=useState<number>();
@@ -146,12 +151,18 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     setClient(client);progressRef.current=undefined;setProgress(undefined);
     alive.current = true; setReady(false); visual.setExpression(); visual.setController(); edits.current.clear(); flushing.current = false;
     if (!client) return () => { alive.current = false; };
+    setSemitones(true);
+    const readTuning=async()=>{
+      if(!advanced||disposed)return;
+      const grid=await client.readTuning();
+      if(!disposed)setSemitones(isTwelveEqual(grid));
+    };
     void client.read().then(state => {
       if (disposed) return;
       lastState = state.state; setDevice(state); if (!retainedDraft.current)resetPreset({...state.preset,name});
       setReady(true); setFailed(false);
       setMessage(retainedDraft.current ? "Draft retained. Preview draft to hear it, or load Pressure Sweep for the new pressure mapping." : "Connected. Play a key to see pressure move the pickup.");
-    }).catch(error => { if (!disposed) fail(error); }).finally(() => { statusPolling = false; });
+    }).then(readTuning).catch(error => { if (!disposed) fail(error); }).finally(() => { statusPolling = false; });
     const poll = setInterval(() => { if(disposed||statusPolling||document.hidden||progressRef.current||flushing.current)return;statusPolling=true;void client.read().then(state => {
       if (disposed) return;
       setDevice(state); setReady(true);
@@ -160,7 +171,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
         setMessage(state.state === "playing" ? "Synth running. Play the keys." : state.state === "loading" ? "Preparing the instrument…" : "Synth stopped. Choose Start synth to play.");
       }
       lastState = state.state;
-    }).catch(error => { if (!disposed) fail(error); }).finally(() => { statusPolling = false; }); }, 2000);
+    }).then(readTuning).catch(error => { if (!disposed) fail(error); }).finally(() => { statusPolling = false; }); }, 2000);
     const expression = setInterval(() => {
       if (polling || disposed || document.hidden || progressRef.current) return; polling = true;
       void client.expression().then(value => { if (!disposed) visual.setExpression(value); }).catch(error => { if (!disposed) fail(error); }).finally(() => { polling = false; });
@@ -429,11 +440,12 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   const performanceGated=(id:number)=>[26,28,29].includes(id)&&preset.parameters[id]===0&&!Array.from({length:physicalSources.length},(_,source)=>routeDepth(preset,id,source)).some(Boolean)&&!dspAllows(preset,parameterPatch(preset,id,65535));
   const driveUnavailable=performanceGated(26);
   /** Whether a source can reach a knob, and why not when it cannot. */
+  const keyTracking=client?.supportsKeyTracking!==false;
   const shapeEnabled=client?.supportsShapes!==false;
   const targetState=(id:number,src:number)=>{
     const sampleGate=performanceGated(id), unavailable = (id===contourTarget&&!shapeEnabled)||(id===coarseTarget&&client?.supportsCoarse===false)||sampleGate || ([30,35,36,37].includes(id)&&!interval) || (id===32&&(bowMode||!preset.sample.enabled));
-    // Level takes the envelope, LFO, joystick and expression only.
-    const modulatable = (id<35||extended) && (id===contourTarget?client?.supportsContourRoutes!==false:id<39||fxSourceIds.includes(src)) && !unavailable && ![8,21,27,31].includes(id) && (id!==7 || (src>=5&&src!==springSource));
+    // Level accepts generators, performance controls and tuned note pitch.
+    const modulatable = (src!==keySource||keyTracking) && (id<35||extended) && (id===contourTarget?client?.supportsContourRoutes!==false:id<39||fxSourceIds.includes(src)) && !unavailable && ![8,21,27,31].includes(id) && (id!==7 || (src>=5&&src!==springSource));
     const full=modulatable&&!dspRouteAllows(preset,id,src);
     return {sampleGate,unavailable,modulatable,full};
   };
@@ -459,7 +471,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
           setRoute(target,source,depth,true,range);routeBypass.set(target,source,0);
         }
       },
-      swaps:physicalSources.flatMap((label,id)=>id!==source&&targetState(target,id).modulatable&&!routeDepth(preset,target,id)&&!routeBypass.depth(target,id)?[{id,label}]:[]),
+      swaps:physicalOrder.flatMap(id=>id!==source&&targetState(target,id).modulatable&&!routeDepth(preset,target,id)&&!routeBypass.depth(target,id)?[{id,label:physicalSources[id]}]:[]),
       setSource:next=>{
         if(!active)routeBypass.move(target,source,next);
         else{
@@ -479,7 +491,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   const {drag,bind:dragBind,dragged}=useSourceDrag(dropRoute);
   const highlight=drag?.source??budgetSource;
   const pitchControl={id:pitchTarget,name:"Pitch",describe:(v:number)=>signedCents(pitchCents*springSigned(v)),behavior:"Higher pitch"};
-  const coarseControl={id:coarseTarget,name:"Coarse",describe:(v:number)=>signedSemitones((v-coarseSpan)*100),behavior:"Semitone offset"};
+  const coarseControl={id:coarseTarget,name:"Coarse",describe:(v:number)=>pitchOffsetText((v-coarseSpan)*100,semitones),behavior:"Semitone offset"};
   const detailControls=["Pair tune","Balance","Pair tone","Surface","Mix","Tune","Morph","Decay","Contour"].map((name,index)=>{
     const id=35+index;
     return {id,name,behavior:id===contourTarget?"Bends upper partials while holding the fundamental":id>=39?"Shared resonance":"Per string",describe:(word:number)=>{
@@ -562,12 +574,11 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     <ModulationToolbar tools={<MatrixButton open={matrixOpen} disabled={busy} onOpen={()=>{setRouteMenu(undefined);setSourceMenu(undefined);setMatrixOpen(true);}}/>} onFold={() => {
       setTool("value"); setLocked(false); setSourceEditor(undefined); setBudgetSource(undefined);
     }} history={<SoundHistory canUndo={canUndo} canRedo={canRedo} disabled={busy||sampleEditor} onUndo={()=>restoreHistory("undo")} onRedo={()=>restoreHistory("redo")}/>}
-      sources={physicalSources.map((label,i) => <ModSourceButton key={label} label={label} color={sourceColors[i]} pressed={tool === "modulate" && source === i} locked={locked && tool === "modulate" && source === i}
-        title={i<5?modSourceHelp(i):undefined} count={routeCount(Array.from({length:physicalTargetCount},(_,id)=>id).reduce((n,id)=>n+(playingDepth(preset,id,i)?1:0),0)+rackRouteCount(preset.effects,i))} editorOpen={sourceEditor===i}
-        events={{...dragBind(i),onPointerEnter:()=>{setBudgetTarget(undefined);setBudgetSource(i);},onPointerLeave:()=>setBudgetSource(undefined),onFocus:()=>{setBudgetSource(i);setBudgetFocus(undefined);},onBlur:()=>setBudgetSource(undefined)}}
-        onSelect={lock => { if(dragged())return; if(sourceClickTool(tool==="modulate"&&source===i,lock)==="value"){setTool("value");setLocked(false);setSourceEditor(undefined);setBlockedTip(undefined);return;} setSource(i); setLocked(lock||(locked&&tool==="modulate")); setTool("modulate"); setSourceEditor(v=>v===i?v:undefined); }}
-        onEditor={(i>=3&&i<7)||i===springSource||i>=10?() => { setSourceEditor(v=>v===i?undefined:i); }:undefined}/>)}
-      hint={tool === "modulate" ? `${physicalSources[source]}${locked?" locked":""} → drag knobs${source >= 3 && source<5 ? " · neutral uses the base value; negative depth reverses":""} · ${locked?"click it again or Esc to finish":"Shift-click to lock"}` : `Drag knobs · drag a source onto a knob · ⌥/Alt-drag adds ${sourceShortNames[source]} · drag a route ring or chip for depth`}
+      sources={<ModulationSources localId={physicalIndex} keyTracking={keyTracking}
+        selected={tool==="modulate"?source:undefined} locked={locked} editor={sourceEditor}
+        dragged={dragged} edit={setSourceEditor} count={i=>Array.from({length:physicalTargetCount},(_,id)=>id).reduce((n,id)=>n+(playingDepth(preset,id,i)?1:0),0)+rackRouteCount(preset.effects,i)}
+        events={i=>({...dragBind(i),onPointerEnter:()=>{setBudgetTarget(undefined);setBudgetSource(i);},onPointerLeave:()=>setBudgetSource(undefined),onFocus:()=>{setBudgetSource(i);setBudgetFocus(undefined);},onBlur:()=>setBudgetSource(undefined)})}
+        select={(id,lock)=>{setLocked(lock);if(id===undefined){setTool("value");setBlockedTip(undefined);return;}setSource(id);setTool("modulate");}}/>}      hint={tool === "modulate" ? `${physicalSources[source]}${locked?" locked":""} → drag knobs${source >= 3 && source<5 ? " · neutral uses the base value; negative depth reverses":""} · ${locked?"click it again or Esc to finish":"Shift-click to lock"}` : `Drag knobs · drag a source onto a knob · ⌥/Alt-drag adds ${sourceShortNames[source]} · drag a route ring or chip for depth`}
       budget={<ModulationBudget flash={budgetAlerts} mono={!!((preset.mono?.flags??0)&3)} label="DSP budget" capacity={dspLimitUs} used={budget.us} connections={budget.connections} projected={budgetProjection?.us} contribution={budgetSource!==undefined?dspSourceContribution(preset,budgetSource):undefined}/>}>
     {sourceEditor!==undefined && (sourceEditor<7||sourceEditor===springSource||secondEditor) && <ModSourceEditor
       source={secondEditor?sourceEditor-5:sourceEditor} title={sourceEditor===5||sourceEditor===10?`Envelope ${secondEditor?2:1}`:sourceEditor===6||sourceEditor===11?`LFO ${secondEditor?2:1}`:undefined}
@@ -579,10 +590,10 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
 
     {drag&&<div className="mod-drag-ghost" data-blocked={drag.target!==undefined&&(()=>{if(drag.target>=rackDragOffset)return false;const t=targetState(drag.target,drag.source);return !t.modulatable||t.full;})()||undefined} style={{left:drag.x+14,top:drag.y+14,borderColor:sourceColors[drag.source]}}><span className="source-dot" style={{background:sourceColors[drag.source]}}/>{sourceShortNames[drag.source]}</div>}
     {sourceMenu&&<SourceMenu title={parameterFor(sourceMenu.target).name} x={sourceMenu.x} y={sourceMenu.y} onClose={()=>setSourceMenu(undefined)}
-      choices={physicalSources.flatMap((label,i)=>{const t=targetState(sourceMenu.target,i),depth=routeDepth(preset,sourceMenu.target,i);return t.modulatable||depth?[{id:i,label:String(label),color:sourceColors[i],depth,blocked:!depth&&t.full?("DSP budget full"):undefined}]:[];})}
+      choices={physicalOrder.flatMap(i=>{const label=physicalSources[i],t=targetState(sourceMenu.target,i),depth=routeDepth(preset,sourceMenu.target,i);return t.modulatable||depth?[{id:i,label:String(label),color:sourceColors[i],depth,blocked:!depth&&t.full?("DSP budget full"):undefined}]:[];})}
       onClearAll={()=>{const target=sourceMenu.target;let base=preset;physicalSources.forEach((_,i)=>{if(routeDepth(base,target,i))base=setRoute(target,i,0,true,0,base);if(routeBypass.depth(target,i))routeBypass.set(target,i,0);});}}
       onPick={i=>{const {target,x,y}=sourceMenu;setSourceMenu(undefined);if(!routeDepth(preset,target,i))setRoute(target,i,dropDepth);setSource(i);setRouteMenu({target,source:i,x,y});}}/>}
-    {matrixOpen&&<PhysicalMatrix preset={preset} disabled={busy} bypass={bypassEdit} voice={voiceConnection}
+    {matrixOpen&&<PhysicalMatrix keyTracking={keyTracking} preset={preset} disabled={busy} bypass={bypassEdit} voice={voiceConnection}
       onMatrix={changeMatrix}
       setRack={effects=>{if(!admit({...preset,effects}))return false;setRackControls(effects);return true;}}
       onClose={()=>setMatrixOpen(false)}/>}
@@ -623,7 +634,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
       {characterPad("String material",6,1,"Stiffness","Loss",stringCorners,stringMaterials,false)}
     </fieldset>
     <fieldset className="tuning-panel" disabled={busy}>
-      <legend>Tuning · 1 st = 100¢</legend>
+      <legend>Tuning</legend>
       <div className="tuning-row">
         {control(coarseTarget)}{control(pitchTarget)}
         <div className="dispersion-bank">
@@ -752,7 +763,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     <ExpressionPanel className="expression-panel" disabled={busy}>
       <PreviewExpression>{live => <>{client&&ready&&<p className="panel-note">Tilt X ± {((live?.tiltX??0)*45).toFixed(1)}° · Y {((live?.tiltY??0)*45).toFixed(1)}° · {live?.motionValid?"Live":live?.motionDetected?"Waiting for valid gravity":"Connect for tilt"} {client&&ready&&<button disabled={busy||!live?.motionValid} onClick={()=>void operation(async()=>{await client.zeroMotion();return client.read();})}>Set tilt neutral</button>}</p>}
       <p className="panel-note">{client && ready ? live?.key === null || live?.key === undefined ? "Play a key to see its pressure." : `Key ${live.key} · ${live.held ? "held" : "released"}` : "Connect to see live key expression."}</p></>}</PreviewExpression>
-      {physicalSources.map((label, i) => <div className="source-meter" key={label} style={{"--meter-color":sourceColors[i]} as CSSProperties}><span>{sourceShortNames[i]}</span><PreviewSource id={i}>{value => <><meter aria-label={`${label}${i===5||i===6||i>=10?" preview":""} meter`} min={i<3||i===5||(i===6&&preset.modulation.settings[14])||i===8||i===10||(i===11&&preset.modulation.settings[pitchWords.secondMod+14])?0:-1} max={1} value={value} /><output aria-live="off">{i<3||i>=5?`${Math.round(value*100)}%`:tiltDegrees(value)}</output></>}</PreviewSource></div>)}
+      {physicalOrder.map(i => !keyTracking&&i===keySource?null:<div className="source-meter" key={i} style={{"--meter-color":sourceColors[i]} as CSSProperties}><span>{sourceShortNames[i]}</span><PreviewSource id={i}>{value => <><meter aria-label={`${physicalSources[i]}${i===5||i===6||i===10||i===11?" preview":""} meter`} min={i===keySource||i<3||i===5||(i===6&&preset.modulation.settings[14])||i===8||i===10||(i===11&&preset.modulation.settings[pitchWords.secondMod+14])?0:-1} max={1} value={value} /><output aria-live="off">{i<3||i>=5?`${Math.round(value*100)}%`:tiltDegrees(value)}</output></>}</PreviewSource></div>)}
           <p className="panel-note preview-caution">LFO and envelope meters, and the controls they move, are previews. They won’t line up exactly with the sound.</p>
     </ExpressionPanel>
     </div>

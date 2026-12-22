@@ -3,7 +3,7 @@ import {exciterValues,fxBypassed,fxRouteCount,fxSourceCount,fxSourceIds,type FxR
 import {pitchWords,coarseTarget,pitchTarget} from './modSpring.ts';
 import {monoEnabled} from './mono.ts';
 import {idleControl,physicalSourceCount,physicalTargetCount,playingDepth,routeDepth,routePatch} from './physicalRoutes.ts';
-import {rackStart,coarseStart} from './physicalMatrixData.ts';
+import {voiceTarget,rackStart,coarseStart} from './physicalMatrixData.ts';
 import {attackEncoding,AttackEncoding} from './wavetableAttack.ts';
 import {P,Warp,openResonance,option,rackConnection,routeActive,sourceCount,unusedModifier,type WavetablePatch} from './wavetableSchema.ts';
 // What a sound costs to play: microseconds of an audio block's 2,902 µs, at the
@@ -61,7 +61,7 @@ export function wavetableSourceCost(p:WavetablePatch&{effects?:FxRack},source:nu
 export function physicalCost(p:PhysicalPreset){
   const mono=monoEnabled(p),price=(poly:number,one:number)=>mono?one:poly,v=p.parameters,bow=v[21]>32767;
   const moves=Array.from({length:physicalTargetCount},(_,id)=>Array.from({length:physicalSourceCount},(_,s)=>playingDepth(p,id,s)).filter(Boolean).length);
-  const plays=(cell:number)=>cell>=coarseStart?!idleControl(p,34+Math.floor((cell-coarseStart)/12)):cell>=rackStart||!idleControl(p,Math.floor(cell/12));
+  const plays=(cell:number)=>(cell>=rackStart&&cell<coarseStart)||!idleControl(p,voiceTarget(cell));
   const on=(id:number)=>v[id]>0||moves[id]>0;
   let us=price(1250,650)+(p.effects.values[4][0]?145:0);  // The shared Body.
   if(bow)us+=v[21]>=exciterValues.reed&&v[21]<=exciterValues.ebow?price(600,150):price(350,100);

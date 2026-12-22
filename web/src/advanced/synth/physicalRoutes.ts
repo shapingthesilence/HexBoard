@@ -1,10 +1,11 @@
-import {contourTarget,contourWord,pitchTarget,pitchWords,routeInSettings,settingsRange,settingsRangePatch,settingsRangeWords,settingsRouteWord,springSigned,springWord} from './modSpring.ts';
+import {physicalIds} from "./modulation.ts";
+import {keyRanges,keyRangeWords,contourTarget,contourWord,pitchTarget,pitchWords,routeInSettings,settingsRange,settingsRangePatch,settingsRangeWords,settingsRouteWord,springSigned,springWord} from './modSpring.ts';
 import type {PhysicalSynthClient,PhysicalState} from './client.ts';
 import type {PhysicalPreset} from './schema.ts';
 import {depthWord,wordDepth,wordRange} from './modulation.ts';
 import {cellOf,moveCell} from './physicalMatrixData.ts';
 /** Physical Strings sources (Mod Spring is the tenth) and targets (Pitch follows the 33 parameters). */
-export const physicalSourceCount=12,physicalTargetCount=contourTarget+1;
+export const physicalSourceCount=physicalIds.length,physicalTargetCount=contourTarget+1;
 export interface Routing {routes:number[];tiltRoutes:number[];modulation:{routes:number[];settings?:number[]};controllerRoutes?:number[] }
 /** Pitch's routes and every Mod Spring route are kept in the settings block. */
 /** A connection's depth word, wherever the sound keeps it: its depth and its range (modulation.ts). */
@@ -68,6 +69,7 @@ export function exciterEdits(was:PhysicalPreset,next:PhysicalPreset){
     if(word!==routeWord(was,id,s))edits.push([`r${id}:${s}`,board=>sendRoute(board,id,s,word)]);
   }};
   for(let i=0;i<settingsRangeWords;++i)setting(pitchWords.ranges+i);
+  for(let i=0;i<keyRangeWords;++i)setting(keyRanges+i);
   connections(shown);
   const matrix=next.matrix;if(matrix&&matrix!==was.matrix)edits.push(['matrix',board=>board.setMatrix(matrix)]);
   edits.push(['p21',board=>board.parameter(21,next.parameters[21])]);

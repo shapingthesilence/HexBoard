@@ -516,8 +516,10 @@ it('offers one freely routable SkyBow Pitch knob and recalls both modulation ban
   finally{vi.unstubAllGlobals();}
  };
  const html=display(initialPreset);
+ const labels=Array.from(html.matchAll(/class="source-dot"[^>]*><\/span>([^<]+)/g),m=>m[1]);
+ expect(labels.slice(0,13)).toEqual(['Velocity','Pressure','Release','X tilt','Y tilt','Env 1','LFO 1','Env 2','LFO 2','Joystick','Expression','Mod Spring','Key tracking']);
  expect(html.match(/data-mod-target="33"/g)).toHaveLength(1);
- expect(html).toMatch(/<legend>Tuning · 1 st = 100¢<\/legend>.*data-mod-target="33"[^>]+data-modulatable="true"[^>]*><strong>Pitch<\/strong>/);
+ expect(html).toMatch(/<legend>Tuning<\/legend>.*data-mod-target="33"[^>]+data-modulatable="true"[^>]*><strong>Pitch<\/strong>/);
  expect(html).not.toMatch(/Global pitch bend|(?:LFO|Env) [12] to Pitch/);
  for(const source of [5,6,10,11]){
    const name=physicalSources[source];

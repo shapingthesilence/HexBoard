@@ -1,3 +1,4 @@
+import {ModulationSources} from "./ModulationSources.tsx";
 import {fxBypassed,fxBypassCell} from './schema.ts';
 import {fromPhysical,keptRange} from './modulation.ts';
 import {fxRouteDepth,fxRoutePatch,fxRouteRange,rackDragOffset,rackDrop,rackRouteCount} from './fxRouting.ts';
@@ -43,11 +44,11 @@ import {PreviewNote, PreviewContext, PreviewSource, PreviewValues} from './Synth
 import {PerformanceRow} from './PerformanceRow.tsx';
 import {ControllerControls} from './ControllerControls.tsx';
 import {ModulationBudget,useBudgetNoticeExpiry} from './ModulationBudget.tsx';
-import {ModSourceEditor, modSourceHelp, timeValue} from './ModSourceEditor.tsx';
+import {ModSourceEditor, timeValue} from './ModSourceEditor.tsx';
 import type {SynthProgress as Progress} from './progress.ts';
-import {Knob, KnobValue, ModSourceButton, modulationCursor} from './SynthControls.tsx';
+import {Knob, KnobValue,  modulationCursor} from './SynthControls.tsx';
 import {depthParser, depthPercent, eitherParser, readoutParser, signedCents} from './valueEntry.ts';
-import {targetingEscape, sourceClickTool} from './modulationTargeting.ts';
+import {targetingEscape} from './modulationTargeting.ts';
 import {KnobRoutes, RouteMenu, SourceMenu, dropDepth, useSourceDrag, bypassStore, withBypassed, type BypassEdit} from './modulationGestures.tsx';
 import {type FxRack,fxSharedRow,fxShared,modulationRate, modulationSeconds} from './schema.ts';
 import {
@@ -62,7 +63,7 @@ import {EffectPower} from './FxRackEditor.tsx';
 import './PhysicalSynthEditor.css';
 import './SynthIdentity.css';
 import './WavetableSynthEditor.css';
-import {SynthHeader, ModulationToolbar, ExpressionPanel, SoundHistory, SoundSyncButtons, boardState, engineNames, historyKey, routeCount, tiltDegrees} from './SynthShell.tsx';
+import {SynthHeader, ModulationToolbar, ExpressionPanel, SoundHistory, SoundSyncButtons, boardState, engineNames, historyKey, tiltDegrees} from './SynthShell.tsx';
 
 // Browser storage can be unavailable (private windows, tests); nothing here depends on it.
 const stored = (key: string) => { try { return localStorage.getItem(key); } catch { return null; } };
@@ -626,11 +627,11 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
     <ModulationToolbar onFold={() => {
       setTool("value"); setLocked(false); setSourceEditor(undefined); setBudgetSource(undefined);
     }} history={<SoundHistory canUndo={canUndo} canRedo={canRedo} disabled={busy} onUndo={() => restore('undo')} onRedo={() => restore('redo')}/>}
-      sources={wavetableSources.map((label, i) => !label ? null : <ModSourceButton key={label} label={label} color={wavetableSourceColors[i]} pressed={tool === 'modulate' && source === i} locked={locked && tool === 'modulate' && source === i}
-        title={i < S.Env1 ? modSourceHelp(i) : label} editorOpen={sourceEditor === i} count={routeCount(preset.routes.filter(r => r.source === i && r.depth).length+rackRouteCount(preset.effects,toRackSource(i)))} events={{...dragBind(i), onPointerEnter: () => setBudgetSource(i), onPointerLeave: () => setBudgetSource(undefined), onFocus: () => setBudgetSource(i), onBlur: () => setBudgetSource(undefined)}}
-        onSelect={lock => { if (dragged()) return; if (sourceClickTool(tool === 'modulate' && source === i, lock) === 'value') { setTool('value'); setLocked(false); setSourceEditor(undefined); return; } setSource(i); setLocked(lock || (locked && tool === 'modulate')); setTool('modulate'); setSourceEditor(v => v === i ? v : undefined); }}
-        onEditor={(i >= S.Env1 && i <= S.Lfo2) || i === S.TiltX || i === S.TiltY || i === S.Spring ? () => { setSourceEditor(v => v === i ? undefined : i); } : undefined}/>)}
-      tools={<MatrixButton open={matrixOpen} disabled={busy} onOpen={()=>setMatrixOpen(true)}/>}
+      sources={<ModulationSources
+        selected={tool==="modulate"?source:undefined} locked={locked} editor={sourceEditor}
+        dragged={dragged} edit={setSourceEditor} count={i=>preset.routes.filter(r => r.source === i && r.depth).length+rackRouteCount(preset.effects,toRackSource(i))}
+        events={i=>({...dragBind(i), onPointerEnter: () => setBudgetSource(i), onPointerLeave: () => setBudgetSource(undefined), onFocus: () => setBudgetSource(i), onBlur: () => setBudgetSource(undefined)})}
+        select={(id,lock)=>{setLocked(lock);if(id===undefined){setTool("value");return;}setSource(id);setTool("modulate");}}/>}      tools={<MatrixButton open={matrixOpen} disabled={busy} onOpen={()=>setMatrixOpen(true)}/>}
       hint={hint}
       budget={<><ModulationBudget label="DSP budget" capacity={dspLimitUs} used={cost.us} connections={routesUsed(preset)} projected={hoverCost}
         contribution={budgetSource !== undefined ? wavetableSourceCost(preset, budgetSource) : undefined} blocked={!cost.fits ? 'Over budget · may drop audio' : undefined} flash={budgetAlerts}/>

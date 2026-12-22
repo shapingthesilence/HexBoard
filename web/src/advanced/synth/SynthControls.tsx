@@ -10,7 +10,8 @@ const dialTicks = Array.from({length: 13}, (_, i) => {
   const end = knobRingPoint(i / 12, i % 3 === 0 ? 33 : 30);
   return `M${start.x} ${start.y}L${end.x} ${end.y}`;
 }).join(" ");
-export const sourceColors = ["#efb86b", "#5cdac6", "#b29aff", "#70b8ff", "#ef8eb8", "#f3cf6e", "#91aaff", "#f39cce", "#a7dc82", "#e9e2a6", "#e7a34b", "#ab92ff"];
+import {physicalIds,sourcePalette} from "./modulation.ts";
+export const sourceColors=physicalIds.map(id=>sourcePalette[id]);
 export const sourceShortNames: readonly string[] = physicalSources.map(name => name === "Mod Spring" ? "Spring" : name);
 /** Selects a modulation source. Shift-click locks it; dragging it onto a knob adds a route;
  * sources with settings get a separate caret that opens their editor. */
