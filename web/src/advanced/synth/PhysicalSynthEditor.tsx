@@ -61,9 +61,24 @@ const stringMaterials=materialChoices.map(({name,stiffness,loss})=>({name,x:stif
 // Pitch is bipolar. A full route moves from centre to one end of the dial.
 const pitchDepthText=(depth:number)=>signedCents(depth*pitchCents/65536);
 const coarseDepthText=(depth:number)=>signedSemitones(depth*100*coarseSpan/65536);
+const pairDepthText=(depth:number)=>signedCents(depth*2400/65536);
+const parsePairDepth=eitherParser(readoutParser(pairDepthText,-65536,65536),depthParser);
 const parseCoarseDepth=eitherParser(readoutParser(coarseDepthText,-65536,65536),depthParser);
-const pitchDepthFormat=(id:number)=>id===coarseTarget||id===35?coarseDepthText:id===pitchTarget?pitchDepthText:undefined;
+const pitchDepthFormat=(id:number)=>id===35?pairDepthText:id===coarseTarget?coarseDepthText:id===pitchTarget?pitchDepthText:undefined;
 const parsePitchDepth=eitherParser(readoutParser(pitchDepthText,-65536,65536),depthParser);
+
+function PartnerCents({value,change,disabled}:{value:number;change:(cents:number)=>void;disabled:boolean}){
+  const [draft,setDraft]=useState<string>();
+  return <label className="partner-cents" title="Pair tune adds this many cents to the selected interval in every tuning.">
+    Offset (¢)
+    <input type="number" min={-2400} max={2400} step={1} aria-label="Partner offset in cents" disabled={disabled}
+      value={draft??value} onChange={e=>{
+        const {value,valueAsNumber,validity}=e.currentTarget;
+        setDraft(value);
+        if(value!==""&&validity.valid)change(valueAsNumber);
+      }} onBlur={()=>setDraft(undefined)} onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur();}}/>
+  </label>;
+}
 
 function readDraft(): PhysicalPreset | undefined {
   try { const raw = window.localStorage.getItem(draftKey); return raw ? physicalPresetFromUnknown(JSON.parse(raw)) : undefined; } catch { return undefined; }
@@ -315,9 +330,10 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   const numerator=(interval>>4&15)+1, denominator=(interval&15)+1;
   const fraction=numerator+"/"+denominator;
   const setRatio=(n:number,d:number)=>setModSetting(pitchWords.partner,ratioWord(n,d));
+  const setPartnerCents=(cents:number)=>setModSetting(pitchWords.partnerTune,2400+cents);
   const modeSelect=(id:number,label:string,options:string[])=><label>{label}
-    <select value={modes[id]>=256?5:modes[id]} disabled={busy||client?.supportsStringModes===false}
-      onChange={e=>Number(e.target.value)===5?setRatio(3,2):setModSetting(id,Number(e.target.value))}>
+    <select value={modes[id]} disabled={busy||client?.supportsStringModes===false}
+      onChange={e=>setModSetting(id,Number(e.target.value))}>
       {options.map((name,i)=><option key={i} value={i}>{name}</option>)}
     </select>
   </label>;
@@ -469,7 +485,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     return {id,name,behavior:id===contourTarget?"Bends upper partials while holding the fundamental":id>=39?"Shared resonance":"Per string",describe:(word:number)=>{
       const value=detailValue(id,word);
       switch(id){
-        case 35:return signedSemitones(value-2400);
+        case 35:return signedCents(value-2400);
         case 36:return value===50?"Equal":value<50?"Main "+(100-2*value)+"%":"Pair "+(2*value-100)+"%";
         case 37:return value+"%";
         case 38:return value>100?"Felt "+(value-100)+"%":value?"Buzz "+value+"%":"Clean";
@@ -506,7 +522,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
       </div>
       <KnobValue label={modulating?`${physicalSources[source]} to ${p.name}`:p.name} title={`${"strike" in p ? "Next strike" : "Live"}: ${p.describe(Math.round(effective*(coarse?2*coarseSpan:65535)))}`}
         text={modulating ? (format??depthPercent)(value) : [4,5,14,18,19].includes(id)?p.describe(value).split(" ")[0]:p.describe(value)}
-        parse={modulating ? (coarse||id===35?parseCoarseDepth:id===pitchTarget?parsePitchDepth:depthParser) : readoutParser(p.describe,0,coarse?2*coarseSpan:65535)} disabled={busy||unavailable||blocked||routeFull}
+        parse={modulating ? (id===35?parsePairDepth:coarse?parseCoarseDepth:id===pitchTarget?parsePitchDepth:depthParser) : readoutParser(p.describe,0,coarse?2*coarseSpan:65535)} disabled={busy||unavailable||blocked||routeFull}
         onCommit={v => { if (!modulating) { setParameter(id, v); return; } setRoute(id, source, v); if (!locked) setTool("value"); }}/></>}</PreviewValues>
       <KnobRoutes format={format} routes={[...routes.map(r=>({i:r.i,curve:preset.matrix?routeCurve(preset.matrix,cellOf(id,r.i)):0,short:shortNames[r.i],label:r.label,color:sourceColors[r.i],depth:r.depth,range:r.range})),...physicalSources.flatMap((label,i)=>!routeDepth(preset,id,i)&&routeBypass.depth(id,i)?[{i,short:shortNames[i],label:String(label),color:sourceColors[i],depth:routeBypass.depth(id,i),range:routeBypass.range(id,i),bypassed:true}]:[])]} target={p.name} prefer={source} disabled={busy} onDepth={(i,d)=>{if(routeBypass.depth(id,i))routeBypass.set(id,i,d);else setRoute(id,i,d);}} onMenu={menu}/>
 
@@ -607,7 +623,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
       {characterPad("String material",6,1,"Stiffness","Loss",stringCorners,stringMaterials,false)}
     </fieldset>
     <fieldset className="tuning-panel" disabled={busy}>
-      <legend>Tuning</legend>
+      <legend>Tuning · 1 st = 100¢</legend>
       <div className="tuning-row">
         {control(coarseTarget)}{control(pitchTarget)}
         <div className="dispersion-bank">
@@ -637,7 +653,17 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
       <fieldset className="spatial-panel" disabled={busy}><legend>String workspace</legend>
       <div className="string-group string-partner" role="group" aria-label="Partner string">
         <div className="string-modes">
-          {modeSelect(pitchWords.partner,"Partner",["Off","Detune +7¢","Fifth","Octave",...(details?["Custom"]:[]),...(extended?["Ratio"]:[])])}
+          <label title="Ratios and cents stay fixed when you change keyboard tuning.">Partner
+            <select value={interval>=256?"ratio":interval} disabled={busy||client?.supportsStringModes===false}
+              onChange={e=>e.target.value==="ratio"?setRatio(3,2):setModSetting(pitchWords.partner,Number(e.target.value))}>
+              <option value={0}>Off</option>
+              {(!details||interval===1)&&<option value={1}>Detune +7¢</option>}
+              {details&&<option value={4}>Custom detune</option>}
+              <option value={2}>Fifth</option>
+              <option value={3}>Octave</option>
+              {extended&&<option value="ratio">Ratio</option>}
+            </select>
+          </label>
           {interval>=256&&<>
             <label>Ratio<select value={fraction} onChange={e=>{const [n,d]=e.target.value.split("/").map(Number);setRatio(n,d);}}>
               {!ratioChoices.some(([v])=>v===fraction)&&<option>{fraction}</option>}
@@ -648,6 +674,12 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
               {Array.from({length:16},(_,j)=><option key={j}>{j+1}</option>)}
             </select>)}</div>
           </>}
+          {details&&(interval===4||(extended&&interval!==0))&&
+            <PartnerCents key={interval} value={modes[pitchWords.partnerTune]-2400} change={setPartnerCents} disabled={busy}/>}
+          {interval===4&&<div className="pair-shortcuts">
+            {[-7,0,7].map(cents=><button key={cents} type="button" disabled={busy}
+              onClick={()=>setPartnerCents(cents)}>{cents?signedCents(cents):"Unison"}</button>)}
+          </div>}
         </div>
         <div className="knob-bank">
           {control(30)}{details&&(extended||interval===4)&&control(35)}{details&&control(36)}{details&&control(37)}

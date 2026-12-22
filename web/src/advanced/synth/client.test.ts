@@ -1,4 +1,4 @@
-import {pitchTarget} from "./modSpring.ts";
+import {pitchTarget,pitchWords,ratioWord} from "./modSpring.ts";
 import {routePatch,routeDepth} from "./physicalRoutes.ts";
 import {DevicePresetLibrary,deviceFolderProblem,deviceEngineBase} from './DevicePresetLibrary.tsx';
 import {SynthRequestCancelledError,synthErrorMessage} from "./requestError.ts";
@@ -385,6 +385,23 @@ it('applies loop geometry while stopped and resumes after configuration',async()
  try{await c.setSample({enabled:true,gain:32768,direct:65535,name:'Loop',frames:Array(1600).fill(10000),loop:{mode:1,start:100,end:1400,crossfade:160}});const commands=t.sent.map(decodePresetSyncFrame).map(f=>f.payload);const loop=commands.findIndex(p=>p[1]===27);expect(commands[loop]).toEqual([17,27,1,...encodeU21(100),...encodeU21(1400),...encodeU21(160)]);expect(commands.slice(0,loop).some(p=>p[1]===2)).toBe(true);expect(commands.slice(loop+1).some(p=>p[1]===1)).toBe(true);expect(t.state).toBe(1);}finally{c.close();}
 });
 
+it('shows the stored Partner cents separately from its fixed interval',()=>{
+ for(const interval of [4,ratioWord(3,2),1]){
+  const patch=structuredClone(initialPreset);
+  patch.modulation.settings[pitchWords.partner]=interval;
+  patch.modulation.settings[pitchWords.partnerTune]=2387;
+  vi.stubGlobal('window',{localStorage:{getItem:(key:string)=>key.endsWith('draft.v1')?JSON.stringify(patch):'[]'}});
+  try{
+   const html=renderToStaticMarkup(createElement(PhysicalSynthEditor));
+   expect(html).toMatch(/aria-label="Partner offset in cents"[^>]*value="-13"/);
+   expect(html).toContain('-13¢');
+   expect(html.includes('pair-shortcuts')).toBe(interval===4);
+   expect(html.includes('Detune +7¢')).toBe(interval===1);
+   expect(html.includes('aria-label="Numerator"')).toBe(interval>=256);
+  }finally{vi.unstubAllGlobals();}
+ }
+});
+
 it('keeps Drive and Touch explicit choices with the full sample rack',()=>{
  for(const fullRack of [false,true]){
   const patch={...initialPreset,sample:{...initialPreset.sample,enabled:true,frames:[0,12000,-12000,0]},effects:{...defaultFx(),order:fullRack?[1,2,3]:[1,2]}};
@@ -500,7 +517,7 @@ it('offers one freely routable SkyBow Pitch knob and recalls both modulation ban
  };
  const html=display(initialPreset);
  expect(html.match(/data-mod-target="33"/g)).toHaveLength(1);
- expect(html).toMatch(/<legend>Tuning<\/legend>.*data-mod-target="33"[^>]+data-modulatable="true"[^>]*><strong>Pitch<\/strong>/);
+ expect(html).toMatch(/<legend>Tuning · 1 st = 100¢<\/legend>.*data-mod-target="33"[^>]+data-modulatable="true"[^>]*><strong>Pitch<\/strong>/);
  expect(html).not.toMatch(/Global pitch bend|(?:LFO|Env) [12] to Pitch/);
  for(const source of [5,6,10,11]){
    const name=physicalSources[source];
