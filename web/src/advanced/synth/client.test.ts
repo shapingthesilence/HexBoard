@@ -513,3 +513,20 @@ it("keeps Coarse routes when opening pre-resonance SkyBow sounds and bounds the 
     expect(()=>validateModulation({...m,settings})).toThrow();
   }
 });
+
+it('loads SkyBow detail depths and ranges with bounded USB writes and clears stale rows',async()=>{
+ const t=new Transport(),client=new PhysicalSynthClient(t);
+ const m=defaultModulation();
+ m.settings[174]=289;
+ m.settings[181]=34000;
+ m.settings[289]=46000;
+ m.settings[291]=64;
+ try{
+   await client.setModulation(m);
+   expect(t.modulation).toEqual(m);
+   expect(t.sent.every(bytes=>bytes.length<=768)).toBe(true);
+   expect(t.sent.map(decodePresetSyncFrame).filter(f=>f.payload[1]===18)).toHaveLength(3);
+   await client.setModulation(defaultModulation());
+   expect(t.modulation).toEqual(defaultModulation());
+ }finally{client.close();}
+});

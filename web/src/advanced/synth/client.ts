@@ -356,7 +356,18 @@ export class PhysicalSynthClient {
   async modSetting(id:number,value:number){this.modulation=await this.request<ModulationSources>(18,[...encodeU14(id),...encodeU21(value)]);return this.request(0);}
   async modRoute(id:number,source:number,depth:number){this.modulation=await this.request<ModulationSources>(19,[id,source,...encodeU21(depth+65536)]);return this.request(0);}
   async setModulation(value:ModulationSources){const m=validateModulation(value);const settings=await this.supportedSettings(m);
-    this.modulation=await this.request<ModulationSources>(17,[...settings.flatMap(encodeU21),...m.routes.flatMap(v=>encodeU21(v+65536))]);return this.request(0);}
+    // A single 1085-byte write can lose packets on USB MIDI. The 180-word
+    // transaction resets all appended rows. Send only differences from its
+    // acknowledged state, one at a time, including packed range words.
+    const count=Math.min(settings.length,detailSettingCount);
+    this.modulation=await this.request<ModulationSources>(17,[...settings.slice(0,count).flatMap(encodeU21),...m.routes.flatMap(v=>encodeU21(v+65536))]);
+    for(let id=count;id<settings.length;id++){
+      if(this.modulation.settings[id]===settings[id])continue;
+      this.modulation=await this.request<ModulationSources>(18,[...encodeU14(id),...encodeU21(settings[id])]);
+      if(this.modulation.settings[id]!==settings[id])throw Error("SkyBow modulation readback mismatch.");
+    }
+    return this.request(0);
+  }
   status(){return this.request(0);}
   samplerLoading(includeSource=false){return this.request<SamplerLoadingState>(63,includeSource?[1]:[]);}
   private samplerSessionSupported?: boolean;
@@ -649,7 +660,7 @@ export class PhysicalSynthClient {
     if(withSample){await this.request<SampleMeta>(24,[0,...encodeU21(p.sample.gain),...encodeU21(p.sample.direct)]);this.sample={...this.sample,enabled:false};}
     const neutralFx={...p.effects,order:[],routes:Array(fxRouteCount).fill(0),values:p.effects.values.map((row,i)=>i===4?row.map((v,j)=>j===0?0:v):row)};
     await retry(()=>this.effects(neutralFx));
-    await retry(()=>this.setModulation({...p.modulation,routes:Array(66).fill(0)}));
+    await retry(()=>this.setModulation({...p.modulation,settings:p.modulation.settings.slice(0,detailSettingCount),routes:Array(66).fill(0)}));
     await retry(()=>this.request<MotionState>(13,Array(66).fill(65536).flatMap(encodeU21)));
     await retry(()=>this.request(7,[...p.parameters.flatMap(encodeU21),...Array(99).fill(65536).flatMap(encodeU21),p.velocityEngine]));
     await this.request(7, [...p.parameters.flatMap(encodeU21), ...p.routes.flatMap(v => encodeU21(v + 65536)), p.velocityEngine]);
