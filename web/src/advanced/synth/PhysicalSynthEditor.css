@@ -603,12 +603,6 @@
 .strings-editor .string-modes {display:flex;align-items:center;flex-wrap:wrap;gap:6px;margin:4px 0 6px}
 .strings-editor .string-modes label {display:flex;align-items:center;gap:6px;white-space:nowrap;flex:1 1 128px;min-width:0}
 .strings-editor .string-modes select {flex:1;min-width:0;height:27px}
-.strings-editor .partner-cents input {display:block;width:100%;box-sizing:border-box;height:27px;font-size:12px;padding:3px 6px}
-.strings-editor .pair-shortcuts {display:flex;gap:3px}
-.strings-editor .pair-shortcuts button {height:27px;padding:0 7px;font-size:11px}
-.strings-editor .pair-ratio {display:flex;align-items:center;gap:3px;flex:0 0 100px}
-.strings-editor .pair-ratio::before {content:"/";order:1}
-.strings-editor .pair-ratio select:last-child {order:2}
 @container (max-width:390px) {
 }
 .strings-editor .character-pad .pad-drag {position:absolute;inset:0;touch-action:none;border-radius:inherit}

@@ -6,7 +6,7 @@ import {StringAnimation} from './StringAnimation.tsx';
 import type {Tool} from './stringMotion.ts';
 import {response,driveModel,driveLocation} from './stringDrive.ts';
 import {ringSeconds,releaseSeconds} from './schema.ts';
-import {partnerRatio} from './modSpring.ts';
+import {pairAM,pairRing,pairFeed,pairPoint,regeneration,partnerRatio} from './modSpring.ts';
 import {EffectPower} from './FxRackEditor.tsx';
 import './StringBlocks.css';
 
@@ -88,17 +88,26 @@ function Stage({ui,hot,setHot,pick}:{ui:StringUi;hot?:Part;setHot:(p?:Part)=>voi
 /* ---- One quiet picture per part ---- */
 const W=220,H=64,line=(f:(x:number)=>number,n=110)=>Array.from({length:n+1},(_,i)=>`${i?'L':'M'}${(W*i/n).toFixed(1)} ${(H/2-f(i/n)).toFixed(1)}`).join('');
 const Picture=({label,children}:{label:string;children:ReactNode})=><svg className="sky-picture" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={label}>{children}</svg>;
-const RingPicture=()=><PreviewValues ids={[0,1,3]}>{([ring,loss,release])=>{
+const RingPicture=()=><PreviewValues ids={[0,1,3,regeneration]}>{([ring,loss,release,regen])=>{
   const seconds=ringSeconds(ring*65535,loss),tail=releaseSeconds(release*65535),hold=Math.min(seconds*.35,3),total=hold+Math.min(tail,4);
-  const level=(x:number)=>{const t=x*total;return 27*Math.exp(-4*(Math.min(t,hold)/seconds+Math.max(0,t-hold)/tail));};
+  const level=(x:number)=>{const t=x*total;return 27*Math.max(Math.exp(-4*Math.min(t,hold)/seconds),.72*regen)*Math.exp(-4*Math.max(0,t-hold)/tail);};
   const up=W*hold/total;
   return <Picture label={`Rings for ${seconds.toFixed(1)} seconds, releases in ${tail.toFixed(2)} seconds`}>
     <path className="fill" d={line(level)+line(x=>-level(1-x)).replace('M','L').replace(/([ML])([\d.]+)/g,(_,c,x)=>c+(W-Number(x)).toFixed(1))+'Z'}/><path d={line(level)}/><path d={line(x=>-level(x))}/>
     <path className="guide" d={`M${up} 4V60`}/><text x={up>150?up-4:up+4} y="12" textAnchor={up>150?'end':'start'}>Key up</text></Picture>;
 }}</PreviewValues>;
-const PartnerPicture=({interval}:{interval:number})=><PreviewValues ids={[30,35,36]}>{([coupling,tune,balance])=>{
+const PartnerPicture=({interval}:{interval:number})=><PreviewValues ids={[30,35,36,37,pairAM,pairRing,pairFeed,pairPoint]}>{([coupling,tune,balance,tone,am,ring,feed,point])=>{
   const ratio=partnerRatio(interval)*2**((tune*2-1)*2)||1;
-  return <Picture label="The two strings together"><path d={line(x=>20*Math.min(1,2-2*balance)*Math.sin(x*6*Math.PI))}/><path className="second" d={line(x=>20*Math.min(1,2*balance)*(.35+.65*coupling)*Math.sin(x*6*Math.PI*ratio))}/></Picture>;
+  const pair=(x:number)=>{
+    const phase=x*6*Math.PI*ratio;
+    return (Math.sin(phase)+.22*tone*Math.sin(3*phase))*Math.min(1,5*coupling+feed)*Math.exp(-4*x*(1-ring)**2);
+  };
+  const n=Math.min(900,Math.max(110,Math.ceil(24*ratio)));
+  return <Picture label="Main and Partner waves with amplitude modulation and direct feed">
+    <path d={line(x=>15*Math.min(1,2-2*balance)*Math.sin(x*6*Math.PI)*(1+am*pair(x)),n)}/>
+    <path className="second" d={line(x=>20*Math.min(1,2*balance)*pair(x),n)}/>
+    {feed>0&&<circle className="bar second" cx={W*(.05+.91*point)} cy="32" r={2+4*feed}/>}
+  </Picture>;
 }}</PreviewValues>;
 const TouchPicture=({node}:{node:number})=><PreviewValues ids={[29]}>{([touch])=>{
   const n=harmonicOf(node,touch),h=(x:number)=>22*Math.sin(n*Math.PI*x);

@@ -8,7 +8,7 @@ import {fxRouteDepth,fxRouteRange,fxRoutePatch} from "./fxRouting.ts";
 import {physicalOrder,fromPhysical,keptRange} from "./modulation.ts";
 import {idleControl} from "./physicalRoutes.ts";
 import {bypassStore,type BypassEdit} from "./modulationGestures.tsx";
-import {coarseTarget,pitchTarget,contourTarget,bodyTarget} from "./modSpring.ts";
+import {extensionTargets,coarseTarget,pitchTarget,contourTarget,bodyTarget} from "./modSpring.ts";
 import {depthPercent} from "./valueEntry.ts";
 
 interface Props {
@@ -85,7 +85,7 @@ export function PhysicalMatrix({preset,keyTracking=true,bypass,disabled,voice,se
         onAdd={i=>edit(writeModifier(words,i,newModifier(cell,c.source,rackRow||(target>=bodyTarget&&target<contourTarget))))}/>
     </li>];
   }));
-  const voices=rows(false,[...physicalParameters.map(p=>p.id),pitchTarget,coarseTarget,35,36,37,38,contourTarget],physicalOrder,voice);
+  const voices=rows(false,[...physicalParameters.map(p=>p.id),pitchTarget,coarseTarget,35,36,37,38,contourTarget,...extensionTargets],physicalOrder,voice);
   const effects=[...rows(false,[39,40,41,42],fxSourceIds,voice),...rows(true,fxTargetIds,fxSourceIds,fx)];
   return <MatrixPanel voice={voices} fx={effects} used={shownModifiers} total={modifierTotal}
     curves={curves} curveUses={n=>stored.filter(m=>m.curve===n&&!waiting(m.route)).length+

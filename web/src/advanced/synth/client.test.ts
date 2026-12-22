@@ -395,9 +395,9 @@ it('shows the stored Partner cents separately from its fixed interval',()=>{
    const html=renderToStaticMarkup(createElement(PhysicalSynthEditor));
    expect(html).toMatch(/aria-label="Partner offset in cents"[^>]*value="-13"/);
    expect(html).toContain('-13¢');
-   expect(html.includes('pair-shortcuts')).toBe(interval===4);
-   expect(html.includes('Detune +7¢')).toBe(interval===1);
-   expect(html.includes('aria-label="Numerator"')).toBe(interval>=256);
+   expect(html).not.toContain('Custom detune');
+   expect(html).toContain('aria-label="Numerator"');
+   for(const name of ['Pair ring','Feed point','AM','Hold'])expect(html).toContain('<strong>'+name+'</strong>');
   }finally{vi.unstubAllGlobals();}
  }
 });

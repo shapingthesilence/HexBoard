@@ -107,3 +107,10 @@ svg.sky-picture text {fill:var(--text-soft);font-size:9px}
 @container (max-width:430px) {.sky-grid .sky-block {grid-column:1/-1}}
 
 @media (prefers-reduced-motion:reduce) {.sky-string [data-part],.strings-editor .sky-block {transition:none}}
+
+.sky-layout .partner-tuning,.sky-layout .partner-tuning > * {display:flex;align-items:center;gap:4px;min-width:0;font-size:11px}
+.sky-layout .partner-tuning {flex-wrap:wrap;justify-content:space-between;gap:5px}
+.sky-layout .partner-tuning input {box-sizing:border-box;width:43px;height:25px;padding:2px 3px;font-size:12px;font-variant-numeric:tabular-nums}
+.sky-layout .partner-tuning label input {width:64px}
+.sky-layout [data-block=partner] .sky-knobs {grid-template-columns:repeat(4,minmax(0,1fr))}
+.sky-layout [data-block=partner] .sky-picture {height:56px}
