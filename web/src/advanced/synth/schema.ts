@@ -2,7 +2,7 @@ import {voiceSource,voiceTarget,validateMatrix,curveReader,rackStart,coarseStart
 import {driveModel,driveName} from './stringDrive.ts';
 import {playingDepth,routeDepth,routeRange} from './physicalRoutes.ts';
 import {physicalIds,sourceNames,Range,fromPhysical,lfoBank,rangeCount,readSource,validWord,wordDepth,wordRange} from './modulation.ts';
-import {extensions,extensionWord,sweepTarget,keyRoutes,keyRanges,keyRangeWords,keySource,contourRoutes,contourWord,coarseTarget,coarseSpan,pitchSettingDefaults,pitchSpringUpgrade,pitchWords,settingsRangeWords,springLegacyDirection,springRowDefaults,springUpgrade,validSettingsRanges} from './modSpring.ts';
+import {extensions,extensionWord,sweepTarget,pairPitch,keyRoutes,keyRanges,keyRangeWords,keySource,contourRoutes,contourWord,coarseTarget,coarseSpan,pitchSettingDefaults,pitchSpringUpgrade,pitchWords,settingsRangeWords,springLegacyDirection,springRowDefaults,springUpgrade,validSettingsRanges} from './modSpring.ts';
 import {type MonoConfig,validateMono} from "./mono.ts";
 export function ringSeconds(value:number,loss=0) {
   const v=value/65535,stretch=Math.max(0,5*v-4);
@@ -230,8 +230,8 @@ export interface ModulationSources { settings:number[]; routes:number[] }
 // Physical Strings follows them with Pitch, its ten route depths and Mod
 // Spring's 33 (see pitchWords in modSpring.ts).
 export {contourWord,contourRoutes};
-export const singleModulationSettingCount=pitchWords.secondMod, previousModulationSettingCount=pitchWords.coarse,coarseSettingCount=pitchWords.touchNode,stringSettingCount=pitchWords.partnerTune,detailSettingCount=pitchWords.surface+1,customBodyWord=contourWord+1,bodyStart=customBodyWord+1,partnerSettingCount=extensionWord(sweepTarget),modulationSettingCount=extensionWord(sweepTarget+1);
-const extensionDefaults=[0,32768,0,22937,0,0].flatMap(base=>[base,...Array(13).fill(32768),0,0]);
+export const singleModulationSettingCount=pitchWords.secondMod, previousModulationSettingCount=pitchWords.coarse,coarseSettingCount=pitchWords.touchNode,stringSettingCount=pitchWords.partnerTune,detailSettingCount=pitchWords.surface+1,customBodyWord=contourWord+1,bodyStart=customBodyWord+1,partnerSettingCount=extensionWord(sweepTarget),modulationSettingCount=extensionWord(pairPitch+1);
+const extensionDefaults=[0,32768,0,22937,0,0,32768].flatMap(base=>[base,...Array(13).fill(32768),0,0]);
 const keyDefaults=[...Array(keyRanges-keyRoutes).fill(32768),...Array(keyRangeWords).fill(0),...extensionDefaults];
 const contourDefaults=[...Array(12).fill(32768),0,0,...keyDefaults];
 const shapeDefaults=[...Array(contourRoutes-contourWord).fill(0),...contourDefaults];
@@ -258,8 +258,8 @@ export function validateModulation(value:unknown):ModulationSources {
     {...legacy,settings:[...legacy.settings,...shapeDefaults]}:legacy?.settings?.length===contourRoutes?
     {...legacy,settings:[...legacy.settings,...contourDefaults]}:legacy?.settings?.length===keyRoutes?
     {...legacy,settings:[...legacy.settings,...keyDefaults]}:legacy?.settings?.length===extensions?
-    {...legacy,settings:[...legacy.settings,...extensionDefaults]}:legacy?.settings?.length===partnerSettingCount?
-    {...legacy,settings:[...legacy.settings,...extensionDefaults.slice(partnerSettingCount-extensions)]}:legacy;
+    {...legacy,settings:[...legacy.settings,...extensionDefaults]}:(legacy?.settings?.length===partnerSettingCount||legacy?.settings?.length===extensionWord(pairPitch))?
+    {...legacy,settings:[...legacy.settings,...extensionDefaults.slice(legacy.settings.length-extensions)]}:legacy;
   if(!m||!Array.isArray(m.settings)||m.settings.length!==modulationSettingCount||
     m.settings[pitchWords.partnerTune]>4800||m.settings[pitchWords.partnerMix]>100||
     m.settings[pitchWords.partnerTone]>100||m.settings[pitchWords.surface]>200||

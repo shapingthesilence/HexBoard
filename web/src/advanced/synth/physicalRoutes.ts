@@ -1,11 +1,11 @@
 import {physicalIds} from "./modulation.ts";
-import {extensionWord,pairAM,regeneration,sweepTarget,keyRanges,keyRangeWords,contourTarget,contourWord,pitchTarget,pitchWords,routeInSettings,settingsRange,settingsRangePatch,settingsRangeWords,settingsRouteWord,springSigned,springWord} from './modSpring.ts';
+import {extensionWord,pairAM,regeneration,sweepTarget,pairPitch,keyRanges,keyRangeWords,contourTarget,contourWord,pitchTarget,pitchWords,routeInSettings,settingsRange,settingsRangePatch,settingsRangeWords,settingsRouteWord,springSigned,springWord} from './modSpring.ts';
 import type {PhysicalSynthClient,PhysicalState} from './client.ts';
 import type {PhysicalPreset} from './schema.ts';
 import {depthWord,wordDepth,wordRange} from './modulation.ts';
 import {cellOf,moveCell} from './physicalMatrixData.ts';
 /** Physical Strings sources (Mod Spring is the tenth) and targets (Pitch follows the 33 parameters). */
-export const physicalSourceCount=physicalIds.length,physicalTargetCount=sweepTarget+1;
+export const physicalSourceCount=physicalIds.length,physicalTargetCount=pairPitch+1;
 export interface Routing {routes:number[];tiltRoutes:number[];modulation:{routes:number[];settings?:number[]};controllerRoutes?:number[] }
 /** Pitch's routes and every Mod Spring route are kept in the settings block. */
 /** A connection's depth word, wherever the sound keeps it: its depth and its range (modulation.ts). */
@@ -22,7 +22,7 @@ const sampled=(p:PhysicalPreset)=>p.sample.enabled&&p.sample.frames.length>0;
 export function idleControl(p:PhysicalPreset,id:number){
   const bow=bows(p.parameters[21]),contact=Math.round(p.parameters[8]*4/65535);
   if(id===sweepTarget)return p.modulation.settings[pitchWords.touchNode]!==7;
-  if(id>=pairAM&&id<regeneration)return !p.modulation.settings[pitchWords.partner];
+  if(id===pairPitch||(id>=pairAM&&id<regeneration))return !p.modulation.settings[pitchWords.partner];
   switch(id){
     case 2:case 12:return bow||sampled(p);
     case 22:case 23:return !bow;

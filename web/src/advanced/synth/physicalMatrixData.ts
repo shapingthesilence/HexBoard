@@ -1,5 +1,5 @@
 import {physicalIds} from "./modulation.ts";
-import {pairAM,sweepTarget,coarseTarget,keyTarget,keySource} from './modSpring.ts';
+import {pairAM,pairPitch,coarseTarget,keyTarget,keySource} from './modSpring.ts';
 import {curveAt} from './envelopeCurve.ts';
 import {fromPhysical,readSource} from './modulation.ts';
 import type {WavetableModifier} from './wavetableSchema.ts';
@@ -10,7 +10,7 @@ const keyStart=coarseStart+120,extraStart=keyStart+pairAM;
 const extraCell=(cell:number)=>cell-extraStart;
 export const voiceTarget=(cell:number)=>cell>=extraStart?pairAM+Math.floor(extraCell(cell)/physicalIds.length):cell>=keyStart?cell-keyStart:cell>=coarseStart?coarseTarget+Math.floor((cell-coarseStart)/12):Math.floor(cell/12);
 export const voiceSource=(cell:number)=>cell>=extraStart?extraCell(cell)%physicalIds.length:cell>=keyStart?keySource:(cell>=coarseStart?cell-coarseStart:cell)%12;
-const invalidCell=(cell:number)=>cell>=extraStart?voiceTarget(cell)>sweepTarget:cell>=keyStart&&!keyTarget(cell-keyStart);
+const invalidCell=(cell:number)=>cell>=extraStart?voiceTarget(cell)>pairPitch:cell>=keyStart&&!keyTarget(cell-keyStart);
 export const cellOf=(id:number,source:number)=>(id>=pairAM)?extraStart+(id-pairAM)*physicalIds.length+source:source===keySource?keyStart+id:(id>=coarseTarget?coarseStart+12*(id-coarseTarget):id*12)+source;
 export const physicalIndex=(source:number)=>physicalIds.indexOf(source);
 export function validateMatrix(input:unknown,fxSources:number[],fxTargets:number[]):number[]|undefined{

@@ -1,4 +1,3 @@
-import {sweepTarget} from "./modSpring.ts";
 // SkyBow's editor: one large string, then a box for each part that acts on it,
 // titled on its edge like LunaWave's. The editor owns the sound and its controls.
 import {useState,type ReactNode,type SVGAttributes} from 'react';
@@ -7,7 +6,7 @@ import {StringAnimation} from './StringAnimation.tsx';
 import type {Tool} from './stringMotion.ts';
 import {response,driveModel,driveLocation} from './stringDrive.ts';
 import {ringSeconds,releaseSeconds} from './schema.ts';
-import {pairAM,pairRing,pairFeed,pairPoint,regeneration,partnerRatio} from './modSpring.ts';
+import {pairPitch,sweepTarget,pitchCents,pairAM,pairRing,pairFeed,pairPoint,regeneration,partnerRatio} from './modSpring.ts';
 import {EffectPower} from './FxRackEditor.tsx';
 import './StringBlocks.css';
 
@@ -31,6 +30,7 @@ export interface StringUi {
 }
 const order:Part[]=['exciter','string','partner','touch','contact','pickups','drive','body'];
 const at=(v:number)=>30+540*(.05+.9*v);
+const tunedPartner=(interval:number,tune:number,pitch:number)=>partnerRatio(interval)*2**((tune*2-1)*2+(pitch*65535-32768)/32767*pitchCents/1200);
 const harmonicOf=(node:number,position:number)=>node===7?2+6*position:node+2;
 
 /* ---- The string ---- */
@@ -39,7 +39,7 @@ function Stage({ui,hot,setHot,pick}:{ui:StringUi;hot?:Part;setHot:(p?:Part)=>voi
   const hover=(part:Part)=>({'data-part':part,onPointerEnter:()=>setHot(part),onPointerLeave:()=>setHot(undefined),onClick:()=>pick(part)});
   return <div className="sky-stage" data-lit={hot}>
     <PreviewValues ids={s.ids}>{v=>{
-      const ratio=partnerRatio(s.interval)*2**((v[35]*2-1)*2),partner=ui.parts.partner.on?ratio:0;
+      const ratio=tunedPartner(s.interval,v[35],v[pairPitch]),partner=ui.parts.partner.on?ratio:0;
       const balance=v[36]*100,harmonic=harmonicOf(s.node,v[sweepTarget]),surface=v[38]*2-1;
       const model=driveModel(v[27]*65535),bridge=driveLocation(model)===0,contact=Math.round(v[8]*4);
       const left=at(v[5]),right=at(v[14]),tool=at(v[4]);
@@ -97,8 +97,8 @@ const RingPicture=()=><PreviewValues ids={[0,1,3,regeneration]}>{([ring,loss,rel
     <path className="fill" d={line(level)+line(x=>-level(1-x)).replace('M','L').replace(/([ML])([\d.]+)/g,(_,c,x)=>c+(W-Number(x)).toFixed(1))+'Z'}/><path d={line(level)}/><path d={line(x=>-level(x))}/>
     <path className="guide" d={`M${up} 4V60`}/><text x={up>150?up-4:up+4} y="12" textAnchor={up>150?'end':'start'}>Key up</text></Picture>;
 }}</PreviewValues>;
-const PartnerPicture=({interval}:{interval:number})=><PreviewValues ids={[30,35,36,37,pairAM,pairRing,pairFeed,pairPoint]}>{([coupling,tune,balance,tone,am,ring,feed,point])=>{
-  const ratio=partnerRatio(interval)*2**((tune*2-1)*2)||1;
+const PartnerPicture=({interval}:{interval:number})=><PreviewValues ids={[30,35,36,37,pairAM,pairRing,pairFeed,pairPoint,pairPitch]}>{([coupling,tune,balance,tone,am,ring,feed,point,pitch])=>{
+  const ratio=tunedPartner(interval,tune,pitch)||1;
   const pair=(x:number)=>{
     const phase=x*6*Math.PI*ratio;
     return (Math.sin(phase)+.22*tone*Math.sin(3*phase))*Math.min(1,5*coupling+feed)*Math.exp(-4*x*(1-ring)**2);
@@ -137,7 +137,7 @@ const BodyPicture=()=><Picture label="A body's resonances">{[18,47,74,98,124,150
 const picture=(ui:StringUi,part:Part):ReactNode=>part==='partner'?<PartnerPicture interval={ui.stage.interval||2}/>:part==='touch'?<TouchPicture node={ui.stage.node}/>:
   part==='contact'?<ContactPicture/>:part==='pickups'?<PickupPicture/>:part==='drive'?<DrivePicture on={ui.parts.drive.on}/>:part==='body'?<BodyPicture/>:undefined;
 function contents(ui:StringUi,part:Part):ReactNode{
-  const knobs=(ids:number[])=><div className="sky-knobs">{ids.map(ui.control)}</div>;
+  const knobs=(ids:number[])=><div className="sky-knobs" data-pair-pitch={ids.includes(pairPitch)||undefined}>{ids.map(ui.control)}</div>;
   switch(part){
     // One row of choices, then the pad: Exciter and String line up side by side.
     case 'exciter':return <>{ui.exciterSelect}{ui.sample??ui.exciterPad}{knobs(ui.exciterKnobs)}</>;

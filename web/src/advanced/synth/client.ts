@@ -132,13 +132,13 @@ export class PhysicalSynthClient {
   get supportsContourRoutes(){return this.settingCount===undefined||this.settingCount>=keyRoutes;}
   get supportsKeyTracking(){return this.settingCount===undefined||this.settingCount>=extensions;}
   get supportsPartnerControls(){return this.settingCount===undefined||this.settingCount>=partnerSettingCount;}
-  get supportsSweepPosition(){return this.settingCount===undefined||this.settingCount>=modulationSettingCount;}
+  get supportsIndependentTuning(){return this.settingCount===undefined||this.settingCount>=modulationSettingCount;}
   private async supportedSettings(m:ModulationSources){
     if(this.settingCount===undefined)await this.request<ModulationSources>(16);
     const count=this.settingCount??modulationSettingCount;
     if(count<modulationSettingCount){
       const defaults=defaultModulation().settings;
-      if(m.settings.slice(partnerSettingCount).some((v,i)=>v!==defaults[partnerSettingCount+i]))throw Error("Update Advanced firmware for Sweep position.");
+      if(m.settings.slice(partnerSettingCount).some((v,i)=>v!==defaults[partnerSettingCount+i]))throw Error("Update Advanced firmware for Sweep position and Pair pitch.");
       if(count<partnerSettingCount&&m.settings.slice(extensions).some((v,i)=>v!==defaults[extensions+i]))throw Error("Update Advanced firmware for Partner and Hold.");
       if(count<extensions&&m.settings.slice(keyRoutes).some((v,i)=>v!==defaults[keyRoutes+i]))throw Error("Update Advanced firmware for Key tracking.");
       if(count===contourRoutes&&m.settings.slice(count).some((v,i)=>v!==defaults[count+i]))throw Error("Update Advanced firmware to modulate Contour.");

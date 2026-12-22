@@ -85,12 +85,24 @@ describe('changing exciter',()=>{
   });
 });
 
+it('preserves the first Partner controls while centering fine pitch on earlier sounds',()=>{
+  for(const length of [470,486]){
+    const p=plain();
+    p.modulation.settings[390]=42000;
+    p.modulation.settings.length=length;
+    const {settings}=physicalPresetFromUnknown(p).modulation;
+    expect(settings[390]).toBe(42000);
+    expect(settings[486]).toBe(32768);
+    expect(settings).toHaveLength(502);
+  }
+});
+
 it('keeps Partner and Hold independent across every source and legacy sound reload',()=>{
   let p=plain();
   p.modulation.settings.length=390;
   p=physicalPresetFromUnknown(p);
-  expect([390,406,422,438,454].map(i=>p.modulation.settings[i])).toEqual([0,32768,0,22937,0]);
-  for(let id=44;id<=49;id++){
+  expect([390,406,422,438,454,486].map(i=>p.modulation.settings[i])).toEqual([0,32768,0,22937,0,32768]);
+  for(let id=44;id<=50;id++){
     p=parameterPatch(p,id,30000+id);
     for(let src=0;src<physicalSourceCount;src++){
       const cell=712+(id-44)*13+src;
@@ -105,7 +117,7 @@ it('keeps Partner and Hold independent across every source and legacy sound relo
   p.modulation.settings[173]=7;
   expect(playingDepth(p,49,12)).toBe(1578);
   p.modulation.settings[174]=4;
-  for(let id=44;id<=49;id++){
+  for(let id=44;id<=50;id++){
     expect(p.modulation.settings[390+(id-44)*16]).toBe(30000+id);
     expect(routeRange(p,id,6)).toBe(Range.Bipolar);
     for(let src=0;src<physicalSourceCount;src++)expect(playingDepth(p,id,src)).toBe(2*cellOf(id,src));

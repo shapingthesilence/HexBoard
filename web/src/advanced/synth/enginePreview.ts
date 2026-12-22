@@ -1,4 +1,4 @@
-import {keySource,coarseTarget,coarseSpan,pitchTarget,pitchWords,springSigned} from './modSpring.ts';
+import {pairPitch,keySource,coarseTarget,coarseSpan,pitchTarget,pitchWords,springSigned} from './modSpring.ts';
 import {detailBase,physicalTargetCount,routeDepth} from './physicalRoutes.ts';
 import {VisualPreview} from './visualPreview.ts';
 import {connectionScale,cellOf} from './physicalMatrixData.ts';
@@ -16,6 +16,7 @@ export class PhysicalPreview extends VisualPreview {
     // Pitch, as the knob shows it: the stored word plus its routes, on the same 0…1 scale.
     const moved=(target:number)=>this.sources.reduce((sum,source,i)=>sum+connectionScale(this.preset.matrix,cellOf(target,i),this.sources)*physicalReading(this.preset,target,i,source,this.levels)*routeDepth(this.preset,target,i)/65536,0);
     for(let id=35;id<physicalTargetCount;id++){
+      if(id===pairPitch)continue;
       const value=detailBase(this.preset,id)/65535+moved(id)*(id===35||id===38?.5:1);
       this.parameters[id]=Math.max(0,Math.min(1,value));
     }
@@ -24,6 +25,7 @@ export class PhysicalPreview extends VisualPreview {
       return (32768+Math.max(-1,Math.min(1,value))*32767)/65535;
     };
     this.parameters[pitchTarget]=dial(pitchTarget,springSigned(settings[pitchWords.pitch]));
+    this.parameters[pairPitch]=dial(pairPitch,springSigned(detailBase(this.preset,pairPitch)));
     this.parameters[coarseTarget]=dial(coarseTarget,settings[pitchWords.coarse]/coarseSpan-1);
   }
 }
