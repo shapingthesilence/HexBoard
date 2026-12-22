@@ -73,7 +73,7 @@ export function settingsRangePatch(settings:number[],id:number,source:number,ran
 export const validSettingsRanges=(settings:number[])=>
   extensionTargets.every(id=>Array.from({length:16},(_,src)=>settingsRange(settings,id,src))
     .every((range,src)=>!range||(src<13&&range<rangeCount&&ranged(fromPhysical(src)))))&&
-  Array.from({length:keyRangeWords*8},(_,id)=>settingsRange(settings,id,keySource)).every((range,id)=>
+  Array.from({length:keyRangeWords*8},(_,id)=>settings[keyRanges+Math.floor(id/8)]>>2*(id%8)&3).every((range,id)=>
     (keyTarget(id)||id>contourTarget||settings[keyRoutes+id]===32768)&&(!range||(keyTarget(id)&&range<rangeCount)))&&
   [coarseTarget,...detailTargets].every(id=>Array.from({length:16},(_,at)=>settings[(id>=35?detailStart(id)+12:pitchWords.coarseRanges)+Math.floor(at/8)]>>2*(at%8)&3)
   .every((range,at)=>!range||(range<rangeCount&&at<12&&ranged(fromPhysical(at)))))&&

@@ -95,7 +95,7 @@ it('keeps Partner and Hold independent across every source and legacy sound relo
     for(let src=0;src<physicalSourceCount;src++){
       const cell=712+(id-44)*13+src;
       expect(cellOf(id,src)).toBe(cell);
-      p=routePatch(p,id,src,2*cell,src===6?Range.Bipolar:0);
+      p=routePatch(p,id,src,2*cell,src===6||src===12?Range.Bipolar:0);
     }
   }
   p=physicalPresetFromUnknown(p);
