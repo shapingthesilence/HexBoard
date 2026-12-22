@@ -2,7 +2,7 @@ import {validateMatrix,curveReader,rackStart,coarseStart,cellOf,routeCurve,conne
 import {driveModel,driveName} from './stringDrive.ts';
 import {playingDepth,routeDepth,routeRange} from './physicalRoutes.ts';
 import {Range,fromPhysical,lfoBank,rangeCount,readSource,validWord,wordDepth,wordRange} from './modulation.ts';
-import {coarseTarget,coarseSpan,pitchSettingDefaults,pitchSpringUpgrade,pitchWords,settingsRangeWords,springLegacyDirection,springRowDefaults,springUpgrade,validSettingsRanges} from './modSpring.ts';
+import {contourRoutes,contourWord,coarseTarget,coarseSpan,pitchSettingDefaults,pitchSpringUpgrade,pitchWords,settingsRangeWords,springLegacyDirection,springRowDefaults,springUpgrade,validSettingsRanges} from './modSpring.ts';
 import {type MonoConfig,validateMono} from "./mono.ts";
 export function ringSeconds(value:number,loss=0) {
   const v=value/65535,stretch=Math.max(0,5*v-4);
@@ -225,8 +225,10 @@ export interface ModulationSources { settings:number[]; routes:number[] }
 // 18-word Modulators layout: words 6/16/17 are attack/decay/release curves (32768 straight).
 // Physical Strings follows them with Pitch, its ten route depths and Mod
 // Spring's 33 (see pitchWords in modSpring.ts).
-export const singleModulationSettingCount=pitchWords.secondMod, previousModulationSettingCount=pitchWords.coarse,coarseSettingCount=pitchWords.touchNode,stringSettingCount=pitchWords.partnerTune,detailSettingCount=pitchWords.surface+1,contourWord=292,customBodyWord=contourWord+1,bodyStart=customBodyWord+1,modulationSettingCount=bodyStart+32;
-const shapeDefaults=Array(modulationSettingCount-contourWord).fill(0);
+export {contourWord,contourRoutes};
+export const singleModulationSettingCount=pitchWords.secondMod, previousModulationSettingCount=pitchWords.coarse,coarseSettingCount=pitchWords.touchNode,stringSettingCount=pitchWords.partnerTune,detailSettingCount=pitchWords.surface+1,customBodyWord=contourWord+1,bodyStart=customBodyWord+1,modulationSettingCount=contourRoutes+14;
+const contourDefaults=[...Array(12).fill(32768),0,0];
+const shapeDefaults=[...Array(contourRoutes-contourWord).fill(0),...contourDefaults];
 const routeDefaults=[...Array.from({length:8},()=>[...Array(12).fill(32768),0,0]).flat(),...shapeDefaults];
 const detailDefaults=[2400,50,50,0,...routeDefaults],modeDefaults=[0,0,0,...detailDefaults],coarseDefaults=[coarseSpan,...Array(12).fill(32768),0,0,...modeDefaults];
 /** Settings before connections had ranges. */
@@ -247,7 +249,8 @@ export function validateModulation(value:unknown):ModulationSources {
     {...legacy,settings:[...legacy.settings,...modeDefaults]}:legacy?.settings?.length===stringSettingCount?
     {...legacy,settings:[...legacy.settings,...detailDefaults]}:legacy?.settings?.length===detailSettingCount?
     {...legacy,settings:[...legacy.settings,...routeDefaults]}:legacy?.settings?.length===contourWord?
-    {...legacy,settings:[...legacy.settings,...shapeDefaults]}:legacy;
+    {...legacy,settings:[...legacy.settings,...shapeDefaults]}:legacy?.settings?.length===contourRoutes?
+    {...legacy,settings:[...legacy.settings,...contourDefaults]}:legacy;
   if(!m||!Array.isArray(m.settings)||m.settings.length!==modulationSettingCount||
     m.settings[pitchWords.partnerTune]>4800||m.settings[pitchWords.partnerMix]>100||
     m.settings[pitchWords.partnerTone]>100||m.settings[pitchWords.surface]>200||

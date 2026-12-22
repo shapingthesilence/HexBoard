@@ -36,8 +36,9 @@ export const pitchWords={pitch:18,routes:19,spring:29, secondMod:62, secondRoute
 export const pitchTarget=33,coarseTarget=34,coarseSpan=24,springSource=9,secondModSource=10,pitchCents=200;
 export const pitchSettingDefaults=()=>Array(44).fill(32768) as number[];
 /** The settings word that holds a Physical Strings route kept in the settings block. */
-export const detailTargets=[35,36,37,38,39,40,41,42], bodyTarget=39;
-export const detailStart=(id:number)=>180+(id-35)*14;
+export const contourTarget=43,contourWord=292,contourRoutes=326;
+export const detailTargets=[35,36,37,38,39,40,41,42,contourTarget], bodyTarget=39;
+export const detailStart=(id:number)=>id===contourTarget?contourRoutes:180+(id-35)*14;
 export const ratioWord=(n:number,d:number)=>256+16*(n-1)+d-1;
 export const partnerRatio=(id:number)=>id>=256?((id>>4&15)+1)/((id&15)+1):[0,1.004,1.5,2.001,1][id];
 export const routeInSettings=(id:number,source:number)=>id>=coarseTarget||id===pitchTarget||source===springSource||source>=secondModSource;

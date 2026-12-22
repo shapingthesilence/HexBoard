@@ -78,6 +78,7 @@ export function physicalCost(p:PhysicalPreset){
   // Each control something moves, and each connection to it; Pitch retunes the string.
   moves.forEach((n,id)=>{
     if(!n)return;
+    if(id===43){us+=price(120,40)+price(3,1)*n;return;}
     if(id>=39){us+=3*n+(id===39?(p.effects.values[4][0]?0:145):30);return;}
     us+=(id===35?price(90,25):id===pitchTarget||(id===coarseTarget&&!moves[pitchTarget])?price(200,65):price(16,5))+price(3,1)*n;});
   if(p.matrix){

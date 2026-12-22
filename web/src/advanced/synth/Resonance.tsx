@@ -15,7 +15,7 @@ const banks=[
   ['Sympathetic · Choir',[294,367,440,514,587,661,734,881]]
 ] as const;
 const clamp=(n:number,min=0,max=1)=>Math.min(max,Math.max(min,n));
-const unit=(n:number)=>Math.round(clamp(n)*65535);
+
 const position=(v:number)=>clamp(v*6/65536-.5,0,5);
 const factory=(v:number)=>{
   const p=position(v),i=Math.floor(p);
@@ -126,7 +126,7 @@ function BodyEditor({values,settings,write,edit,client,close}:BodyProps&{close:(
   const [grid,setGrid]=useState(defaultTuning),[snap,setSnap]=useState('Free');
   const [connected,setConnected]=useState(false);
   useEffect(()=>{if(client)void client.readTuning().then(g=>{setGrid(g);setConnected(true);}).catch(()=>{});},[client]);
-  const custom=settings[customBodyWord],saved=settings.slice(bodyStart);
+  const custom=settings[customBodyWord],saved=settings.slice(bodyStart,bodyStart+32);
   const seed=encode(factory(values[2]));
   const words=custom?saved:[...seed,...seed];
   const a=side*16,idx=a+2*active;
@@ -229,10 +229,10 @@ function spectrum(stiffness:number,contour:number,hz:number,loss:number,ring:num
   const a=-.85*stiffness-.11*clamp((stiffness-.65)/.35)**2;
   const d=Math.min(Math.tan(Math.min(budget,pi-.01)/2)/t,
     Math.max((1-a)/(1+a),Math.tan((.37*u+.16*u**4)*pi/2)/t));
-  const b=(1-d)/(1+d)*(1-contour);
+  const second=Math.min(Math.tan(Math.min(budget,pi-.01)/2)/t,d+.70*contour*contour/t);
   const phase=(n:number)=>{
     const x=Math.tan(n*w/2);
-    return (Math.atan(d*x)+Math.atan((1-b)/(1+b)*x))/pi+damping(n);
+    return (Math.atan(d*x)+Math.atan(second*x))/pi+damping(n);
   };
   const length=1-phase(1);
   const series:number[]=[];
@@ -254,76 +254,22 @@ function spectrum(stiffness:number,contour:number,hz:number,loss:number,ring:num
 export function partialSeries(stiffness:number,contour:number,hz:number,loss:number,ring:number,count=16){
   return spectrum(stiffness,contour,hz,loss,ring,count).series;
 }
-type DispersionProps={ids:number[],parameters:number[],contour:number,available:boolean,
-  materials:{name:string,x:number,y:number}[],setContour:(n:number)=>void,material:(x:number,y:number)=>void};
-export function Dispersion({ids,parameters,materials,contour,setContour,material,available}:DispersionProps){
-  const [open,setOpen]=useState(false),[hz,note]=useState(220),[overlay,ticks]=useState(true);
-  const [full,setFull]=useState(false),[selected,select]=useState(4);
-  const drag=useRef(0);
-  const series=(stiffness:number,count:number)=>spectrum(stiffness,contour/65535,hz,parameters[1]/65535,parameters[0]/65535,count);
-  const {series:modes,seconds,decay}=series(parameters[6]/65535,open&&full?Infinity:16);
-  const active=Math.min(selected,modes.length-1);
-  const limit=Math.min(full?Infinity:34,22050/hz);
-  const axis=(n:number)=>left+span*Math.log(n)/Math.log(limit);
-  const peaks=modes.map((n,i)=>({x:axis(n),height:150/Math.pow(i+1,.26),seconds:decay(n)}));
-  function move(e:PointerEvent<SVGSVGElement>){
-    if(!drag.current||!e.currentTarget.hasPointerCapture(e.pointerId))return;
-    const box=e.currentTarget.getBoundingClientRect();
-    const target=limit**clamp(((e.clientX-box.left)*760/box.width-left)/span);
-    let lo=0,hi=1;
-    for(let k=0;k<15;k++){
-      const mid=(lo+hi)/2;
-      if((series(mid,drag.current+1).series[drag.current]??Infinity)<target)lo=mid;else hi=mid;
-    }
-    material(unit(lo),parameters[1]);
-  }
-  return <>
-    <button className="sky-preview" aria-label="Edit dispersion" onClick={()=>setOpen(true)}>
-      <PreviewValues ids={ids}>{v=><span className="partial-view">Dispersion
-        <svg viewBox="0 0 200 28">{partialSeries(v[6],contour/65535,220,v[1],v[0]).map((n,i)=>
-          <g key={i}><path d={`M${n*6} 22v-${18/(1+i*(.06+v[1]))}`} stroke="var(--synth-1)" strokeWidth="3"/>
-          <path d={`M${(i+1)*6} 25v4`} stroke="currentColor"/></g>)}</svg>
-        <span>{ringSeconds(v[0]*65535,v[1]).toFixed(2)} s</span></span>}</PreviewValues>
-    </button>
-    {open&&<Popup title="Dispersion" close={()=>setOpen(false)}>
-      <section>{materials.map(({name,x,y})=><button key={name}
-        aria-pressed={parameters[6]===x&&parameters[1]===y} onClick={()=>material(x,y)}>{name}</button>)}
-        <button onClick={()=>{material(0,0);if(available)setContour(0);}}>Reset</button>
-      </section>
-      <p>Drag an upper partial sideways to stretch the series. The trails estimate how quickly each partial fades with Loss.</p>
-      <svg viewBox="0 0 760 282" style={{cursor:"ew-resize"}} onPointerMove={move} aria-label="String partials and estimated decay"
-        onPointerDown={e=>{
-          const box=e.currentTarget.getBoundingClientRect(),px=(e.clientX-box.left)*760/box.width;
-          const index=peaks.reduce((best,p,i)=>Math.abs(px-p.x)<Math.abs(px-peaks[best].x)?i:best,0);
-          select(index);drag.current=index;e.currentTarget.setPointerCapture(e.pointerId);
-        }}>
-        <Waterfall modes={peaks} active={active} seconds={seconds*.3}
-          ticks={overlay?Array.from({length:Math.floor(limit)},(_,i)=>i+1).filter(n=>n<=16||(n&(n-1))===0)
-            .map(n=>({x:axis(n),label:n<=(limit>56?4:8)||(n&(n-1))===0?'×'+n:''})):[]}/>
-        {peaks.map(({x,height},i)=><g key={i} transform={`translate(${x} ${floor-height})`} style={{cursor:i?'ew-resize':'default'}}>
-          <title>Partial {i+1} · {Math.round(modes[i]*hz)} Hz</title>
-          {(i===active||i<16)&&<circle r={i===active?7:4} fill={ink[i%8]} stroke={i===active?'var(--text)':'var(--surface)'}/>}
-        </g>)}
+// The resonator knobs own the edit. Show their effective values at A3.
+export function Dispersion(){
+  return <PreviewValues ids={[0,1,6,43]}>{([ring,loss,stiffness,contour])=>{
+    const {series,decay,seconds}=spectrum(stiffness,contour,220,loss,ring,16);
+    const x=(n:number)=>5+290*Math.log1p(n/5)/Math.log1p(40/5);
+    return <div className="partial-view" title="A3 partials · ticks mark whole harmonics · trails estimate decay">
+      <svg preserveAspectRatio="none" viewBox="0 0 320 43" role="img" aria-label="Resonator partials at A3">
+        {Array.from({length:6},(_,i)=>{
+          const t=1-i/5;
+          return <path key={i} transform={`translate(${18*t} ${34-10*t})`}
+            d={series.map((n,j)=>ridge(x(n),ridgeHeight(23/(j+1)**.22,decay(n),seconds*t*.22),6)).join('')}
+            fill="var(--synth-1)" fillOpacity=".15" stroke="var(--synth-1)" opacity={1-.8*t}/>;
+        })}
+        {series.map((_,j)=><path key={j} stroke="currentColor" d={`M${x(j+1)} 37v5`}/>)}
       </svg>
-      <PreviewValues ids={[0,1,6]}>{([ring,loss,stiffness])=>{
-        const live=partialSeries(stiffness,contour/65535,hz,loss,ring,full?Infinity:16);
-        return <svg viewBox="0 0 760 34" aria-label="Modulated partial positions">
-          <path d={live.map(n=>'M'+axis(n).toFixed(1)+' 27v-19').join('')} stroke="var(--synth-1)" strokeWidth={full?1:2}/>
-          <text x="682" y="22">Modulation preview</text>
-        </svg>;
-      }}</PreviewValues>
-      <section>
-        <button aria-label="Previous partial" disabled={active===0} onClick={()=>select(active-1)}>‹</button>
-        <button aria-label="Next partial" disabled={active===modes.length-1} onClick={()=>select(active+1)}>›</button>
-        <output>Partial {active+1} of {modes.length} · {Math.round(modes[active]*hz)} Hz · +{Math.round(1200*Math.log2(modes[active]/(active+1)))} cents · {timeLabel(peaks[active].seconds)} to −60 dB</output>
-      </section>
-      <section><select aria-label="Reference note" value={hz} onChange={e=>note(+e.target.value)}>
-        {[55,110,220,440,880,1760].map((f,i)=><option key={f} value={f}>A{i+1} · {f} Hz</option>)}
-      </select><button aria-pressed={overlay} onClick={()=>ticks(!overlay)}>Harmonic grid</button>
-      <button aria-pressed={full} onClick={()=>setFull(!full)}>Full spectrum</button><span>Reference note affects preview only</span></section>
-      <Slider name="Stretch" value={parameters[6]} change={x=>material(x,parameters[1])} text={Math.round(parameters[6]/655.35)+'% stiffness'}/>
-      {available?<Slider name="Contour" value={contour} change={setContour} text={Math.round(contour/655.35)+'%'}/>:<p>Update Advanced firmware for Contour.</p>}
-      <Slider name="Loss" value={parameters[1]} change={y=>material(parameters[6],y)} text={Math.round(parameters[1]/655.35)+'%'}/>
-    </Popup>}
-  </>;
+      <span>{seconds.toFixed(2)} s</span>
+    </div>;
+  }}</PreviewValues>;
 }

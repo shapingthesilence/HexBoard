@@ -320,7 +320,9 @@ describe("Advanced physical editor", () => {
       expect(html).not.toContain('aria-label="Striker material preset"');
       expect(html).not.toContain('aria-label="String material preset"');
       for(const name of ["Nylon","Wood","Glass","Ceramic"])expect(html).toContain('aria-label="String material · '+name+'"');
-      expect(html).toContain('aria-label="Edit dispersion"');
+      expect(html).not.toContain('aria-label="Edit dispersion"');
+      expect(html).toContain('data-mod-target="43"');
+      expect(html).toContain('>Contour</strong>');
       expect(html).toContain('aria-label="Edit resonance"');
       expect(html).toContain('aria-label="Bow character"');
     } finally {vi.unstubAllGlobals();}

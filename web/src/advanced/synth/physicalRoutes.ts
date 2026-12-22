@@ -1,10 +1,10 @@
-import {pitchTarget,pitchWords,routeInSettings,settingsRange,settingsRangePatch,settingsRangeWords,settingsRouteWord,springSigned,springWord} from './modSpring.ts';
+import {contourTarget,contourWord,pitchTarget,pitchWords,routeInSettings,settingsRange,settingsRangePatch,settingsRangeWords,settingsRouteWord,springSigned,springWord} from './modSpring.ts';
 import type {PhysicalSynthClient,PhysicalState} from './client.ts';
 import type {PhysicalPreset} from './schema.ts';
 import {depthWord,wordDepth,wordRange} from './modulation.ts';
 import {cellOf,moveCell} from './physicalMatrixData.ts';
 /** Physical Strings sources (Mod Spring is the tenth) and targets (Pitch follows the 33 parameters). */
-export const physicalSourceCount=12,physicalTargetCount=43;
+export const physicalSourceCount=12,physicalTargetCount=contourTarget+1;
 export interface Routing {routes:number[];tiltRoutes:number[];modulation:{routes:number[];settings?:number[]};controllerRoutes?:number[] }
 /** Pitch's routes and every Mod Spring route are kept in the settings block. */
 /** A connection's depth word, wherever the sound keeps it: its depth and its range (modulation.ts). */
@@ -88,6 +88,7 @@ export function routePatch(p:PhysicalPreset,id:number,source:number,depth:number
 }
 // The knobs and previews share a normalized scale. Keep storage in cents and percent.
 export function detailBase(p:PhysicalPreset,id:number){
+  if(id===contourTarget)return p.modulation.settings[contourWord];
   if(id>=39){const word=p.effects.values[4][id-39];return id===40?65535-word:word;}
   const v=p.modulation.settings[pitchWords.partnerTune+id-35];
   return Math.round(65535*(id===35?v/4800:id===38?(100+(v>100?100-v:v))/200:v/100));
@@ -97,7 +98,7 @@ export function detailValue(id:number,word:number){
   if(id===38){const v=Math.round(word*200/65535)-100;return v<0?100-v:v;}
   return Math.round(word*(id===35?4800:100)/65535);
 }
-export const parameterPatch=(p:PhysicalPreset,id:number,value:number):PhysicalPreset=>id>=39?
+export const parameterPatch=(p:PhysicalPreset,id:number,value:number):PhysicalPreset=>id>=39&&id!==contourTarget?
   {...p,effects:{...p.effects,values:p.effects.values.map((row,i)=>i!==4?row:row.map((v,j)=>j===id-39?detailValue(id,value):v))}}:
-  id>=35?{...p,modulation:{...p.modulation,settings:p.modulation.settings.map((v,i)=>i===pitchWords.partnerTune+id-35?detailValue(id,value):v)}}:
+  id>=35?{...p,modulation:{...p.modulation,settings:p.modulation.settings.map((v,i)=>i===(id===contourTarget?contourWord:pitchWords.partnerTune+id-35)?detailValue(id,value):v)}}:
   id>=pitchTarget?({...p,modulation:{...p.modulation,settings:p.modulation.settings.map((v,i)=>i===(id===pitchTarget?pitchWords.pitch:pitchWords.coarse)?value:v)}}):({...p,parameters:p.parameters.map((v,i)=>i===id?value:v)});

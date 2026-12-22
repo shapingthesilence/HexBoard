@@ -30,7 +30,7 @@ it('prices and previews a shaped route with a modifier',()=>{
 it('rejects corrupt curves, duplicate assignments and per-note sources on shared effects',()=>{
   const perNote=writeModifier(base,0,{route:rackStart,source:1,curve:0,depth:2000});
   expect(()=>physicalPresetFromUnknown({...initialPreset,matrix:perNote})).toThrow(/matrix/);
-  for(const [i,v] of [[96,9],[1,base[0]],[48,coarseStart+109],[50,32768],[49,15]]){
+  for(const [i,v] of [[96,9],[1,base[0]],[48,coarseStart+121],[50,32768],[49,15]]){
     const bad=[...words];bad[i]=v;
     expect(()=>physicalPresetFromUnknown({...initialPreset,matrix:bad})).toThrow(/matrix/);
   }
@@ -63,4 +63,18 @@ it('round trips ratio tuning and shaped string and shared body routes without al
   expect(()=>physicalPresetFromUnknown(routePatch(next,39,1,32000))).toThrow();
   const bad=writeModifier(base,0,{route:cellOf(42,11),source:1,curve:0,depth:2000});
   expect(()=>physicalPresetFromUnknown({...next,matrix:bad})).toThrow();
+});
+
+it('keeps the Contour base and every per-note source separate from resonance banks',()=>{
+  for(let source=0;source<12;source++){
+    const target=cellOf(43,source);
+    expect(target).toBe(coarseStart+108+source);
+    const matrix=writeModifier(moveCell(words,cell,target),0,{route:target,source:1,curve:2,depth:15000});
+    const p=physicalPresetFromUnknown({...routePatch(parameterPatch(initialPreset,43,31000),43,source,32000),matrix});
+    expect(prunePhysicalMatrix(p)).toEqual(matrix);
+    expect(p.modulation.settings[292]).toBe(31000);
+    expect(p.modulation.settings[326+source]).not.toBe(32768);
+    expect(p.modulation.settings.slice(293,326)).toEqual(Array(33).fill(0));
+    expect(p.effects.values[4]).toEqual(initialPreset.effects.values[4]);
+  }
 });

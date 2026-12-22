@@ -721,6 +721,10 @@
 .strings-editor .string-view[data-pair=true] {max-height:166px}
 .strings-editor .tuning-panel {grid-area:tuning}
 .strings-editor .tuning-row {display:grid;grid-template-columns:repeat(2,minmax(58px,15%)) minmax(0,1fr);align-items:center;gap:4px}
+.strings-editor .resonator-panel .mini-controls {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
+.strings-editor .wire-choices {display:flex;flex-wrap:wrap;gap:3px}
+.strings-editor .wire-choices button {font-size:11px;flex:auto;padding:3px 4px}
+.strings-editor .wire-choices button[aria-pressed=true] {border-color:var(--brand);color:var(--brand)}
 .strings-editor .dispersion-bank {min-width:0;border-left:1px solid var(--edge);padding-left:8px}
 
 .strings-editor button.sky-preview {display:block;width:100%;min-width:0;padding:5px;font-size:11px;background:var(--panel);color:var(--brand);cursor:zoom-in}
@@ -740,3 +744,14 @@
 .strings-editor .sky-shape label {display:grid;grid-template-columns:100px 1fr 125px;gap:14px;align-items:center;font-size:13px}
 .strings-editor .sky-shape input {width:100%;accent-color:var(--brand)}
 .strings-editor .sky-shape output {text-align:right;font-size:13px;font-variant-numeric:tabular-nums}
+
+/* Reserve one chip and one row of source dots even with no routes. */
+.strings-editor .compact-shaping > .material-panel {align-self:stretch}
+.strings-editor .compact-shaping .material-panel .knob-routes {
+  display:flex;flex:0 0 33px;height:33px;min-height:33px;align-content:start;justify-content:flex-start;
+  flex-direction:column;align-items:center;flex-wrap:nowrap;
+}
+.strings-editor .material-panel .route-picks {max-width:100%;overflow-x:auto;justify-content:start;scrollbar-width:none}
+.strings-editor .material-panel .route-picks .route-pick {flex:0 0 12px;width:12px}
+.strings-editor .material-panel .route-chip {max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.strings-editor .dispersion-bank .partial-view svg {height:42px}

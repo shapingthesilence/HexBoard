@@ -10,7 +10,7 @@ import {fxRouteDepth,fxRouteRange,fxRoutePatch} from "./fxRouting.ts";
 import {fromPhysical,keptRange} from "./modulation.ts";
 import {idleControl} from "./physicalRoutes.ts";
 import {bypassStore,type BypassEdit} from "./modulationGestures.tsx";
-import {coarseTarget,pitchTarget,bodyTarget} from "./modSpring.ts";
+import {coarseTarget,pitchTarget,contourTarget,bodyTarget} from "./modSpring.ts";
 import {depthPercent} from "./valueEntry.ts";
 
 interface Props {
@@ -81,12 +81,12 @@ export function PhysicalMatrix({preset,bypass,disabled,voice,setRack,onMatrix,on
       <ConnectionControls c={wrapped} menuSource={source} rackRow={rackRow} disabled={disabled} name={name}>
         {!rackRow&&<CurveSelect label={name+": curve"} curve={shape} curves={curves} disabled={disabled||full} onChange={setCurve} onEdit={k=>setEditing(k-1)}/>}
       </ConnectionControls>
-      <ModifierList name={name} modifiers={attached} choices={((rackRow&&target!==32)||target>=bodyTarget)?fxSourceIds.map(id=>choices[id]):choices}
+      <ModifierList name={name} modifiers={attached} choices={((rackRow&&target!==32)||(target>=bodyTarget&&target<contourTarget))?fxSourceIds.map(id=>choices[id]):choices}
         disabled={disabled} free={free} total={modifierTotal} onModifier={(i,m)=>edit(writeModifier(words,i,m))}
-        onAdd={i=>edit(writeModifier(words,i,newModifier(cell,c.source,rackRow||target>=bodyTarget)))}/>
+        onAdd={i=>edit(writeModifier(words,i,newModifier(cell,c.source,rackRow||(target>=bodyTarget&&target<contourTarget))))}/>
     </li>];
   }));
-  const voices=rows(false,[...physicalParameters.map(p=>p.id),pitchTarget,coarseTarget,35,36,37,38],physicalSources.map((_,i)=>i),voice);
+  const voices=rows(false,[...physicalParameters.map(p=>p.id),pitchTarget,coarseTarget,35,36,37,38,contourTarget],physicalSources.map((_,i)=>i),voice);
   const effects=[...rows(false,[39,40,41,42],fxSourceIds,voice),...rows(true,fxTargetIds,fxSourceIds,fx)];
   return <>
     <SynthPopover title="Modulation matrix" className="matrix-popover" onClose={onClose}

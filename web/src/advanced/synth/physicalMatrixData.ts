@@ -15,14 +15,14 @@ export function validateMatrix(input:unknown,fxSources:number[],fxTargets:number
   const cells=new Set<number>();
   for(const v of input.slice(0,assignmentCount))if(v){
     const cell=v&1023;
-    if((cell>=rackStart&&cell<coarseStart)||cell>=coarseStart+108||!(v>>10)||(v>>10)>4||cells.has(cell))fail();
+    if((cell>=rackStart&&cell<coarseStart)||cell>=coarseStart+120||!(v>>10)||(v>>10)>4||cells.has(cell))fail();
     cells.add(cell);
   }
   for(let i=assignmentCount;i<curvesAt;i+=3){
     const cell=input[i]-1,source=input[i+1]&15;
     if(cell<0?(input[i+1]||input[i+2]):(source>=12||(input[i+1]>>4)>4||input[i+2]===32768||
-      cell>=coarseStart+108||
-      (cell>=coarseStart+60&&!fxSources.includes(source))||
+      cell>=coarseStart+120||
+      (cell>=coarseStart+60&&cell<coarseStart+108&&!fxSources.includes(source))||
       (cell>=rackStart&&cell<coarseStart&&fxTargets[Math.floor((cell-rackStart)/fxSources.length)]!==32&&!fxSources.includes(source))))fail();
   }
   for(let i=curvesAt;i<matrixWords;i+=25)if(!(input[i]&15)||(input[i]&15)>8)fail();
