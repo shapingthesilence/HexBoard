@@ -81,20 +81,19 @@ export function StringAnimation({direct=1,balance=50,tone=50,harmonic,partner,va
   const rest=partner?'M130 0H'+end:'';
   const pairColor=`color-mix(in srgb, #ad8ced ${100-tone}%, #efb04d)`;
   return <g ref={root} className="string-animation" aria-hidden="true">
-    <g transform={`translate(0 ${Math.round(values[8]*4)===4?-50:-18})`} visibility={partner?"visible":"hidden"}>
-      <text x="30" y="4" fontSize="12" fill="currentColor">Partner ×{partner?.toFixed(2)}</text>
+    <g data-part="partner" transform="translate(0 18)" visibility={partner?"visible":"hidden"}>
       <path d="M130 0H570" stroke="currentColor" strokeDasharray="3 4" opacity=".18"/>
       <path data-motion="companion" data-rest={rest} d={rest} fill="none" stroke={pairColor}
         strokeWidth={2+values[30]} opacity={.3+.7*Math.min(1,5*values[30])*Math.min(1,balance/50)}/>
       {[130,end].map(x=><circle key={x} cx={x} cy="0" r="4" fill={pairColor}/>)}
     </g>
-    <path data-motion="wave" opacity={direct} d="M30 82H570" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/>
-    <circle data-motion="pickup" r="5" fill="var(--synth-1)" opacity="0"/><circle data-motion="pickup" r="5" fill="var(--synth-2)" opacity="0"/>
-    {Array.from({length:6},(_,i)=><circle data-motion="ball" key={i} r="4" fill="#b9d6f0" stroke="var(--surface)" strokeWidth="1" opacity="0"/>)}
-    <circle data-motion="bead" opacity="0" fill="var(--synth-scope)" stroke="#b9d6f0"/>
-    <g data-motion="exciter" data-exciter={exciter} transform={`translate(${57+486*values[4]} 76)`}>
+    <g data-part="string"><path data-motion="wave" opacity={direct} d="M30 82H570" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/></g>
+    <g data-part="pickups"><circle data-motion="pickup" r="5" fill="var(--synth-1)" opacity="0"/><circle data-motion="pickup" r="5" fill="var(--synth-2)" opacity="0"/></g>
+    <g data-part="contact">{Array.from({length:6},(_,i)=><circle data-motion="ball" key={i} r="4" fill="#b9d6f0" stroke="var(--surface)" strokeWidth="1" opacity="0"/>)}
+    <circle data-motion="bead" opacity="0" fill="var(--synth-scope)" stroke="#b9d6f0"/></g>
+    <g data-part="exciter"><g data-motion="exciter" data-exciter={exciter} transform={`translate(${57+486*values[4]} 76)`}>
       <path d={symbols[exciter]} stroke="#efb86b" strokeWidth="2.4" fill="var(--synth-scope)" strokeLinecap="round" strokeLinejoin="round"/>
-    </g>
-    <path data-motion="mute" d="M540 69H560V80H540Z" fill="#b29aff" opacity="0"/>
+    </g></g>
+    <g data-part="contact"><path data-motion="mute" d="M540 69H560V80H540Z" fill="#b29aff" opacity="0"/></g>
   </g>;
 }

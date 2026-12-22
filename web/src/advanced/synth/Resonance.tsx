@@ -4,7 +4,7 @@ import {defaultTuning,gridPosition} from './wavetableIntervals.ts';
 
 import type {ReactNode} from "react";
 import {PreviewValues} from "./SynthVisualPreview.tsx";
-import {ringSeconds,customBodyWord,bodyStart} from './schema.ts';
+import {customBodyWord,bodyStart} from './schema.ts';
 
 const banks=[
   ['Wood',[105,196,284,399,538,688,1043,2100]],
@@ -21,6 +21,7 @@ const factory=(v:number)=>{
   const p=position(v),i=Math.floor(p);
   return banks[i][1].map((f,j)=>f+(banks[Math.min(i+1,5)][1][j]-f)*(p-i));
 };
+/** The nearest named bank, for summaries. */
 const encode=(hz:readonly number[])=>hz.flatMap(f=>[Math.round(f*8),0x8080]);
 export function bodyModes(words:number[],blend:number){
   return Array.from({length:8},(_,i)=>{
@@ -86,8 +87,8 @@ export function ResonantBody(props:BodyProps){
   const {values,edit,busy,controls,settings,write,available}=props;
   const [open,setOpen]=useState(false);
   const custom=!!settings[customBodyWord];
-  return <fieldset className="body-panel resonance" disabled={busy}><legend>Resonance</legend>
-    <select aria-label="Resonance bank" value={custom?6:Math.round(position(values[2]))}
+  return <div className="body-panel">
+    <select aria-label="Body bank" disabled={busy} value={custom?6:Math.round(position(values[2]))}
       onChange={e=>{
         const index=+e.target.value;
         if(index===6){setOpen(true);return;}
@@ -97,8 +98,8 @@ export function ResonantBody(props:BodyProps){
       {banks.map(([name],i)=><option key={name} value={i}>{name}</option>)}
       {available&&<option value={6}>Custom A ↔ B</option>}
     </select>
-    <button type="button" className="sky-preview" aria-label="Edit resonance" onClick={()=>setOpen(true)}
-      disabled={!available} title={available?'Edit eight resonances':'Update Advanced firmware for custom resonance'}>
+    <button type="button" className="sky-preview" aria-label="Edit body" onClick={()=>setOpen(true)}
+      disabled={busy||!available} title={available?'Edit eight resonances':'Update Advanced firmware for custom bodies'}>
     <PreviewValues ids={[39,40,41,42]}>{([amount,tune,model,decay])=>{
       const p=position(model*65535),i=Math.floor(p),mix=p-i;
       const modes=custom?bodyModes(settings.slice(bodyStart),model):factory(model*65535).map(hz=>({hz,level:1,decay:1}));
@@ -119,7 +120,7 @@ export function ResonantBody(props:BodyProps){
     }}</PreviewValues></button>
     <div className="physical-grid mini-controls">{controls}</div>
     {open&&<BodyEditor {...props} close={()=>setOpen(false)}/>}
-  </fieldset>;
+  </div>;
 }
 function BodyEditor({values,settings,write,edit,client,close}:BodyProps&{close:()=>void}){
   const [side,setSide]=useState(values[2]>32767?1:0),[active,select]=useState(0);
@@ -158,7 +159,7 @@ function BodyEditor({values,settings,write,edit,client,close}:BodyProps&{close:(
   }
   const morph=(v:number)=>{if(!custom)write(words,true);edit(2,v);};
   const replace=(bank:number[])=>{const next=[...words];next.splice(a,16,...bank);write(next,true);};
-  return <Popup title="Resonance · eight modes" close={close}>
+  return <Popup title="Body · eight modes" close={close}>
     <section>{['A','B'].map((v,i)=><button key={v} aria-pressed={side===i} onClick={()=>setSide(i)}>Edit {v}</button>)}
       <select aria-label="Load body into endpoint" value="" onChange={e=>replace(encode(banks[+e.target.value][1]))}>
         <option disabled value="">Load into {side?'B':'A'}…</option>{banks.map(([name],i)=><option key={name} value={i}>{name}</option>)}
@@ -214,62 +215,4 @@ function BodyEditor({values,settings,write,edit,client,close}:BodyProps&{close:(
     <Slider name="Morph A → B" value={values[2]} change={morph} text={Math.round(values[2]/655.35)+'% B'}/>
     <Slider name="Mix" value={values[0]} change={v=>edit(0,v)} text={Math.round(values[0]/655.35)+'%'}/>
   </Popup>;
-}
-
-// Solve the loop phase in cycles up to Nyquist. Each
-// all-pass has a separate phase. Remove both at the reference pitch.
-function spectrum(stiffness:number,contour:number,hz:number,loss:number,ring:number,count:number){
-  const pi=Math.PI,w=2*pi*hz/44100,t=Math.tan(w/2),u=clamp(5*stiffness-4);
-  const stretch=clamp(5*ring-4),seconds=Math.max(.03,ringSeconds(ring*65535,loss));
-  const share=Math.max((.02+.88*loss)*(1-.87*stretch),.16*stretch*clamp((320-hz)/80));
-  const h=Math.exp(-13.81551056*share/(hz*seconds)),r=1+h*(1-Math.cos(w))/(1-h);
-  const pole=1/(r+Math.sqrt(r*r-1));
-  const damping=(n:number)=>Math.atan2(pole*Math.sin(n*w),1-pole*Math.cos(n*w))/(2*pi);
-  const budget=Math.max(w,pi*(1-damping(1))-2*w);
-  const a=-.85*stiffness-.11*clamp((stiffness-.65)/.35)**2;
-  const d=Math.min(Math.tan(Math.min(budget,pi-.01)/2)/t,
-    Math.max((1-a)/(1+a),Math.tan((.37*u+.16*u**4)*pi/2)/t));
-  const second=Math.min(Math.tan(Math.min(budget,pi-.01)/2)/t,d+.70*contour*contour/t);
-  const phase=(n:number)=>{
-    const x=Math.tan(n*w/2);
-    return (Math.atan(d*x)+Math.atan(second*x))/pi+damping(n);
-  };
-  const length=1-phase(1);
-  const series:number[]=[];
-  for(let i=1;i<=count&&i<length*22050/hz+1;i++){
-    let lo=i,hi=Math.min(i/length,22050/hz);
-    for(let j=0;j<16;j++){
-      const n=(lo+hi)/2;
-      if(length*n+phase(n)<i)lo=n;else hi=n;
-    }
-    series.push(lo);
-  }
-  // The frequency-dependent bridge pole removes energy each round trip.
-  const decay=(n:number)=>{
-    const lossPerCycle=.5*Math.log1p(2*pole*(1-Math.cos(w*n))/(1-pole)**2);
-    return 6.90775528/(6.90775528*(1-share)/seconds+hz*lossPerCycle);
-  };
-  return {series,decay,seconds};
-}
-export function partialSeries(stiffness:number,contour:number,hz:number,loss:number,ring:number,count=16){
-  return spectrum(stiffness,contour,hz,loss,ring,count).series;
-}
-// The resonator knobs own the edit. Show their effective values at A3.
-export function Dispersion(){
-  return <PreviewValues ids={[0,1,6,43]}>{([ring,loss,stiffness,contour])=>{
-    const {series,decay,seconds}=spectrum(stiffness,contour,220,loss,ring,16);
-    const x=(n:number)=>5+290*Math.log1p(n/5)/Math.log1p(40/5);
-    return <div className="partial-view" title="A3 partials · ticks mark whole harmonics · trails estimate decay">
-      <svg preserveAspectRatio="none" viewBox="0 0 320 43" role="img" aria-label="Resonator partials at A3">
-        {Array.from({length:6},(_,i)=>{
-          const t=1-i/5;
-          return <path key={i} transform={`translate(${18*t} ${34-10*t})`}
-            d={series.map((n,j)=>ridge(x(n),ridgeHeight(23/(j+1)**.22,decay(n),seconds*t*.22),6)).join('')}
-            fill="var(--synth-1)" fillOpacity=".15" stroke="var(--synth-1)" opacity={1-.8*t}/>;
-        })}
-        {series.map((_,j)=><path key={j} stroke="currentColor" d={`M${x(j+1)} 37v5`}/>)}
-      </svg>
-      <span>{seconds.toFixed(2)} s</span>
-    </div>;
-  }}</PreviewValues>;
 }

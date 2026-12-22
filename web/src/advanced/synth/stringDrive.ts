@@ -53,13 +53,7 @@ export function response(model:number,d:number,cleanBow=false){
   if(model===6||model===7)for(let i=0;i<128;i++)dc+=pickup(Math.sin(i*Math.PI/64),d,model+3)/128;
   return (x:number)=>x+d*(Math.max(-1,Math.min(1,pickup(x,d,model+3)-dc))-x);
 }
-const cycle=Array.from({length:128},(_,i)=>i*Math.PI/64);
-const basis=Array.from({length:12},(_,i)=>cycle.map(t=>[Math.cos((i+1)*t),Math.sin((i+1)*t)]));
-export function harmonics(shape:(x:number)=>number){
-  const wave=cycle.map(t=>shape(Math.sin(t)));
-  return basis.map(pair=>{
-    let a=0,b=0;
-    for(let j=0;j<128;j++){a+=wave[j]*pair[j][0];b+=wave[j]*pair[j][1];}
-    return Math.hypot(a,b)/64;
-  });
-}
+export const driveGlyphs=driveWords.map((_,model)=>{
+  const shape=response(model,1);
+  return Array.from({length:49},(_,i)=>(i?'L':'M')+i+' '+(14-12*shape(i/24-1)).toFixed(1)).join('');
+});

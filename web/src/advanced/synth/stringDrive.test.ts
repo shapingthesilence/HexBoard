@@ -18,7 +18,17 @@ describe('string bridge saturation', () => {
   });
 });
 
-import {driveWords,driveModel,harmonics,response} from './stringDrive.ts';
+import {driveWords,driveModel,response} from './stringDrive.ts';
+const cycle=Array.from({length:128},(_,i)=>i*Math.PI/64);
+const basis=Array.from({length:12},(_,i)=>cycle.map(t=>[Math.cos((i+1)*t),Math.sin((i+1)*t)]));
+function harmonics(shape:(x:number)=>number){
+  const wave=cycle.map(t=>shape(Math.sin(t)));
+  return basis.map(pair=>{
+    let a=0,b=0;
+    for(let j=0;j<128;j++){a+=wave[j]*pair[j][0];b+=wave[j]*pair[j][1];}
+    return Math.hypot(a,b)/64;
+  });
+}
 it('keeps original selector bins and all drive models distinct at the wire boundary',()=>{
   expect([0,32768,65535].map(driveModel)).toEqual([0,1,2]);
   expect(driveModel(32767)).toBe(1);

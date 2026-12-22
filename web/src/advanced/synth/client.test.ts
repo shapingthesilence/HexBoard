@@ -303,7 +303,8 @@ describe("Advanced physical editor", () => {
     try {
       const html=renderToStaticMarkup(createElement(PhysicalSynthEditor));
       expect(html).toContain('aria-label="Bow character"');
-      expect(html).toContain('aria-label="Marble material"');
+      expect(html).toContain('aria-label="Marble material preset"');
+      expect(html).toContain('aria-label="Drop center"');
       expect(html).toContain('<option value="clean" selected="">Clean bow</option>');
       expect(html).toContain('aria-label="Bow speed"');expect(html).toContain('aria-label="Bow force"');
     } finally {vi.unstubAllGlobals();}
@@ -323,7 +324,6 @@ describe("Advanced physical editor", () => {
       expect(html).not.toContain('aria-label="Edit dispersion"');
       expect(html).toContain('data-mod-target="43"');
       expect(html).toContain('>Contour</strong>');
-      expect(html).toContain('aria-label="Edit resonance"');
       expect(html).toContain('aria-label="Bow character"');
     } finally {vi.unstubAllGlobals();}
     expect([0,32767,32768,49151,49152,65535].map(bowKind)).toEqual(["strike","strike","natural","natural","clean","clean"]);
@@ -339,7 +339,7 @@ describe("Advanced physical editor", () => {
       try{
         const html=renderToStaticMarkup(createElement(PhysicalSynthEditor));
         expect(html).toContain(`<option value="${mode}" selected="">${exciterNames[mode]}</option>`);
-        expect(html).toContain(`aria-label="${exciterNames[mode]}"`);
+        expect(html).toContain(`aria-label="${exciterNames[mode]} position"`);
         expect(html).toContain(`data-exciter="${mode}"`);
         if(mode==="reed"||mode==="jet"||mode==="ebow"||mode==="tremolo"){
           const axis={reed:"Embouchure",jet:"Overblow",ebow:"Upper partials",tremolo:"strokes/s"};
@@ -404,7 +404,11 @@ it('shows the stored Partner cents separately from its fixed interval',()=>{
 
 it('keeps Drive and Touch explicit choices with the full sample rack',()=>{
  for(const fullRack of [false,true]){
-  const patch={...initialPreset,sample:{...initialPreset.sample,enabled:true,frames:[0,12000,-12000,0]},effects:{...defaultFx(),order:fullRack?[1,2,3]:[1,2]}};
+  const patch=structuredClone(initialPreset);
+  patch.sample={...patch.sample,enabled:true,frames:[0,12000,-12000,0]};
+  patch.effects={...defaultFx(),order:fullRack?[1,2,3]:[1,2]};
+  patch.parameters[26]=patch.parameters[29]=20000;patch.effects.values[4][0]=20000;
+  patch.modulation.settings[pitchWords.partner]=2;
   vi.stubGlobal('window',{localStorage:{getItem:(key:string)=>key.endsWith('draft.v1')?JSON.stringify(patch):'[]'}});
   try{const html=renderToStaticMarkup(createElement(PhysicalSynthEditor));
    expect(html).toContain('Edit sample…');
@@ -413,6 +417,30 @@ it('keeps Drive and Touch explicit choices with the full sample rack',()=>{
    const characters=html.match(/<div class="source-tabs drive-characters"([^>]*)>([\s\S]*?)<\/div>/)!;expect(characters[1].includes('data-unavailable="true"')).toBe(false);
   }finally{vi.unstubAllGlobals();}
  }
+});
+
+it('gives every part of the string a titled box, and says what one that is off could add',()=>{
+ const render=(patch:typeof initialPreset)=>{
+  vi.stubGlobal('window',{localStorage:{getItem:(key:string)=>key.endsWith('draft.v1')?JSON.stringify(patch):'[]'}});
+  try{return renderToStaticMarkup(createElement(PhysicalSynthEditor));}finally{vi.unstubAllGlobals();}
+ };
+ const box=(html:string,id:string)=>html.match(new RegExp('<fieldset class="sky-block" id="sky-'+id+'"([^>]*)><legend>([\\s\\S]*?)</legend>([\\s\\S]*?)</fieldset>'))!;
+ const patch=structuredClone(initialPreset);
+ patch.parameters[8]=patch.parameters[26]=patch.parameters[29]=0;patch.effects.values[4][0]=0;
+ patch.parameters[27]=65535;
+ const off=render(patch);
+ for(const id of ['partner','touch','contact','drive','body']){
+  const [,open,,inside]=box(off,id);
+  expect(open).toContain('data-off="true"');expect(inside).toMatch(/class="sky-offer">(Adds|Rests) /);
+ }
+ // Its stored character is out of sight, and Voice level stays within reach.
+ expect(box(off,'drive')[3]).not.toContain('drive-characters');expect(box(off,'drive')[3]).toContain('<strong>Voice level</strong>');
+ for(const id of ['exciter','string','pickups'])expect(box(off,id)[1]).not.toContain('data-off');
+ expect(box(off,'string')[3]).toContain('<strong>Contour</strong>');
+ patch.parameters[8]=32768;patch.parameters[26]=patch.parameters[29]=20000;patch.effects.values[4][0]=20000;patch.modulation.settings[pitchWords.partner]=2;
+ const on=render(patch);
+ for(const id of ['partner','touch','contact','drive','body']){expect(box(on,id)[1]).not.toContain('data-off');expect(box(on,id)[3]).not.toContain('sky-offer');}
+ expect(box(on,'drive')[3]).toContain('drive-characters');expect(box(on,'body')[3]).toContain('aria-label="Edit body"');
 });
 
 it('reports acknowledged sample frames and clears progress after completion',async()=>{
@@ -489,14 +517,14 @@ it('recovers an abandoned table upload when returning to Basic Shapes',async()=>
 
 it('offers only playable contacts while retaining earlier contact IDs and pickup choices',()=>{
  const parameters=[...initialPreset.parameters];
- parameters[8]=16384;parameters[27]=0xd508;
+ parameters[8]=16384;parameters[26]=20000;parameters[27]=0xd508;
  vi.stubGlobal('window',{localStorage:{getItem:(key:string)=>key.endsWith('draft.v1')?JSON.stringify({...initialPreset,parameters}):'[]'}});
  try{
    const html=renderToStaticMarkup(createElement(PhysicalSynthEditor));
    expect(html).not.toContain('sample-access');
-   expect(html).toContain('<legend>String preparation</legend>');
-   expect(html.indexOf('aria-label="String contact"')).toBeGreaterThan(html.indexOf('Harmonic node'));
-   expect(html.indexOf('aria-label="Partner string"')).toBeLessThan(html.indexOf('aria-label="String positions"'));
+   const boxes=Array.from(html.matchAll(/id="sky-(\w+)"/g),m=>m[1]);
+   expect(boxes).toEqual(['exciter','string','partner','touch','contact','pickups','drive','body']);
+   expect(html.indexOf('id="sky-exciter"')).toBeGreaterThan(html.indexOf('class="sky-stage"'));
    expect(html.indexOf('class="expression-panel')).toBeGreaterThan(html.indexOf('class="engine-side"'));
    const tabs=html.split('aria-label="Contact mode">')[1].split('</div>')[0];
    expect(tabs).toContain('Mute');
@@ -504,7 +532,8 @@ it('offers only playable contacts while retaining earlier contact IDs and pickup
    expect(tabs).toContain('Rattle');
    expect(tabs).not.toContain('Bounce');
    expect(html).toMatch(/Legacy .*Bounce/);
-   expect(html).toContain('Pickup · Octave');
+   expect(html).toMatch(/aria-pressed="true"[^>]*>Pickup<\/button>/);
+   expect(html).toMatch(/aria-pressed="true"[^>]*><svg(?:(?!<\/button>).)*Octave<\/button>/);
    expect(html).not.toContain('>Original</button>');
  }finally{vi.unstubAllGlobals();}
 });
@@ -519,7 +548,7 @@ it('offers one freely routable SkyBow Pitch knob and recalls both modulation ban
  const labels=Array.from(html.matchAll(/class="source-dot"[^>]*><\/span>([^<]+)/g),m=>m[1]);
  expect(labels.slice(0,13)).toEqual(['Velocity','Pressure','Release','X tilt','Y tilt','Env 1','LFO 1','Env 2','LFO 2','Joystick','Expression','Mod Spring','Key tracking']);
  expect(html.match(/data-mod-target="33"/g)).toHaveLength(1);
- expect(html).toMatch(/<legend>Tuning<\/legend>.*data-mod-target="33"[^>]+data-modulatable="true"[^>]*><strong>Pitch<\/strong>/);
+ expect(html).toMatch(/id="sky-string".*data-mod-target="33"[^>]+data-modulatable="true"[^>]*><strong>Pitch<\/strong>/);
  expect(html).not.toMatch(/Global pitch bend|(?:LFO|Env) [12] to Pitch/);
  for(const source of [5,6,10,11]){
    const name=physicalSources[source];
