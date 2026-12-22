@@ -1,5 +1,5 @@
 import {expect,it} from 'vitest';
-import {bodyModes,partialSeries} from './Resonance.tsx';
+import {bodyModes,partialSeries,ridgeHeight} from './Resonance.tsx';
 import {defaultModulation,validateModulation,contourWord,customBodyWord,bodyStart} from './schema.ts';
 
 it('retains earlier settings and validates the appended body switch',()=>{
@@ -26,4 +26,13 @@ it('keeps the reference pitch and limits displayed partials to the audible band'
     expect(p.every((n,i)=>n*hz<=22050&&(!i||n>p[i-1]))).toBe(true);
   }
   expect(partialSeries(1,1,220,0,.8)[7]).toBeLessThan(partialSeries(1,0,220,0,.8)[7]);
+});
+
+it('draws every mode through Nyquist and makes slower tails visible farther back',()=>{
+  const partials=partialSeries(.05,.5,55,.1,.75,Infinity);
+  expect(partials.length).toBeGreaterThan(350);
+  expect(partials.every((n,i)=>n*55<22050&&(!i||n>partials[i-1]))).toBe(true);
+  expect(ridgeHeight(100,1,0)).toBe(100);
+  expect(ridgeHeight(100,1,1)).toBeCloseTo(Math.sqrt(10),3);
+  expect(ridgeHeight(100,2,1)).toBeGreaterThan(ridgeHeight(100,1,1));
 });

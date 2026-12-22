@@ -30,6 +30,44 @@ export function bodyModes(words:number[],blend:number){
       decay:Math.max(.0625,mix(words[a+1]>>8,words[b+1]>>8)/128)};
   });
 }
+const floor=250,depthX=115,depthY=75,left=28,span=570;
+const ink=['#007fa0','#7057ca','#bb5b1c','#168363','#b74472','#4274d1','#977019','#00888c'];
+type Ridge={x:number,height:number,seconds:number};
+const timeLabel=(s:number)=>s<1?Math.round(s*1000)+' ms':s.toFixed(2)+' s';
+export function ridgeHeight(height:number,seconds:number,time:number){
+  // Square-root amplitude scale so the tail remains legible down to -60 dB.
+  return height*Math.exp(-3.45387764*time/seconds);
+}
+function ridge(x:number,h:number,w:number){
+  return `M${x-w},0Q${x-3},0 ${x-2},${-h*.7}Q${x},${-h*1.3} ${x+2},${-h*.7}Q${x+3},0 ${x+w},0Z`;
+}
+function Waterfall({modes,active,ticks,seconds,body=false}:{modes:Ridge[],active:number,ticks:{x:number,label:string}[],seconds:number,body?:boolean}){
+  const dense=modes.length>40;
+  const layers=14;
+  return <g pointerEvents="none">
+    <path d="M18 250H610L725 175H133Z" fill="var(--brand)" opacity=".065"/>
+    {ticks.map(({x,label},i)=><g key={i}>
+      <path d={`M${x} 250l115 -75`} stroke="currentColor" opacity=".27" strokeDasharray="3 3"/>
+      <text x={x} y="270">{label}</text></g>)}
+    {Array.from({length:layers+1},(_,i)=>{
+      const t=1-i/layers;
+      const shape=(m:Ridge)=>ridge(m.x,ridgeHeight(m.height,m.seconds,t*seconds),body?15:9);
+      return <g key={i} transform={`translate(${depthX*t} ${floor-depthY*t})`}>
+        <path d="M18 0H610" stroke="currentColor" opacity=".12"/>
+        {dense&&<path d={modes.slice(16).map(m=>{
+          const h=ridgeHeight(m.height,m.seconds,t*seconds);
+          return h<1?'':`M${m.x.toFixed(1)} 0v-${h.toFixed(1)}`;
+        }).join('')} stroke="var(--synth-1)" opacity={.6-.45*t}/>}
+        {modes.slice(0,dense?16:modes.length).map((m,j)=>
+          <path key={j} d={shape(m)} stroke={ink[j%8]} fill={ink[j%8]} fillOpacity=".15" opacity={.95-.55*t}/>)}
+        {modes[active]&&<path d={shape(modes[active])} stroke={ink[active%8]} strokeWidth="2" fill={ink[active%8]} fillOpacity=".35"/>}
+      </g>;
+    })}
+    <path d="M617 250l115 -75m-9 0h9l-3 8" fill="none" stroke="currentColor" opacity=".6"/>
+    <text x="641" y="265">Start</text><text x="716" y="161">{timeLabel(seconds)}</text>
+  </g>;
+}
+
 function Popup({title,close,children}:{title:string,close:()=>void,children:ReactNode}){
   const ref=useRef<HTMLDialogElement>(null);
   useEffect(()=>{const el=ref.current!;el.showModal();return()=>el.close();},[]);
@@ -93,8 +131,11 @@ function BodyEditor({values,settings,write,edit,client,close}:BodyProps&{close:(
   const words=custom?saved:[...seed,...seed];
   const a=side*16,idx=a+2*active;
   const current=bodyModes(words,side),m=current[active];
-  const x=(hz:number)=>30+700*Math.log(hz/20)/Math.log(8191.875/20);
-  const y=(level:number)=>214-96*level;
+  const x=(hz:number)=>left+span*Math.log(hz/20)/Math.log(8191.875/20);
+  const time=.1*2**(values[3]/11500);
+  const tune=2**(1-values[1]/32768);
+  const modes=current.map(({hz,level,decay})=>({x:x(hz),height:81*level,seconds:time*decay/(1+hz*tune/3100)}));
+  const dragDecay=useRef(false);
   function change(hz:number,level=m.level,decay=m.decay){
     if(snap!=='Free'&&hz!==m.hz){
       const g=gridPosition(snap==='Semitones'?defaultTuning:grid,Math.log2(hz));
@@ -110,8 +151,10 @@ function BodyEditor({values,settings,write,edit,client,close}:BodyProps&{close:(
   function move(e:PointerEvent<SVGSVGElement>){
     if(!e.currentTarget.hasPointerCapture(e.pointerId))return;
     const box=e.currentTarget.getBoundingClientRect();
-    change(20*(8191.875/20)**clamp(((e.clientX-box.left)*760/box.width-30)/700),
-      (214-(e.clientY-box.top)*240/box.height)/96);
+    const px=(e.clientX-box.left)*760/box.width;
+    if(dragDecay.current)change(m.hz,m.level,2*(px-x(m.hz)-20)/(depthX-20));
+    else change(20*(8191.875/20)**clamp((px-left)/span),
+      (floor-(e.clientY-box.top)*282/box.height)/81);
   }
   const morph=(v:number)=>{if(!custom)write(words,true);edit(2,v);};
   const replace=(bank:number[])=>{const next=[...words];next.splice(a,16,...bank);write(next,true);};
@@ -125,19 +168,41 @@ function BodyEditor({values,settings,write,edit,client,close}:BodyProps&{close:(
       <button onClick={()=>replace(seed)}>Reset {side?'B':'A'}</button>
       {!custom&&saved.some(Boolean)&&<button onClick={()=>write(saved,true)}>Recall A/B</button>}
     </section>
-    <p>Drag a numbered peak to set frequency and level before Tune. The dotted peaks show the other endpoint.</p>
-    <svg viewBox="0 0 760 240" onPointerMove={move}>
-      {[25,50,100,200,400,800,1600,3200,6400].map(f=><g key={f}><path d={`M${x(f)} 12V214`} stroke="currentColor" opacity=".15"/><text x={x(f)} y="233">{f}</text></g>)}
-      {[...bodyModes(words,1-side),...current].map(({hz,level,decay},i)=>{
-        const w=24/(decay+.5);
-        return <g key={i} transform={`translate(${x(hz)} ${y(level)})`} opacity={i<8?.34:1}
-          style={{color:i===8+active?'var(--synth-2)':'var(--synth-1)'}}>
-          <path d={`M-${w} ${96*level} Q0 ${96*level} 0 0 Q0 ${96*level} ${w} ${96*level}`} fill="none" stroke="currentColor" strokeWidth="2" strokeDasharray={i<8?'4 4':undefined}/>
-          {i>=8&&<g style={{cursor:'move'}} onPointerDown={e=>{select(i-8);e.currentTarget.ownerSVGElement!.setPointerCapture(e.pointerId);}}>
-            <circle r="12" fill="currentColor"/><text y="4" style={{fill:'white'}}>{i-7}</text></g>}
-        </g>;
-      })}
+    <p>Drag a number for frequency and level. Drag the diamond along its line for decay. Dotted peaks show the other bank.</p>
+    <svg viewBox="0 0 760 282" onPointerMove={move} aria-label="Mode frequency, level and decay over time">
+      <Waterfall modes={modes} active={active} seconds={time*.8} body
+        ticks={[25,50,100,200,400,800,1600,3200,6400].map(f=>({x:x(f),label:f+' Hz'}))}/>
+      {bodyModes(words,1-side).map(({hz,level},i)=>
+        <path key={i} d={ridge(x(hz),81*level,14)} transform="translate(0 250)" stroke="currentColor" strokeDasharray="3 3" opacity=".45" fill="none"/>)}
+      <g transform={`translate(${x(m.hz)} ${floor-81*m.level})`} stroke={ink[active]}>
+        <path d="M0 0l115 -75" strokeWidth="2" strokeDasharray="4 3"/>
+        <path transform={`translate(${20+(depthX-20)*m.decay/2} ${-depthY*(20+(depthX-20)*m.decay/2)/depthX})`} d="M0 -9L9 0 0 9 -9 0Z"
+          fill="var(--surface)" strokeWidth="3" style={{cursor:'nesw-resize'}}
+          onPointerDown={e=>{dragDecay.current=true;e.currentTarget.ownerSVGElement!.setPointerCapture(e.pointerId);}}/>
+      </g>
+      {modes.map((_,i)=>i).sort((i,j)=>Number(i===active)-Number(j===active)).map(i=>{
+        const {x,height}=modes[i];
+        return <g key={i} transform={`translate(${x} ${floor-height})`} style={{cursor:'move'}}
+          onPointerDown={e=>{dragDecay.current=false;select(i);e.currentTarget.ownerSVGElement!.setPointerCapture(e.pointerId);}}>
+        <circle r="11" fill={ink[i]} stroke={i===active?'var(--text)':'var(--surface)'} strokeWidth={i===active?2:1}/>
+        <text y="4" style={{fill:'white'}}>{i+1}</text></g>;})}
     </svg>
+    <PreviewValues ids={[39,40,41,42]}>{([mix,tuning,morph,ring])=>{
+      const live=custom?bodyModes(words,morph):factory(morph*65535).map(hz=>({hz,level:1,decay:1}));
+      return <svg viewBox="0 0 760 49" aria-label="Modulation preview of the tuned resonance mix">
+        <text x="74" y="20">Mix {Math.round(mix*100)}%</text>
+        <text x="74" y="37">{custom?'Morph':'Bank'} {Math.round(morph*100)}%</text>
+        <path d="M150 38H740" stroke="currentColor" opacity=".35"/>
+        {live.map((mode,i)=>{
+          const hz=mode.hz*2**(1-(1-tuning)*65535/32768);
+          const width=3+12/(1+mode.decay*.5*2**(ring*65535/11500)/(1+hz/3100));
+          return <path key={i} d={ridge(150+590*Math.log(hz/10)/Math.log(16384/10),30*Math.sqrt(mode.level*mix/2),width)}
+            transform="translate(0 38)" stroke={ink[i]} strokeWidth={active===i?2:1} fill={ink[i]} fillOpacity=".4">
+            <title>Mode {i+1} · {hz.toFixed(1)} Hz</title></path>;
+        })}
+      </svg>;
+    }}</PreviewValues>
+    <output>Mode {active+1} · {(m.hz*tune).toFixed(1)} Hz after Tune · {timeLabel(modes[active].seconds)} to −60 dB</output>
     <section>{current.map((_,i)=><button key={i} aria-pressed={active===i} onClick={()=>select(i)}>{i+1}</button>)}
       <select aria-label="Snap frequency" value={snap} onChange={e=>setSnap(e.target.value)}>
         <option>Free</option><option>Semitones</option>{connected&&<option>Board scale</option>}
@@ -151,9 +216,9 @@ function BodyEditor({values,settings,write,edit,client,close}:BodyProps&{close:(
   </Popup>;
 }
 
-// Solve the loop phase in cycles for the first sixteen modes. Each
+// Solve the loop phase in cycles up to Nyquist. Each
 // all-pass has a separate phase. Remove both at the reference pitch.
-export function partialSeries(stiffness:number,contour:number,hz:number,loss:number,ring:number){
+function spectrum(stiffness:number,contour:number,hz:number,loss:number,ring:number,count:number){
   const pi=Math.PI,w=2*pi*hz/44100,t=Math.tan(w/2),u=clamp(5*stiffness-4);
   const stretch=clamp(5*ring-4),seconds=Math.max(.03,ringSeconds(ring*65535,loss));
   const share=Math.max((.02+.88*loss)*(1-.87*stretch),.16*stretch*clamp((320-hz)/80));
@@ -171,7 +236,7 @@ export function partialSeries(stiffness:number,contour:number,hz:number,loss:num
   };
   const length=1-phase(1);
   const series:number[]=[];
-  for(let i=1;i<=16&&i<length*22050/hz+1;i++){
+  for(let i=1;i<=count&&i<length*22050/hz+1;i++){
     let lo=i,hi=Math.min(i/length,22050/hz);
     for(let j=0;j<16;j++){
       const n=(lo+hi)/2;
@@ -179,24 +244,36 @@ export function partialSeries(stiffness:number,contour:number,hz:number,loss:num
     }
     series.push(lo);
   }
-  return series;
+  // The frequency-dependent bridge pole removes energy each round trip.
+  const decay=(n:number)=>{
+    const lossPerCycle=.5*Math.log1p(2*pole*(1-Math.cos(w*n))/(1-pole)**2);
+    return 6.90775528/(6.90775528*(1-share)/seconds+hz*lossPerCycle);
+  };
+  return {series,decay,seconds};
+}
+export function partialSeries(stiffness:number,contour:number,hz:number,loss:number,ring:number,count=16){
+  return spectrum(stiffness,contour,hz,loss,ring,count).series;
 }
 type DispersionProps={ids:number[],parameters:number[],contour:number,available:boolean,
   materials:{name:string,x:number,y:number}[],setContour:(n:number)=>void,material:(x:number,y:number)=>void};
 export function Dispersion({ids,parameters,materials,contour,setContour,material,available}:DispersionProps){
   const [open,setOpen]=useState(false),[hz,note]=useState(220),[overlay,ticks]=useState(true);
+  const [full,setFull]=useState(false),[selected,select]=useState(4);
   const drag=useRef(0);
-  const series=(stiffness:number)=>partialSeries(stiffness,contour/65535,hz,parameters[1]/65535,parameters[0]/65535);
-  const modes=series(parameters[6]/65535);
-  const scale=Math.min(33,685/Math.min(32,22050/hz));
+  const series=(stiffness:number,count:number)=>spectrum(stiffness,contour/65535,hz,parameters[1]/65535,parameters[0]/65535,count);
+  const {series:modes,seconds,decay}=series(parameters[6]/65535,open&&full?Infinity:16);
+  const active=Math.min(selected,modes.length-1);
+  const limit=Math.min(full?Infinity:34,22050/hz);
+  const axis=(n:number)=>left+span*Math.log(n)/Math.log(limit);
+  const peaks=modes.map((n,i)=>({x:axis(n),height:150/Math.pow(i+1,.26),seconds:decay(n)}));
   function move(e:PointerEvent<SVGSVGElement>){
     if(!drag.current||!e.currentTarget.hasPointerCapture(e.pointerId))return;
     const box=e.currentTarget.getBoundingClientRect();
-    const target=((e.clientX-box.left)*760/box.width-26)/scale;
+    const target=limit**clamp(((e.clientX-box.left)*760/box.width-left)/span);
     let lo=0,hi=1;
     for(let k=0;k<15;k++){
       const mid=(lo+hi)/2;
-      if((series(mid)[drag.current]??Infinity)<target)lo=mid;else hi=mid;
+      if((series(mid,drag.current+1).series[drag.current]??Infinity)<target)lo=mid;else hi=mid;
     }
     material(unit(lo),parameters[1]);
   }
@@ -213,24 +290,37 @@ export function Dispersion({ids,parameters,materials,contour,setContour,material
         aria-pressed={parameters[6]===x&&parameters[1]===y} onClick={()=>material(x,y)}>{name}</button>)}
         <button onClick={()=>{material(0,0);if(available)setContour(0);}}>Reset</button>
       </section>
-      <p>Drag an upper partial sideways to change stiffness. Contour shifts from two matched stages to one dispersive stage.</p>
-      <svg viewBox="0 0 760 240" onPointerMove={move}>
-        {overlay&&Array.from({length:Math.floor(710/scale)},(_,i)=>
-          <path key={i} d={`M${26+(i+1)*scale} 20V210`} stroke="currentColor" strokeDasharray="4 4" opacity=".3"/>)}
-        {modes.map((n,i)=>{
-          const height=160/(1+i*(.06+parameters[1]/65535));
-          return <g key={i} transform={`translate(${26+n*scale} 208)`} style={{cursor:i?'ew-resize':'default'}}
-            onPointerDown={e=>{drag.current=i;e.currentTarget.ownerSVGElement!.setPointerCapture(e.pointerId);}}>
-            <title>{Math.round(n*hz)} Hz · +{Math.round(1200*Math.log2(n/(i+1)))} cents</title>
-            <path stroke="var(--synth-1)" strokeWidth="5" d={`M0 0V-${height}`}/>
-            <circle cy={-height} r="8" fill={i?'var(--synth-1)':'var(--synth-2)'}/><text y="22">{i+1}</text>
-          </g>;
-        })}
+      <p>Drag an upper partial sideways to stretch the series. The trails estimate how quickly each partial fades with Loss.</p>
+      <svg viewBox="0 0 760 282" style={{cursor:"ew-resize"}} onPointerMove={move} aria-label="String partials and estimated decay"
+        onPointerDown={e=>{
+          const box=e.currentTarget.getBoundingClientRect(),px=(e.clientX-box.left)*760/box.width;
+          const index=peaks.reduce((best,p,i)=>Math.abs(px-p.x)<Math.abs(px-peaks[best].x)?i:best,0);
+          select(index);drag.current=index;e.currentTarget.setPointerCapture(e.pointerId);
+        }}>
+        <Waterfall modes={peaks} active={active} seconds={seconds*.3}
+          ticks={overlay?Array.from({length:Math.floor(limit)},(_,i)=>i+1).filter(n=>n<=16||(n&(n-1))===0)
+            .map(n=>({x:axis(n),label:n<=(limit>56?4:8)||(n&(n-1))===0?'×'+n:''})):[]}/>
+        {peaks.map(({x,height},i)=><g key={i} transform={`translate(${x} ${floor-height})`} style={{cursor:i?'ew-resize':'default'}}>
+          <title>Partial {i+1} · {Math.round(modes[i]*hz)} Hz</title>
+          {(i===active||i<16)&&<circle r={i===active?7:4} fill={ink[i%8]} stroke={i===active?'var(--text)':'var(--surface)'}/>}
+        </g>)}
       </svg>
+      <PreviewValues ids={[0,1,6]}>{([ring,loss,stiffness])=>{
+        const live=partialSeries(stiffness,contour/65535,hz,loss,ring,full?Infinity:16);
+        return <svg viewBox="0 0 760 34" aria-label="Modulated partial positions">
+          <path d={live.map(n=>'M'+axis(n).toFixed(1)+' 27v-19').join('')} stroke="var(--synth-1)" strokeWidth={full?1:2}/>
+          <text x="682" y="22">Modulation preview</text>
+        </svg>;
+      }}</PreviewValues>
+      <section>
+        <button aria-label="Previous partial" disabled={active===0} onClick={()=>select(active-1)}>‹</button>
+        <button aria-label="Next partial" disabled={active===modes.length-1} onClick={()=>select(active+1)}>›</button>
+        <output>Partial {active+1} of {modes.length} · {Math.round(modes[active]*hz)} Hz · +{Math.round(1200*Math.log2(modes[active]/(active+1)))} cents · {timeLabel(peaks[active].seconds)} to −60 dB</output>
+      </section>
       <section><select aria-label="Reference note" value={hz} onChange={e=>note(+e.target.value)}>
         {[55,110,220,440,880,1760].map((f,i)=><option key={f} value={f}>A{i+1} · {f} Hz</option>)}
       </select><button aria-pressed={overlay} onClick={()=>ticks(!overlay)}>Harmonic grid</button>
-      <span>Preview only · heights estimate loss</span></section>
+      <button aria-pressed={full} onClick={()=>setFull(!full)}>Full spectrum</button><span>Reference note affects preview only</span></section>
       <Slider name="Stretch" value={parameters[6]} change={x=>material(x,parameters[1])} text={Math.round(parameters[6]/655.35)+'% stiffness'}/>
       {available?<Slider name="Contour" value={contour} change={setContour} text={Math.round(contour/655.35)+'%'}/>:<p>Update Advanced firmware for Contour.</p>}
       <Slider name="Loss" value={parameters[1]} change={y=>material(parameters[6],y)} text={Math.round(parameters[1]/655.35)+'%'}/>
