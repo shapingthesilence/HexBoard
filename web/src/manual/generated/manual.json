@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "2aa9d62-dirty",
+ "firmware": "19746e5-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -309,7 +309,7 @@
   {
    "id": "sound-editor",
    "title": "Shape a sound",
-   "summary": "Change the LunaWave sound that is playing, with your keys still live.",
+   "summary": "Change the LunaWave or SkyBow sound that is playing, with your keys still live.",
    "lessons": [
     {
      "id": "open-editor",
@@ -317,7 +317,7 @@
      "start": "hold; push synth",
      "begin": "Play a LunaWave sound, then open Synth from the quick menu.",
      "more": "",
-     "text": "The sound editor works on the LunaWave sound you are playing. Every change is heard straight away, so keep playing while you edit. With nothing playing, Edit sound starts a plain LunaWave sound for you to build from, even on a board with no saved sounds.",
+     "text": "The sound editor works on the LunaWave or SkyBow sound you are playing. Every change is heard straight away, so keep playing while you edit. With nothing playing, Edit sound starts a plain LunaWave sound for you to build from, even on a board with no saved sounds. These lessons use a LunaWave sound first; the last few show what SkyBow has in its place.",
      "steps": [
       {
        "do": "Flick down to Edit sound.",
@@ -336,7 +336,7 @@
         "editor": "Hex"
        },
        "hint": "",
-       "then": "If the row says *LunaWave sounds only*, choose a LunaWave sound under Synth presets first."
+       "then": "If the row says *LunaWave, SkyBow only*, an EmberTape instrument is playing. Choose a LunaWave or SkyBow sound under Synth presets first."
       }
      ]
     },
@@ -697,7 +697,7 @@
      "start": "hold; push synth; flick down; flick right",
      "begin": "Open the sound editor.",
      "more": "",
-     "text": "While the editor is on screen, sixteen keys light up as shortcuts. The **flower** at the top left of the keys holds the six parts around a white centre: the upper-right key is Wave, then clockwise Mixer, Filter, Amp, FX and Motion. With a layout that turns the board, the parts move around the flower to match the hexagon on the screen. The centre opens the sound menu. The **top row** is a fader for the row you are on: each key sets an eighth of its range, low to high from left to right, or from bottom to top when a layout turns the board on its side. These keys play no notes while the editor is on screen, and the stick still does everything they do. Turn them off with **Key controls** in the sound menu.",
+     "text": "While the editor is on screen, sixteen keys light up as shortcuts. The **flower** at the top left of the keys holds the six parts around a white centre: the upper-right key is Wave, then clockwise Mixer, Filter, Amp, FX and Motion. In a SkyBow sound the same keys are Exciter, String, Pickups, Ring, FX and Motion. With a layout that turns the board, the parts move around the flower to match the hexagon on the screen. The centre opens the sound menu. The **top row** is a fader for the row you are on: each key sets an eighth of its range, low to high from left to right, or from bottom to top when a layout turns the board on its side. These keys play no notes while the editor is on screen, and the stick still does everything they do. Turn them off with **Key controls** in the sound menu.",
      "steps": [
       {
        "do": "Press the upper-right key of the flower to jump to Wave.",
@@ -715,6 +715,180 @@
        "until": {
         "page": "SoundEdit",
         "editor": "Sound"
+       },
+       "hint": "",
+       "then": ""
+      }
+     ]
+    },
+    {
+     "id": "skybow-open",
+     "title": "Edit a SkyBow sound",
+     "start": "hold; push synth",
+     "begin": "Open Synth from the quick menu.",
+     "more": "",
+     "text": "The same editor works on a **SkyBow** sound: a string, and everything that acts on it. Choose a SkyBow sound and open Edit sound exactly as before. Its hexagon has six parts in LunaWave's places and colors, so the stick and the lit keys find them the same way. Clockwise from the top: **Exciter** (what sets the string moving), **String**, **Pickups**, **Ring** (how long a note lasts and how loud it is), **FX** and **Motion**. FX and Motion are the ones you already know, and values, the pad, motion and the sound menu all work as they do in LunaWave.",
+     "steps": [
+      {
+       "do": "Flick right on Synth presets, and right again to open Favorites.",
+       "show": "flick right; flick right",
+       "until": {
+        "page": "PresetFavorites"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick down to a SkyBow sound and flick right to choose it.",
+       "show": "flick down; flick down; flick right; wait 800",
+       "until": {
+        "page": "PresetFavorites",
+        "chosen": "yes"
+       },
+       "hint": "Any SkyBow sound will do. All presets and the folders hold more.",
+       "then": ""
+      },
+      {
+       "do": "Flick left twice to go back to Synth, then down to Edit sound.",
+       "show": "flick left; flick left; flick down",
+       "until": {
+        "page": "Synth",
+        "label": "Edit sound"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right to open the editor.",
+       "show": "flick right",
+       "until": {
+        "editor": "SkyBow"
+       },
+       "hint": "",
+       "then": "The middle shows the string as it moves. Strike a key and watch it ring."
+      },
+      {
+       "do": "Push up, toward Exciter, and let go.",
+       "show": "push exciter",
+       "until": {
+        "editor": "Exciter"
+       },
+       "hint": "",
+       "then": "The picture is the string from nut to bridge. The exciter sits above it where it meets the string, and the two pickups sit below."
+      }
+     ]
+    },
+    {
+     "id": "skybow-exciter",
+     "title": "Choose what plays the string",
+     "start": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push exciter",
+     "begin": "Open Exciter in the editor on a SkyBow sound.",
+     "more": "skybow-exciters",
+     "text": "A string can be struck, plucked, bowed, brushed or blown. The **Exciter** row opens the list. Rest on a name to hear it and flick right to keep it. Flick left instead and the sound goes back to the exciter it had. Each exciter brings its own rows and its own names for the pad: a strike has a striker with Hardness and Resonance, and a bow has Bow speed, Bow force and Bow texture. Whatever you had moving the pad stays on it when the exciter changes.",
+     "steps": [
+      {
+       "do": "Flick right on Exciter to open the list.",
+       "show": "flick right",
+       "until": {
+        "editor": "Exciter list"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick down to Felt hammer and rest there. Play a few notes: you are hearing it already.",
+       "show": "flick down; flick down; wait 600",
+       "until": {
+        "editor": "Exciter list",
+        "label": "Felt hammer"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Carry on down to Natural bow and flick right to keep it.",
+       "show": "flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
+       "until": {
+        "editor": "Exciter"
+       },
+       "hint": "",
+       "then": "The rows are now the bow's. Press a key firmly and hold it: a bow keeps the string sounding."
+      }
+     ]
+    },
+    {
+     "id": "skybow-parts",
+     "title": "Switch on a part of the string",
+     "start": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push string",
+     "begin": "Open String in the editor on a SkyBow sound.",
+     "more": "",
+     "text": "Under String are **Partner** (a second string), **Touch** (a finger resting on the string) and **Contact** (something rattling or resting against it). Under Pickups are **Drive** and **Body**. Each has a switch. While a part is off, its page says what it would add and shows only that switch, and its row on the page above reads *Off*.",
+     "steps": [
+      {
+       "do": "Flick down to Partner and flick right to open it.",
+       "show": "flick down; flick down; flick down; flick down; flick down; flick right",
+       "until": {
+        "editor": "Partner"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right on On to switch it on.",
+       "show": "flick right",
+       "until": {
+        "editor": "Partner",
+        "label": "On",
+        "value": "On"
+       },
+       "hint": "",
+       "then": "Its controls appear below the switch: Ratio tunes the second string against the first, and Balance sets how much of each you hear."
+      },
+      {
+       "do": "Flick down to Ratio and flick right to hold its first number. Flick up to raise it, and right again for the second number.",
+       "show": "flick down; flick right; flick up",
+       "until": {
+        "editor": "Partner",
+        "editing": "yes"
+       },
+       "hint": "3:2 is a fifth above the string, 2:1 an octave above and 1:2 an octave below.",
+       "then": ""
+      },
+      {
+       "do": "Flick left to let go.",
+       "show": "flick left",
+       "until": {
+        "editor": "Partner",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": ""
+      }
+     ]
+    },
+    {
+     "id": "skybow-pad",
+     "title": "The string's pad",
+     "start": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push string",
+     "begin": "Open String in the editor on a SkyBow sound.",
+     "more": "",
+     "text": "The String pad holds **Stiffness** across and **Loss** up and down. The names on it mark where each material lies, so you can steer toward Nylon, Wire or Glass, or anywhere between. The **Material** row jumps straight to one.",
+     "steps": [
+      {
+       "do": "Click the stick to grab the pad, then move it around and listen.",
+       "show": "click; stick 1200 -900 600",
+       "until": {
+        "pad": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Click again to let go.",
+       "show": "click",
+       "until": {
+        "pad": "no",
+        "editor": "String"
        },
        "hint": "",
        "then": ""
@@ -1855,7 +2029,7 @@
    "text": "Sounds and the things that play along with them.",
    "rows": {
     "Synth presets": "Browse and choose sounds: Favorites, All presets, then folders. Rest on a sound to hear it, flick right to choose it. If the synth is off, choose the sound with the check mark to start it again.",
-    "Edit sound": "Opens the sound editor for the LunaWave sound that is playing. With nothing playing, it starts a plain LunaWave sound to build from.",
+    "Edit sound": "Opens the sound editor for the LunaWave or SkyBow sound that is playing. With nothing playing, it starts the sound you last played again, or a plain LunaWave sound to build from. An EmberTape instrument is edited in Sync.",
     "Save synth preset": "Saves the sound that is playing: choose its engine, a folder, then a new slot or one to replace.",
     "Arpeggiator": "Plays the keys you hold as a pattern.",
     "Glide": "Slides each note in from the one before, and chooses how many notes sound.",
@@ -2234,7 +2408,7 @@
    "keys": [
     "Sound editor: Hex"
    ],
-   "text": "The sound editor's hexagon. Its six parts follow the sound, clockwise from the top: Wave, Mixer, Filter, Amp, FX and Motion. Push toward a part and let go to open it. Click in the middle for the sound menu: Compare, Undo, Surprise me, Save sound, Start fresh, Key controls and Close editor. A hold goes back to Performance and leaves the edit open. Synth \u2192 Edit sound resumes it. A coral dot marks a change to the sound, including its effects.",
+   "text": "The sound editor's hexagon for a LunaWave sound. Its six parts follow the sound, clockwise from the top: Wave, Mixer, Filter, Amp, FX and Motion. Push toward a part and let go to open it. Click in the middle for the sound menu: Compare, Undo, Surprise me, Save sound, Start fresh, Key controls and Close editor. A hold goes back to Performance and leaves the edit open. Synth \u2192 Edit sound resumes it. A coral dot marks a change to the sound, including its effects.",
    "rows": {},
    "more": ""
   },
@@ -2700,6 +2874,186 @@
   },
   {
    "keys": [
+    "Sound editor: SkyBow"
+   ],
+   "text": "The sound editor's hexagon for a SkyBow sound: a string and what acts on it, in the same places and colors as LunaWave's parts. Clockwise from the top: Exciter, String, Pickups, Ring, FX and Motion. Push toward a part and let go to open it. The middle shows the string moving as your last key does. Click in the middle for the sound menu, and hold to go back to Performance with the edit left open. FX, Motion, connections and the sound menu are the same as in a LunaWave sound.",
+   "rows": {},
+   "more": ""
+  },
+  {
+   "keys": [
+    "Sound editor: Exciter"
+   ],
+   "text": "What sets the string moving, and where along the string it does. The picture is the string from nut to bridge, with the exciter above it and the two pickups below. The rows follow the exciter: a strike has a striker, a bow its speed and force, and a Sample its recording. Click for the pad: Hardness across and Resonance up and down for a strike, or the bow's two controls, named for each exciter. What moves the pad stays on it when the exciter changes.",
+   "rows": {
+    "Exciter": "Opens the list of exciters: struck, plucked, bowed, brushed, blown or a recording.",
+    "Striker": "Sets Hardness and Resonance together: Rubber, Wood, Plastic, Glass or Steel. Custom means they are between names.",
+    "Hardness": "From a soft, dull blow to a hard, bright one.",
+    "Resonance": "How much the striker itself rings.",
+    "Position": "Where the exciter meets the string, from the nut toward the bridge.",
+    "Bow speed": "How fast the bow moves. Plectrum, Brush, Tremolo, Reed, Jet and E-bow give this control their own name.",
+    "Bow force": "How hard the bow presses. The other sustained exciters give this control their own name too.",
+    "Bow texture": "Makes the bow's hold on the string less even. Called a drift by the other sustained exciters.",
+    "Direct": "How much of the recording itself you hear with the string it sets ringing."
+   },
+   "more": "skybow-exciters"
+  },
+  {
+   "keys": [
+    "Sound editor: Exciter list"
+   ],
+   "text": "The exciters. Rest on one to hear it; flick right or click to keep it, flick left to go back to the one you had. Sample is listed while a recording from Sync is on the board.",
+   "rows": {},
+   "more": "skybow-exciters"
+  },
+  {
+   "keys": [
+    "Sound editor: String"
+   ],
+   "text": "The string itself. The picture shows its partials: Stiffness spreads them, Contour bends the upper ones and Loss makes them fade sooner. Click for the pad: Stiffness across, Loss up and down, with each material named where it lies.",
+   "rows": {
+    "Material": "Sets Stiffness and Loss together: Nylon, Wood, Wire, Glass, Metal, Light wire, Chime or Bell lattice. Custom means they are between names.",
+    "Stiffness": "From a soft string with even partials to a stiff, metallic one.",
+    "Loss": "How quickly the string's material soaks up its ringing, the high partials first.",
+    "Contour": "Spreads the upper partials apart while keeping the played pitch, toward a bell or a metal bar.",
+    "Pitch": "The string's tuning against the note you play.",
+    "Partner": "A second string with its own pitch. Off, or its ratio.",
+    "Touch": "A finger resting on the string to bring out a harmonic. Off, or the harmonic.",
+    "Contact": "A rattle, a mute or marbles against the string. Off, or its mode."
+   },
+   "more": ""
+  },
+  {
+   "keys": [
+    "Sound editor: SkyBow Pitch"
+   ],
+   "text": "The string's pitch against the note you play. The picture spans two octaves either way, with Partner beside String when it is on.",
+   "rows": {
+    "Offset": "Shifts the string up or down by up to two octaves, a semitone a step.",
+    "Fine": "A small shift of up to 200 cents either way.",
+    "Irregularity": "Lets the pitch wander a little, as a real string's does. With a bow it moves to the Exciter page under the bow's own name."
+   },
+   "more": ""
+  },
+  {
+   "keys": [
+    "Sound editor: Partner"
+   ],
+   "text": "A second string that rings with the first. The picture shows both waves. Click for the pad: Balance across, Coupling up and down.",
+   "rows": {
+    "On": "Switches the second string on and off. Off, the page says what it would add.",
+    "Ratio": "The partner's pitch against the string, as two numbers from 1 to 16: 1:1 is unison, 3:2 a fifth above, 1:2 an octave below. Each side changes on its own.",
+    "Follow String": "On, String's Offset and Fine move both strings. Off, they move only the main string.",
+    "Solo": "Plays the partner without the main string. It sets Balance fully to the partner and rests what moves Balance, and the sound saves that way.",
+    "Offset": "Moves the partner alone, up to two octaves either way from its ratio.",
+    "Fine": "Moves the partner alone, up to 200 cents either way.",
+    "Balance": "The main string against its partner. Equal plays both in full; toward the partner fades the main string and raises the partner.",
+    "Pan": "Moves the two strings apart, the partner to the right or to the left. Center keeps them together.",
+    "Width": "Spreads the partner across left and right without moving the main string, which keeps Width in Pickups.",
+    "AM": "Varies the level at the speed of the partner's vibration, for a pitched or metallic edge. Raise Feed or Coupling first.",
+    "Pair tone": "The partner's tone, from dark to bright.",
+    "Pair ring": "How long the partner rings.",
+    "Coupling": "How much energy the two strings exchange.",
+    "Feed": "Sends the exciter straight to the partner, even with Coupling at zero.",
+    "Feed point": "Where Feed meets the partner, from its end toward the middle."
+   },
+   "more": ""
+  },
+  {
+   "keys": [
+    "Sound editor: Touch"
+   ],
+   "text": "A finger resting on the string, which brings out one harmonic and its multiples. The picture shows how the string divides. Click for the pad: Position across, Touch up and down.",
+   "rows": {
+    "On": "Switches the touch on and off. Off, the page says what it would add.",
+    "Touch": "How firmly the finger presses.",
+    "Position": "Where it rests, from the second harmonic to the eighth. An exact fraction of the string is named.",
+    "Surface": "How the string meets its bridge as the note fades: toward Felt to damp quiet vibrations, toward Buzz to hear it rattle. Clean in the middle."
+   },
+   "more": ""
+  },
+  {
+   "keys": [
+    "Sound editor: Contact"
+   ],
+   "text": "Something against the string: a bead that rattles on it, a mute resting on it, or marbles dropped along it. The rows follow the mode. Click for the pad: Clearance across and Strength up and down, or for Marbles, Drop center across and Drop spread up and down.",
+   "rows": {
+    "On": "Switches the contact on and off. Off, the page says what it would add.",
+    "Mode": "Rattle, Mute or Marbles. An older sound may show Bounce until you choose another.",
+    "Starts": "Whether the contact begins when you press a key or when you let it go.",
+    "Strength": "How strongly it acts on the string.",
+    "Clearance": "The space above the string. Lower it to catch quieter vibrations.",
+    "Mass": "How heavy the object is. Heavier rings lower.",
+    "Gravity": "How soon a rattling bead comes back to the string.",
+    "Damping": "How quickly its bouncing dies away.",
+    "Marbles": "How many marbles fall each second.",
+    "Drop center": "Where along the string they fall.",
+    "Drop spread": "How wide a stretch of the string they fall on.",
+    "Timing random": "How uneven the time between drops is.",
+    "Marble": "Sets the marbles' hardness and resonance together, with the strikers' names.",
+    "Marble hardness": "From soft, dull impacts to hard, bright ones.",
+    "Marble resonance": "How much each marble rings."
+   },
+   "more": ""
+  },
+  {
+   "keys": [
+    "Sound editor: Pickups"
+   ],
+   "text": "Where the two pickups listen along the string, and how. The bars show which of the first twelve harmonics each one hears. Click for the pad: Left across, Right up and down.",
+   "rows": {
+    "Type": "Standard reads the string directly, Bright emphasizes edges, Twin coil subtracts a second reading and Magnetic rounds strong signals.",
+    "Left": "Where the left pickup listens, from the nut toward the bridge.",
+    "Right": "Where the right pickup listens.",
+    "Width": "How far apart the two pickups sit in stereo. Partner has a Width of its own.",
+    "Drive": "Saturation at the bridge or after the pickups. Off, or where it acts.",
+    "Body": "A resonant body or sympathetic strings that ring with the note. Off, or its bank."
+   },
+   "more": ""
+  },
+  {
+   "keys": [
+    "Sound editor: SkyBow Drive"
+   ],
+   "text": "Saturation. The picture shows a wave before and after it.",
+   "rows": {
+    "On": "Switches Drive on and off. Off, the page says what it would add.",
+    "Drive": "How much of the shaped sound is blended in.",
+    "Where": "Bridge changes the vibration on each trip around the string; Pickup shapes each note after the pickups.",
+    "Character": "Warm rounds peaks, Edge clips them and Fold bends them back. Pickup also has Bias, Octave and Fuzz."
+   },
+   "more": ""
+  },
+  {
+   "keys": [
+    "Sound editor: SkyBow Body"
+   ],
+   "text": "A resonant body shared by every note. The picture shows its eight resonances. Click for the pad: Tune across, Mix up and down. A body moves with tilt, an LFO, the joystick, Expression or Mod Spring, never with one note's velocity or pressure.",
+   "rows": {
+    "On": "Switches the body on and off. Off, the page says what it would add.",
+    "Body": "Wood, Ceramic or Glass, or sympathetic strings tuned to D and A, a scale or a high choir. Custom is a body drawn in Sync; choosing a bank here replaces it.",
+    "Mix": "How much of the body you hear.",
+    "Tune": "Shifts all eight resonances up or down, by up to an octave.",
+    "Morph": "Slides between one bank and the next.",
+    "Decay": "How long the resonances ring."
+   },
+   "more": ""
+  },
+  {
+   "keys": [
+    "Sound editor: Ring"
+   ],
+   "text": "How long a note lasts and how loud it is. The picture shows the note ringing while the key is down and fading after Key up. Click for the pad: Ring across, Release up and down.",
+   "rows": {
+    "Ring": "How long the string rings while you hold the key.",
+    "Release": "How long it takes to fade after you let go.",
+    "Hold": "Keeps a fading string ringing while the key or sustain pedal is down. At the top it freezes the vibration.",
+    "Volume": "How loud each note is, before the effects."
+   },
+   "more": ""
+  },
+  {
+   "keys": [
     "Sound editor: Sound"
    ],
    "text": "The sound menu. The top line shows the sound's name and how much of the processor it needs.",
@@ -2709,7 +3063,7 @@
     "Surprise me": "Nudges the sound in a new direction. One Undo brings it back.",
     "Save sound": "Saves the sound as a preset.",
     "Key controls": "Lights sixteen keys as editor shortcuts while the editor is on screen: a flower of seven at the top left (the six parts around the sound menu, arranged as on the screen however the board is turned) and the top row as a fader for the row in focus. On until you turn it off.",
-    "Start fresh": "Returns every setting to a plain starting sound, keeping the table. One Undo brings it back.",
+    "Start fresh": "Returns every setting to a plain starting sound. LunaWave keeps its table; SkyBow becomes one plucked string with nothing added. One Undo brings it back.",
     "Close editor": "Ends editing and returns to Synth."
    },
    "more": ""
@@ -2720,6 +3074,11 @@
    "id": "dynamic-ji",
    "title": "How Dynamic JI works",
    "text": "Dynamic JI listens to the notes you hold and moves each one by a few cents so the chord rings pure. A cent is a hundredth of a semitone. This page explains what it listens to, how it decides and what each setting changes.\n\n## Pure intervals\n\nTwo notes sound still together when their pitches make a simple whole-number ratio: 2:1 for an octave, 3:2 for a fifth, 5:4 for a major third. Equal tunings round these off so that every key works alike. In 12 equal steps a fifth is 2 cents narrower than 3:2, a major third 14 cents wider than 5:4 and a minor third 16 cents narrower than 6:5. Those small differences are the shimmer, or beating, you hear in a held chord.\n\n## Reading a chord\n\nDynamic JI hears every note you hold as one chord and finds the simplest whole numbers that fit it, as if the notes were harmonics of one low note. C, E and G read as 4:5:6, a minor chord as 10:12:15 and, at 7-limit, a dominant seventh as 4:5:6:7. Each note moves to its place in that reading, and the chord as a whole stays as close as it can to where the tuning put it.\n\n- The order you play in makes no difference: a rolled chord ends where the same chord struck at once does.\n- Fourths and fifths stay pure whenever the chord allows it.\n- A chord that could be read two ways keeps the reading it has until another is clearly better, so held notes do not flicker between them.\n- Only pure intervals close to the tuning's own are used: within 40% of a step, which is 40 cents in 12 equal steps. Where nothing pure is that close, notes keep the tuning's pitches. That is why Dynamic JI works in any tuning, from 12 or 31 equal steps to a scale of your own: it starts from the tuning and only finds the pure intervals already near it.\n- When no reading fits the whole chord, as in a dense cluster, each pair of notes leans toward its own pure interval instead.\n\n## The notes it listens to\n\n- Every key you hold, and each note of a key that plays more than one.\n- Notes the sustain pedal keeps sounding. With the pedal down you can build a pure chord one key at a time. When the pedal lifts, what your keys still hold is read again.\n- Up to 16 notes at once.\n- Notes fading after you let go are not part of the chord, but they stay in tune with the held notes they ring with: when those move, the fading notes move with them.\n- Letting go moves nothing. The notes you still hold and the fading notes stay where they are.\n- Playing legato, the next chord often goes down before the last one is up. Keys of the old chord that you lift within about a third of a second are left out, and the new chord is read again without them.\n\n## How notes move\n\nA new note starts at its tuned pitch. Notes you already hold slide to their new places when the chord changes, over the **Retune** time. Auto follows the sound's attack, from 100 ms to a second, so a pad glides slowly into each chord and a pluck moves quickly.\n\n**Movement** decides which notes may move:\n\n- Choir keeps every held note sliding into tune as the harmony changes, like singers listening to each other.\n- Settle lets a new note find its place for about 40 ms, so a quick strum locks in, and then holds it there.\n- Attack only tunes each note as it starts and then leaves it alone.\n\nWhen the chord changes, the notes you have held longest move least. A key you play again within a second and a half leans toward the pitch it had, so a repeated melody note does not wobble.\n\n**Leader** decides what the chord tunes to:\n\n- Whole chord tunes every note together, moving the chord as little as it can.\n- Lowest note keeps the bass where it is and tunes the rest to it.\n- First note keeps the note you played first and tunes the rest to it.\n\n## Drift\n\nPure chords do not always fit together. Play C, A minor, D minor, G and C again, keeping the shared notes still, and the pure version of the last C sits about 22 cents, a fifth of a semitone, below the first. Go round again and it sinks further. **Drift** decides how far the harmony may wander from the tuning:\n\n- Free lets it go wherever the chords lead. Twice round that progression ends almost half a semitone flat.\n- Gentle pulls it home slowly, over several seconds. The same progression stays within about 20 cents.\n- Medium pulls harder and stays within about 7 cents.\n- Strong keeps every chord centred on the tuning, though shared notes then shift a few cents at each change.\n- Reset in silence lets it wander while you play and returns home after a second of quiet.\n\n## Ratios\n\n**Ratios** chooses which pure intervals chords may use, by the largest prime number in them:\n\n- 3-limit: fifths, fourths and the intervals made by stacking them. This is Pythagorean tuning, with wide, bright thirds.\n- 5-limit, the usual choice: adds pure major and minor thirds and sixths.\n- 7-limit: adds the harmonic seventh, 31 cents lower than the minor seventh of 12 equal steps, so a dominant seventh locks like a barbershop quartet.\n- 11-limit and 13-limit: wider and more unusual intervals. More chords find a pure reading, and some of them may surprise you.\n\nA tuning can also bring tables of its own, made in Sync. Then only the intervals it lists are tuned pure. The choice belongs to the tuning, so each tuning keeps its own.\n\n## Chords that cannot be pure\n\nSome chords have no reading in which every interval is pure: C6/9 (C, E, G, A and D), five notes stacked in fourths, pentatonic clusters, and minor eleventh and thirteenth chords. However they are tuned, a small interval of about 22 cents is left over, called a comma. With **Share comma** off, one fourth or fifth takes all of it and beats fast while the rest of the chord stays still. With it on, the whole chord shares the comma: in C6/9 no fourth or fifth is then more than about 12 cents off and no third more than 10, but nothing is quite still either. Chords that can be pure sound the same either way.\n\n## Purity\n\n**Purity** blends from the tuning's own pitches at 0% to fully pure at 100%, and 50% moves every note exactly halfway. With **Purity motion**, the stick, tilting the board or an expression pedal can move it as you play, for example from tempered to pure as you lean into a chord. **Retune motion** does the same for the retune time.\n\n## Reading the screen\n\nWhile Dynamic JI is on and you hold notes, and for 3 seconds after, Performance shows the chord in place of the sound, tuning and layout:\n\n- the reading's numbers, lowest note first, each in its note's colour;\n- the drift in cents, at the right;\n- below them, the last 3 seconds of each note's pitch against the tuning's, one line per note in the same colour. A line above the middle is a note tuned higher than the tuning's pitch.\n\nWhen a chord is tuned pair by pair, it reads *pairs* in grey.\n\n## What it tunes\n\n- The built-in synth's notes, from your keys and from a linked board, with SkyBow, LunaWave and EmberTape playing Poly.\n- The arpeggiator hears every key it holds, latched ones included, as one chord, and each note it plays sounds at its key's tuned pitch.\n- Sketchbook ideas remember whether Dynamic JI was on and which ratios were in use, and are tuned again as they play.\n- MIDI, over USB and the MIDI Out jack, with the built-in synth playing or not. Each tuned note goes out on a channel of its own with a pitch bend, and the bend follows the note as the chord changes, over the same Retune time. Set the synth you play to MPE with the **Bend range** in Setup \u2192 MIDI. Notes the arpeggiator sends over MIDI are tuned too. With MPE off, nothing over MIDI is tuned.\n- Not tuned: Mono and Legato voices of the built-in synth, and EmberTape Kit and Slices sounds, where each key plays its own recording. Over MIDI, keys that send on a channel of their own keep the tuning's pitch, and so does a note that finds all its channels in use.\n\n## Whose settings\n\n- The **Dynamic JI** switch is yours. No sound or tuning changes it. Switching it on or off applies to the notes you play next, not to notes already sounding.\n- **Ratios** belong to the tuning.\n- Everything else comes with the sound, or is your own for every sound when **Settings** is *Mine*."
+  },
+  {
+   "id": "skybow-exciters",
+   "title": "SkyBow's exciters",
+   "text": "The exciter is what sets the string moving. Each one answers your playing in its own way, and brings its own controls to the Exciter page and its pad.\n\n## Struck and plucked\n\nStrike is a single hit, Pluck a short snap, Felt hammer a softer blow, Double strike two taps and Scrape a short series of contacts. All five share a striker. **Hardness** runs from a soft, dull blow to a hard, bright one, and **Resonance** adds the striker's own ring. The **Striker** row sets both at once: Rubber, Wood, Plastic, Glass or Steel. It reads Custom when the two are between names. On the pad, Hardness runs across and Resonance up and down.\n\nWith these exciters, **Irregularity** is on String's Pitch page. It lets the pitch wander a little, as a real string's does.\n\n## Bowed\n\nNatural bow and Clean bow keep the string sounding while you hold a key. **Bow speed** runs across the pad and **Bow force** up and down, and **Bow texture** makes the bow's hold on the string less even. With Natural bow, pressure moves the tone from airy to raucous, speed sets loudness, and a slow bow bites harder. Clean bow is the plainer of the two: speed moves from a creaking drag through singing to a scrape.\n\n## Plectrum, Brush and Tremolo\n\nThese use the bow's pad with their own names.\n\n- Plectrum pushes the string aside until the pick slips free. **Pick stiffness** sets how firmly it pushes, **Travel speed** how quickly the pick moves on the next note, and **Travel drift** varies that from note to note.\n- Brush keeps sweeping while you hold a key. **Bristles** (Bristle stiffness in Sync) sets the strength of each flick, **Density** how often the bristles meet the string, and **Density drift** varies that over time.\n- Tremolo alternates downstrokes and upstrokes while you hold a key. **Depth** sets the push, **Rate** runs from 4 to 20 strokes a second, and **Rate drift** loosens the rhythm.\n\n## Reed, Jet and E-bow\n\nThese sustain by feeding the string's own movement back into it. The further right on the pad, the more feedback.\n\n- Reed uses **Breath** and **Embouchure** to change how the reed closes.\n- Jet uses **Breath** and **Overblow** to bring out the octave.\n- E-bow uses **Level** and **Upper partials** to shape a magnetic swell.\n\n**Color drift** varies the control that runs across the pad.\n\n## Sample\n\nSample plays a short recording into the string. Import and trim the recording in Sync. The list offers Sample only while a recording is on the board. **Direct** blends the recording itself with the string it sets ringing. A Sample has no pad.\n\n## What stays when you change exciter\n\nEvery bow, and the exciters that use its pad, share one pair of controls. The struck exciters share another. Changing within a family keeps the pad where it was. Changing between families keeps what you connected to the pad, with its range, curve and modifiers: Velocity on Hardness becomes Velocity on Bow speed, and goes back when you do. Each control keeps its own setting."
   }
  ],
  "outline": [
@@ -2839,6 +3198,44 @@
    "kind": "page"
   },
   {
+   "key": "Sound editor: SkyBow",
+   "page": "SoundEdit",
+   "title": "SkyBow",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right",
+   "rows": [],
+   "kind": "hub",
+   "moves": [
+    {
+     "gesture": "push exciter",
+     "opens": "Sound editor: Exciter"
+    },
+    {
+     "gesture": "push string",
+     "opens": "Sound editor: String"
+    },
+    {
+     "gesture": "push pickups",
+     "opens": "Sound editor: Pickups"
+    },
+    {
+     "gesture": "push ring",
+     "opens": "Sound editor: Ring"
+    },
+    {
+     "gesture": "push fx",
+     "opens": "Sound editor: FX"
+    },
+    {
+     "gesture": "push motion",
+     "opens": "Sound editor: Motion"
+    },
+    {
+     "gesture": "click",
+     "opens": "Sound editor: Sound"
+    }
+   ]
+  },
+  {
    "key": "Quick",
    "page": "Quick",
    "title": "",
@@ -2930,6 +3327,308 @@
      "label": "Expression",
      "value": "Off",
      "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Exciter",
+   "page": "SoundEdit",
+   "title": "Exciter",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push exciter",
+   "rows": [
+    {
+     "label": "Exciter",
+     "value": "Strike \u25ba",
+     "opens": "Sound editor: Exciter list"
+    },
+    {
+     "label": "Striker",
+     "value": "Plastic",
+     "kind": "value"
+    },
+    {
+     "label": "Hardness",
+     "value": "55%",
+     "kind": "value"
+    },
+    {
+     "label": "Resonance",
+     "value": "10%",
+     "kind": "value"
+    },
+    {
+     "label": "Position",
+     "value": "38%",
+     "kind": "value"
+    },
+    {
+     "label": "Bow speed",
+     "value": "46%"
+    },
+    {
+     "label": "Bow force",
+     "value": "18%"
+    },
+    {
+     "label": "Bow texture",
+     "value": "0%"
+    },
+    {
+     "label": "Direct",
+     "value": "100%"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: String",
+   "page": "SoundEdit",
+   "title": "String",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push string",
+   "rows": [
+    {
+     "label": "Material",
+     "value": "Wire",
+     "kind": "value"
+    },
+    {
+     "label": "Stiffness",
+     "value": "24%",
+     "kind": "value"
+    },
+    {
+     "label": "Loss",
+     "value": "8%",
+     "kind": "value"
+    },
+    {
+     "label": "Contour",
+     "value": "0%",
+     "kind": "value"
+    },
+    {
+     "label": "Pitch",
+     "value": "0c \u25ba",
+     "opens": "Sound editor: SkyBow Pitch"
+    },
+    {
+     "label": "Partner",
+     "value": "Off \u25ba",
+     "opens": "Sound editor: Partner"
+    },
+    {
+     "label": "Touch",
+     "value": "Off \u25ba",
+     "opens": "Sound editor: Touch"
+    },
+    {
+     "label": "Contact",
+     "value": "Off \u25ba",
+     "opens": "Sound editor: Contact"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Pickups",
+   "page": "SoundEdit",
+   "title": "Pickups",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push pickups",
+   "rows": [
+    {
+     "label": "Type",
+     "value": "Standard",
+     "kind": "value"
+    },
+    {
+     "label": "Left",
+     "value": "21%",
+     "kind": "value"
+    },
+    {
+     "label": "Right",
+     "value": "74%",
+     "kind": "value"
+    },
+    {
+     "label": "Width",
+     "value": "50%",
+     "kind": "value"
+    },
+    {
+     "label": "Drive",
+     "value": "Off \u25ba",
+     "opens": "Sound editor: SkyBow Drive"
+    },
+    {
+     "label": "Body",
+     "value": "Wood \u25ba",
+     "opens": "Sound editor: SkyBow Body"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Ring",
+   "page": "SoundEdit",
+   "title": "Ring",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push ring",
+   "rows": [
+    {
+     "label": "Ring",
+     "value": "9.84s",
+     "kind": "value",
+     "opens": "Sound editor: Control motion"
+    },
+    {
+     "label": "Release",
+     "value": "291ms",
+     "kind": "value"
+    },
+    {
+     "label": "Hold",
+     "value": "0%",
+     "kind": "value"
+    },
+    {
+     "label": "Volume",
+     "value": "0.0dB",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: FX",
+   "page": "SoundEdit",
+   "title": "FX",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push fx",
+   "rows": [
+    {
+     "label": "Distortion",
+     "value": "Off",
+     "opens": "Sound editor: Distortion"
+    },
+    {
+     "label": "Reverb",
+     "value": "On",
+     "opens": "Sound editor: Reverb"
+    },
+    {
+     "label": "Volume Steps",
+     "value": "Off",
+     "opens": "Sound editor: Volume Steps"
+    },
+    {
+     "label": "Chorus",
+     "value": "Off",
+     "opens": "Sound editor: Chorus"
+    },
+    {
+     "label": "Filter",
+     "value": "Off",
+     "opens": "Sound editor: FX Filter"
+    },
+    {
+     "label": "Ensemble",
+     "value": "Off",
+     "opens": "Sound editor: Ensemble"
+    },
+    {
+     "label": "EQ",
+     "value": "Off",
+     "opens": "Sound editor: EQ"
+    },
+    {
+     "label": "Bitcrusher",
+     "value": "Off",
+     "opens": "Sound editor: Bitcrusher"
+    },
+    {
+     "label": "Input gain",
+     "value": "0.0dB",
+     "kind": "value"
+    },
+    {
+     "label": "Output gain",
+     "value": "0.0dB",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Motion",
+   "page": "SoundEdit",
+   "title": "Motion",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push motion",
+   "rows": [
+    {
+     "label": "Env 1",
+     "value": "\u21920 \u25ba",
+     "opens": "Sound editor: Env 1"
+    },
+    {
+     "label": "LFO 1",
+     "value": "\u21920 \u25ba",
+     "opens": "Sound editor: LFO 1"
+    },
+    {
+     "label": "Env 2",
+     "value": "\u21920 \u25ba",
+     "opens": "Sound editor: Env 2"
+    },
+    {
+     "label": "LFO 2",
+     "value": "\u21920 \u25ba",
+     "opens": "Sound editor: LFO 2"
+    },
+    {
+     "label": "All motion",
+     "value": "3 \u25ba",
+     "opens": "Sound editor: All motion"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Sound",
+   "page": "SoundEdit",
+   "title": "Sound",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; click",
+   "rows": [
+    {
+     "label": "Compare",
+     "value": "Edited",
+     "kind": "switch"
+    },
+    {
+     "label": "Undo",
+     "value": "-"
+    },
+    {
+     "label": "Surprise me",
+     "value": ""
+    },
+    {
+     "label": "Save sound",
+     "value": "",
+     "opens": "PresetEngines"
+    },
+    {
+     "label": "Start fresh",
+     "value": ""
+    },
+    {
+     "label": "Key controls",
+     "value": "On",
+     "kind": "switch"
+    },
+    {
+     "label": "Close editor",
+     "value": "",
+     "opens": "Synth"
     }
    ],
    "kind": "page"
@@ -3190,6 +3889,825 @@
    "kind": "list"
   },
   {
+   "key": "Sound editor: Exciter list",
+   "page": "SoundEdit",
+   "title": "Exciter",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push exciter; flick right",
+   "rows": [
+    {
+     "label": "Strike",
+     "value": "",
+     "opens": "Sound editor: Exciter"
+    },
+    {
+     "label": "Pluck",
+     "value": "",
+     "opens": "Sound editor: Exciter"
+    },
+    {
+     "label": "Felt hammer",
+     "value": "",
+     "opens": "Sound editor: Exciter"
+    }
+   ],
+   "kind": "list"
+  },
+  {
+   "key": "Sound editor: SkyBow Pitch",
+   "page": "SoundEdit",
+   "title": "Pitch",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push string; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "Offset",
+     "value": "0c",
+     "kind": "value",
+     "opens": "Sound editor: Control motion"
+    },
+    {
+     "label": "Fine",
+     "value": "0c",
+     "kind": "value"
+    },
+    {
+     "label": "Irregularity",
+     "value": "0%",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Partner",
+   "page": "SoundEdit",
+   "title": "Partner",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push string; flick down; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "On",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Ratio",
+     "value": "3:2"
+    },
+    {
+     "label": "Follow String",
+     "value": "On"
+    },
+    {
+     "label": "Solo",
+     "value": "Off"
+    },
+    {
+     "label": "Offset",
+     "value": "0c"
+    },
+    {
+     "label": "Fine",
+     "value": "0c"
+    },
+    {
+     "label": "Balance",
+     "value": "Equal"
+    },
+    {
+     "label": "Pan",
+     "value": "Center"
+    },
+    {
+     "label": "Width",
+     "value": "0%"
+    },
+    {
+     "label": "AM",
+     "value": "0%"
+    },
+    {
+     "label": "Pair tone",
+     "value": "50%"
+    },
+    {
+     "label": "Pair ring",
+     "value": "50%"
+    },
+    {
+     "label": "Coupling",
+     "value": "73%"
+    },
+    {
+     "label": "Feed",
+     "value": "0%"
+    },
+    {
+     "label": "Feed point",
+     "value": "35%"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Touch",
+   "page": "SoundEdit",
+   "title": "Touch",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push string; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "On",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Touch",
+     "value": "50%"
+    },
+    {
+     "label": "Position",
+     "value": "1/2 2.00x"
+    },
+    {
+     "label": "Surface",
+     "value": "Clean"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Contact",
+   "page": "SoundEdit",
+   "title": "Contact",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push string; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "On",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Mode",
+     "value": "Rattle"
+    },
+    {
+     "label": "Starts",
+     "value": "Note on"
+    },
+    {
+     "label": "Strength",
+     "value": "50%"
+    },
+    {
+     "label": "Clearance",
+     "value": "100%"
+    },
+    {
+     "label": "Mass",
+     "value": "46%"
+    },
+    {
+     "label": "Gravity",
+     "value": "27%"
+    },
+    {
+     "label": "Damping",
+     "value": "27%"
+    },
+    {
+     "label": "Marbles",
+     "value": "Off"
+    },
+    {
+     "label": "Drop center",
+     "value": "50%"
+    },
+    {
+     "label": "Drop spread",
+     "value": "30%"
+    },
+    {
+     "label": "Timing random",
+     "value": "24%"
+    },
+    {
+     "label": "Marble",
+     "value": "Custom"
+    },
+    {
+     "label": "Marble hardness",
+     "value": "55%"
+    },
+    {
+     "label": "Marble resonance",
+     "value": "15%"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: SkyBow Drive",
+   "page": "SoundEdit",
+   "title": "Drive",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push pickups; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "On",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Drive",
+     "value": "34%"
+    },
+    {
+     "label": "Where",
+     "value": "Bridge"
+    },
+    {
+     "label": "Character",
+     "value": "Warm"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: SkyBow Body",
+   "page": "SoundEdit",
+   "title": "Body",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push pickups; flick down; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "On",
+     "value": "On",
+     "kind": "switch"
+    },
+    {
+     "label": "Body",
+     "value": "Wood",
+     "kind": "value"
+    },
+    {
+     "label": "Mix",
+     "value": "55%",
+     "kind": "value"
+    },
+    {
+     "label": "Tune",
+     "value": "0c",
+     "kind": "value"
+    },
+    {
+     "label": "Morph",
+     "value": "Wood",
+     "kind": "value"
+    },
+    {
+     "label": "Decay",
+     "value": "0.30s",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Control motion",
+   "page": "SoundEdit",
+   "title": "Ring",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push ring; flick right; flick right",
+   "rows": [
+    {
+     "label": "+ Add motion",
+     "value": "",
+     "opens": "Sound editor: Add motion"
+    }
+   ],
+   "kind": "list"
+  },
+  {
+   "key": "Sound editor: Distortion",
+   "page": "SoundEdit",
+   "title": "Distortion",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push fx; flick right",
+   "rows": [
+    {
+     "label": "On",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Drive",
+     "value": "+14.7dB",
+     "kind": "value"
+    },
+    {
+     "label": "Mix",
+     "value": "24%",
+     "kind": "value"
+    },
+    {
+     "label": "Output",
+     "value": "0.0dB",
+     "kind": "value"
+    },
+    {
+     "label": "Character",
+     "value": "Warm",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Reverb",
+   "page": "SoundEdit",
+   "title": "Reverb",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push fx; flick down; flick right",
+   "rows": [
+    {
+     "label": "On",
+     "value": "On",
+     "kind": "switch"
+    },
+    {
+     "label": "Amount",
+     "value": "37%",
+     "kind": "value"
+    },
+    {
+     "label": "Decay",
+     "value": "2.15s",
+     "kind": "value"
+    },
+    {
+     "label": "Room size",
+     "value": "100%",
+     "kind": "value"
+    },
+    {
+     "label": "Tone",
+     "value": "54%",
+     "kind": "value"
+    },
+    {
+     "label": "Width",
+     "value": "100%",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Volume Steps",
+   "page": "SoundEdit",
+   "title": "Volume Steps",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push fx; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "On",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Tempo",
+     "value": "120bpm",
+     "kind": "value"
+    },
+    {
+     "label": "Depth",
+     "value": "53%",
+     "kind": "value"
+    },
+    {
+     "label": "Smoothing",
+     "value": "9%",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Chorus",
+   "page": "SoundEdit",
+   "title": "Chorus",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push fx; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "On",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Mix",
+     "value": "27%",
+     "kind": "value"
+    },
+    {
+     "label": "Rate",
+     "value": "1.07Hz",
+     "kind": "value"
+    },
+    {
+     "label": "Depth",
+     "value": "27%",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: FX Filter",
+   "page": "SoundEdit",
+   "title": "FX Filter",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push fx; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "On",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Cutoff",
+     "value": "18kHz",
+     "kind": "value"
+    },
+    {
+     "label": "Resonance",
+     "value": "Q 0.50",
+     "kind": "value"
+    },
+    {
+     "label": "Mix",
+     "value": "100%",
+     "kind": "value"
+    },
+    {
+     "label": "Mode",
+     "value": "Low-pass",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Ensemble",
+   "page": "SoundEdit",
+   "title": "Ensemble",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push fx; flick down; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "On",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Mix",
+     "value": "50%",
+     "kind": "value"
+    },
+    {
+     "label": "Width",
+     "value": "79%",
+     "kind": "value"
+    },
+    {
+     "label": "Voices",
+     "value": "Duo",
+     "kind": "value"
+    },
+    {
+     "label": "Rate",
+     "value": "x1.00",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: EQ",
+   "page": "SoundEdit",
+   "title": "EQ",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push fx; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "On",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Low",
+     "value": "0.0dB",
+     "kind": "value"
+    },
+    {
+     "label": "Low corner",
+     "value": "200Hz",
+     "kind": "value"
+    },
+    {
+     "label": "Mid 1",
+     "value": "0.0dB",
+     "kind": "value"
+    },
+    {
+     "label": "Mid 1 freq",
+     "value": "500Hz",
+     "kind": "value"
+    },
+    {
+     "label": "Mid 1 width",
+     "value": "Q 0.90",
+     "kind": "value"
+    },
+    {
+     "label": "Mid 2",
+     "value": "0.0dB",
+     "kind": "value"
+    },
+    {
+     "label": "Mid 2 freq",
+     "value": "1.5kHz",
+     "kind": "value"
+    },
+    {
+     "label": "Mid 2 width",
+     "value": "Q 0.90",
+     "kind": "value"
+    },
+    {
+     "label": "High",
+     "value": "0.0dB",
+     "kind": "value"
+    },
+    {
+     "label": "High corner",
+     "value": "4.0kHz",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Bitcrusher",
+   "page": "SoundEdit",
+   "title": "Bitcrusher",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push fx; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "On",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Bit depth",
+     "value": "8.0 bit",
+     "kind": "value"
+    },
+    {
+     "label": "Sample rate",
+     "value": "11kHz",
+     "kind": "value"
+    },
+    {
+     "label": "Mix",
+     "value": "100%",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Env 1",
+   "page": "SoundEdit",
+   "title": "Env 1",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push motion; flick right",
+   "rows": [
+    {
+     "label": "Attack",
+     "value": "8ms",
+     "kind": "value"
+    },
+    {
+     "label": "Decay",
+     "value": "93ms",
+     "kind": "value"
+    },
+    {
+     "label": "Sustain",
+     "value": "64%",
+     "kind": "value"
+    },
+    {
+     "label": "Release",
+     "value": "170ms",
+     "kind": "value"
+    },
+    {
+     "label": "Delay",
+     "value": "0ms",
+     "kind": "value"
+    },
+    {
+     "label": "Hold",
+     "value": "0ms",
+     "kind": "value"
+    },
+    {
+     "label": "Loop",
+     "value": "Off",
+     "kind": "switch"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: LFO 1",
+   "page": "SoundEdit",
+   "title": "LFO 1",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push motion; flick down; flick right",
+   "rows": [
+    {
+     "label": "Shape",
+     "value": "Sine",
+     "kind": "value"
+    },
+    {
+     "label": "Rate",
+     "value": "0.78Hz",
+     "kind": "value"
+    },
+    {
+     "label": "Fade in",
+     "value": "0ms",
+     "kind": "value"
+    },
+    {
+     "label": "Delay",
+     "value": "0ms",
+     "kind": "value"
+    },
+    {
+     "label": "Restart",
+     "value": "Each note",
+     "kind": "value"
+    },
+    {
+     "label": "Start phase",
+     "value": "0 deg",
+     "kind": "value"
+    },
+    {
+     "label": "Positive only",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Smooth",
+     "value": "0ms",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Env 2",
+   "page": "SoundEdit",
+   "title": "Env 2",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push motion; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "Attack",
+     "value": "8ms",
+     "kind": "value"
+    },
+    {
+     "label": "Decay",
+     "value": "93ms",
+     "kind": "value"
+    },
+    {
+     "label": "Sustain",
+     "value": "64%",
+     "kind": "value"
+    },
+    {
+     "label": "Release",
+     "value": "170ms",
+     "kind": "value"
+    },
+    {
+     "label": "Delay",
+     "value": "0ms",
+     "kind": "value"
+    },
+    {
+     "label": "Hold",
+     "value": "0ms",
+     "kind": "value"
+    },
+    {
+     "label": "Loop",
+     "value": "Off",
+     "kind": "switch"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: LFO 2",
+   "page": "SoundEdit",
+   "title": "LFO 2",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push motion; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "Shape",
+     "value": "Sine",
+     "kind": "value"
+    },
+    {
+     "label": "Rate",
+     "value": "0.78Hz",
+     "kind": "value"
+    },
+    {
+     "label": "Fade in",
+     "value": "0ms",
+     "kind": "value"
+    },
+    {
+     "label": "Delay",
+     "value": "0ms",
+     "kind": "value"
+    },
+    {
+     "label": "Restart",
+     "value": "Each note",
+     "kind": "value"
+    },
+    {
+     "label": "Start phase",
+     "value": "0 deg",
+     "kind": "value"
+    },
+    {
+     "label": "Positive only",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Smooth",
+     "value": "0ms",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: All motion",
+   "page": "SoundEdit",
+   "title": "All motion",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push motion; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "Rel\u2192Release",
+     "value": "-32%",
+     "kind": "value",
+     "opens": "Sound editor: Connection"
+    },
+    {
+     "label": "Press\u2192L pickup",
+     "value": "+64%",
+     "kind": "value"
+    },
+    {
+     "label": "Press\u2192R pickup",
+     "value": "-31%",
+     "kind": "value"
+    }
+   ],
+   "kind": "list"
+  },
+  {
+   "key": "PresetEngines",
+   "page": "PresetEngines",
+   "title": "Engines",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; click; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "SkyBow",
+     "value": "",
+     "opens": "PresetFolders"
+    },
+    {
+     "label": "EmberTape",
+     "value": ""
+    },
+    {
+     "label": "LunaWave",
+     "value": ""
+    }
+   ],
+   "kind": "list"
+  },
+  {
    "key": "PresetLibrary",
    "page": "PresetLibrary",
    "title": "Presets",
@@ -3249,20 +4767,6 @@
      "opens": "Sound editor: Sound"
     }
    ]
-  },
-  {
-   "key": "PresetEngines",
-   "page": "PresetEngines",
-   "title": "Engines",
-   "path": "hold; push synth; flick down; flick down; flick right",
-   "rows": [
-    {
-     "label": "LunaWave",
-     "value": "",
-     "opens": "PresetFolders"
-    }
-   ],
-   "kind": "list"
   },
   {
    "key": "Arpeggiator",
@@ -3647,6 +5151,134 @@
    "kind": "page"
   },
   {
+   "key": "Sound editor: Add motion",
+   "page": "SoundEdit",
+   "title": "Add motion",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push ring; flick right; flick right; flick right",
+   "rows": [
+    {
+     "label": "Velocity",
+     "value": "",
+     "kind": "value",
+     "opens": "Sound editor: Connection"
+    },
+    {
+     "label": "Pressure",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Release",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "X tilt",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Y tilt",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Env 1",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "LFO 1",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Env 2",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "LFO 2",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Joystick",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Expression",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Mod Spring",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Key tracking",
+     "value": "",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Connection",
+   "page": "SoundEdit",
+   "title": "Rel\u2192Release",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push motion; flick down; flick down; flick down; flick down; flick right; flick right; flick right",
+   "rows": [
+    {
+     "label": "On",
+     "value": "On",
+     "kind": "switch"
+    },
+    {
+     "label": "Curve",
+     "value": "Linear",
+     "kind": "value"
+    },
+    {
+     "label": "Range",
+     "value": "Unipolar",
+     "kind": "value"
+    },
+    {
+     "label": "+ Add modifier",
+     "value": "",
+     "opens": "Sound editor: Scaled by"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "PresetFolders",
+   "page": "PresetFolders",
+   "title": "SkyBow",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; click; flick down; flick down; flick down; flick right; flick right",
+   "rows": [
+    {
+     "label": "Glass Harp",
+     "value": "Saved",
+     "opens": "ConfirmPreset"
+    },
+    {
+     "label": "Warm Pad",
+     "value": "Saved",
+     "opens": "ConfirmPreset"
+    },
+    {
+     "label": "Night Bells",
+     "value": "Saved",
+     "opens": "ConfirmPreset"
+    }
+   ],
+   "kind": "list"
+  },
+  {
    "key": "PresetFavorites",
    "page": "PresetFavorites",
    "title": "Favorites",
@@ -3658,6 +5290,10 @@
     },
     {
      "label": "Soft Brass",
+     "value": ""
+    },
+    {
+     "label": "Wire Harp",
      "value": ""
     }
    ],
@@ -3872,164 +5508,6 @@
    "kind": "page"
   },
   {
-   "key": "Sound editor: FX",
-   "page": "SoundEdit",
-   "title": "FX",
-   "path": "hold; push synth; flick down; flick right; push fx",
-   "rows": [
-    {
-     "label": "Distortion",
-     "value": "Off",
-     "opens": "Sound editor: Distortion"
-    },
-    {
-     "label": "Reverb",
-     "value": "On",
-     "opens": "Sound editor: Reverb"
-    },
-    {
-     "label": "Volume Steps",
-     "value": "Off",
-     "opens": "Sound editor: Volume Steps"
-    },
-    {
-     "label": "Chorus",
-     "value": "On",
-     "opens": "Sound editor: Chorus"
-    },
-    {
-     "label": "Filter",
-     "value": "Off",
-     "opens": "Sound editor: FX Filter"
-    },
-    {
-     "label": "Ensemble",
-     "value": "Off",
-     "opens": "Sound editor: Ensemble"
-    },
-    {
-     "label": "EQ",
-     "value": "Off",
-     "opens": "Sound editor: EQ"
-    },
-    {
-     "label": "Bitcrusher",
-     "value": "Off",
-     "opens": "Sound editor: Bitcrusher"
-    },
-    {
-     "label": "Input gain",
-     "value": "0.0dB",
-     "kind": "value"
-    },
-    {
-     "label": "Output gain",
-     "value": "0.0dB",
-     "kind": "value"
-    }
-   ],
-   "kind": "page"
-  },
-  {
-   "key": "Sound editor: Motion",
-   "page": "SoundEdit",
-   "title": "Motion",
-   "path": "hold; push synth; flick down; flick right; push motion",
-   "rows": [
-    {
-     "label": "Env 1",
-     "value": "\u21920 \u25ba",
-     "opens": "Sound editor: Env 1"
-    },
-    {
-     "label": "LFO 1",
-     "value": "\u21920 \u25ba",
-     "opens": "Sound editor: LFO 1"
-    },
-    {
-     "label": "Env 2",
-     "value": "\u21920 \u25ba",
-     "opens": "Sound editor: Env 2"
-    },
-    {
-     "label": "LFO 2",
-     "value": "\u21920 \u25ba",
-     "opens": "Sound editor: LFO 2"
-    },
-    {
-     "label": "All motion",
-     "value": "1 \u25ba",
-     "opens": "Sound editor: All motion"
-    }
-   ],
-   "kind": "page"
-  },
-  {
-   "key": "Sound editor: Sound",
-   "page": "SoundEdit",
-   "title": "Sound",
-   "path": "hold; push synth; flick down; flick right; click",
-   "rows": [
-    {
-     "label": "Compare",
-     "value": "Edited",
-     "kind": "switch"
-    },
-    {
-     "label": "Undo",
-     "value": "-"
-    },
-    {
-     "label": "Surprise me",
-     "value": ""
-    },
-    {
-     "label": "Save sound",
-     "value": "",
-     "opens": "PresetEngines"
-    },
-    {
-     "label": "Start fresh",
-     "value": ""
-    },
-    {
-     "label": "Key controls",
-     "value": "On",
-     "kind": "switch"
-    },
-    {
-     "label": "Close editor",
-     "value": "",
-     "opens": "Synth"
-    }
-   ],
-   "kind": "page"
-  },
-  {
-   "key": "PresetFolders",
-   "page": "PresetFolders",
-   "title": "LunaWave",
-   "path": "hold; push synth; flick down; flick down; flick right; flick right",
-   "rows": [
-    {
-     "label": "Glass Harp",
-     "value": "Saved",
-     "opens": "ConfirmPreset"
-    },
-    {
-     "label": "Warm Pad",
-     "value": "Saved",
-     "opens": "ConfirmPreset"
-    },
-    {
-     "label": "Night Bells",
-     "value": "Saved",
-     "opens": "ConfirmPreset"
-    }
-   ],
-   "kind": "list"
-  },
-  {
    "key": "ProfileSlot",
    "page": "ProfileSlot",
    "title": "Profile 1",
@@ -4077,6 +5555,95 @@
     }
    ],
    "kind": "page"
+  },
+  {
+   "key": "Sound editor: Scaled by",
+   "page": "SoundEdit",
+   "title": "Rel\u2192Release",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push motion; flick down; flick down; flick down; flick down; flick right; flick right; flick right; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "Velocity",
+     "value": "",
+     "kind": "value",
+     "opens": "Sound editor: Modifier"
+    },
+    {
+     "label": "Pressure",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Release",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "X tilt",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Y tilt",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Env 1",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "LFO 1",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Env 2",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "LFO 2",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Joystick",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Expression",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Mod Spring",
+     "value": "",
+     "kind": "value"
+    },
+    {
+     "label": "Key tracking",
+     "value": "",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "ConfirmPreset",
+   "page": "ConfirmPreset",
+   "title": "Replace preset?",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; click; flick down; flick down; flick down; flick right; flick right; flick right",
+   "rows": [
+    {
+     "label": "",
+     "value": "",
+     "opens": "PresetFolders"
+    }
+   ],
+   "kind": "list"
   },
   {
    "key": "Sound editor: Unison",
@@ -4161,26 +5728,6 @@
      "label": "Basic Shapes",
      "value": "",
      "opens": "Sound editor: Wave"
-    }
-   ],
-   "kind": "list"
-  },
-  {
-   "key": "Sound editor: Control motion",
-   "page": "SoundEdit",
-   "title": "Position",
-   "path": "hold; push synth; flick down; flick right; push wave; flick right; flick right",
-   "rows": [
-    {
-     "label": "Pressure",
-     "value": "+40%",
-     "kind": "value",
-     "opens": "Sound editor: Connection"
-    },
-    {
-     "label": "+ Add motion",
-     "value": "",
-     "opens": "Sound editor: Add motion"
     }
    ],
    "kind": "list"
@@ -4399,597 +5946,15 @@
    "kind": "page"
   },
   {
-   "key": "Sound editor: Distortion",
+   "key": "Sound editor: Modifier",
    "page": "SoundEdit",
-   "title": "Distortion",
-   "path": "hold; push synth; flick down; flick right; push fx; flick right",
+   "title": "x Velocity",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push motion; flick down; flick down; flick down; flick down; flick right; flick right; flick right; flick down; flick down; flick down; flick right; flick right; flick right",
    "rows": [
     {
-     "label": "On",
-     "value": "Off",
-     "kind": "switch"
-    },
-    {
-     "label": "Drive",
-     "value": "+14.7dB",
+     "label": "Source",
+     "value": "Velocity",
      "kind": "value"
-    },
-    {
-     "label": "Mix",
-     "value": "24%",
-     "kind": "value"
-    },
-    {
-     "label": "Output",
-     "value": "0.0dB",
-     "kind": "value"
-    },
-    {
-     "label": "Character",
-     "value": "Warm",
-     "kind": "value"
-    }
-   ],
-   "kind": "page"
-  },
-  {
-   "key": "Sound editor: Reverb",
-   "page": "SoundEdit",
-   "title": "Reverb",
-   "path": "hold; push synth; flick down; flick right; push fx; flick down; flick right",
-   "rows": [
-    {
-     "label": "On",
-     "value": "On",
-     "kind": "switch"
-    },
-    {
-     "label": "Amount",
-     "value": "37%",
-     "kind": "value"
-    },
-    {
-     "label": "Decay",
-     "value": "2.15s",
-     "kind": "value"
-    },
-    {
-     "label": "Room size",
-     "value": "100%",
-     "kind": "value"
-    },
-    {
-     "label": "Tone",
-     "value": "54%",
-     "kind": "value"
-    },
-    {
-     "label": "Width",
-     "value": "100%",
-     "kind": "value"
-    }
-   ],
-   "kind": "page"
-  },
-  {
-   "key": "Sound editor: Volume Steps",
-   "page": "SoundEdit",
-   "title": "Volume Steps",
-   "path": "hold; push synth; flick down; flick right; push fx; flick down; flick down; flick right",
-   "rows": [
-    {
-     "label": "On",
-     "value": "Off",
-     "kind": "switch"
-    },
-    {
-     "label": "Tempo",
-     "value": "120bpm",
-     "kind": "value"
-    },
-    {
-     "label": "Depth",
-     "value": "53%",
-     "kind": "value"
-    },
-    {
-     "label": "Smoothing",
-     "value": "9%",
-     "kind": "value"
-    }
-   ],
-   "kind": "page"
-  },
-  {
-   "key": "Sound editor: Chorus",
-   "page": "SoundEdit",
-   "title": "Chorus",
-   "path": "hold; push synth; flick down; flick right; push fx; flick down; flick down; flick down; flick right",
-   "rows": [
-    {
-     "label": "On",
-     "value": "On",
-     "kind": "switch"
-    },
-    {
-     "label": "Mix",
-     "value": "27%",
-     "kind": "value"
-    },
-    {
-     "label": "Rate",
-     "value": "1.07Hz",
-     "kind": "value"
-    },
-    {
-     "label": "Depth",
-     "value": "27%",
-     "kind": "value"
-    }
-   ],
-   "kind": "page"
-  },
-  {
-   "key": "Sound editor: FX Filter",
-   "page": "SoundEdit",
-   "title": "FX Filter",
-   "path": "hold; push synth; flick down; flick right; push fx; flick down; flick down; flick down; flick down; flick right",
-   "rows": [
-    {
-     "label": "On",
-     "value": "Off",
-     "kind": "switch"
-    },
-    {
-     "label": "Cutoff",
-     "value": "18kHz",
-     "kind": "value"
-    },
-    {
-     "label": "Resonance",
-     "value": "Q 0.50",
-     "kind": "value"
-    },
-    {
-     "label": "Mix",
-     "value": "100%",
-     "kind": "value"
-    },
-    {
-     "label": "Mode",
-     "value": "Low-pass",
-     "kind": "value"
-    }
-   ],
-   "kind": "page"
-  },
-  {
-   "key": "Sound editor: Ensemble",
-   "page": "SoundEdit",
-   "title": "Ensemble",
-   "path": "hold; push synth; flick down; flick right; push fx; flick down; flick down; flick down; flick down; flick down; flick right",
-   "rows": [
-    {
-     "label": "On",
-     "value": "Off",
-     "kind": "switch"
-    },
-    {
-     "label": "Mix",
-     "value": "50%",
-     "kind": "value"
-    },
-    {
-     "label": "Width",
-     "value": "79%",
-     "kind": "value"
-    },
-    {
-     "label": "Voices",
-     "value": "Duo",
-     "kind": "value"
-    },
-    {
-     "label": "Rate",
-     "value": "x1.00",
-     "kind": "value"
-    }
-   ],
-   "kind": "page"
-  },
-  {
-   "key": "Sound editor: EQ",
-   "page": "SoundEdit",
-   "title": "EQ",
-   "path": "hold; push synth; flick down; flick right; push fx; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
-   "rows": [
-    {
-     "label": "On",
-     "value": "Off",
-     "kind": "switch"
-    },
-    {
-     "label": "Low",
-     "value": "0.0dB",
-     "kind": "value"
-    },
-    {
-     "label": "Low corner",
-     "value": "200Hz",
-     "kind": "value"
-    },
-    {
-     "label": "Mid 1",
-     "value": "0.0dB",
-     "kind": "value"
-    },
-    {
-     "label": "Mid 1 freq",
-     "value": "500Hz",
-     "kind": "value"
-    },
-    {
-     "label": "Mid 1 width",
-     "value": "Q 0.90",
-     "kind": "value"
-    },
-    {
-     "label": "Mid 2",
-     "value": "0.0dB",
-     "kind": "value"
-    },
-    {
-     "label": "Mid 2 freq",
-     "value": "1.5kHz",
-     "kind": "value"
-    },
-    {
-     "label": "Mid 2 width",
-     "value": "Q 0.90",
-     "kind": "value"
-    },
-    {
-     "label": "High",
-     "value": "0.0dB",
-     "kind": "value"
-    },
-    {
-     "label": "High corner",
-     "value": "4.0kHz",
-     "kind": "value"
-    }
-   ],
-   "kind": "page"
-  },
-  {
-   "key": "Sound editor: Bitcrusher",
-   "page": "SoundEdit",
-   "title": "Bitcrusher",
-   "path": "hold; push synth; flick down; flick right; push fx; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
-   "rows": [
-    {
-     "label": "On",
-     "value": "Off",
-     "kind": "switch"
-    },
-    {
-     "label": "Bit depth",
-     "value": "8.0 bit",
-     "kind": "value"
-    },
-    {
-     "label": "Sample rate",
-     "value": "11kHz",
-     "kind": "value"
-    },
-    {
-     "label": "Mix",
-     "value": "100%",
-     "kind": "value"
-    }
-   ],
-   "kind": "page"
-  },
-  {
-   "key": "Sound editor: Env 1",
-   "page": "SoundEdit",
-   "title": "Env 1",
-   "path": "hold; push synth; flick down; flick right; push motion; flick right",
-   "rows": [
-    {
-     "label": "Attack",
-     "value": "93ms",
-     "kind": "value"
-    },
-    {
-     "label": "Decay",
-     "value": "571ms",
-     "kind": "value"
-    },
-    {
-     "label": "Sustain",
-     "value": "50%",
-     "kind": "value"
-    },
-    {
-     "label": "Release",
-     "value": "422ms",
-     "kind": "value"
-    },
-    {
-     "label": "Delay",
-     "value": "0ms",
-     "kind": "value"
-    },
-    {
-     "label": "Hold",
-     "value": "0ms",
-     "kind": "value"
-    },
-    {
-     "label": "Loop",
-     "value": "Off",
-     "kind": "switch"
-    }
-   ],
-   "kind": "page"
-  },
-  {
-   "key": "Sound editor: LFO 1",
-   "page": "SoundEdit",
-   "title": "LFO 1",
-   "path": "hold; push synth; flick down; flick right; push motion; flick down; flick right",
-   "rows": [
-    {
-     "label": "Shape",
-     "value": "Sine",
-     "kind": "value"
-    },
-    {
-     "label": "Rate",
-     "value": "0.54Hz",
-     "kind": "value"
-    },
-    {
-     "label": "Fade in",
-     "value": "0ms",
-     "kind": "value"
-    },
-    {
-     "label": "Delay",
-     "value": "0ms",
-     "kind": "value"
-    },
-    {
-     "label": "Restart",
-     "value": "Each note",
-     "kind": "value"
-    },
-    {
-     "label": "Start phase",
-     "value": "0 deg",
-     "kind": "value"
-    },
-    {
-     "label": "Positive only",
-     "value": "Off",
-     "kind": "switch"
-    },
-    {
-     "label": "Smooth",
-     "value": "0ms",
-     "kind": "value"
-    }
-   ],
-   "kind": "page"
-  },
-  {
-   "key": "Sound editor: Env 2",
-   "page": "SoundEdit",
-   "title": "Env 2",
-   "path": "hold; push synth; flick down; flick right; push motion; flick down; flick down; flick right",
-   "rows": [
-    {
-     "label": "Attack",
-     "value": "93ms",
-     "kind": "value"
-    },
-    {
-     "label": "Decay",
-     "value": "571ms",
-     "kind": "value"
-    },
-    {
-     "label": "Sustain",
-     "value": "50%",
-     "kind": "value"
-    },
-    {
-     "label": "Release",
-     "value": "422ms",
-     "kind": "value"
-    },
-    {
-     "label": "Delay",
-     "value": "0ms",
-     "kind": "value"
-    },
-    {
-     "label": "Hold",
-     "value": "0ms",
-     "kind": "value"
-    },
-    {
-     "label": "Loop",
-     "value": "Off",
-     "kind": "switch"
-    }
-   ],
-   "kind": "page"
-  },
-  {
-   "key": "Sound editor: LFO 2",
-   "page": "SoundEdit",
-   "title": "LFO 2",
-   "path": "hold; push synth; flick down; flick right; push motion; flick down; flick down; flick down; flick right",
-   "rows": [
-    {
-     "label": "Shape",
-     "value": "Sine",
-     "kind": "value"
-    },
-    {
-     "label": "Rate",
-     "value": "0.54Hz",
-     "kind": "value"
-    },
-    {
-     "label": "Fade in",
-     "value": "0ms",
-     "kind": "value"
-    },
-    {
-     "label": "Delay",
-     "value": "0ms",
-     "kind": "value"
-    },
-    {
-     "label": "Restart",
-     "value": "Each note",
-     "kind": "value"
-    },
-    {
-     "label": "Start phase",
-     "value": "0 deg",
-     "kind": "value"
-    },
-    {
-     "label": "Positive only",
-     "value": "Off",
-     "kind": "switch"
-    },
-    {
-     "label": "Smooth",
-     "value": "0ms",
-     "kind": "value"
-    }
-   ],
-   "kind": "page"
-  },
-  {
-   "key": "Sound editor: All motion",
-   "page": "SoundEdit",
-   "title": "All motion",
-   "path": "hold; push synth; flick down; flick right; push motion; flick down; flick down; flick down; flick down; flick right",
-   "rows": [
-    {
-     "label": "Press\u2192Position",
-     "value": "+40%",
-     "kind": "value",
-     "opens": "Sound editor: Connection"
-    }
-   ],
-   "kind": "list"
-  },
-  {
-   "key": "ConfirmPreset",
-   "page": "ConfirmPreset",
-   "title": "Replace preset?",
-   "path": "hold; push synth; flick down; flick down; flick right; flick right; flick right",
-   "rows": [
-    {
-     "label": "",
-     "value": "",
-     "opens": "PresetFolders"
-    }
-   ],
-   "kind": "list"
-  },
-  {
-   "key": "Sound editor: Add motion",
-   "page": "SoundEdit",
-   "title": "Add motion",
-   "path": "hold; push synth; flick down; flick right; push wave; flick right; flick right; flick down; flick right",
-   "rows": [
-    {
-     "label": "Velocity",
-     "value": "",
-     "kind": "value",
-     "opens": "Sound editor: Connection"
-    },
-    {
-     "label": "Pressure",
-     "value": "",
-     "kind": "value"
-    },
-    {
-     "label": "Release",
-     "value": "",
-     "kind": "value"
-    },
-    {
-     "label": "X tilt",
-     "value": "",
-     "kind": "value"
-    },
-    {
-     "label": "Y tilt",
-     "value": "",
-     "kind": "value"
-    },
-    {
-     "label": "Env 1",
-     "value": "",
-     "kind": "value"
-    },
-    {
-     "label": "LFO 1",
-     "value": "",
-     "kind": "value"
-    },
-    {
-     "label": "Env 2",
-     "value": "",
-     "kind": "value"
-    },
-    {
-     "label": "LFO 2",
-     "value": "",
-     "kind": "value"
-    },
-    {
-     "label": "Joystick",
-     "value": "",
-     "kind": "value"
-    },
-    {
-     "label": "Expression",
-     "value": "",
-     "kind": "value"
-    },
-    {
-     "label": "Mod Spring",
-     "value": "",
-     "kind": "value"
-    },
-    {
-     "label": "Key tracking",
-     "value": "",
-     "kind": "value"
-    }
-   ],
-   "kind": "page"
-  },
-  {
-   "key": "Sound editor: Connection",
-   "page": "SoundEdit",
-   "title": "Press\u2192Position",
-   "path": "hold; push synth; flick down; flick right; push wave; flick right; flick right; flick right; flick right",
-   "rows": [
-    {
-     "label": "On",
-     "value": "On",
-     "kind": "switch"
     },
     {
      "label": "Curve",
@@ -4997,14 +5962,14 @@
      "kind": "value"
     },
     {
-     "label": "Range",
-     "value": "Unipolar",
+     "label": "Depth",
+     "value": "+50%",
      "kind": "value"
     },
     {
-     "label": "+ Add modifier",
+     "label": "Remove",
      "value": "",
-     "opens": "Sound editor: Scaled by"
+     "opens": "Sound editor: Connection"
     }
    ],
    "kind": "page"
@@ -5032,110 +5997,6 @@
     }
    ],
    "kind": "list"
-  },
-  {
-   "key": "Sound editor: Scaled by",
-   "page": "SoundEdit",
-   "title": "Press\u2192Position",
-   "path": "hold; push synth; flick down; flick right; push wave; flick right; flick right; flick right; flick right; flick down; flick down; flick down; flick right",
-   "rows": [
-    {
-     "label": "Velocity",
-     "value": "",
-     "kind": "value",
-     "opens": "Sound editor: Modifier"
-    },
-    {
-     "label": "Pressure",
-     "value": "",
-     "kind": "value"
-    },
-    {
-     "label": "Release",
-     "value": "",
-     "kind": "value"
-    },
-    {
-     "label": "X tilt",
-     "value": "",
-     "kind": "value"
-    },
-    {
-     "label": "Y tilt",
-     "value": "",
-     "kind": "value"
-    },
-    {
-     "label": "Env 1",
-     "value": "",
-     "kind": "value"
-    },
-    {
-     "label": "LFO 1",
-     "value": "",
-     "kind": "value"
-    },
-    {
-     "label": "Env 2",
-     "value": "",
-     "kind": "value"
-    },
-    {
-     "label": "LFO 2",
-     "value": "",
-     "kind": "value"
-    },
-    {
-     "label": "Joystick",
-     "value": "",
-     "kind": "value"
-    },
-    {
-     "label": "Expression",
-     "value": "",
-     "kind": "value"
-    },
-    {
-     "label": "Mod Spring",
-     "value": "",
-     "kind": "value"
-    },
-    {
-     "label": "Key tracking",
-     "value": "",
-     "kind": "value"
-    }
-   ],
-   "kind": "page"
-  },
-  {
-   "key": "Sound editor: Modifier",
-   "page": "SoundEdit",
-   "title": "x Velocity",
-   "path": "hold; push synth; flick down; flick right; push wave; flick right; flick right; flick right; flick right; flick down; flick down; flick down; flick right; flick right; flick right",
-   "rows": [
-    {
-     "label": "Source",
-     "value": "Velocity",
-     "kind": "value"
-    },
-    {
-     "label": "Curve",
-     "value": "Linear",
-     "kind": "value"
-    },
-    {
-     "label": "Depth",
-     "value": "+50%",
-     "kind": "value"
-    },
-    {
-     "label": "Remove",
-     "value": "",
-     "opens": "Sound editor: Connection"
-    }
-   ],
-   "kind": "page"
   }
  ]
 }
