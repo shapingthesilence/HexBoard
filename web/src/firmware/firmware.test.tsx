@@ -1,0 +1,103 @@
+import { describe, expect, it } from "vitest";
+import { renderToStaticMarkup } from "react-dom/server";
+import { MockMidiTransport } from "../midi/mockTransport.ts";
+import { PresetSyncClient } from "../midi/presetSyncClient.ts";
+import { ErrorCode, MessageType, decodePresetSyncFrame, encodeDefaultPresetSyncFrame } from "../protocol/index.ts";
+import { DeviceConnect, type DeviceConnection } from "../views/DeviceConnect.tsx";
+import { guidePhase, type FirmwareUpdate } from "./FirmwareUpdate.tsx";
+import { isOlderFirmware, isPostponed, parseRelease, postponeRelease, readableNotes } from "./release.ts";
+
+const answer = {
+  tag_name: "v1.0.6",
+  body: "December 23.\n\n## Installing\n\n1. Copy the\n   file.\n\n## SkyBow\n\n- **Pan** moves each\n  string.\n- Solo\n",
+  assets: [
+    { name: "notes.txt", browser_download_url: "https://github.com/shapingthesilence/HexBoard_Advanced/releases/download/v1.0.6/notes.txt", size: 9 },
+    { name: "HexBoard-Advanced-1.0.6.uf2", browser_download_url: "https://github.com/shapingthesilence/HexBoard_Advanced/releases/download/v1.0.6/HexBoard-Advanced-1.0.6.uf2", size: 3338752 }
+  ]
+};
+
+describe("newest firmware release", () => {
+  it("finds the firmware file and the change log", () => {
+    expect(parseRelease(answer)).toEqual({
+      version: "1.0.6", fileName: "HexBoard-Advanced-1.0.6.uf2", fileUrl: answer.assets[1].browser_download_url, fileBytes: 3338752,
+      notes: "December 23.\n\n## SkyBow\n\n- **Pan** moves each string.\n- Solo"
+    });
+  });
+  it("offers nothing it does not recognize", () => {
+    for (const odd of [null, {}, { ...answer, tag_name: "nightly" }, { ...answer, assets: [] },
+      { ...answer, assets: [{ name: "a.uf2", browser_download_url: "https://example.com/a.uf2" }] }]) expect(parseRelease(odd)).toBeNull();
+  });
+  it("joins wrapped lines without joining headings, lists or paragraphs", () => {
+    expect(readableNotes("# A\nb\nc\n\nd\n- e\n- f")).toBe("# A\nb c\n\nd\n- e\n- f");
+  });
+});
+
+describe("which boards to offer it to", () => {
+  it("compares numbers, not text", () => {
+    expect(isOlderFirmware("1.0.9", "1.0.10")).toBe(true);
+    expect(isOlderFirmware("1.0.6", "1.0.6")).toBe(false);
+    expect(isOlderFirmware("1.1.0", "1.0.6")).toBe(false);
+  });
+  it("covers firmware that cannot say, and leaves unknown and modified boards alone", () => {
+    expect(isOlderFirmware(null, "1.0.6")).toBe(true);
+    expect(isOlderFirmware(null, "1.0.5")).toBe(false);
+    expect(isOlderFirmware(undefined, "1.0.6")).toBe(false);
+    expect(isOlderFirmware("1.0.5-jane", "1.0.6")).toBe(false);
+  });
+  it("rests for a week, or until the next release", () => {
+    const kept = new Map<string, string>();
+    const storage = { getItem: (key: string) => kept.get(key) ?? null, setItem: (key: string, value: string) => kept.set(key, value) } as unknown as Storage;
+    expect(isPostponed(storage, "1.0.6", 0)).toBe(false);
+    postponeRelease(storage, "1.0.6", 0);
+    expect(isPostponed(storage, "1.0.6", 6 * 86_400_000)).toBe(true);
+    expect(isPostponed(storage, "1.0.6", 7 * 86_400_000)).toBe(false);
+    expect(isPostponed(storage, "1.0.7", 0)).toBe(false);
+  });
+});
+
+describe("asking the board", () => {
+  async function ask(reply: (transaction: number) => number[]) {
+    const transport = new MockMidiTransport();
+    const version = new PresetSyncClient(transport).readFirmwareVersion(50);
+    const sent = decodePresetSyncFrame(transport.sentMessages[0]);
+    expect(sent.message).toBe(MessageType.FirmwareVersionRequest);
+    expect(sent.payload).toHaveLength(0);
+    transport.emit(reply(sent.transactionId));
+    return version;
+  }
+  const nack = (code: number) => (transaction: number) => encodeDefaultPresetSyncFrame(MessageType.Nack, transaction, [MessageType.FirmwareVersionRequest, code, 0, 0, 0, 0]);
+
+  it("reads the version", async () => {
+    await expect(ask(transaction => encodeDefaultPresetSyncFrame(MessageType.FirmwareVersionResponse, transaction, [...new TextEncoder().encode("1.0.6")]))).resolves.toBe("1.0.6");
+  });
+  it("tells firmware that cannot say from a busy board", async () => {
+    await expect(ask(nack(ErrorCode.UnknownMessage))).resolves.toBeNull();
+    await expect(ask(nack(ErrorCode.Busy))).rejects.toThrow("Busy");
+  });
+});
+
+describe("the update guide", () => {
+  const seen = { connected: true, onUsb: true, left: false, firmware: null as string | null | undefined };
+  it("follows the board away and back", () => {
+    expect(guidePhase(seen, "1.0.6")).toBe("prepare");
+    expect(guidePhase({ ...seen, connected: false, onUsb: false, left: true }, "1.0.6")).toBe("copy");
+    expect(guidePhase({ ...seen, connected: false, left: true }, "1.0.6")).toBe("returning");
+    expect(guidePhase({ ...seen, left: true, firmware: "1.0.6" }, "1.0.6")).toBe("done");
+  });
+  it("never calls an update done without the board's word", () => {
+    expect(guidePhase({ ...seen, left: true, firmware: undefined }, "1.0.6")).toBe("returning");
+    expect(guidePhase({ ...seen, left: true }, "1.0.6")).toBe("unchanged");
+  });
+  it("shows the offer beside the board's name until it is put off", () => {
+    const idle = async () => {};
+    const connection: DeviceConnection = {
+      connectionLabel: "HexBoard: HexBoard Advanced", status: "Connected", busy: false, hasConnected: true, devices: [], selectedDeviceKey: "a",
+      connected: true, onUsb: true, firmware: null, selectDevice: () => {}, connect: idle, findAgain: idle, reconnect: idle, connectTo: idle
+    };
+    const update: FirmwareUpdate = { offer: parseRelease(answer), installing: null, prompting: true, open: () => {}, close: () => {}, later: () => {} };
+    expect(renderToStaticMarkup(<DeviceConnect connection={connection} update={update} />)).toContain("Your board has an earlier version.");
+    const later = renderToStaticMarkup(<DeviceConnect connection={connection} update={{ ...update, prompting: false }} />);
+    expect(later).not.toContain("An update is ready");
+    expect(later).toContain("data-update");
+  });
+});

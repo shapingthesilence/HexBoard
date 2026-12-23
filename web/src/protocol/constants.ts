@@ -65,7 +65,9 @@ export const MessageType = {
   MenuWhereRequest: 0x5a,
   MenuWhereResponse: 0x5b,
   ProfileRequest: 0x5c,
-  ProfileResponse: 0x5d
+  ProfileResponse: 0x5d,
+  FirmwareVersionRequest: 0x60,
+  FirmwareVersionResponse: 0x61
 } as const;
 
 export type MessageTypeValue = (typeof MessageType)[keyof typeof MessageType];

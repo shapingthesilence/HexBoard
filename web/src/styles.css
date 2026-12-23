@@ -2539,6 +2539,7 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
 .deviceChooser [aria-checked="false"] .deviceDot { background: transparent; box-shadow: inset 0 0 0 1.5px var(--border-strong); }
 .deviceChooser hr { margin: 3px 4px; border: 0; border-top: 1px solid var(--border); }
 .deviceChooser [role="menuitem"] { color: var(--text-soft); }
+.deviceChooserFirmware { padding: 6px 10px; color: var(--text-soft); font-size: .8rem; }
 @media (max-width: 1180px) and (min-width: 761px) {
   .topBar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; }
   .topBar .tabs { min-width: 0; overflow-x: auto; scrollbar-width: none; }

@@ -1,6 +1,7 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import {writeStoredText} from './editor/autosave.ts';
 import { DeviceConnect, useDeviceConnection } from "./views/DeviceConnect.tsx";
+import { FirmwareGuide, useFirmwareUpdate } from "./firmware/FirmwareUpdate.tsx";
 import { boardForHello, hasAdvancedDevice } from "./midi/boardContext.ts";
 import { MockMidiTransport } from "./midi/mockTransport.ts";
 import type { MidiTransport } from "./midi/types.ts";
@@ -74,6 +75,8 @@ export function App() {
     onConnectionLabelChange: setConnectionLabel
   });
 
+  const firmwareUpdate = useFirmwareUpdate(connection);
+
   const advancedConnected = hasAdvancedDevice(deviceHello) && !(transport instanceof MockMidiTransport);
   const activeView = visibleLocation(location, advancedConnected).view;
   useEffect(() => {
@@ -142,9 +145,10 @@ export function App() {
                 : <path d="M9 2a8 8 0 1 0 9 9A7 7 0 0 1 9 2Z"/>}
             </svg>
           </button>
-          <DeviceConnect connection={connection} />
+          <DeviceConnect connection={connection} update={firmwareUpdate} />
         </div>
       </header>
+      {firmwareUpdate.installing ? <FirmwareGuide release={firmwareUpdate.installing} connection={connection} onClose={firmwareUpdate.close} /> : null}
       <main>
         <Suspense fallback={<p role="status">Opening workspace…</p>}>{content}</Suspense>
       </main>

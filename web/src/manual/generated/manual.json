@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "19746e5-dirty",
+ "firmware": "739e3a8-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -2001,6 +2001,26 @@
      "more": "",
      "text": "Two things on the board are measured, so they respond the way you expect:\n\n- **The keys.** Setup \u2192 Calibrate keys measures every key at rest and fully pressed, so all 133 feel alike. Do it once when the board is new, and again if a key ever feels different from its neighbours.\n- **The stick.** Setup \u2192 Stick \u2192 Calibrate joystick learns where the stick rests and how far it reaches: let go, roll it round the edge, then try it and click to save. If the board says **Stick off center?** when it starts, this is the fix.\n\nKey calibration walks you through each step on the screen. The joystick calibration saves with a click at the end; hold the stick button to leave it without saving.",
      "steps": []
+    },
+    {
+     "id": "update",
+     "title": "Update your HexBoard",
+     "start": "hold; push setup",
+     "begin": "Open Setup from the quick menu (lower left of the hexagon).",
+     "more": "",
+     "text": "New versions add sounds, features and fixes. When you connect a board that is behind, **Sync** says an update is ready. Choose **Update\u2026** and it takes you through downloading the file and copying it to the board. Your sounds, tunings and settings stay.\n\nPartway through, Sync asks you to choose **Firmware** on the board. This is where it is.",
+     "steps": [
+      {
+       "do": "Flick down to Firmware, below Scanner diagnostics. It shows the version your board has.",
+       "show": "flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down",
+       "until": {
+        "page": "Settings",
+        "label": "Firmware"
+       },
+       "hint": "",
+       "then": "Choose Firmware only when you have an update to install. The board stops playing and appears on your computer as a drive named RP2350, for the update file."
+      }
+     ]
     }
    ]
   }
@@ -2128,7 +2148,7 @@
     "Save settings now": "Writes your settings at once, instead of a few seconds after the last change.",
     "Restore defaults": "Puts the settings back to how a new board has them. It asks first.",
     "Scanner diagnostics": "Timing of the key scanner, for checking the board.",
-    "Firmware": "The version on the board. Choosing it gets the board ready for an update from your computer: it shows what to do, then restarts as a USB drive to copy the update file onto.",
+    "Firmware": "The version on the board. Choosing it gets the board ready for an update from your computer: it shows what to do, then restarts as a USB drive to copy the update file onto. Sync tells you when a newer version is out and guides you through installing it.",
     "Serial no.": "This board's own number. It never changes, and firmware updates keep it."
    },
    "more": ""
@@ -3815,7 +3835,7 @@
     },
     {
      "label": "Firmware",
-     "value": "1.0.5",
+     "value": "1.0.6",
      "kind": "switch"
     },
     {
