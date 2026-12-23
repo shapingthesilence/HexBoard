@@ -44,6 +44,8 @@ export const extensionTargets=[pairAM,pairRing,pairFeed,pairPoint,regeneration,s
 export const extensionWord=(id:number)=>extensions+(id-pairAM)*extStride;
 /** 0: String's Offset and Fine move both strings. 1: only the main string. */
 export const partnerAlone=extensionWord(pairPitch+1);
+/** Pan: 0 is String right and Partner left, 100 is together, 200 is String left and Partner right. */
+export const partnerPan=partnerAlone+1,panCentre=100;
 export const keyTarget=(id:number)=>id>=0&&id<=contourTarget&&![8,21,27,31,39,40,41,42].includes(id);
 export const detailTargets=[35,36,37,38,39,40,41,42,contourTarget], bodyTarget=39;
 export const detailStart=(id:number)=>id===contourTarget?contourRoutes:180+(id-35)*14;

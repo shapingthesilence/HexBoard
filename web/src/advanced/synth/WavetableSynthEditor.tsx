@@ -84,7 +84,7 @@ const driveCurvePresets: CurvePreset[] = [
 ];
 const stageOrder: {id: WavetableStage; label: string}[] = [
   {id: 'oscillator', label: 'Osc 1'}, {id: 'warp', label: 'Warp'}, {id: 'unison', label: 'Unison'},
-  {id: 'resonator', label: 'Resonator'}, {id: 'drive', label: 'Drive'}, {id: 'filter', label: 'Filter'}, {id: 'amp', label: 'Voice level'}, {id: 'fx', label: 'FX rack'}, {id: 'output', label: 'Output'}
+  {id: 'resonator', label: 'Resonator'}, {id: 'drive', label: 'Drive'}, {id: 'filter', label: 'Filter'}, {id: 'amp', label: 'Volume'}, {id: 'fx', label: 'FX rack'}, {id: 'output', label: 'Output'}
 ];
 /** Pitch offsets (not Fine or Detune) read in semitones when the board's tuning is 12 equal steps. */
 const isPitchOffset = (id: number) => id === P.Coarse || id === P.SubCoarse || id === P.Osc2Coarse || id === P.AttackPitch || partialField(id) === 1;
@@ -778,7 +778,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
             onTime={(segment, seconds) => setParameter(segment === 'attack' ? P.AmpAttack : segment === 'decay' ? P.AmpDecay : P.AmpRelease, timeValue(seconds))}
             onSustain={v => setParameter(P.AmpSustain, Math.round(v * 65535))}
             onBend={(segment, bend) => setParameter(segment === 'attack' ? P.AmpAttackCurve : segment === 'decay' ? P.AmpDecayCurve : P.AmpReleaseCurve, curveWord(bend))}/>
-          <div className="knob-bank">{control(P.AmpAttack)}{control(P.AmpDecay)}{control(P.AmpSustain)}{control(P.AmpRelease)}{control(P.AmpVelocity)}</div>
+          <div className="knob-bank">{control(P.AmpAttack)}{control(P.AmpDecay)}{control(P.AmpSustain)}{control(P.AmpRelease)}{control(P.AmpVelocity)}{control(P.Level)}</div>
         </>)}
         </div>
       </div>

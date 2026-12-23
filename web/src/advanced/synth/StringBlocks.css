@@ -114,7 +114,17 @@ svg.sky-picture text {fill:var(--text-soft);font-size:9px}
 .strings-editor .sky-layout .partner-tuning button {padding:3px 6px;min-height:25px;font-size:11px}
 .sky-layout [data-block=partner] .sky-knobs {grid-template-columns:repeat(4,minmax(0,1fr))}
 .sky-layout [data-block=partner] .sky-knobs[data-pair-pitch] {grid-template-columns:repeat(20,minmax(0,1fr))}
-.sky-knobs[data-pair-pitch] > * {grid-column:span 5}
-.sky-knobs[data-pair-pitch] > :nth-child(n+5) {grid-column:span 4}
-.strings-editor .sky-knobs[data-pair-pitch] > :nth-child(n+5) .physical-knob {width:44px;height:44px;max-width:100%}
+.sky-knobs[data-pair-pitch] > * {grid-column:span 4}
+.strings-editor .sky-knobs[data-pair-pitch] .physical-knob {width:44px;height:44px;max-width:100%}
 .sky-layout [data-block=partner] .sky-picture {height:56px}
+
+/* The dots, and the Touch label under them, drag along the string. */
+.sky-touch:hover .sky-node,.sky-touch:focus-visible .sky-node {opacity:1;stroke:var(--text);stroke-width:1.8}
+.strings-editor .sky-tag[data-part=touch] {cursor:ew-resize;touch-action:none}
+.strings-editor .sky-tag[data-muted] {opacity:.75;border:1px dashed color-mix(in srgb,var(--text) 60%,transparent)}
+.strings-editor .sky-muted {padding:1px 6px;min-height:20px;font-size:11px;border-color:var(--brand);color:var(--brand-strong)}
+.partner-ratios {position:relative;display:inline-flex}
+.partner-ratios svg {display:block;width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round}
+.partner-ratios > [role=group] {position:absolute;z-index:30;top:calc(100% + 4px);left:50%;transform:translateX(-50%);display:grid;width:196px;max-height:264px;overflow-y:auto;overscroll-behavior:contain;padding:4px;border:1px solid var(--border);border-radius:4px;background:var(--surface);box-shadow:0 8px 24px rgb(0 0 0 / .28)}
+.strings-editor .sky-layout .partner-ratios > [role=group] button {display:flex;gap:8px;justify-content:flex-start;border-color:transparent;text-align:left;white-space:nowrap}
+.partner-ratios b {min-width:26px;font-variant-numeric:tabular-nums}

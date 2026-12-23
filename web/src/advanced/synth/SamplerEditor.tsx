@@ -1239,7 +1239,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
           maxLength={32}
           onChange={(e) => edit({ ...patch, name: e.target.value }, false)}
         />
-        <button disabled={!!busy || (!patch.assets.length && patch.name === "New sound")} title="Start an empty sampler sound (Undo brings this one back)" onClick={newInstrument}>New</button>
+        <button disabled={!!busy || (!patch.assets.length && patch.name === "New sound")} title="Start an empty sampler sound (Undo brings this one back)" onClick={newInstrument}>{classic?"New":"Initialize patch"}</button>
         <label className="sampler-file primary" title="WAV recordings, SF2/SF3 SoundFonts, SFZ or saved sampler sounds">
           Add recordings or sound file
           <input

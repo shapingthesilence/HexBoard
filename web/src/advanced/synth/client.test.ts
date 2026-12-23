@@ -147,7 +147,8 @@ describe("Advanced physical editor", () => {
     expect(decodeMotion(packet).rock).toBeCloseTo(1,3);
     expect(()=>decodeMotion(packet.slice(0,207))).toThrow();expect(()=>decodeMotion([...packet.slice(0,207),...encodeU21(65535)])).toThrow();
     expect(()=>decodeMotion([17,1,1,...encodeU21(65535),...packet.slice(6)])).toThrow();
-    const routes=Array(66).fill(0);routes[14]=1;expect(()=>physicalPresetFromUnknown({...initialPreset,tiltRoutes:routes})).toThrow();
+    const routes=Array(66).fill(0);routes[14]=1;expect(physicalPresetFromUnknown({...initialPreset,tiltRoutes:routes}).tiltRoutes).toEqual(routes); // Volume takes tilt.
+    routes[14]=0;routes[16]=1;expect(()=>physicalPresetFromUnknown({...initialPreset,tiltRoutes:routes})).toThrow();
   });
 
   it("round-trips ordered singleton effects and rejects duplicate instances",async()=>{
@@ -188,7 +189,7 @@ describe("Advanced physical editor", () => {
   it("maps pressure to pickup without changing output gain", () => {
     const light = effectiveParameters(initialPreset, [0.8, 0, 0]), deep = effectiveParameters(initialPreset, [0.8, 1, 0]);
     expect(deep[5]).toBeGreaterThan(light[5]); expect(deep[7]).toBe(light[7]);
-    expect(() => physicalPresetFromUnknown({ ...initialPreset, routes: initialPreset.routes.map((v, i) => i === 21 ? 1 : v) })).toThrow();
+    expect(() => physicalPresetFromUnknown({ ...initialPreset, routes: initialPreset.routes.map((v, i) => i === 24 ? 1 : v) })).toThrow();
   });
   it("round-trips factory sounds and evaluates pressure-to-clearance contacts", () => {
     for (const preset of factoryPhysicalPresets) expect(physicalPresetFromUnknown(preset)).toEqual(preset);
@@ -435,14 +436,21 @@ it('gives every part of the string a titled box, and says what one that is off c
   const [,open,,inside]=box(off,id);
   expect(open).toContain('data-off="true"');expect(inside).toMatch(/class="sky-offer">(Adds|Rests) /);
  }
- // Its stored character is out of sight, and Voice level stays within reach.
- expect(box(off,'drive')[3]).not.toContain('drive-characters');expect(box(off,'drive')[3]).toContain('<strong>Voice level</strong>');
+ // Its stored character is out of sight, and each note's Volume is always within reach.
+ expect(box(off,'drive')[3]).not.toContain('drive-characters');expect(box(off,'pickups')[3]).toContain('<strong>Volume</strong>');
  for(const id of ['exciter','string','pickups'])expect(box(off,id)[1]).not.toContain('data-off');
  expect(box(off,'string')[3]).toContain('<strong>Contour</strong>');
  patch.parameters[8]=32768;patch.parameters[26]=patch.parameters[29]=20000;patch.effects.values[4][0]=20000;patch.modulation.settings[pitchWords.partner]=2;
  const on=render(patch);
  for(const id of ['partner','touch','contact','drive','body']){expect(box(on,id)[1]).not.toContain('data-off');expect(box(on,id)[3]).not.toContain('sky-offer');}
  expect(box(on,'drive')[3]).toContain('drive-characters');expect(box(on,'body')[3]).toContain('aria-label="Edit body"');
+});
+
+it('says to update a board that cannot pan the strings or move Volume with every source',async()=>{
+ const t=new Transport(),c=new PhysicalSynthClient(t);Object.assign(c,{settingCount:503});
+ expect(c.supportsPartnerPan||c.supportsVolumeRoutes).toBe(false);
+ for(const source of [0,1,2,3,4,9])await expect(c.apply(routePatch(initialPreset,7,source,30000))).rejects.toThrow('to move Volume');
+ const panned=structuredClone(initialPreset);panned.modulation.settings[503]=150;await expect(c.apply(panned)).rejects.toThrow('to pan String');
 });
 
 it('reports acknowledged sample frames and clears progress after completion',async()=>{

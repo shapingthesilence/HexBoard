@@ -22,7 +22,7 @@ const symbols:Record<Tool,string>={
   clean:'M-22 -9L22 9L24 5L-20 -13Z M-15 -6L-13 -10',
   sample:'M-15 -6V-10 M-10 -2V-14 M-5 -7V-9 M0 0V-18 M5 -4V-12 M10 -2V-14 M15 -6V-10'
 };
-export function StringAnimation({direct=1,balance=50,tone=50,harmonic,partner,values,exciter=toolFor(values),signature,live,playing,replay,enabled}:{direct?:number;balance?:number;tone?:number;harmonic?:number;partner?:number;exciter?:Tool;values:number[];signature:string;live?:PhysicalExpression;playing:boolean;replay:number;enabled:boolean}){
+export function StringAnimation({muted=false,direct=1,balance=50,tone=50,harmonic,partner,values,exciter=toolFor(values),signature,live,playing,replay,enabled}:{muted?:boolean;direct?:number;balance?:number;tone?:number;harmonic?:number;partner?:number;exciter?:Tool;values:number[];signature:string;live?:PhysicalExpression;playing:boolean;replay:number;enabled:boolean}){
   const preview=useContext(PreviewContext);
   const root=useRef<SVGGElement>(null),engine=useMemo(()=>new StringMotion(),[]);
   const inputs=useRef<MotionInput>({values,held:false,key:null,velocity:.8,playing});
@@ -87,7 +87,7 @@ export function StringAnimation({direct=1,balance=50,tone=50,harmonic,partner,va
         strokeWidth={2+values[30]} opacity={.3+.7*Math.min(1,5*values[30])*Math.min(1,balance/50)}/>
       {[130,end].map(x=><circle key={x} cx={x} cy="0" r="4" fill={pairColor}/>)}
     </g>
-    <g data-part="string"><path data-motion="wave" opacity={direct} d="M30 82H570" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/></g>
+    <g data-part="string"><path data-motion="wave" opacity={direct} strokeDasharray={muted?"2 7":undefined} d="M30 82H570" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"/></g>
     <g data-part="pickups"><circle data-motion="pickup" r="5" fill="var(--synth-1)" opacity="0"/><circle data-motion="pickup" r="5" fill="var(--synth-2)" opacity="0"/></g>
     <g data-part="contact">{Array.from({length:6},(_,i)=><circle data-motion="ball" key={i} r="4" fill="#b9d6f0" stroke="var(--surface)" strokeWidth="1" opacity="0"/>)}
     <circle data-motion="bead" opacity="0" fill="var(--synth-scope)" stroke="#b9d6f0"/></g>

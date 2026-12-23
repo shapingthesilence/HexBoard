@@ -13,7 +13,7 @@ import {SoundStepper} from './SoundStepper.tsx';
 import {soundListName,stepIndex,stepLists,type SoundList,type StepWay} from './soundStepper.ts';
 import {DevicePresetLibrary,useDeviceLibrary,deviceEngineBase,deviceOrder,type DeviceMedium,type DeviceRow} from './DevicePresetLibrary.tsx';
 import {deviceFavoriteLimit,type PhysicalSynthClient,type DeviceFavorite} from './client.ts';
-import {factoryPhysicalPresets} from './schema.ts';
+import {factoryPhysicalPresets,initPatchName} from './schema.ts';
 import {playableSound,missingAssets,savedSound} from './assets/pack.ts';
 import {AssetLibraryColumn} from './AssetLibraryColumn.tsx';
 import {factoryWavetableSounds} from './assets/factorySounds.ts';
@@ -344,7 +344,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
  // loaded, so only a problem gets a message: one for every step would move the bar.
  const stepping=useRef<Stepping|undefined>(undefined),heard=useRef(new Set<string>()),refused=useRef<string|undefined>(undefined);
  useEffect(()=>{refused.current=undefined;},[link]);
- const [browsing,setBrowsing]=useState(false),[stepped,setStepped]=useState(false),[leaving,setLeaving]=useState<StepWay>();
+ const [browsing,setBrowsing]=useState(false),[stepped,setStepped]=useState(false),[leaving,setLeaving]=useState<StepWay|'init'>();
  const deviceKey=(medium:number,slot:number)=>`device:${medium}:${slot}`;
  const openKey=(list:SoundList)=>list==='browser'?link.browser&&`browser:${link.browser}`:list==='factory'?link.factory&&`factory:${link.factory}`:link.device&&deviceKey(link.device.medium,link.device.slot);
  const stepRows=async(list:SoundList):Promise<NonNullable<Stepping['rows']>>=>
@@ -375,6 +375,8 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
    }
   });
  };
+ /** The plain sound every engine starts from, as a new one of the player's own. */
+ const initialize=()=>run(async()=>{const row=factoryRows(engine).find(r=>r.preset.name===initPatchName)!;await loadFactory(row,true);updateIdentity({folder:'',link:{}});setNotice('Started from Init Patch.');});
  /** Never saved or loaded, but only a factory sound as it comes: nothing to lose. */
  const untouched=()=>{
   if(identity.saved!==undefined)return false;
@@ -404,7 +406,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
   {fileInput}
   {/* Page level: inside the editor, its sticky toolbars would cover them. */}
   {!open&&(question||leaving)&&createPortal(<div className={libraryIdentity} style={{display:'contents'}}>{overwrite}
-   {leaving&&<LeaveSoundDialog name={presetName(preset.name)} onLeave={()=>{const way=leaving;setLeaving(undefined);startStep(way);}} onCancel={()=>setLeaving(undefined)}/>}
+   {leaving&&<LeaveSoundDialog name={presetName(preset.name)} onLeave={()=>{const way=leaving;setLeaving(undefined);if(way==='init')initialize();else startStep(way);}} onCancel={()=>setLeaving(undefined)}/>}
   </div>,document.body)}
   <EditorBar itemLabel="Sound"
    library={{open,disabled,buttonRef:launcher,onOpen:()=>{setOpen(true);setError('');setNotice('');}}}
@@ -417,6 +419,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
    saveBrowser={{onClick:()=>saveCurrentToBrowser(false),disabled:disabled||working}}
    saveHexBoard={{onClick:saveCurrentToHexBoard,disabled:disabled||working||!client,title:client?undefined:'Connect HexBoard Advanced to save on it'}}
    menu={<>
+    <button type="button" disabled={disabled||working} title="Start again from a plain sound" onClick={()=>{if(!adopt.current&&fingerprint()!==identity.saved&&!untouched())setLeaving('init');else initialize();}}>Initialize patch</button>
     <button type="button" disabled={disabled||working} onClick={()=>saveCurrentToBrowser(true)}>Save as new in Browser</button>
     <button type="button" disabled={disabled||working} onClick={()=>run(async()=>{const p=current();await downloadPack([{folder:libraryFolder(folder),sound:p}],p.name);onSaved?.();})}>Export file</button>
     <button type="button" disabled={disabled||working} onClick={()=>files.current?.click()}>Import files…</button>

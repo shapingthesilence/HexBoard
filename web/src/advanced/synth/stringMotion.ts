@@ -11,9 +11,11 @@ interface Ball {x:number;y:number;speed:number;energy:number;age:number;bounce:n
 export interface MotionFrame {companion:string;path:string;amplitude:number;balls:{x:number;y:number;r:number;opacity:number;touching:boolean}[];pickups:number[];tip:{x:number;y:number;angle:number};bead?:{x:number;y:number;r:number;glow:number};contact:boolean;active:boolean}
 const clamp=(v:number,a=0,b=1)=>Math.max(a,Math.min(b,v));
 const continuous=(tool:Tool)=>['natural','clean','brush','tremolo','reed','jet','ebow'].includes(tool);
+/** How far the exciter rests above the string, and how long it takes to get there after a release. */
+const restLift=6,liftSeconds=.22;
 export class StringMotion {
   private beadPickup=0;private tool:Tool="strike";private held=false;private key:number|null=null;private last=0;private age=0;private tail=0;private energy=0;private seeded=false;
-  private lastImpact=-100;private demoEnd=0;private nextDrop=0;private contact=false;private seed=1234567;private drift=0;private balls:Ball[]=[];
+  private lastImpact=-100;private demoEnd=0;private nextDrop=0;private contact=false;private seed=1234567;private drift=0;private balls:Ball[]=[];private pose={x:0,y:-restLift,angle:0};
   private random(){this.seed^=this.seed<<13;this.seed^=this.seed>>>17;this.seed^=this.seed<<5;return (this.seed>>>0)/4294967296;}
   replay(now:number,v:number[],tool:Tool=toolFor(v)){this.begin(now,v,.8,tool);this.held=true;this.demoEnd=now+1.2;}
   private begin(now:number,v:number[],velocity:number,tool:Tool){this.tool=tool;this.seeded=true;this.age=0;this.tail=0;this.energy=continuous(tool)?0:clamp(velocity)*(tool==="plectrum"?v[22]:1);this.lastImpact=-100;this.balls=[];this.contact=false;this.nextDrop=0;this.last=now;}
@@ -95,8 +97,11 @@ export class StringMotion {
     const pickups=positions.map(surface);
     const x=position;
     const tip={x:30+540*x,y:surface(x),angle:0};
-    if(!this.held)tip.y-=6;
-    else if(kind==='natural'||kind==='clean'){
+    if(!this.held){
+      // Leave the string gradually from wherever the gesture ended.
+      const t=this.seeded?clamp(this.tail/liftSeconds):1,left=1-t*t*(3-2*t);
+      tip.x+=this.pose.x*left;tip.y+=this.pose.y*left-restLift*(1-left);tip.angle=this.pose.angle*left;
+    }else if(kind==='natural'||kind==='clean'){
       const slide=Math.sin(time*2)*(4+10*v[23]);
       tip.x+=slide;tip.y+=.4*slide;
     }else if(kind==='tremolo'){
@@ -110,6 +115,7 @@ export class StringMotion {
       if(kind==='scrape')tip.x+=16*(progress-1);
       tip.y-=9*(kind==='double'&&this.age<.24?Math.abs(Math.sin(this.age*Math.PI/.12)):progress);
     }
+    if(this.held)this.pose={x:tip.x-(30+540*x),y:tip.y-surface(x),angle:tip.angle};
     let bead:MotionFrame['bead'];
     if(contact&&mode===2&&v[16]>.001){
       // Follow pickup motion without feeding the tap back into the string.
@@ -134,6 +140,6 @@ export class StringMotion {
       return `${i?'L':'M'}${(130+span*x).toFixed(1)},${y.toFixed(1)}`;
     }).join(' '):'';
     return {companion,path,amplitude,balls:this.balls.map(b=>({x:30+540*b.x,y:b.y,r:3+3*b.energy+(mode===4?0:3*v[10]),opacity:clamp(b.energy+.2),touching:b.touching})),
-      pickups,tip,bead,contact,active:amplitude>.08||this.balls.length>0||alive&&((sustained&&this.held&&v[22]>.001)||(contact&&v[16]>.001&&(mode===1||mode===4&&v[17]>0)))};
+      pickups,tip,bead,contact,active:amplitude>.08||this.seeded&&!this.held&&this.tail<liftSeconds||this.balls.length>0||alive&&((sustained&&this.held&&v[22]>.001)||(contact&&v[16]>.001&&(mode===1||mode===4&&v[17]>0)))};
   }
 }
