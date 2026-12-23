@@ -20,7 +20,7 @@ import type {SynthProgress} from './progress.ts';
 import type { MidiTransport } from "../../midi/types.ts";
 import { decodePresetSyncFrame, encodeDefaultPresetSyncFrame, encodeU14, encodeU21, decodeU14, decodeU21 } from "../../protocol/index.ts";
 import {extensions,keyRoutes,partnerAlone,partnerPan,panCentre,pitchWords} from "./modSpring.ts";
-import { physicalPresetFromUnknown, contourWord, contourRoutes, singleModulationSettingCount, previousModulationSettingCount, coarseSettingCount, stringSettingCount, detailSettingCount, partnerSettingCount, tuningSettingCount, followSettingCount, panSettingCount, modulationSettingCount, defaultSample, defaultSampleLoop, validateSample, type SampleLoop, type SampleExciter, defaultModulation, validateModulation, type ModulationSources, defaultFx, validateFx, roomFxSchema, fxSlotCount, fxRowCount, fxRouteCount, type FxRack, type PhysicalPreset, type PhysicalVelocityEngine, encodeLogPitchHz } from "./schema.ts";
+import { physicalPresetFromUnknown, contourWord, contourRoutes, singleModulationSettingCount, previousModulationSettingCount, coarseSettingCount, stringSettingCount, detailSettingCount, partnerSettingCount, tuningSettingCount, followSettingCount, panSettingCount, panRouteSettingCount, modulationSettingCount, defaultSample, defaultSampleLoop, validateSample, type SampleLoop, type SampleExciter, defaultModulation, validateModulation, type ModulationSources, defaultFx, validateFx, roomFxSchema, fxSlotCount, fxRowCount, fxRouteCount, type FxRack, type PhysicalPreset, type PhysicalVelocityEngine, encodeLogPitchHz } from "./schema.ts";
 
 /** missing: a recalled sound plays without its table (bit 0) or attack recording (bit 1), which the board does not hold. */
 /** The names a sound's table and attack go by on the board, each with the CRC32 it names. */
@@ -96,7 +96,7 @@ export function decodeFx(payload:number[]): FxRack {
   return validateFx({room:true,steps:Array.from({length:16},(_,i)=>decodeU21(payload.slice(fxStepsAt+i*3,fxStepsAt+3+i*3))),order:padded.filter(Boolean),routes:Array.from({length:fxRouteCount},(_,i)=>decodeU21(payload.slice(fxRoutesAt+i*3,fxRoutesAt+3+i*3))-65536),values:Array.from({length:fxRowCount},(_,i)=>Array.from({length:4},(_,j)=>decodeU21(payload.slice(fxValuesAt+(i*4+j)*3,fxValuesAt+3+(i*4+j)*3))))});
 }
 export function decodeModulation(payload:number[]):ModulationSources {
-  const n=(payload.length-1)/3-66;if(![singleModulationSettingCount,previousModulationSettingCount,coarseSettingCount,stringSettingCount,detailSettingCount,contourWord,contourRoutes,keyRoutes,extensions,partnerSettingCount,tuningSettingCount,followSettingCount,panSettingCount,modulationSettingCount].includes(n)||payload[0]!==17)throw Error("Update Advanced firmware for Mod Spring.");
+  const n=(payload.length-1)/3-66;if(![singleModulationSettingCount,previousModulationSettingCount,coarseSettingCount,stringSettingCount,detailSettingCount,contourWord,contourRoutes,keyRoutes,extensions,partnerSettingCount,tuningSettingCount,followSettingCount,panSettingCount,panRouteSettingCount,modulationSettingCount].includes(n)||payload[0]!==17)throw Error("Update Advanced firmware for Mod Spring.");
   return validateModulation({settings:Array.from({length:n},(_,i)=>decodeU21(payload.slice(1+i*3,4+i*3))),routes:Array.from({length:66},(_,i)=>decodeU21(payload.slice(1+3*n+i*3,4+3*n+i*3))-65536)});
 }
 export {sampleChecksum} from './sampleEditing.ts';
@@ -136,7 +136,9 @@ export class PhysicalSynthClient {
   get supportsFollowString(){return this.settingCount===undefined||this.settingCount>=followSettingCount;}
   get supportsPartnerPan(){return this.settingCount===undefined||this.settingCount>=panSettingCount;}
   /** Any source can move Pan. */
-  get supportsPanRoutes(){return this.settingCount===undefined||this.settingCount>=modulationSettingCount;}
+  get supportsPanRoutes(){return this.settingCount===undefined||this.settingCount>=panRouteSettingCount;}
+  /** Partner can be wide by itself. */
+  get supportsPartnerWidth(){return this.settingCount===undefined||this.settingCount>=modulationSettingCount;}
   /** Velocity, Pressure, Release, tilt and Mod Spring can move Volume. */
   get supportsVolumeRoutes(){return this.supportsPartnerPan;}
   private async supportedSettings(m:ModulationSources){
@@ -144,7 +146,8 @@ export class PhysicalSynthClient {
     const count=this.settingCount??modulationSettingCount;
     if(count<modulationSettingCount){
       const defaults=defaultModulation().settings;
-      if(m.settings.slice(panSettingCount).some((v,i)=>v!==defaults[panSettingCount+i]))throw Error("Update Advanced firmware to modulate Pan.");
+      if(m.settings.slice(panRouteSettingCount).some((v,i)=>v!==defaults[panRouteSettingCount+i]))throw Error("Update Advanced firmware for Partner Width.");
+      if(count<panRouteSettingCount&&m.settings.slice(panSettingCount).some((v,i)=>v!==defaults[panSettingCount+i]))throw Error("Update Advanced firmware to modulate Pan.");
       if(count<panSettingCount&&m.settings[partnerPan]!==panCentre)throw Error("Update Advanced firmware to pan String and Partner apart.");
       if(count<followSettingCount&&m.settings[partnerAlone])throw Error("Update Advanced firmware to let Partner keep its own pitch.");
       if(count<tuningSettingCount&&m.settings.slice(partnerSettingCount).some((v,i)=>v!==defaults[partnerSettingCount+i]))throw Error("Update Advanced firmware for Position and Partner Fine.");

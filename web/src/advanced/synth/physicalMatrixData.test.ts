@@ -30,7 +30,7 @@ it('prices and previews a shaped route with a modifier',()=>{
 it('rejects corrupt curves, duplicate assignments and per-note sources on shared effects',()=>{
   const perNote=writeModifier(base,0,{route:rackStart,source:1,curve:0,depth:2000});
   expect(()=>physicalPresetFromUnknown({...initialPreset,matrix:perNote})).toThrow(/matrix/);
-  for(const [i,v] of [[96,9],[1,base[0]],[48,coarseStart+269],[50,32768],[49,15]]){
+  for(const [i,v] of [[96,9],[1,base[0]],[48,coarseStart+282],[50,32768],[49,15]]){
     const bad=[...words];bad[i]=v;
     expect(()=>physicalPresetFromUnknown({...initialPreset,matrix:bad})).toThrow(/matrix/);
   }

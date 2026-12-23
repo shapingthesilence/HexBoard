@@ -7,7 +7,7 @@ import {touchHarmonic} from './StringBlocks.tsx';
 import {StringMotion} from './stringMotion.ts';
 import {detailBase,detailValue,parameterPatch,playingDepth,routeDepth,routePatch} from './physicalRoutes.ts';
 import {physicalCost} from './dspBudget.ts';
-import {pairPan,partnerPan,partnerRatio,pitchWords,ratioWord,springSource} from './modSpring.ts';
+import {pairPan,pairWidth,extensionWord,partnerPan,partnerRatio,pitchWords,ratioWord,springSource} from './modSpring.ts';
 import {Range} from './modulation.ts';
 import {effectiveParameters,exciterValues,factoryPhysicalPresets,initPatchName,initialPreset,physicalPresetFromUnknown,validateModulation} from './schema.ts';
 import {factoryWavetableSounds} from './assets/factorySounds.ts';
@@ -54,6 +54,21 @@ it('modulates Pan like the knobs beside it, and keeps it in sounds saved before 
   p.modulation.settings[partnerPan]=160;
   const old=validateModulation({...p.modulation,settings:p.modulation.settings.slice(0,partnerPan+1)});
   expect(old).toEqual(p.modulation);
+});
+it('widens the Partner alone, off in every earlier sound, and modulates and prices it',()=>{
+  const p=paired(),word=extensionWord(pairWidth);expect(word).toBe(519);expect(p.modulation.settings[word]).toBe(0);
+  const html=render(p);expect(html).toContain('aria-label="Partner Width"');expect(html).toMatch(new RegExp(`data-mod-target="${pairWidth}"[^>]*data-modulatable="true"`));
+  const wide=parameterPatch(p,pairWidth,65535);expect(wide.modulation.settings[word]).toBe(65535);expect(render(wide)).toContain('100%');
+  expect(wide.parameters[15]).toBe(p.parameters[15]);  // String keeps its own width.
+  expect(physicalCost(wide).us-physicalCost(p).us).toBe(80);
+  for(let source=0;source<13;++source){
+    const routed=routePatch(p,pairWidth,source,20000);
+    expect(routed.modulation.settings[word+1+source]).not.toBe(32768);expect(validateModulation(routed.modulation)).toEqual(routed.modulation);
+    expect(physicalCost(routed).us).toBeGreaterThan(physicalCost(p).us+80);
+    routed.modulation.settings[pitchWords.partner]=0;expect(playingDepth(routed,pairWidth,source)).toBe(0);
+  }
+  p.modulation.settings[pitchWords.partner]=0;const alone=parameterPatch(p,pairWidth,65535);expect(physicalCost(alone).us).toBe(physicalCost(p).us);
+  const old=validateModulation({...p.modulation,settings:p.modulation.settings.slice(0,519)});expect(old).toEqual(p.modulation);
 });
 it('puts the dragged dot under the pointer, catches whole harmonics and stays on the string',()=>{
   expect(touchHarmonic(300,0)).toBe(2);expect(touchHarmonic(301.5,0)).toBe(2);expect(touchHarmonic(210,0)).toBe(3);

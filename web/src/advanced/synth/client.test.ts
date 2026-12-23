@@ -1,4 +1,4 @@
-import {pairPan} from './modSpring.ts';
+import {pairPan,pairWidth} from './modSpring.ts';
 import {pitchTarget,pitchWords,ratioWord} from "./modSpring.ts";
 import {routePatch,routeDepth} from "./physicalRoutes.ts";
 import {DevicePresetLibrary,deviceFolderProblem,deviceEngineBase} from './DevicePresetLibrary.tsx';
@@ -452,6 +452,12 @@ it('says to update a board that cannot pan the strings or move Volume with every
  expect(c.supportsPartnerPan||c.supportsVolumeRoutes).toBe(false);
  for(const source of [0,1,2,3,4,9])await expect(c.apply(routePatch(initialPreset,7,source,30000))).rejects.toThrow('to move Volume');
  const panned=structuredClone(initialPreset);panned.modulation.settings[503]=150;await expect(c.apply(panned)).rejects.toThrow('to pan String');
+});
+it('says to update a board whose Partner cannot be wide by itself, and leaves the rest working',async()=>{
+ const t=new Transport(),c=new PhysicalSynthClient(t);Object.assign(c,{settingCount:519});
+ expect(c.supportsPanRoutes).toBe(true);expect(c.supportsPartnerWidth).toBe(false);
+ const wide=structuredClone(initialPreset);wide.modulation.settings[519]=30000;await expect(c.apply(wide)).rejects.toThrow('for Partner Width');
+ await expect(c.apply(routePatch(initialPreset,pairWidth,1,30000))).rejects.toThrow('for Partner Width');
 });
 it('keeps Pan on a board that cannot modulate it, and says to update for its connections',async()=>{
  const t=new Transport(),c=new PhysicalSynthClient(t);Object.assign(c,{settingCount:504});
