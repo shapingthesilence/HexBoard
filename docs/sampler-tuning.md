@@ -24,7 +24,7 @@ and **Room** pages. See [motion and room](sampler-motion.md).
 The Setup button summarizes voices, channels, room and motion. It does not
 estimate CPU load or certify device timing. Preparation determines actual converted bytes, pitch copies and cache admission.
 Measured feature admission, custom controller routes and further effects remain in
-the [roadmap](sampler-roadmap.md).
+the roadmap.
 
 On desktop, the waveform stays beside one Loop / Tune inspector. Narrow screens stack these controls and keep the audition dock available.
 

@@ -5,8 +5,6 @@
 #include <cstdint>
 #include <cstring>
 
-#include "../storage/Crc32.h"
-
 // HBC1: bounded, native-rate mono PCM16. No Arduino or storage dependencies.
 namespace CompactSampler {
 constexpr unsigned kHeader = 64, kAsset = 32, kZone = 48;
@@ -16,6 +14,10 @@ constexpr unsigned kFileBytes = kMetadata + kPcmBytes;
 inline uint16_t u16(const uint8_t* p) { return p[0] | (uint16_t(p[1]) << 8); }
 inline uint32_t u32(const uint8_t* p) { return u16(p) | (uint32_t(u16(p + 2)) << 16); }
 inline float f32(const uint8_t* p) { uint32_t n = u32(p); float f; memcpy(&f, &n, 4); return f; }
+inline uint32_t crcUpdate(uint32_t crc, const uint8_t* p, size_t n) {
+  while (n--) { crc ^= *p++; for (unsigned i = 0; i < 8; ++i) crc = (crc >> 1) ^ (0xedb88320u & (0u - (crc & 1))); }
+  return crc;
+}
 struct Asset {
   uint32_t offset = 0, frames = 0, loopStart = 0, loopEnd = 0;
   float rate = 0, rootHz = 0;
@@ -38,8 +40,8 @@ struct Directory {
     if (n < kHeader || memcmp(p, "HBC1", 4) || u16(p + 4) != 1 || u16(p + 6) != kHeader || u32(p + 28)) return false;
     assets = u16(p + 24); zones = u16(p + 26); total = u32(p + 8); frames = u32(p + 12); pcmCrc = u32(p + 16);
     if (!assets || assets > kAssets || !zones || zones > kZones || !frames || frames > kPcmBytes / 2 || n != metadataBytes() || total != n + frames * 2) return false;
-    uint32_t crc = crc32Update(crc32Begin(), p, 20); const uint8_t zero[4] = {};
-    crc = crc32Update(crc, zero, 4); crc = crc32Update(crc, p + 24, n - 24);
+    uint32_t crc = crcUpdate(~0u, p, 20); const uint8_t zero[4] = {};
+    crc = crcUpdate(crc, zero, 4); crc = crcUpdate(crc, p + 24, n - 24);
     if (~crc != u32(p + 20) || !memchr(p + 32, 0, 32)) return false;
     for (unsigned i = 32; i < 64; ++i) if (p[i] > 126 || (p[i] && p[i] < 32)) return false;
     memcpy(name, p + 32, 32);

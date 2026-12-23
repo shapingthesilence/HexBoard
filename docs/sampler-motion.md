@@ -50,7 +50,7 @@ Decay is a musical target, not a measured constant across every frequency.
 The existing live SD-library amount control and header-only Save effect remain
 available. Native parameter IDs 13–15 additionally support decay, tone and width.
 Other patch edits are auditioned before normal export/transfer. Predelay, variable
-room size, per-zone sends and further effects remain [planned](sampler-roadmap.md).
+room size, per-zone sends and further effects remain planned.
 
 ## Import And Device Differences
 

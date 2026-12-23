@@ -198,7 +198,7 @@ factory library. Drag round the knob, scroll over it or use the arrow keys to
 turn it; click it or press Space to press. Lessons, the reference and the page
 outline come from this repository's `manual/*.md` through `make manual-export`;
 `make manual` checks the text and the exported copy against the firmware (see
-the [developer guide](../docs/developer-guide.md#interactive-manual)).
+the [developer guide](https://github.com/shapingthesilence/HexBoard/blob/development/docs/developer-guide.md#interactive-manual)).
 `manual/classic/classic.test.ts` plays every lesson on the exported module.
 
 ### HexBoard Advanced
@@ -465,8 +465,8 @@ Classic sampler authoring reuses `advanced/synth/SamplerEditor.tsx` with
 backend; `classicClient.ts` adapts the standard ACK-paced preset-sync transport.
 Advanced preparation and its device client remain independent target backends.
 Use `sampler-preview.html?target=classic` with the development server for offline
-workflow checks. See [Classic sampler](../docs/compact-sampler.md) for runtime
-limits and [preset sync](../docs/preset-sync-sysex.md#classic-compact-sampler) for
+workflow checks. See [Classic sampler](https://github.com/shapingthesilence/HexBoard/blob/development/docs/compact-sampler.md) for runtime
+limits and [preset sync](https://github.com/shapingthesilence/HexBoard/blob/development/docs/preset-sync-sysex.md#classic-compact-sampler) for
 the negotiated capability and format.
 
 `sampler/SamplerWaveform.tsx` and `loopEditing.ts` own the shared zoom, frame

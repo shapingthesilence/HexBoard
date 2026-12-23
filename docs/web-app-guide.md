@@ -52,7 +52,7 @@ curves stay as they are. A sound chooses only its engine: your calibration for
 that engine plays. Loading a profile never changes the engine, and switching
 engines changes no setting, so saved settings stay saved.
 **Suggested settings** asks, then returns the engine that plays to a fresh board's
-settings (board B's calibration from December 15): Threshold Strike's include
+settings: Threshold Strike's include
 both velocity curves, Fixed Velocity's its level. The other engine's stay.
 The thresholds sit on a picture of the key's travel, top of the key at the left
 (the first millimetre when they are all shallow, as Fixed Velocity's are): drag a
@@ -1077,23 +1077,6 @@ The sound’s more-actions menu contains export, `Load current HexBoard sound`,
 and `Discard draft`; `Other drafts` resumes unfinished sounds. Connecting does
 not replace your open sound. Previewing or saving to HexBoard requires a connection.
 
-Both engines share one library.
-A sampler sound holds its samples, so copying it between the HexBoard and
-Browser Library, exporting it or importing it always takes them
-along. **Export file** saves a sampler sound as one `.hexsound` file to share;
-a library export of several sounds embeds each sound's samples; import accepts both.
-With a sampler-capable HexBoard connected, the library offers **New wavetable
-sound** and **New sampler sound**; the latter opens the sampler editor, where
-**Send to HexBoard** saves the sound. The sound
-editor offers what the board offers: Playback, an **Amp envelope** whose
-stages start at `Smpl` (each sample's own values), **Vibrato** (`Wheel
-amount`, `Vibrato speed`) and **Drive**. Turning a stage replaces it for the
-whole sound; tick `Smpl` to restore it. **Edit samples** opens the
-sound's samples in the sampler editor; sending from there replaces them in that
-sound, and **← Sounds** returns. The browser can't play sampler sounds, so the test keyboard is hidden;
-**Preview on HexBoard** works once the sound is saved on the HexBoard. The
-Browser Library keeps samples in the browser's IndexedDB storage.
-
 Preset names are limited to 23 characters, the length the HexBoard's preset
 list shows. The HexBoard Library holds up to 512 presets in up to 32 folders,
 with up to 32 presets in each folder. A save, move or batch copy that would
@@ -1553,24 +1536,6 @@ tracking slopes. Fixed/zero-tracking loops that cannot retain pitch are rejected
 with a specific error rather than exported detuned. These preparations preserve
 source tuning through conversion; device clock and playback resolution still
 set the final hardware accuracy.
-
-## Classic Sampler
-
-Classic sounds use one of two engines, Wavetable or Sampler, and share one
-library. With updated Classic firmware connected, **New sampler sound** in the
-library or **Edit samples** on a sampler sound opens the sampler editor;
-**← Sounds** returns to the library and sound editor. The sampler editor shares Advanced's import, waveform, loop and region tools
-with controls limited to Classic playback. Import and edits automatically
-prepare the Classic conversion. Compare original and converted recordings, then
-use **Send to HexBoard**. Region ADSR is in Mapping with sliders, exact
-time/percent fields and selected/all-region editing. Review size and sound
-changes before copying to the board. **Send to HexBoard** saves the
-sampler sound (name and folder fields beside it) and plays it; **Save
-sound file** saves that sound as a `.hexsound` file. Samples opened with
-**Edit samples** replace the samples in their sound instead.
-
-See [Classic sampler](compact-sampler.md) for supported sources, eight-voice and
-48 KiB limits, loop behavior, conversion and device controls.
 
 ## Sample Tuning And Automatic Loops
 

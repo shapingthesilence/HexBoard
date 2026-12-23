@@ -51,15 +51,3 @@ void deactivateVirtualListMenu();
 // False when no list, or a different list, is open.
 constexpr uint16_t VIRTUAL_LIST_MENU_NO_ROW = 0xFFFFu;
 bool virtualListMenuHighlightedRow(uint16_t (*getCount)(void* context), uint16_t& providerIndex);
-
-// What the open list shows, for MenuWhere. False when no list is open.
-struct VirtualListMenuWhere {
-  const char* title = "";
-  uint16_t row = 0;     // The highlighted row, counting the Back row.
-  uint16_t rows = 0;
-  bool back = false;    // The Back row is highlighted.
-  bool editing = false;
-  char label[32] = {};
-  char value[16] = {};  // A value row's value, or "On"/"Off" for a checkbox.
-};
-bool virtualListMenuWhere(VirtualListMenuWhere& where);

@@ -28,7 +28,7 @@ std::vector<uint8_t> seal(const char* magic, uint8_t version, uint8_t count, uin
   header.count = count;
   header.slot = slot;
   encodeHeader(magic, version, header, file.data());
-  header.crc = sealCrc(crc32Update(crc32Begin(), file.data() + kHeaderBytes, file.size() - kHeaderBytes), file.data());
+  header.crc = sealCrc(crcUpdate(crcBegin(), file.data() + kHeaderBytes, file.size() - kHeaderBytes), file.data());
   encodeHeader(magic, version, header, file.data());
   return file;
 }
@@ -46,7 +46,7 @@ std::vector<uint8_t> tableFile(const std::vector<const char*>& paths) {
 }
 
 void reseal(std::vector<uint8_t>& file) {
-  put32(file.data() + 8, sealCrc(crc32Update(crc32Begin(), file.data() + kHeaderBytes, file.size() - kHeaderBytes), file.data()));
+  put32(file.data() + 8, sealCrc(crcUpdate(crcBegin(), file.data() + kHeaderBytes, file.size() - kHeaderBytes), file.data()));
 }
 
 // Mirrors loadFolderFile() in SynthPresetCatalog.cpp.
@@ -61,7 +61,7 @@ bool validateFolderFile(const std::vector<uint8_t>& file, uint8_t slot, std::vec
     if (!decodeRecord(file.data() + kHeaderBytes + i * kRecordBytes, r, slot)) return false;
     if (records) records->push_back(r);
   }
-  return sealCrc(crc32Update(crc32Begin(), file.data() + kHeaderBytes, file.size() - kHeaderBytes), file.data()) == header.crc;
+  return sealCrc(crcUpdate(crcBegin(), file.data() + kHeaderBytes, file.size() - kHeaderBytes), file.data()) == header.crc;
 }
 
 // Mirrors loadTable().
@@ -76,7 +76,7 @@ bool validateTable(const std::vector<uint8_t>& file, std::vector<std::string>* p
     if (!decodeFolder(file.data() + kHeaderBytes + slot * kFolderBytes, path)) return false;
     if (paths) paths->push_back(path);
   }
-  return sealCrc(crc32Update(crc32Begin(), file.data() + kHeaderBytes, file.size() - kHeaderBytes), file.data()) == header.crc;
+  return sealCrc(crcUpdate(crcBegin(), file.data() + kHeaderBytes, file.size() - kHeaderBytes), file.data()) == header.crc;
 }
 
 void testFolderFiles() {

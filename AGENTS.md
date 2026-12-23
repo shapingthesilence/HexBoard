@@ -73,8 +73,6 @@ Applies repository-wide. Code is authoritative; correct stale docs when relevant
   Use full host/web checks at integration boundaries. Documentation-only changes
   need technical/link validation rather than unrelated tests.
 - Firmware changes: run `make`; escalate and retry blocked Arduino cache access.
-- Menu, on-device text, and factory-library changes: run `make manual`. Where it
-  reports a difference, bring `manual/` up to date and run `make manual-export`.
 - Web code/assets: run relevant web tests and the web build. Run the factory
   generator when factory content, encoding, validation, or factory-derived
   browser assets change. Documentation-only changes need no firmware or web build;

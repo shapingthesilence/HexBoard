@@ -41,9 +41,6 @@ constexpr uint8_t PRESET_SYNC_MSG_TRANSFER_ABORT = 0x28;
 constexpr uint8_t PRESET_SYNC_MSG_DELETE_REQ = 0x29;
 constexpr uint8_t PRESET_SYNC_MSG_SYNTH_PARAM_SET = 0x2A;
 constexpr uint8_t PRESET_SYNC_MSG_SYNTH_WAVETABLE_SELECT = 0x2B;
-// Where the on-device menu is, for HexBoard Sync's Manual (menu/MenuWhere.h).
-constexpr uint8_t PRESET_SYNC_MSG_MENU_WHERE_REQ = 0x5A;
-constexpr uint8_t PRESET_SYNC_MSG_MENU_WHERE_RESP = 0x5B;
 
 constexpr uint8_t PRESET_SYNC_SYNTH_WAVETABLE_SELECTOR_CATALOG = 0x00;
 constexpr uint8_t PRESET_SYNC_SYNTH_WAVETABLE_SELECTOR_BUILTIN = 0x01;

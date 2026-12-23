@@ -38,9 +38,6 @@ int lastFramePeriodMicros = LED_FRAME_PERIOD_MIN_US;
 // published it remains protected as pending, replay, or current; it cannot be
 // returned by available(). Single-producer ownership also covers this index.
 unsigned lastPublishedBank = 0;
-// Sums of the last published bank, valid while it holds lastFrame unscaled.
-LedBankSums lastBankSums;
-bool lastBankSumsValid = false;
 
 // Control completion means its read-address trigger has selected the next bank.
 // Replay remains autonomous even while IRQs are masked for a flash write.
@@ -166,19 +163,7 @@ bool submitLedFrame(const LedColor* frame, uint8_t bits, uint16_t currentLimitMi
   spin_unlock(bankLock, irqState);
   if (bank < 0) return false;
   uint8_t phases = 1u << (bits - 8);
-  // The last published bank holds lastFrame. While that was encoded at full
-  // scale and the depth is unchanged, copy it and re-encode only the pixels
-  // that moved: an animated command button no longer costs a whole frame.
-  bool updated = false;
-  if (lastBankSumsValid && bits == lastBits) {
-    memcpy(banks[bank], banks[lastPublishedBank], sizeof(banks[bank]));
-    LedBankSums sums = lastBankSums;
-    updated = updateLedBank(banks[bank], frame, lastFrame, LED_COUNT, phases, currentLimitMilliamps, sums);
-    if (updated) lastBankSums = sums;
-  }
-  if (!updated) {
-    lastBankSumsValid = encodeLimitedLedBank(banks[bank], frame, LED_COUNT, phases, currentLimitMilliamps, &lastBankSums);
-  }
+  encodeLimitedLedBank(banks[bank], frame, LED_COUNT, phases, currentLimitMilliamps);
   setLedBankFramePeriod(banks[bank], LED_COUNT, framePeriodMicros);
   memcpy(lastFrame, frame, sizeof(lastFrame));
   lastBits = bits;

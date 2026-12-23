@@ -4,7 +4,6 @@
 #include "../app/RuntimeDefaults.h"
 #include "../menu/GeometryMenu.h"
 #include "../menu/MenuAndDisplay.h"
-#include "../menu/MenuWhere.h"
 #include "../menu/SynthPresetMenu.h"
 #include "../menu/SynthWavetableMenu.h"
 #include "../midi/DelegatedControl.h"
@@ -350,6 +349,20 @@ uint16_t presetSyncAllocateTransferId() {
   return current;
 }
 
+uint32_t presetSyncCrc32Update(uint32_t crc, const uint8_t* data, size_t length) {
+  for (size_t i = 0; i < length; ++i) {
+    crc ^= data[i];
+    for (int bit = 0; bit < 8; ++bit) {
+      crc = (crc >> 1) ^ (0xEDB88320 & -(crc & 1));
+    }
+  }
+  return crc;
+}
+
+uint32_t presetSyncCrc32Finish(uint32_t crc) {
+  return ~crc;
+}
+
 size_t presetSyncWavetableSampleTlvChunkLength(size_t sampleLength, size_t sampleOffset) {
   return std::min(PRESET_SYNC_WAVETABLE_SAMPLE_TLV_CHUNK_BYTES, sampleLength - sampleOffset);
 }
@@ -368,7 +381,7 @@ bool presetSyncComputeStreamedWavetableCrc(const std::vector<uint8_t>& objectPre
                                            const char* samplePath,
                                            size_t sampleLength,
                                            uint32_t& objectCrc32) {
-  uint32_t crc = crc32Update(crc32Begin(), objectPrefix.data(), objectPrefix.size());
+  uint32_t crc = presetSyncCrc32Update(0xFFFFFFFF, objectPrefix.data(), objectPrefix.size());
   File f = LittleFS.open(samplePath, "r");
   if (!f) {
     return false;
@@ -382,7 +395,7 @@ bool presetSyncComputeStreamedWavetableCrc(const std::vector<uint8_t>& objectPre
       static_cast<uint8_t>(chunkLength & 0xFF),
       static_cast<uint8_t>((chunkLength >> 8) & 0xFF)
     };
-    crc = crc32Update(crc, header, sizeof(header));
+    crc = presetSyncCrc32Update(crc, header, sizeof(header));
 
     size_t remaining = chunkLength;
     while (remaining > 0) {
@@ -392,13 +405,13 @@ bool presetSyncComputeStreamedWavetableCrc(const std::vector<uint8_t>& objectPre
         f.close();
         return false;
       }
-      crc = crc32Update(crc, buffer, readLength);
+      crc = presetSyncCrc32Update(crc, buffer, readLength);
       remaining -= readLength;
     }
     sampleOffset += chunkLength;
   }
   f.close();
-  objectCrc32 = crc32Finish(crc);
+  objectCrc32 = presetSyncCrc32Finish(crc);
   return true;
 }
 
@@ -701,14 +714,14 @@ uint8_t presetSyncSendSamplerSound(uint16_t transactionId, uint16_t handle) {
   if (!f || !f.seek(offset)) {
     return PRESET_SYNC_ERROR_OBJECT_MISSING;
   }
-  uint32_t crc = crc32Update(crc32Begin(), prefix.data(), prefix.size());
+  uint32_t crc = presetSyncCrc32Update(0xFFFFFFFFu, prefix.data(), prefix.size());
   uint8_t buffer[128];
   for (uint32_t remaining = length; remaining;) {
     const size_t n = f.read(buffer, std::min<uint32_t>(sizeof(buffer), remaining));
     if (!n) {
       return PRESET_SYNC_ERROR_VALIDATION_FAILED;
     }
-    crc = crc32Update(crc, buffer, n);
+    crc = presetSyncCrc32Update(crc, buffer, n);
     remaining -= n;
   }
   presetSyncCloseReadFile();
@@ -722,7 +735,7 @@ uint8_t presetSyncSendSamplerSound(uint16_t transactionId, uint16_t handle) {
   presetSyncReadTransfer.schemaMajor = 1;
   presetSyncReadTransfer.rawByteLength = static_cast<uint32_t>(prefix.size()) + length;
   presetSyncReadTransfer.rawFileOffset = offset;
-  presetSyncReadTransfer.objectCrc32 = crc32Finish(crc);
+  presetSyncReadTransfer.objectCrc32 = presetSyncCrc32Finish(crc);
   presetSyncReadTransfer.rawData = std::move(prefix);
   presetSyncSendReadBegin();
   return 0;
@@ -962,7 +975,7 @@ void presetSyncHandleDataChunk(uint16_t transactionId, const uint8_t* payload, s
     memcpy(presetSyncWriteTransfer.rawData.data() + rawOffset, raw.data(), raw.size());
   }
   presetSyncWriteTransfer.receivedCrc32 =
-    crc32Update(presetSyncWriteTransfer.receivedCrc32, raw.data(), raw.size());
+    presetSyncCrc32Update(presetSyncWriteTransfer.receivedCrc32, raw.data(), raw.size());
   presetSyncWriteTransfer.receivedBytes += raw.size();
   ++presetSyncWriteTransfer.expectedChunkIndex;
   presetSyncSendAck(transactionId, PRESET_SYNC_MSG_DATA_CHUNK, presetSyncWriteTransfer.expectedChunkIndex);
@@ -1013,7 +1026,7 @@ void presetSyncHandleWriteCommit(uint16_t transactionId, const uint8_t* payload,
     return;
   }
   uint32_t computedCrc = presetSyncWriteTransfer.streamRawToFile
-    ? crc32Finish(presetSyncWriteTransfer.receivedCrc32)
+    ? presetSyncCrc32Finish(presetSyncWriteTransfer.receivedCrc32)
     : crc32(presetSyncWriteTransfer.rawData.data(), presetSyncWriteTransfer.rawData.size());
   if (computedCrc != objectCrc32) {
     presetSyncCancelWriteTransfer();
@@ -1295,15 +1308,6 @@ bool processPresetSyncSysEx(const uint8_t* data, const unsigned int len) {
     case PRESET_SYNC_MSG_HELLO_REQ:
       presetSyncHandleHello(transactionId, payload, payloadLength);
       break;
-    case PRESET_SYNC_MSG_MENU_WHERE_REQ: {
-      // Answers only: it changes nothing and shows no transfer screen.
-      MenuWhere::Report report;
-      MenuWhere::read(report);
-      std::vector<uint8_t> response(MenuWhere::kBytes);
-      response.resize(MenuWhere::encode(report, response.data()));
-      presetSyncSendFrame(PRESET_SYNC_MSG_MENU_WHERE_RESP, transactionId, response);
-      break;
-    }
     case PRESET_SYNC_MSG_OBJECT_LIST_REQ:
       presetSyncHandleObjectList(transactionId, payload, payloadLength);
       break;

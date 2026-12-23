@@ -16,7 +16,6 @@ void near(float actual, float expected, float tolerance = 0.003f) {
 }
 void reset(bool dynamic = true, bool bpm = false, byte limit = 41) {
   for (auto& key : h) key = TestKey{};
-  forgetSharedMidiNotes();
   pressedKeyIDs.clear();
   useDynamicJustIntonation = dynamic; useJustIntonationBPM = bpm;
   dynamicJIRatioTable = limit;
@@ -295,61 +294,6 @@ void lifecycle() {
   require(h[1].activeMidiNote == h[1].note && h[1].activePitchBend == h[1].bend,
           "disabled MPE changed external tuning");
 }
-void sharedNotes() {
-  auto count = [](bool on, byte note) {
-    int total = 0;
-    for (const TestMidiEvent& event : testMidiEvents) total += event.on == on && event.note == note;
-    return total;
-  };
-  // Two keys with one pitch on a shared channel are one note to the receiver:
-  // it starts once and ends when the last of them is released.
-  reset(false); MPEpitchBendsNeeded = 1; mpeChannelQueueActive = false;
-  setMidi(0, 60); setMidi(1, 60); setMidi(2, 64);
-  tryMIDInoteOn(0); tryMIDInoteOn(1); tryMIDInoteOn(2);
-  require(count(true, 60) == 1 && count(true, 64) == 1, "shared note started twice");
-  require(h[0].MIDIch == h[1].MIDIch && h[1].MIDIch != 0, "second key not marked playing");
-  tryMIDInoteOff(0);
-  require(count(false, 60) == 0, "first release cut a note another key holds");
-  require(h[0].MIDIch == 0 && h[1].MIDIch != 0, "first release changed the wrong key");
-  tryMIDInoteOn(0);
-  require(count(true, 60) == 1, "rejoining key restarted the note");
-  tryMIDInoteOff(1);
-  require(count(false, 60) == 0, "release cut the rejoined key's note");
-  tryMIDInoteOff(0);
-  require(count(false, 60) == 1 && !testMidiEvents.back().on, "last release did not end the note");
-  require(count(false, 64) == 0, "another note ended");
-  tryMIDInoteOff(2);
-  // A blocked last release retries, and the note can then start again.
-  testMidiEvents.clear();
-  tryMIDInoteOn(0); tryMIDInoteOn(1);
-  testReleaseSucceeds = false;
-  tryMIDInoteOff(0);
-  require(h[0].MIDIch == 0, "release of a still-held note waited for the output");
-  tryMIDInoteOff(1);
-  require(h[1].MIDIch != 0 && count(false, 60) == 0, "blocked release lost its retry");
-  testReleaseSucceeds = true;
-  tryMIDInoteOff(1);
-  require(h[1].MIDIch == 0 && count(false, 60) == 1, "retried release did not end the note");
-  tryMIDInoteOn(0);
-  require(count(true, 60) == 2, "note did not restart after its last release");
-  // A routing reset ends the shared note once and forgets it.
-  tryMIDInoteOn(1);
-  testMidiEvents.clear();
-  releaseActiveMidiNotesForRoutingReset();
-  require(count(false, 60) == 1 && h[0].MIDIch == 0 && h[1].MIDIch == 0, "routing reset left a shared note");
-  tryMIDInoteOn(1);
-  require(count(true, 60) == 1, "note stayed counted after a routing reset");
-  // Panic forgets holders that were cleared without a release.
-  h[1].MIDIch = 0; forgetSharedMidiNotes(); testMidiEvents.clear();
-  tryMIDInoteOn(0);
-  require(count(true, 60) == 1, "note stayed counted after panic");
-  // Pooled MPE gives each key its own channel, so each sends its own note.
-  reset(false); setMidi(0, 60); setMidi(1, 60);
-  tryMIDInoteOn(0); tryMIDInoteOn(1);
-  require(count(true, 60) == 2 && h[0].MIDIch != h[1].MIDIch, "MPE keys shared a channel");
-  tryMIDInoteOff(0);
-  require(count(false, 60) == 1 && testMidiEvents.back().channel != h[1].MIDIch, "MPE release waited or hit the wrong channel");
-}
 void midiPitch() {
   for (int range : {1, 2, 12, 48, 96}) {
     reset(); MPEpitchBendSemis = range; setMidi(0, 60); setMidi(1, 64); tune(0); tune(1);
@@ -413,8 +357,7 @@ int main(int argc, char** argv) {
     {"non-octave table", nonOctaveTable}, {"separation", separation}, {"cache", cache},
     {"invalid frequencies", invalidFrequencies},
     {"bpm", bpm}, {"combined", combined},
-    {"exhaustion", exhaustion}, {"lifecycle", lifecycle}, {"shared notes", sharedNotes},
-    {"midi", midiPitch}
+    {"exhaustion", exhaustion}, {"lifecycle", lifecycle}, {"midi", midiPitch}
   };
   int failures = 0;
   for (auto test : cases) {

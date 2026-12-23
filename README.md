@@ -6,7 +6,7 @@ The firmware in this repository drives:
 - a `140`-button illuminated hex grid
 - USB and serial MIDI output
 - microtonal and isomorphic layouts
-- onboard wavetable and compact mono sampler engines with mono retrigger, mono legato, polyphonic, and arpeggiated playback
+- an onboard wavetable synth with mono retrigger, mono legato, polyphonic, and arpeggiated playback
 - an OLED menu system for tuning, layout, color, MIDI, synth, and profile management
 
 You can [order a HexBoard](https://shapingthesilence.com/) if you are interested in the hardware.
@@ -32,8 +32,6 @@ factory development, sequencer contracts, and proposed designs.
 - `web/`: isolated Vite/React companion app for preset-sync workflows
 - `docs/`: user, developer, protocol, and workflow documentation
 - `scripts/`: factory-image builders and host-side helper tools
-- `manual/`: lessons and reference for HexBoard Sync's Manual tab
-- `tools/manual/`: the firmware simulator that checks the manual and runs it in Sync
 - `Makefile`: local build shortcut for `arduino-cli`
 
 Firmware implementation is grouped by owner under `src/firmware/`. The root
@@ -54,7 +52,6 @@ HexBoard supports:
 - standard MIDI, extended multi-channel MIDI mapping, and MPE behavior
 - dynamic just intonation and BPM-linked retuning options
 - onboard synth waveform/wavetable banks, Serum/Vital and HexBoard wavetable import, mono portamento, AHDSR envelope, phase-warp/wavetable/LFO modulation, presets, and arpeggiator settings
-- a [compact sampler](docs/compact-sampler.md) with shared Advanced import/editing tools, native-rate mono samples, eight voices and up to 128 sampler sounds that each carry their instrument
 - an external-only delegated-control mode for host-driven buttons and LEDs
 - persistent settings with `9` profile slots stored in LittleFS
 - storage status and recovery information under `Advanced`

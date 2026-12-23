@@ -7,9 +7,6 @@ void setupFileSystem();
 void applyFactoryDefaultsToSettings();
 bool load_settings();
 void save_settings();
-// True when save_settings() would program flash. Reads only, and records the
-// current geometry and sound references in RAM as a save does.
-bool settingsSaveNeedsFlashWrite();
 bool saveCurrentSettingsForStartup();
 void restore_default_settings();
 void markSettingsDirty();

@@ -431,30 +431,3 @@ bool virtualListMenuHighlightedRow(uint16_t (*getCount)(void* context), uint16_t
   }
   return true;
 }
-
-bool virtualListMenuWhere(VirtualListMenuWhere& where) {
-  where = VirtualListMenuWhere();
-  if (!active) {
-    return false;
-  }
-  where.title = activeProvider.title ? activeProvider.title : "";
-  where.row = currentItemIndex;
-  where.rows = virtualItemCount();
-  where.back = currentItemIndex == VIRTUAL_LIST_BACK_INDEX;
-  where.editing = editing;
-  if (where.back) {
-    return true;
-  }
-  rowLabel(currentItemIndex, where.label, sizeof(where.label));
-  if (providerItemCount() == 0) {
-    return true;
-  }
-  const uint16_t providerIndex = static_cast<uint16_t>(currentItemIndex - 1);
-  if (rowType(currentItemIndex) == VirtualListMenuRowType::Checkbox) {
-    const bool checked = activeProvider.isChecked && activeProvider.isChecked(activeProvider.context, providerIndex);
-    snprintf(where.value, sizeof(where.value), "%s", checked ? "On" : "Off");
-  } else if (activeProvider.getValue) {
-    activeProvider.getValue(activeProvider.context, providerIndex, where.value, sizeof(where.value));
-  }
-  return true;
-}

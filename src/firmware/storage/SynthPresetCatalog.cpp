@@ -330,12 +330,12 @@ bool loadTable() {
             && readExact(file, headerBytes, sizeof(headerBytes))
             && SynthPresetIndex::decodeHeader(headerBytes, TABLE_FILE_MAGIC, SynthPresetIndex::kTableVersion, header)
             && header.count == FOLDER_SLOTS && header.slot == 0;
-  uint32_t crc = crc32Begin();
+  uint32_t crc = SynthPresetIndex::crcBegin();
   for (uint8_t slot = 0; ok && slot < FOLDER_SLOTS; ++slot) {
     uint8_t bytes[SynthPresetIndex::kFolderBytes];
     ok = readExact(file, bytes, sizeof(bytes))
          && SynthPresetIndex::decodeFolder(bytes, catalogFolders.paths[slot]);
-    crc = crc32Update(crc, bytes, sizeof(bytes));
+    crc = SynthPresetIndex::crcUpdate(crc, bytes, sizeof(bytes));
   }
   file.close();
   return ok && SynthPresetIndex::sealCrc(crc, headerBytes) == header.crc;
@@ -355,7 +355,7 @@ bool loadFolderFile(uint8_t slot) {
             && SynthPresetIndex::decodeHeader(headerBytes, FOLDER_FILE_MAGIC, SynthPresetIndex::kFolderFileVersion, header)
             && header.slot == slot && header.count > 0
             && file.size() == SynthPresetIndex::kHeaderBytes + header.count * SynthPresetIndex::kRecordBytes;
-  uint32_t crc = crc32Begin();
+  uint32_t crc = SynthPresetIndex::crcBegin();
   uint8_t buffer[RECORDS_PER_READ * SynthPresetIndex::kRecordBytes];
   for (uint16_t base = 0; ok && base < header.count;) {
     size_t batch = std::min<size_t>(RECORDS_PER_READ, header.count - base);
@@ -365,7 +365,7 @@ bool loadFolderFile(uint8_t slot) {
       Record record;
       ok = SynthPresetIndex::decodeRecord(buffer + i * SynthPresetIndex::kRecordBytes, record, slot);
     }
-    crc = crc32Update(crc, buffer, length);
+    crc = SynthPresetIndex::crcUpdate(crc, buffer, length);
     base = static_cast<uint16_t>(base + batch);
   }
   file.close();
@@ -447,11 +447,11 @@ bool writeTable() {
   uint8_t headerBytes[SynthPresetIndex::kHeaderBytes];
   Header header;
   header.count = FOLDER_SLOTS;
-  uint32_t crc = crc32Begin();
+  uint32_t crc = SynthPresetIndex::crcBegin();
   for (uint8_t slot = 0; slot < FOLDER_SLOTS; ++slot) {
     uint8_t bytes[SynthPresetIndex::kFolderBytes];
     SynthPresetIndex::encodeFolder(catalogFolders.paths[slot], bytes);
-    crc = crc32Update(crc, bytes, sizeof(bytes));
+    crc = SynthPresetIndex::crcUpdate(crc, bytes, sizeof(bytes));
   }
   SynthPresetIndex::encodeHeader(TABLE_FILE_MAGIC, SynthPresetIndex::kTableVersion, header, headerBytes);
   header.crc = SynthPresetIndex::sealCrc(crc, headerBytes);
@@ -488,7 +488,7 @@ bool writeFolderFile(uint8_t slot, Source source, uint8_t& writtenCount) {
   File file = LittleFS.open(tempPath, "w");
   uint8_t placeholder[SynthPresetIndex::kHeaderBytes] = {};
   bool ok = file && file.write(placeholder, sizeof(placeholder)) == sizeof(placeholder);
-  uint32_t crc = crc32Begin();
+  uint32_t crc = SynthPresetIndex::crcBegin();
   uint16_t count = 0;
   auto emit = [&](const Record& record) {
     if (!ok || count >= FOLDER_FILE_MAX_RECORDS) {
@@ -500,7 +500,7 @@ bool writeFolderFile(uint8_t slot, Source source, uint8_t& writtenCount) {
     uint8_t bytes[SynthPresetIndex::kRecordBytes];
     SynthPresetIndex::encodeRecord(stored, bytes);
     ok = file.write(bytes, sizeof(bytes)) == sizeof(bytes);
-    crc = crc32Update(crc, bytes, sizeof(bytes));
+    crc = SynthPresetIndex::crcUpdate(crc, bytes, sizeof(bytes));
     ++count;
     return ok;
   };

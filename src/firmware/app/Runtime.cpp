@@ -1,10 +1,7 @@
 #include "../FirmwareModule.h"
 #include "DiagnosticsTiming.h"
-#include "FaultGuard.h"
-#include "LoopStats.h"
 #include "PlatformCommon.h"
 #include "RuntimeDefaults.h"
-#include "SettingsApply.h"
 #include "../hardware/GridScanRotary.h"
 #include "../hardware/GridState.h"
 #include "../hardware/LedRender.h"
@@ -72,8 +69,6 @@ void waitForBootLedAnimation() {
 }  // namespace
 
 void hexboardSetup() {
-  FaultGuard::arm();
-  FaultGuard::paintStack();
   setupUSBDescriptors();
   Serial.begin(115200);
   setupMIDI();
@@ -121,105 +116,71 @@ void hexboardSetup() {
   menuHome();
   normalRuntimeReady.store(true, std::memory_order_release);
 }
-namespace {
-constexpr uint64_t FAULT_HEALTHY_AFTER_MICROS = 10000000ULL;
-bool faultGuardHealthy = false;
-
-// One timed group of loop work. The groups keep the loop's order; a group that
-// runs in several places accumulates into one entry.
-template <typename Work>
-inline auto timed(LoopStats::Service service, Work&& work) {
-  LoopStats::Scope scope(service);
-  return work();
-}
-inline void serviceDisplayTransfer() {
-  timed(LoopStats::Display, [] { u8g2.serviceTransfer(); });
-}
-}  // namespace
-
 void hexboardLoop() {        // run on first core
   timeTracker();     // Time tracking functions
-  if (LoopStats::measuring) {
-    LoopStats::passes.add(static_cast<uint32_t>(lapTime));
-  }
-  if (!faultGuardHealthy && runTime > FAULT_HEALTHY_AFTER_MICROS) {
-    faultGuardHealthy = true;
-    FaultGuard::markHealthy();
-  }
-  timed(LoopStats::UsbMidi, [] {
-    serviceUsbMidiOutput();
-    servicePendingMPEChannelReleases();
-  });
-  serviceDisplayTransfer();
-  timed(LoopStats::Debug, [] { serviceSerialDebugMessages(); });
-  bool presetSyncOwnsUi = timed(LoopStats::Transfer, [] { return servicePresetSyncTransfer(); });
+  serviceUsbMidiOutput();
+  servicePendingMPEChannelReleases();
+  u8g2.serviceTransfer();
+  serviceSerialDebugMessages();
+  bool presetSyncOwnsUi = servicePresetSyncTransfer();
   bool displayNoticeOwnsUi =
-    !presetSyncOwnsUi && timed(LoopStats::Overlays, [] { return serviceDisplayNotice(); });
-  timed(LoopStats::Envelopes, [] {
-    refreshVolumeEnvelopeModulation();
-    processEnvelopeReleases();
-    retryPendingReleases();
-  });
+    !presetSyncOwnsUi && serviceDisplayNotice();
+  refreshVolumeEnvelopeModulation();
+  processEnvelopeReleases();
+  retryPendingReleases();
   if (!presetSyncOwnsUi && !displayNoticeOwnsUi) {
-    timed(LoopStats::Menu, [] { screenSaver(); });  // Reduces wear-and-tear on OLED panel
+    screenSaver();     // Reduces wear-and-tear on OLED panel
   }
-  timed(LoopStats::Scan, [] { readHexes(); });  // Read and store the digital button states of the scanning matrix
-  serviceDisplayTransfer();
+  readHexes();       // Read and store the digital button states of the scanning matrix
+  u8g2.serviceTransfer();
   if (presetSyncOwnsUi) {
-    timed(LoopStats::Rotary, [] { dealWithRotary(); });
+    dealWithRotary();
     return;
   }
-  timed(LoopStats::Sequencer, [] { serviceSequencerMode(); });
-  timed(LoopStats::Performance, [] {
-    arpeggiate();      // arpeggiate if synth mode allows it
-    runMetronome();
-    updateWheels();    // deal with the pitch/mod wheel
-  });
-  timed(LoopStats::MidiIn, [] { processIncomingMIDI(); });  // respond to external MIDI input
-  serviceDisplayTransfer();
-  if (timed(LoopStats::Transfer, [] { return servicePresetSyncTransfer(); })) {
+  serviceSequencerMode();
+  arpeggiate();      // arpeggiate if synth mode allows it
+  runMetronome();
+  updateWheels();    // deal with the pitch/mod wheel
+  processIncomingMIDI();  // respond to external MIDI input
+  u8g2.serviceTransfer();
+  if (servicePresetSyncTransfer()) {
     return;
   }
   if (!shouldDeferMidiInLedRefresh()) {
-    timed(LoopStats::Leds, [] { lightUpLEDs(); });   // refresh LEDs
+    lightUpLEDs();   // refresh LEDs
   }
-  serviceDisplayTransfer();
+  u8g2.serviceTransfer();
   if (!displayNoticeOwnsUi) {
-    timed(LoopStats::Rotary, [] { dealWithRotary(); });  // deal with menu
+    dealWithRotary();  // deal with menu
   }
   if (delegatedControlState.active) {
-    timed(LoopStats::Overlays, [] { drawDelegatedControlScreen(); });
-    serviceDisplayTransfer();
-    timed(LoopStats::AutoSave, [] { checkAndAutoSave(); });  // save settings
+    drawDelegatedControlScreen();
+    u8g2.serviceTransfer();
+    checkAndAutoSave();  // save settings
     return;
   }
-  timed(LoopStats::Menu, [] {
-    serviceSynthPresetMenuRebuild();
-    serviceSynthPresetMenuAudition();
-    serviceSynthWavetableMenuRebuild();
-    serviceUserGeometryMenuRebuild();
-    serviceUserGeometryMenuAudition();
-    restoreMenuAfterDelegatedControl();
-    serviceVirtualListLauncherLabelScroll();
-  });
-  timed(LoopStats::Overlays, [&displayNoticeOwnsUi] {
-    serviceFlashSaveScreen();
-    displayNoticeOwnsUi = serviceDisplayNotice();
-    if (!flashSaveScreenVisible && !displayNoticeOwnsUi && sequencerModeActive()) {
-      drawSequencerModeDisplay();
-    }
-    if (!flashSaveScreenVisible && !displayNoticeOwnsUi) {
-      drawCommandWheelOverlay();
-    }
-    if (!displayNoticeOwnsUi) {
-      drawPlayedNotesOverlay(); // shows the notes of keys pressed on the screen
-    }
-  });
-  serviceDisplayTransfer();
-  timed(LoopStats::AutoSave, [] { checkAndAutoSave(); });  // save settings
+  serviceSynthPresetMenuRebuild();
+  serviceSynthPresetMenuAudition();
+  serviceSynthWavetableMenuRebuild();
+  serviceUserGeometryMenuRebuild();
+  serviceUserGeometryMenuAudition();
+  restoreMenuAfterDelegatedControl();
+  serviceVirtualListLauncherLabelScroll();
+  serviceFlashSaveScreen();
+  displayNoticeOwnsUi = serviceDisplayNotice();
+  if (!flashSaveScreenVisible && !displayNoticeOwnsUi && sequencerModeActive()) {
+    drawSequencerModeDisplay();
+  }
+  if (!flashSaveScreenVisible && !displayNoticeOwnsUi) {
+    drawCommandWheelOverlay();
+  }
+  if (!displayNoticeOwnsUi) {
+    drawPlayedNotesOverlay(); // shows the notes of keys pressed on the screen
+  }
+  u8g2.serviceTransfer();
+  checkAndAutoSave();  // save settings
 }
 void hexboardSetup1() {  // set up on second core
-  FaultGuard::paintStack();
   setupSynthOutputs();
   while (!bootLedAnimationReady.load(std::memory_order_acquire)) {
     tight_loop_contents();

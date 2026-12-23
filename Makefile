@@ -2,7 +2,7 @@
 FQBN = rp2040:rp2040:generic:flash=16777216_8388608,freq=250,opt=Small,os=none,profile=Disabled,rtti=Disabled,stackprotect=Disabled,exceptions=Disabled,dbgport=Disabled,dbglvl=None,usbstack=picosdk,ipbtstack=ipv4only,uploadmethod=default
 PWM_BITS ?= 10
 HEXBOARD_ENABLE_SEQUENCER ?= 0
-HEXBOARD_ENABLE_SAMPLER ?= 1
+HEXBOARD_ENABLE_SAMPLER ?= 0
 USB_MANUFACTURER ?= \"HexBoard\"
 USB_PRODUCT ?= \"HexBoard\"
 BUILD_DIR ?= build
@@ -37,7 +37,7 @@ FACTORY_LIBRARY_SOURCES_RAW := $(shell find $(FACTORY_LIBRARY_DIR) -type f | sed
 FACTORY_LIBRARY_SOURCES := $(subst __HEXBOARD_SPACE__,\ ,$(FACTORY_LIBRARY_SOURCES_RAW))
 FIRMWARE_SOURCES := HexBoard.ino $(BOOT2_SOURCE) $(shell find src/firmware -type f) $(FACTORY_LIBRARY_BUILDER) $(FACTORY_UF2_BUILDER) $(RAM_HELPERS_SCRIPT) $(FACTORY_LIBRARY_SOURCES)
 
-.PHONY: all firmware sequencer-disabled sequencer-enabled sequencer-builds install manual manual-export
+.PHONY: all firmware sequencer-disabled sequencer-enabled sequencer-builds install
 
 all: firmware
 
@@ -54,15 +54,6 @@ firmware: $(FIRMWARE_SOURCES) Makefile | $(BUILD_DIR)
 
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
-
-# The manual Sync shows: lessons and reference checked on the firmware itself,
-# running against a simulated board (tools/manual). manual-export also builds
-# that simulator for the browser and writes Sync's copy.
-manual:
-	$(PYTHON) tools/manual/build_manual.py
-
-manual-export:
-	$(PYTHON) tools/manual/build_manual.py --export
 
 sequencer-disabled:
 	"$(MAKE)" HEXBOARD_ENABLE_SEQUENCER=0 BUILD_DIR=build firmware

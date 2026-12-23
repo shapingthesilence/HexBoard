@@ -49,9 +49,6 @@ void showMissingSamplerInstrumentNotice(const char* instrumentName);
 bool serviceDisplayNotice();
 void drawCenteredMenuHeaderTitle(const char* title);
 void menuHome();
-// A launcher row such as "Tuning:12 EDO": its fixed prefix and its whole,
-// unscrolled value. False for any other row.
-bool menuLauncherRowText(GEMItem* item, const char*& prefix, const char*& value);
 void menuSynthOptionsHome();
 bool handleVirtualListLauncherKey(byte keyCode);
 void serviceVirtualListLauncherLabelScroll();
@@ -62,13 +59,7 @@ void showOnlyValidKeyChoices();
 void applyDeviceDisplayRotation();
 void loadDeviceRotationFromCurrentLayout();
 void updateLayoutAndRotate();
-// Menu-side steps of app/SettingsApply's settings sync.
-extern bool rotaryInvertPreference;
-void updateEffectiveRotaryInvert();
-byte normalizeSynthOutputVolumeCap(byte value);
-void syncActiveSynthOutputVolumeMenuValue();
-void updateLedDitherMenuVisibility();
-void rebuildRuntimeStateFromCurrentSelection();
+void syncSettingsToRuntime(bool redrawMenu = true);
 void updateSynthMenuVisibility();
 void updateSerialDebugMenuVisibility();
 void installHardwareSpecificMenuItems();
