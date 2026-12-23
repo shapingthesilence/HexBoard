@@ -38,6 +38,12 @@ export const pitchSettingDefaults=()=>Array(44).fill(32768) as number[];
 /** The settings word that holds a Physical Strings route kept in the settings block. */
 export const contourTarget=43,contourWord=292,contourRoutes=326;
 export const keySource=12,keyRoutes=contourRoutes+14,keyRanges=keyRoutes+contourTarget+1,keyRangeWords=Math.ceil((contourTarget+1)/8);
+export const extensions=keyRanges+keyRangeWords,extStride=16;
+export const pairAM=44,pairRing=45,pairFeed=46,pairPoint=47,regeneration=48,sweepTarget=49,pairPitch=50;
+export const extensionTargets=[pairAM,pairRing,pairFeed,pairPoint,regeneration,sweepTarget,pairPitch];
+export const extensionWord=(id:number)=>extensions+(id-pairAM)*extStride;
+/** 0: String's Offset and Fine move both strings. 1: only the main string. */
+export const partnerAlone=extensionWord(pairPitch+1);
 export const keyTarget=(id:number)=>id>=0&&id<=contourTarget&&![8,21,27,31,39,40,41,42].includes(id);
 export const detailTargets=[35,36,37,38,39,40,41,42,contourTarget], bodyTarget=39;
 export const detailStart=(id:number)=>id===contourTarget?contourRoutes:180+(id-35)*14;
@@ -45,6 +51,7 @@ export const ratioWord=(n:number,d:number)=>256+16*(n-1)+d-1;
 export const partnerRatio=(id:number)=>id>=256?((id>>4&15)+1)/((id&15)+1):[0,1.004,1.5,2.001,1][id];
 export const routeInSettings=(id:number,source:number)=>id>=coarseTarget||id===pitchTarget||source===springSource||source>=secondModSource;
 export const settingsRouteWord=(id:number,source:number)=>{
+  if(id>=pairAM)return extensionWord(id)+1+source;
   if(source===keySource)return keyRoutes+id;
   if(id>=35)return detailStart(id)+source;
   if(id===coarseTarget)return pitchWords.coarseRoutes+source;
@@ -56,17 +63,19 @@ export const settingsRouteWord=(id:number,source:number)=>{
 // LFO's connections and of everything onto Pitch follow them, two bits each,
 // eight to a word. Zero reads the source as it comes.
 export const settingsRangeWords=10,settingsRangeCount=78;
-const rangeIndex=(id:number,source:number)=>source===keySource?id:id>=coarseTarget?source:id===pitchTarget?66+source:source>=secondModSource?2*id+source-secondModSource:-1;
+const rangeIndex=(id:number,source:number)=>id>=pairAM?source:source===keySource?id:id>=coarseTarget?source:id===pitchTarget?66+source:source>=secondModSource?2*id+source-secondModSource:-1;
 export function settingsRange(settings:number[]|undefined,id:number,source:number){
-  const at=rangeIndex(id,source);return at<0?0:(settings?.[(source===keySource?keyRanges:id>=35?detailStart(id)+12:id===coarseTarget?pitchWords.coarseRanges:pitchWords.ranges)+Math.floor(at/8)]??0)>>2*(at%8)&3;
+  const at=rangeIndex(id,source);return at<0?0:(settings?.[(id>=pairAM?extensionWord(id)+14:source===keySource?keyRanges:id>=35?detailStart(id)+12:id===coarseTarget?pitchWords.coarseRanges:pitchWords.ranges)+Math.floor(at/8)]??0)>>2*(at%8)&3;
 }
 /** The settings word that holds a connection's range, and its value with that range changed; undefined when it has none. */
 export function settingsRangePatch(settings:number[],id:number,source:number,range:number){
   const at=rangeIndex(id,source);if(at<0)return undefined;
-  const word=(source===keySource?keyRanges:id>=35?detailStart(id)+12:id===coarseTarget?pitchWords.coarseRanges:pitchWords.ranges)+Math.floor(at/8),shift=2*(at%8);return {word,value:settings[word]&~(3<<shift)|range<<shift};
+  const word=(id>=pairAM?extensionWord(id)+14:source===keySource?keyRanges:id>=35?detailStart(id)+12:id===coarseTarget?pitchWords.coarseRanges:pitchWords.ranges)+Math.floor(at/8),shift=2*(at%8);return {word,value:settings[word]&~(3<<shift)|range<<shift};
 }
 export const validSettingsRanges=(settings:number[])=>
-  Array.from({length:keyRangeWords*8},(_,id)=>settingsRange(settings,id,keySource)).every((range,id)=>
+  extensionTargets.every(id=>Array.from({length:16},(_,src)=>settingsRange(settings,id,src))
+    .every((range,src)=>!range||(src<13&&range<rangeCount&&ranged(fromPhysical(src)))))&&
+  Array.from({length:keyRangeWords*8},(_,id)=>settings[keyRanges+Math.floor(id/8)]>>2*(id%8)&3).every((range,id)=>
     (keyTarget(id)||id>contourTarget||settings[keyRoutes+id]===32768)&&(!range||(keyTarget(id)&&range<rangeCount)))&&
   [coarseTarget,...detailTargets].every(id=>Array.from({length:16},(_,at)=>settings[(id>=35?detailStart(id)+12:pitchWords.coarseRanges)+Math.floor(at/8)]>>2*(at%8)&3)
   .every((range,at)=>!range||(range<rangeCount&&at<12&&ranged(fromPhysical(at)))))&&

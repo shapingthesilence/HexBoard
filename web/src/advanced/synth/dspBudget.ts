@@ -58,6 +58,7 @@ export function wavetableSourceCost(p:WavetablePatch&{effects?:FxRack},source:nu
   return wavetableCost(p).us-wavetableCost(without).us;
 }
 
+import {pairPitch,pairAM,pairFeed,regeneration,extensionWord} from "./modSpring.ts";
 export function physicalCost(p:PhysicalPreset){
   const mono=monoEnabled(p),price=(poly:number,one:number)=>mono?one:poly,v=p.parameters,bow=v[21]>32767;
   const moves=Array.from({length:physicalTargetCount},(_,id)=>Array.from({length:physicalSourceCount},(_,s)=>playingDepth(p,id,s)).filter(Boolean).length);
@@ -76,11 +77,15 @@ export function physicalCost(p:PhysicalPreset){
   if(on(28))us+=price(60,20);           // Irregularity.
   if(v[8])us+=price(70,25);             // Contact mode.
   // Each control something moves, and each connection to it; Pitch retunes the string.
+  const enabled=(id:number)=>moves[id]||(!idleControl(p,id)&&p.modulation.settings[extensionWord(id)]);
+  if(enabled(pairAM))us+=price(65,20);
+  if(enabled(pairFeed))us+=price(180,55);
+  if(enabled(regeneration))us+=price(135,40);
   moves.forEach((n,id)=>{
     if(!n)return;
     if(id===43){us+=price(120,40)+price(3,1)*n;return;}
-    if(id>=39){us+=3*n+(id===39?(p.effects.values[4][0]?0:145):30);return;}
-    us+=(id===35?price(90,25):id===pitchTarget||(id===coarseTarget&&!moves[pitchTarget])?price(200,65):price(16,5))+price(3,1)*n;});
+    if(id>=39&&id<43){us+=3*n+(id===39?(p.effects.values[4][0]?0:145):30);return;}
+    us+=(id===35||(id===pairPitch&&!moves[35])?price(90,25):id===pitchTarget||(id===coarseTarget&&!moves[pitchTarget])?price(200,65):price(16,5))+price(3,1)*n;});
   if(p.matrix){
     for(let i=0;i<48;i++)if(p.matrix[i]&&plays(p.matrix[i]&1023))us+=price(5,2);
     for(let i=48;i<96;i+=3)if(p.matrix[i]&&p.matrix[i+2]&&plays(p.matrix[i]-1))us+=price(p.matrix[i+1]>>4?10:6,3);

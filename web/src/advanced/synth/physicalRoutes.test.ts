@@ -2,7 +2,7 @@ import {describe,expect,it} from 'vitest';
 import {dspAccepts,dspLimitUs,physicalCost} from './dspBudget.ts';
 import {Range} from './modulation.ts';
 import {cellOf,curvesAt,matrixModifiers,routeCurve,writeModifier} from './physicalMatrixData.ts';
-import {exciterEdits,exciterPatch,idleControl,parameterPatch,physicalSourceCount,playingDepth,routeDepth,routePatch,routeRange} from './physicalRoutes.ts';
+import {detailBase,exciterEdits,exciterPatch,idleControl,parameterPatch,physicalSourceCount,playingDepth,routeDepth,routePatch,routeRange} from './physicalRoutes.ts';
 import {effectiveParameters,exciterValues,initialPreset,physicalPresetFromUnknown,type PhysicalPreset} from './schema.ts';
 import {curveWordsOf,matrixCurvePresets} from './wavetableSchema.ts';
 
@@ -83,4 +83,55 @@ describe('changing exciter',()=>{
       expect(b.refused).toBe(0);expect({...b.sound,bypassed:undefined}).toEqual({...to,bypassed:undefined});
     }
   });
+});
+
+it('preserves the first Partner controls while centering fine pitch on earlier sounds',()=>{
+  for(const length of [470,486,502]){
+    const p=plain();
+    p.modulation.settings[390]=42000;
+    p.modulation.settings.length=length;
+    const {settings}=physicalPresetFromUnknown(p).modulation;
+    expect(settings[390]).toBe(42000);
+    expect(settings[486]).toBe(32768);
+    expect(settings[502]).toBe(0);  // Partner follows String, as it always did.
+    expect(settings).toHaveLength(503);
+  }
+});
+
+it('keeps Partner and Hold independent across every source and legacy sound reload',()=>{
+  let p=plain();
+  p.modulation.settings.length=390;
+  p=physicalPresetFromUnknown(p);
+  expect([390,406,422,438,454,486].map(i=>p.modulation.settings[i])).toEqual([0,32768,0,22937,0,32768]);
+  for(let id=44;id<=50;id++){
+    p=parameterPatch(p,id,30000+id);
+    for(let src=0;src<physicalSourceCount;src++){
+      const cell=712+(id-44)*13+src;
+      expect(cellOf(id,src)).toBe(cell);
+      p=routePatch(p,id,src,2*cell,src===6||src===12?Range.Bipolar:0);
+    }
+  }
+  p=physicalPresetFromUnknown(p);
+  expect(playingDepth(p,44,0)).toBe(0);
+  expect(playingDepth(p,48,12)).toBe(1552);
+  expect(playingDepth(p,49,12)).toBe(1578);
+  p.modulation.settings[174]=4;
+  for(let id=44;id<=50;id++){
+    expect(p.modulation.settings[390+(id-44)*16]).toBe(30000+id);
+    expect(routeRange(p,id,6)).toBe(Range.Bipolar);
+    for(let src=0;src<physicalSourceCount;src++)expect(playingDepth(p,id,src)).toBe(2*cellOf(id,src));
+  }
+});
+
+it('shows a saved Touch fraction on Position and moves off it with the knob',()=>{
+  let p=plain();
+  for(let node=0;node<7;node++){
+    p.modulation.settings[173]=node;
+    expect(2+6*detailBase(p,49)/65535).toBeCloseTo(2+node,3);
+  }
+  const before=p.modulation.settings;
+  p=parameterPatch(p,49,20000);
+  expect(p.modulation.settings[173]).toBe(7);
+  expect(detailBase(p,49)).toBe(20000);
+  expect(before[173]).toBe(6);
 });
