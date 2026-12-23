@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "d3bc968",
+ "firmware": "a489dcb",
  "sectors": [
   "synth",
   "tuning",
@@ -3116,7 +3116,7 @@
     },
     {
      "label": "Firmware",
-     "value": "1.0.4",
+     "value": "1.0.5",
      "kind": "switch"
     },
     {
