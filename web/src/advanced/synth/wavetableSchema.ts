@@ -568,7 +568,7 @@ export const wavetableParameters: ParameterInfo[] = [
   {name: 'Resonator mix', describe: pct},
   {name: 'Pitch', describe: v => `×${(2 ** (3 * v / 65535)).toFixed(2)}`},
   {name: 'Ring', describe: v => `${(.12 * 2 ** (5 * v / 65535)).toFixed(2)} s`},
-  {name: 'Level', describe: v => { const g = (v / 65535) ** 2; return g <= 0 ? '−∞ dB' : `${(20 * Math.log10(g)).toFixed(1)} dB`; }},
+  {name: 'Volume', describe: v => { const g = (v / 65535) ** 2; return g <= 0 ? '−∞ dB' : `${(20 * Math.log10(g)).toFixed(1)} dB`; }},
   {name: 'Osc 2 position', describe: v => `${(1+15*v/65535).toFixed(1)} / 16`},
   {name: 'Edge blend', describe: pct},
   {name: 'Start phase', describe: v => ['Random','Reset','Evenly spread'][option(P.PhaseMode,v)]},

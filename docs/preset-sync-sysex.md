@@ -303,6 +303,8 @@ must not be applied.
 | `0x2B` | `SYNTH_WAVETABLE_SELECT` | Host to device | Select an existing synth wavetable at runtime |
 | `0x5A` | `MENU_WHERE_REQ` | Host to device | Ask where the on-device menu is; empty payload |
 | `0x5B` | `MENU_WHERE_RESP` | Device to host | The menu's page, highlighted row and value |
+| `0x60` | `FIRMWARE_VERSION_REQ` | Host to device | Ask a HexBoard Advanced for its firmware version; empty payload |
+| `0x61` | `FIRMWARE_VERSION_RESP` | Device to host | The version as ASCII, such as `1.0.6`. Advanced firmware up to 1.0.5 answers `NACK UnknownMessage` |
 
 Only one write transfer should be active at a time. A device may also allow only
 one total transfer at a time. If busy, it should send `NACK Busy`.

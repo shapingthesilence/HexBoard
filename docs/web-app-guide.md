@@ -33,6 +33,14 @@ Advanced features appear only while an Advanced main board is connected. Choose
 **Connect HexBoard** and grant browser MIDI/SysEx access. Main USB is sufficient;
 display/audio USB and a separate serial connection are unnecessary.
 
+When the connected Advanced board is behind the newest public release, a card
+under its name says an update is ready. **Update…** opens a guide that downloads
+the file, says what to do on the board, reconnects when the board comes back and
+confirms the version it then has. **Not now** rests the card for a week, or until
+the next release; the update stays in the menu under the board's name. Sync asks
+GitHub for the newest release when an Advanced board connects, and offers nothing
+if it cannot reach it. Boards with a modified version name are left alone.
+
 Open **Calibration → Hall setup**. Release every key, start, wait for the press
 instruction, sweep keys firmly, then release and finish. Check coverage before
 **Save Hall calibration**; all 133 keys need calibration for full-board use.

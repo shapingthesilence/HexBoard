@@ -1,11 +1,11 @@
 import {physicalIds} from "./modulation.ts";
-import {extensionWord,pairAM,regeneration,sweepTarget,pairPitch,keyRanges,keyRangeWords,contourTarget,contourWord,pitchTarget,pitchWords,routeInSettings,settingsRange,settingsRangePatch,settingsRangeWords,settingsRouteWord,springSigned,springWord} from './modSpring.ts';
+import {extensionWord,pairAM,regeneration,sweepTarget,pairPitch,pairPan,pairWidth,panCentre,keyRanges,keyRangeWords,contourTarget,contourWord,pitchTarget,pitchWords,routeInSettings,settingsRange,settingsRangePatch,settingsRangeWords,settingsRouteWord,springSigned,springWord} from './modSpring.ts';
 import type {PhysicalSynthClient,PhysicalState} from './client.ts';
 import type {PhysicalPreset} from './schema.ts';
 import {depthWord,wordDepth,wordRange} from './modulation.ts';
 import {cellOf,moveCell} from './physicalMatrixData.ts';
 /** Physical Strings sources (Mod Spring is the tenth) and targets (Pitch follows the 33 parameters). */
-export const physicalSourceCount=physicalIds.length,physicalTargetCount=pairPitch+1;
+export const physicalSourceCount=physicalIds.length,physicalTargetCount=pairWidth+1;
 export interface Routing {routes:number[];tiltRoutes:number[];modulation:{routes:number[];settings?:number[]};controllerRoutes?:number[] }
 /** Pitch's routes and every Mod Spring route are kept in the settings block. */
 /** A connection's depth word, wherever the sound keeps it: its depth and its range (modulation.ts). */
@@ -22,7 +22,7 @@ const sampled=(p:PhysicalPreset)=>p.sample.enabled&&p.sample.frames.length>0;
 export function idleControl(p:PhysicalPreset,id:number){
   const bow=bows(p.parameters[21]),contact=Math.round(p.parameters[8]*4/65535);
   if(id===sweepTarget)return false;
-  if(id===pairPitch||(id>=pairAM&&id<regeneration))return !p.modulation.settings[pitchWords.partner];
+  if(id===pairPitch||id===pairPan||id===pairWidth||(id>=pairAM&&id<regeneration))return !p.modulation.settings[pitchWords.partner];
   switch(id){
     case 2:case 12:return bow||sampled(p);
     case 22:case 23:return !bow;
@@ -96,6 +96,7 @@ export const fractionPosition=(node:number)=>Math.round(node*65535/6);
 export function detailBase(p:PhysicalPreset,id:number){
   // Sounds saved before Position keep one of seven fixed fractions.
   if(id===sweepTarget&&p.modulation.settings[pitchWords.touchNode]<7)return fractionPosition(p.modulation.settings[pitchWords.touchNode]);
+  if(id===pairPan)return Math.round(p.modulation.settings[extensionWord(id)]*65535/(2*panCentre));
   if(id>=pairAM)return p.modulation.settings[extensionWord(id)];
   if(id===contourTarget)return p.modulation.settings[contourWord];
   if(id>=39){const word=p.effects.values[4][id-39];return id===40?65535-word:word;}
@@ -103,6 +104,7 @@ export function detailBase(p:PhysicalPreset,id:number){
   return Math.round(65535*(id===35?v/4800:id===38?(100+(v>100?100-v:v))/200:v/100));
 }
 export function detailValue(id:number,word:number){
+  if(id===pairPan)return Math.round(word*2*panCentre/65535);
   if(id>=39)return id===40?65535-word:word;
   if(id===38){const v=Math.round(word*200/65535)-100;return v<0?100-v:v;}
   return Math.round(word*(id===35?4800:100)/65535);

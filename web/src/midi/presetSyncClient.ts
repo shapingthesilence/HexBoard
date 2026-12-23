@@ -70,10 +70,19 @@ function decodeIncomingPresetSyncFrame(bytes: ArrayLike<number>): PresetSyncFram
   return decodePresetSyncFrame(bytes);
 }
 
+/** The board understood the message and refused it. */
+export class RejectedByBoard extends Error {
+  readonly errorCode: number;
+  constructor(message: string, errorCode: number) {
+    super(message);
+    this.errorCode = errorCode;
+  }
+}
+
 function describeNack(frame: PresetSyncFrame): Error {
   const nack = decodeNackPayload(frame.payload);
   const errorName = presetSyncErrorNames.get(nack.errorCode) ?? `Error ${nack.errorCode}`;
-  return new Error(`HexBoard rejected ${messageName(nack.message)}: ${errorName}`);
+  return new RejectedByBoard(`HexBoard rejected ${messageName(nack.message)}: ${errorName}`, nack.errorCode);
 }
 
 function messageName(message: number): string {
@@ -117,6 +126,18 @@ export class PresetSyncClient {
       timeoutMs
     );
     const hello=decodeHelloResponsePayload(frame.payload);this.wideGeometry=!!(hello.capabilityFlags&CapabilityFlag.AdvancedContentLibrary);return hello;
+  }
+
+  /** The version a HexBoard Advanced runs, or null for firmware from before it could say (1.0.5 and earlier). */
+  async readFirmwareVersion(timeoutMs = DEFAULT_RESPONSE_TIMEOUT_MS): Promise<string | null> {
+    try {
+      const frame = await this.requestFrame(MessageType.FirmwareVersionRequest, [],
+        candidate => candidate.message === MessageType.FirmwareVersionResponse, timeoutMs);
+      return String.fromCharCode(...frame.payload);
+    } catch (error) {
+      if (error instanceof RejectedByBoard && error.errorCode === ErrorCode.UnknownMessage) return null;
+      throw error;
+    }
   }
 
   async sendReadRequest(objectType: number, handle: number, readFlags = 0): Promise<number[]> {

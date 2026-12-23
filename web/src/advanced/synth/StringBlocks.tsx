@@ -1,6 +1,6 @@
 // SkyBow's editor: one large string, then a box for each part that acts on it,
 // titled on its edge like LunaWave's. The editor owns the sound and its controls.
-import {useState,type ReactNode,type SVGAttributes} from 'react';
+import {useRef,useState,type KeyboardEvent,type PointerEvent,type ReactNode,type SVGAttributes} from 'react';
 import {PreviewExpression,PreviewValues} from './SynthVisualPreview.tsx';
 import {StringAnimation} from './StringAnimation.tsx';
 import type {Tool} from './stringMotion.ts';
@@ -12,21 +12,25 @@ import './StringBlocks.css';
 
 export type Part='exciter'|'string'|'partner'|'touch'|'contact'|'pickups'|'drive'|'body';
 /** `offer` says what a part that is off could add. Its stored settings are out of sight. */
-export interface PartState {title:string;on:boolean;toggle?:()=>void;offer?:string}
+export interface PartState {title:string;on:boolean;toggle?:()=>void;offer?:string;
+  /** The part works but is not heard; `unmute` brings it back. */ unmute?:()=>void}
 export interface StringUi {
   parts:Record<Part,PartState>;busy:boolean;
   control:(id:number)=>ReactNode;
   exciterSelect:ReactNode;exciterPad:ReactNode;sample:ReactNode;exciterKnobs:number[];
   materials:{name:string;pressed:boolean;pick:()=>void}[];stringPad:ReactNode;stringKnobs:number[];ringKnobs:number[];
   partnerModes:ReactNode;partnerKnobs:number[];
-  nodeSelect:ReactNode;touchKnobs:number[];
+  nodeSelect:ReactNode;touchKnobs:number[];touchNote:ReactNode;
   contactModes:ReactNode;contactKnobs:number[];contactMaterial:ReactNode;
   pickupSelect:ReactNode;pickupKnobs:number[];
   driveControls:ReactNode;driveKnobs:number[];
   body:ReactNode;
   stage:{ids:number[];interval:number;follows:boolean;exciter:Tool;exciterName:string;signature:string;playing:boolean;replay:number;enabled:boolean;
     pluck:()=>void;pause:()=>void;handle:(id:number,label:string)=>SVGAttributes<SVGGElement>;
-    reach:(id:number)=>{color:string;from:number;to:number}[]};
+    reach:(id:number)=>{color:string;from:number;to:number}[];
+    /** The harmonic Position is set to, and what moving a dot does. */
+    harmonic:number;touch:(harmonic:number)=>void;
+    /** Puts the finger on the string if Touch is off. */ press:()=>void};
 }
 const order:Part[]=['exciter','string','partner','touch','contact','pickups','drive','body'];
 const at=(v:number)=>30+540*(.05+.9*v);
@@ -37,18 +41,44 @@ const tunedPartner=({interval,follows}:{interval:number;follows:boolean},tune:nu
   partnerRatio(interval)*2**((tune*2-1)*2+fineOctaves(pitch)-(follows?0:(offset*2-1)*coarseSpan/12+fineOctaves(fine)));
 // A hair of slack keeps an exact fraction from gaining a node.
 const harmonicOf=(position:number)=>2+6*position, nodesIn=(harmonic:number)=>Math.ceil(harmonic-.01)-1;
+const nodeAt=(harmonic:number,node:number)=>30+540*(node+1)/harmonic;
+/** The harmonic that puts one dot under the pointer. Whole harmonics catch it, and it stays on the string. */
+export function touchHarmonic(x:number,node:number){
+  const h=Math.max(2,node+1.02,Math.min(8,540*(node+1)/Math.max(1,x-30))),whole=Math.round(h);
+  return whole>node+1&&Math.abs(nodeAt(whole,node)-x)<2.5?whole:h;
+}
 
 /* ---- The string ---- */
 function Stage({ui,hot,setHot,pick}:{ui:StringUi;hot?:Part;setHot:(p?:Part)=>void;pick:(p:Part)=>void}){
-  const s=ui.stage;
+  const s=ui.stage,stage=useRef<HTMLDivElement>(null);
+  // The dot being dragged keeps its place in the row while others come and go.
+  const [grabbed,setGrabbed]=useState<number>(),press=useRef<{node:number;x:number;moved:boolean}|undefined>(undefined);
+  const drag=(node:number)=>({
+    onPointerDown:(e:PointerEvent<Element>)=>{if(ui.busy||e.button)return;e.currentTarget.setPointerCapture(e.pointerId);press.current={node,x:e.clientX,moved:false};setGrabbed(node);},
+    onPointerMove:(e:PointerEvent<Element>)=>{
+      const p=press.current;if(!p||ui.busy||!p.moved&&Math.abs(e.clientX-p.x)<3)return;
+      const matrix=stage.current?.querySelector<SVGSVGElement>('.sky-string')?.getScreenCTM();if(!matrix)return;
+      if(!p.moved)s.press();
+      p.moved=true;s.touch(touchHarmonic(new DOMPoint(e.clientX,e.clientY).matrixTransform(matrix.inverse()).x,p.node));
+    },
+    onPointerUp:()=>setGrabbed(undefined),onPointerCancel:()=>{press.current=undefined;setGrabbed(undefined);},
+    // A drag ends in a click; only a plain click goes to the box.
+    onClick:()=>{const moved=press.current?.moved;press.current=undefined;if(!moved)pick('touch');}
+  });
+  const touchKeys=(e:KeyboardEvent)=>{
+    if(ui.busy||!['ArrowLeft','ArrowRight','Home','End'].includes(e.key))return;
+    e.preventDefault();s.press();const step=e.shiftKey?1:.1;
+    s.touch(e.key==='Home'?8:e.key==='End'?2:Math.max(2,Math.min(8,s.harmonic+(e.key==='ArrowLeft'?step:-step))));
+  };
   const hover=(part:Part)=>({'data-part':part,onPointerEnter:()=>setHot(part),onPointerLeave:()=>setHot(undefined),onClick:()=>pick(part)});
-  return <div className="sky-stage" data-lit={hot}>
+  return <div ref={stage} className="sky-stage" data-lit={hot}>
     <PreviewValues ids={s.ids}>{v=>{
       const ratio=tunedPartner(s,v[35],v[pairPitch],v[coarseTarget],v[pitchTarget]),partner=ui.parts.partner.on?ratio:0;
       const balance=v[36]*100,harmonic=harmonicOf(v[sweepTarget]),surface=v[38]*2-1;
       const model=driveModel(v[27]*65535),bridge=driveLocation(model)===0,contact=Math.round(v[8]*4);
       const left=at(v[5]),right=at(v[14]),tool=at(v[4]);
-      const nodes=Array.from({length:nodesIn(harmonic)},(_,i)=>30+540*(i+1)/harmonic);
+      const nodes=Array.from({length:nodesIn(harmonic)},(_,i)=>nodeAt(harmonic,i));
+      const middle=Math.min(grabbed??Math.floor((nodes.length-1)/2),nodes.length-1);
       return <>
       <PreviewExpression>{live=><svg className="sky-string" viewBox="0 -10 600 170" role="group" aria-label="String">
         <g {...hover('body')} className="sky-body" data-off={!ui.parts.body.on||undefined}>
@@ -58,9 +88,12 @@ function Stage({ui,hot,setHot,pick}:{ui:StringUi;hot?:Part;setHot:(p?:Part)=>voi
         <g className="sky-frame" aria-hidden="true"><path d="M30 66V100M24 100H36"/><path d="M570 70L578 100H562Z" data-drive={bridge&&ui.parts.drive.on||undefined} style={{fillOpacity:.15+.85*(bridge?v[26]:0)}}/></g>
         <g {...hover('string')}><path className="sky-hit" d="M30 82H570"/>
           <path className="string-glow" d="M30 82H570" stroke="var(--synth-1)" fill="none"/></g>
-        {nodes.map((x,i)=><path key={i} {...hover('touch')} className="sky-node" transform={`translate(${x} 82)`} d="M0 -7L5 0 0 7 -5 0Z" fillOpacity={v[29]} opacity={.35+.65*v[29]}/>)}
-        <StringAnimation harmonic={harmonic} direct={partner?Math.max(.2,Math.min(1,2-balance/50)):1} partner={partner} exciter={s.exciter} values={v} balance={balance} tone={v[37]*100}
+        <StringAnimation harmonic={harmonic} direct={partner?Math.max(.2,Math.min(1,2-balance/50)):1} muted={!!ui.parts.string.unmute} partner={partner} exciter={s.exciter} values={v} balance={balance} tone={v[37]*100}
           signature={s.signature} live={live} playing={s.playing} replay={s.replay} enabled={s.enabled}/>
+        {nodes.map((x,i)=><g key={i} {...hover('touch')} className="string-handle sky-touch" transform={`translate(${x} 82)`} {...drag(i)}
+          {...(i?{}:{role:'slider',tabIndex:ui.busy?-1:0,'aria-label':'Touch position','aria-valuemin':12,'aria-valuemax':50,'aria-valuenow':Math.round(100/s.harmonic),'aria-valuetext':`Harmonic ${s.harmonic.toFixed(2)}`,'aria-disabled':ui.busy,onKeyDown:touchKeys})}>
+          <title>Drag to move Position</title><rect x={-11} y={-14} width={22} height={28} fill="transparent"/>
+          <path className="sky-node" d="M0 -7L5 0 0 7 -5 0Z" fillOpacity={v[29]} opacity={.35+.65*v[29]}/></g>)}
         {partner>0&&<path {...hover('partner')} className="sky-hit" d="M130 18H570"/>}
         {Math.abs(surface)>.01&&<path data-part="touch" className="sky-surface" d={surface>0?'M526 88l4 -6 4 6 4 -6 4 6 4 -6 4 6':'M526 85h26'} strokeWidth={1.5+3*Math.abs(surface)} data-felt={surface<0||undefined}/>}
         {contact===4&&<g {...hover('contact')}><path className="sky-drop" d={`M${Math.max(57,at(v[18])-243*v[19])} 0H${Math.min(543,at(v[18])+243*v[19])}`}/>
@@ -78,12 +111,12 @@ function Stage({ui,hot,setHot,pick}:{ui:StringUi;hot?:Part;setHot:(p?:Part)=>voi
         </g>
       </svg>}</PreviewExpression>
       <div className="sky-tags">{([
-        ['exciter',tool,38],['string',62,99],['partner',72,18],['touch',nodes[Math.floor((nodes.length-1)/2)]??300,102],
+        ['exciter',tool,38],['string',62,99],['partner',72,18],['touch',nodes[middle]??300,102],
         ['contact',contact===4?Math.min(500,at(v[18])+56):contact===3?520:510,54],['pickups',(left+right)/2,122],['drive',556,109],['body',300,150]
       ] as [Part,number,number][]).map(([part,x,y])=>part==='pickups'
         ?[['L',left],['R',right]].map(([side,px])=><button type="button" key={side} className="sky-tag" data-part="pickups" style={{left:Number(px)/6+'%',top:(122+10)/1.7+'%'}} onPointerEnter={()=>setHot(part)} onPointerLeave={()=>setHot(undefined)} onClick={()=>pick(part)}>Pickup {side}</button>)
         :<button type="button" key={part} className="sky-tag" data-part={part} data-off={!ui.parts[part].on||undefined} style={{left:x/6+'%',top:(y+10)/1.7+'%'}}
-          onPointerEnter={()=>setHot(part)} onPointerLeave={()=>setHot(undefined)} onClick={()=>pick(part)}>{part==='exciter'?s.exciterName:part==='partner'&&partner?`Partner ×${partner.toFixed(2)}`:ui.parts[part].title}</button>)}</div>
+          onPointerEnter={()=>setHot(part)} onPointerLeave={()=>setHot(undefined)} data-muted={!!ui.parts[part].unmute||undefined} {...(part==='touch'?{title:'Drag to move Position',...drag(middle)}:{onClick:()=>pick(part)})}>{part==='exciter'?s.exciterName:part==='partner'&&partner?`Partner ×${partner.toFixed(2)}`:ui.parts[part].title}{ui.parts[part].unmute&&' · muted'}</button>)}</div>
       </>;
     }}</PreviewValues>
     <div className="sky-stage-tools"><button type="button" disabled={!s.enabled} onClick={s.pluck}>Show motion</button>
@@ -150,7 +183,7 @@ function contents(ui:StringUi,part:Part):ReactNode{
         <button type="button" key={m.name} aria-pressed={m.pressed} onClick={m.pick}>{m.name}</button>)}</div>
       <div className="sky-halves"><div>{ui.stringPad}{knobs(ui.stringKnobs)}</div><div><RingPicture/>{knobs(ui.ringKnobs)}</div></div></>;
     case 'partner':return <>{picture(ui,part)}{ui.partnerModes}{knobs(ui.partnerKnobs)}</>;
-    case 'touch':return <>{picture(ui,part)}{ui.nodeSelect}{knobs(ui.touchKnobs)}</>;
+    case 'touch':return <>{picture(ui,part)}{ui.nodeSelect}{knobs(ui.touchKnobs)}{ui.touchNote}</>;
     case 'contact':return <>{picture(ui,part)}{ui.contactModes}{knobs(ui.contactKnobs)}{ui.contactMaterial}</>;
     case 'pickups':return <>{picture(ui,part)}{ui.pickupSelect}{knobs(ui.pickupKnobs)}</>;
     case 'drive':return <>{picture(ui,part)}{ui.driveControls}{knobs(ui.driveKnobs)}</>;
@@ -168,12 +201,10 @@ export function StringBlocks({ui}:{ui:StringUi}){
   return <div className="sky-layout"><Stage ui={ui} hot={hot} setHot={setHot} pick={jump}/>
     <div className="sky-grid">{order.map(part=>{
       const p=ui.parts[part];
-      return <fieldset key={part} className="sky-block" id={'sky-'+part} data-block={part} data-hot={hot===part||undefined} data-focused={flash===part||undefined} data-off={!p.on||undefined}
+      return <fieldset key={part} className="sky-block" id={'sky-'+part} data-block={part} data-hot={hot===part||undefined} data-focused={flash===part||undefined} data-off={!p.on||undefined} data-muted={!!p.unmute||undefined}
         disabled={ui.busy} onPointerEnter={()=>setHot(part)} onPointerLeave={()=>setHot(undefined)}>
-        <legend>{p.toggle&&<EffectPower name={p.title} on={p.on} disabled={ui.busy} onToggle={p.toggle}/>}{p.title}</legend>
-        {p.on?contents(ui,part):<>{picture(ui,part)}<p className="sky-offer">{p.offer}</p>
-          {/* Level belongs to the voice, so it stays when Drive is off. */}
-          {part==='drive'&&<div className="sky-knobs">{ui.control(7)}</div>}</>}
+        <legend>{p.toggle&&<EffectPower name={p.title} on={p.on} disabled={ui.busy} onToggle={p.toggle}/>}{p.title}{p.unmute&&<button type="button" className="sky-muted" disabled={ui.busy} title="Only Partner is heard. Click to hear String again." onClick={p.unmute}>Muted · Unmute</button>}</legend>
+        {p.on?contents(ui,part):<>{picture(ui,part)}<p className="sky-offer">{p.offer}</p></>}
       </fieldset>;
     })}</div></div>;
 }

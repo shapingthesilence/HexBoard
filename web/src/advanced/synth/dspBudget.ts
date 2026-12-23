@@ -58,7 +58,7 @@ export function wavetableSourceCost(p:WavetablePatch&{effects?:FxRack},source:nu
   return wavetableCost(p).us-wavetableCost(without).us;
 }
 
-import {pairPitch,pairAM,pairFeed,regeneration,extensionWord} from "./modSpring.ts";
+import {pairPitch,pairAM,pairFeed,pairWidth,regeneration,extensionWord} from "./modSpring.ts";
 export function physicalCost(p:PhysicalPreset){
   const mono=monoEnabled(p),price=(poly:number,one:number)=>mono?one:poly,v=p.parameters,bow=v[21]>32767;
   const moves=Array.from({length:physicalTargetCount},(_,id)=>Array.from({length:physicalSourceCount},(_,s)=>playingDepth(p,id,s)).filter(Boolean).length);
@@ -80,6 +80,7 @@ export function physicalCost(p:PhysicalPreset){
   const enabled=(id:number)=>moves[id]||(!idleControl(p,id)&&p.modulation.settings[extensionWord(id)]);
   if(enabled(pairAM))us+=price(65,20);
   if(enabled(pairFeed))us+=price(180,55);
+  if(enabled(pairWidth))us+=price(80,25);
   if(enabled(regeneration))us+=price(135,40);
   moves.forEach((n,id)=>{
     if(!n)return;

@@ -2,7 +2,7 @@ import {voiceSource,voiceTarget,validateMatrix,curveReader,rackStart,coarseStart
 import {driveModel,driveName} from './stringDrive.ts';
 import {playingDepth,routeDepth,routeRange} from './physicalRoutes.ts';
 import {physicalIds,sourceNames,Range,fromPhysical,lfoBank,rangeCount,readSource,validWord,wordDepth,wordRange} from './modulation.ts';
-import {extensions,extensionWord,partnerAlone,sweepTarget,pairPitch,keyRoutes,keyRanges,keyRangeWords,keySource,contourRoutes,contourWord,coarseTarget,coarseSpan,pitchSettingDefaults,pitchSpringUpgrade,pitchWords,settingsRangeWords,springLegacyDirection,springRowDefaults,springUpgrade,validSettingsRanges} from './modSpring.ts';
+import {extensions,extStride,extensionWord,partnerAlone,partnerPan,panCentre,springSource,sweepTarget,pairPitch,keyRoutes,keyRanges,keyRangeWords,keySource,contourRoutes,contourWord,coarseTarget,coarseSpan,pitchSettingDefaults,pitchSpringUpgrade,pitchWords,settingsRangeWords,springLegacyDirection,springRowDefaults,springUpgrade,validSettingsRanges} from './modSpring.ts';
 import {type MonoConfig,validateMono} from "./mono.ts";
 export function ringSeconds(value:number,loss=0) {
   const v=value/65535,stretch=Math.max(0,5*v-4);
@@ -18,7 +18,7 @@ export const physicalParameters = [
   { id: 4, name: "Strike position", describe: (v: number) => `${Math.round(5 + 90 * v / 65535)}% along string`, behavior: "Pluck toward bridge", strike: true },
   { id: 5, name: "Left pickup", describe: (v: number) => `${Math.round(5 + 90 * v / 65535)}% along string`, behavior: "Pickup toward bridge" },
   { id: 6, name: "Stiffness", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "More metallic" },
-  { id: 7, name: "Level", describe: (v: number) => `${(-12 + 36 * v / 65535).toFixed(1)} dB`, behavior: "" },
+  { id: 7, name: "Volume", describe: (v: number) => `${(-12 + 36 * v / 65535).toFixed(1)} dB`, behavior: "" },
   { id: 8, name: "Contact mode", describe: (v: number) => ["Off", "Bounce", "Rattle", "Mute", "Marbles"][Math.round(v * 4 / 65535)], behavior: "" },
   { id: 9, name: "Clearance", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "More space above string" },
   { id: 10, name: "Contact mass", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "Heavier object" },
@@ -230,8 +230,8 @@ export interface ModulationSources { settings:number[]; routes:number[] }
 // Physical Strings follows them with Pitch, its ten route depths and Mod
 // Spring's 33 (see pitchWords in modSpring.ts).
 export {contourWord,contourRoutes};
-export const singleModulationSettingCount=pitchWords.secondMod, previousModulationSettingCount=pitchWords.coarse,coarseSettingCount=pitchWords.touchNode,stringSettingCount=pitchWords.partnerTune,detailSettingCount=pitchWords.surface+1,customBodyWord=contourWord+1,bodyStart=customBodyWord+1,partnerSettingCount=extensionWord(sweepTarget),tuningSettingCount=partnerAlone,modulationSettingCount=partnerAlone+1;
-const extensionDefaults=[...[0,32768,0,22937,0,0,32768].flatMap(base=>[base,...Array(13).fill(32768),0,0]),0];
+export const singleModulationSettingCount=pitchWords.secondMod, previousModulationSettingCount=pitchWords.coarse,coarseSettingCount=pitchWords.touchNode,stringSettingCount=pitchWords.partnerTune,detailSettingCount=pitchWords.surface+1,customBodyWord=contourWord+1,bodyStart=customBodyWord+1,partnerSettingCount=extensionWord(sweepTarget),tuningSettingCount=partnerAlone,followSettingCount=partnerPan,panSettingCount=partnerPan+1,panRouteSettingCount=partnerPan+extStride,modulationSettingCount=panRouteSettingCount+extStride;
+const extensionDefaults=[...[0,32768,0,22937,0,0,32768].flatMap(base=>[base,...Array(13).fill(32768),0,0]),0,...[panCentre,0].flatMap(base=>[base,...Array(13).fill(32768),0,0])];
 const keyDefaults=[...Array(keyRanges-keyRoutes).fill(32768),...Array(keyRangeWords).fill(0),...extensionDefaults];
 const contourDefaults=[...Array(12).fill(32768),0,0,...keyDefaults];
 const shapeDefaults=[...Array(contourRoutes-contourWord).fill(0),...contourDefaults];
@@ -258,14 +258,14 @@ export function validateModulation(value:unknown):ModulationSources {
     {...legacy,settings:[...legacy.settings,...shapeDefaults]}:legacy?.settings?.length===contourRoutes?
     {...legacy,settings:[...legacy.settings,...contourDefaults]}:legacy?.settings?.length===keyRoutes?
     {...legacy,settings:[...legacy.settings,...keyDefaults]}:legacy?.settings?.length===extensions?
-    {...legacy,settings:[...legacy.settings,...extensionDefaults]}:[partnerSettingCount,extensionWord(pairPitch),tuningSettingCount].includes(legacy?.settings?.length)?
+    {...legacy,settings:[...legacy.settings,...extensionDefaults]}:[partnerSettingCount,extensionWord(pairPitch),tuningSettingCount,followSettingCount,panSettingCount,panRouteSettingCount].includes(legacy?.settings?.length)?
     {...legacy,settings:[...legacy.settings,...extensionDefaults.slice(legacy.settings.length-extensions)]}:legacy;
   if(!m||!Array.isArray(m.settings)||m.settings.length!==modulationSettingCount||
     m.settings[pitchWords.partnerTune]>4800||m.settings[pitchWords.partnerMix]>100||
     m.settings[pitchWords.partnerTone]>100||m.settings[pitchWords.surface]>200||
     m.settings[pitchWords.touchNode]>7||(m.settings[pitchWords.partner]>4&&(m.settings[pitchWords.partner]<256||m.settings[pitchWords.partner]>511))||
-    m.settings[customBodyWord]>1||m.settings[partnerAlone]>1||m.settings.some((v,i)=>i>=236&&i<contourWord&&(i-236)%14<12&&!fxSourceIds.includes((i-236)%14)&&v!==32768)||m.settings[pitchWords.pickup]>3||
-    m.settings[pitchWords.coarse]>2*coarseSpan||[7,8,21,27,31].some(id=>m.settings[pitchWords.spring+id]!==32768)||m.settings.some(v=>!Number.isInteger(v)||v<0||v>65535)||[7,10,14].some(i=>m.settings[i]!==0&&m.settings[i]!==65535)||m.settings[9]%13107!==0||
+    m.settings[customBodyWord]>1||m.settings[partnerAlone]>1||m.settings[partnerPan]>2*panCentre||m.settings.some((v,i)=>i>=236&&i<contourWord&&(i-236)%14<12&&!fxSourceIds.includes((i-236)%14)&&v!==32768)||m.settings[pitchWords.pickup]>3||
+    m.settings[pitchWords.coarse]>2*coarseSpan||[8,21,27,31].some(id=>m.settings[pitchWords.spring+id]!==32768)||m.settings.some(v=>!Number.isInteger(v)||v<0||v>65535)||[7,10,14].some(i=>m.settings[i]!==0&&m.settings[i]!==65535)||m.settings[9]%13107!==0||
     [7,10,14].some(i=>![0,65535].includes(m.settings[pitchWords.secondMod+i]))||
     m.settings[pitchWords.secondMod+9]%13107!==0||
     [8,21,27,31].some(id=>m.settings.slice(pitchWords.secondRoutes+2*id,pitchWords.secondRoutes+2*id+2).some(v=>v!==32768))||
@@ -376,7 +376,7 @@ export function physicalPresetFromUnknown(value: unknown): PhysicalPreset {
     const rack=validateFx(p.effects),upgraded=pitchSpringUpgrade(s,rack.values);
     modulation={...(modulation as ModulationSources),settings:upgraded.settings};effects={...rack,values:upgraded.values};
   }
-  const discrete=[7,8,21,27,31];
+  const discrete=[8,21,27,31];
   // Depth words: a depth, and a range where the source takes one.
   const validRoutes=(v:unknown,count:number,source:(i:number)=>number):v is number[]=>Array.isArray(v)&&v.length===count&&v.every((word,i)=>validWord(word,fromPhysical(source(i))));
   if (!validRoutes(p.tiltRoutes,66,i=>3+i%2) || discrete.some(id=>(p.tiltRoutes as number[]).slice(id*2,id*2+2).some(Boolean)))throw Error("Invalid tilt modulation routes.");
@@ -420,12 +420,14 @@ export function effectiveParameters(p: PhysicalPreset, sources: number[], levels
   const depth=(id:number,source:number)=>playingDepth(p,id,source)/65536*connectionScale(p.matrix,cellOf(id,source),sources);
   const moved=(id:number,source:number,rest=0)=>depth(id,source)*(physicalReading(p,id,source,sources[source]??rest,levels));
   return p.parameters.map((base,id)=>{
-    // Level scales the voice about unity; an envelope or pedal read from
-    // nothing up closes it instead of opening it.
+    // Volume scales the voice about unity; velocity, pressure, an envelope or a
+    // pedal read from nothing up closes it instead of opening it. Performance
+    // sources each multiply it, so a soft note keeps an envelope's shape.
     if(id===7){
       const gate=(source:number)=>routeRange(p,7,source)===Range.Bipolar?0:depth(7,source);
       const gain=[5,6,7,8,10,11,keySource].reduce((sum,source)=>sum+moved(7,source,source===8?1:0)-([5,8,10].includes(source)?gate(source):0),1);
-      return Math.max(0,Math.min(1,base/65535*Math.max(0,Math.min(2,gain))));
+      const factors=[0,1,2,3,4,springSource].reduce((product,source)=>depth(7,source)?product*Math.max(0,Math.min(2,1+moved(7,source)-(source<2?gate(source):0))):product,Math.max(0,Math.min(2,gain)));
+      return Math.max(0,Math.min(1,base/65535*Math.min(2,factors)));
     }
     return Math.max(0,Math.min(1,base/65535+sources.reduce((sum,_,i)=>sum+moved(id,i),0)));
   });
@@ -438,3 +440,12 @@ export function encodeLogPitchHz(hz: number): number[] {
 
 // A pressed key bends the pitch up a little and springs back with some bounce.
 factoryPhysicalPresets.push(physicalPresetFromUnknown({...initialPreset,name:'Elastic Pressure',modulation:{...defaultModulation(),settings:defaultModulation().settings.map((v,i)=>i===pitchWords.routes+9?40960:v)},effects:{...defaultFx(),values:defaultFx().values.map((row,i)=>i===13?[0,23200,16384,18000]:row)}}));
+
+/** What Initialize patch loads, by name, in SkyBow and LunaWave. */
+export const initPatchName='Init Patch';
+// One plucked string in tune with nothing added: no second string, touch,
+// contact, drive, body, effects or connections. Plucked nearer the end, hard
+// notes stop getting louder.
+factoryPhysicalPresets.push(physicalPresetFromUnknown({...initialPreset,name:initPatchName,
+  parameters:initialPreset.parameters.map((v,i)=>({0:56000,1:9000,2:30000,3:24000,4:24000,5:9000,6:5000,7:16384,8:0,12:0,14:20000,15:26000,16:32768,21:exciterValues.pluck,26:0,28:0,29:0,30:20000,31:0} as Record<number,number>)[i]??v),
+  routes:initialPreset.routes.map(()=>0)}));

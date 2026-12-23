@@ -1,4 +1,4 @@
-import {pairPitch,keySource,coarseTarget,coarseSpan,pitchTarget,pitchWords,springSigned} from './modSpring.ts';
+import {pairPitch,pairPan,keySource,coarseTarget,coarseSpan,pitchTarget,pitchWords,springSigned} from './modSpring.ts';
 import {detailBase,physicalTargetCount,routeDepth} from './physicalRoutes.ts';
 import {VisualPreview} from './visualPreview.ts';
 import {connectionScale,cellOf} from './physicalMatrixData.ts';
@@ -17,7 +17,7 @@ export class PhysicalPreview extends VisualPreview {
     const moved=(target:number)=>this.sources.reduce((sum,source,i)=>sum+connectionScale(this.preset.matrix,cellOf(target,i),this.sources)*physicalReading(this.preset,target,i,source,this.levels)*routeDepth(this.preset,target,i)/65536,0);
     for(let id=35;id<physicalTargetCount;id++){
       if(id===pairPitch)continue;
-      const value=detailBase(this.preset,id)/65535+moved(id)*(id===35||id===38?.5:1);
+      const value=detailBase(this.preset,id)/65535+moved(id)*(id===35||id===38||id===pairPan?.5:1);
       this.parameters[id]=Math.max(0,Math.min(1,value));
     }
     const dial=(target:number,base:number)=>{
