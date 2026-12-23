@@ -107,6 +107,15 @@ through `flashSafeSave()` or `beginFlashSafeWrite()` /
 Stores compare existing records or checksums before writing. Apply-only object
 transfers and live synth edits do not enter the flash-safe path.
 
+Background writes wait for quiet. `checkAndAutoSave()` saves once the settings
+have been stable for 10 seconds and `instrumentBusy()` (`app/PlayActivity.h`:
+a key or command button down, the sequencer transport running, or a preset
+transfer) has been false for one second; until then the change stays pending.
+It first asks `settingsSaveNeedsFlashWrite()`, which reads the stored draft and
+settings header without muting, so settings returned to their saved values
+clear the dirty flag with no mute or save screen. A failed mount stops
+auto-save attempts. Menu and Sync saves remain immediate.
+
 Use `RAM_FUNC(name)` selectively for measured hot paths. Current RAM placement
 includes audio render/refill, scan and rotary decoding, MIDI sends, voice
 allocation, compact LED work, and renderer lookup tables. OLED/GEM drawing
@@ -143,7 +152,8 @@ maintains audio timing and quality.
 
 ## Source Map
 
-- `app/`: lifecycle, platform helpers, defaults, and diagnostics
+- `app/`: lifecycle, settings application, play activity, platform helpers,
+  defaults, fault recording, and diagnostics
 - `config/`: compile-time feature flags
 - `hardware/`: board constants, matrix state, buttons, rotary, LEDs, animations
 - `midi/`: transport, parser, routing, dispatch, MPE, delegated control
@@ -154,7 +164,8 @@ maintains audio timing and quality.
   modulation, voices, arpeggiator, and metronome
 - `storage/`: settings, persistent models, catalogs, factory rescue geometry,
   preset sync, and storage health
-- `menu/`: GEM/OLED pages, overlays, and virtual catalog browsers
+- `menu/`: GEM/OLED pages, overlays, virtual catalog browsers, and the menu
+  position report
 - `sequencer/`: optional sequencer policy, playback, UI, files, and USB Backup
 
 Each `.cpp` includes direct headers and compiles independently. Shared
@@ -243,6 +254,9 @@ disabled instead of hanging boot. Do not use loaded settings before
 Core 0 work must remain bounded. Its loop covers transfer service, synth-release
 cleanup, screensaver, matrix scan, sequencer, arpeggiator, metronome, command
 wheels, MIDI input, LED work, rotary/menu input, overlays, and auto-save.
+`app/Runtime.cpp` runs that work as named groups (`LoopStats::Service`), in a
+fixed order; each group can be timed, and its name is what a fault record
+reports. See [Faults, stacks and loop timing](#faults-stacks-and-loop-timing).
 Display events retain pending state; Core 0 services the asynchronous OLED
 transport between drawing passes. See [Menu and display](#menu-and-display)
 for ownership, presentation cadence, and navigation gating.
@@ -288,13 +302,17 @@ Mapping order:
 
 `/settings.dat` contains `STG`, version, default profile, nine profiles of
 non-synth setting bytes, stable tuning/layout/scale references, compact synth
-preset-or-draft references, and payload CRC32. Synth values and wavetable
+preset-or-draft references, and payload CRC32. Every stored and transferred
+checksum uses the one table-driven CRC-32 in `storage/Crc32.h`; its table is in
+flash, so it is for Core 0 only. Synth values and wavetable
 references come from the referenced named preset or hidden profile draft.
 
 `CURRENT_SETTINGS_VERSION` is 37. `SettingsMigration.h` defines frozen profile
 widths for supported versions: 57 non-synth bytes for version 32, 60 for versions
-33 through 35 and 37, and 61 for version 36. Version 36's final byte was an
-unreleased engine selector; version 37 drops it.
+33 through 35 and 37, and 61 for version 36. Version 36's final byte was a
+sampler slot; version 37 drops it, because the profile's synth preset or draft
+now records the engine and instrument (a sampler sound's file holds its
+instrument); profiles fall back to their preset's engine.
 Wheel depths retain their legacy positive bytes; negative depths use previously
 unused bytes, so supported older settings and preset values remain unchanged.
 The loader checks the exact size and original CRC before expanding each profile
@@ -318,6 +336,11 @@ compiled legacy tunings the signed value retains its historical steps-from-A
 meaning; for user geometry the same signed storage holds the direct selected
 key degree.
 
+`syncSettingsToRuntime()` in `app/SettingsApply.cpp` decodes the active
+profile into every subsystem's runtime state, then rebuilds pitch, routing,
+colors and dependent menu choices. Startup, profile loads, factory reset and
+menu resets all call it; the menu supplies only its own refresh steps.
+
 `SettingKeys.inc.h` is the ordered source for `SettingKey` and
 `factoryDefaults`. The factory generator reads the same key order plus
 `PROFILE_COUNT` and `CURRENT_SETTINGS_VERSION` from firmware source, then
@@ -340,7 +363,7 @@ Persistent stores:
 
 | Store | Owner | Limits and behavior |
 | --- | --- | --- |
-| `/settings.dat` | `Settings.cpp` | 9 non-synth profiles plus synth references; 10-second dirty save; identical data skipped |
+| `/settings.dat` | `Settings.cpp` | 9 non-synth profiles plus synth references; dirty save 10 seconds after the last change, once playing pauses; identical data skipped before muting |
 | `/.synth_profile_<0..8>.hsp` | `SynthPresetStorage.cpp` | hidden copy-on-write profile drafts; identical patch CRCs skipped |
 | `/presets/<0-F>/*.hsp` | `SynthPresetCatalog.cpp` | HSP v13; up to 512 atomic files, 32 folders, 32 presets per folder |
 | `/preset_index/` | `SynthPresetCatalog.cpp` | HPF v1 folder table and HPI v2 folder files; see below |
@@ -475,6 +498,12 @@ immediately; `MPE Low Priority` explicitly selects the lowest available
 channel. Dynamic JI keeps synth and external MIDI retuning separate: synth uses
 the frequency multiplier; external MPE chooses the nearest note and sends
 residual bend. Note-off uses `activeMidiNote`.
+On channels that keys share (single-channel output, standard-MIDI microtonal
+channels, and direct or chord mapped tones), `NoteDispatch.cpp` counts the
+holders of each channel and note: the first sends note-on, the last sends
+note-off, and a release blocked by USB retries without changing the count.
+Pooled MPE channels carry one key each and are not counted. A routing reset
+or panic clears the counts after ending or abandoning the notes.
 Physical held-note tracking and JI preparation precede MIDI channel allocation,
 so channel exhaustion does not bypass synth tuning. A physical release removes
 the JI anchor even when external note-off must retry; sent note/channel state
@@ -503,6 +532,9 @@ Protocol details live in `docs/delegated-control.md` and
 
 The synth is independent of external MIDI. Playback modes are Off, Mono
 Retrigger, Mono Legato, Arpeggio, Poly Arpeggio, and Poly.
+Arp steps are scheduled from the time the previous step was due, as metronome
+beats are, so loop latency does not slow the tempo; after a stall of a whole
+step the arpeggiator restarts from the present instead of catching up.
 Arp gates last 1–100% of each step. Poly Arpeggio uses the bounded eight-voice
 allocator so released notes can overlap. Mono retriggers and mono arp
 handoffs reuse the 64-sample voice-steal fade before resetting pitch/envelopes.
@@ -516,10 +548,13 @@ through the jack unless the piezo is chosen. V1.1 has no jack, so off leaves the
 onboard synth silent and 0 still means on. It is not a synth preset value.
 
 Active wavetables use a `16 × 512` base table and fixed mip levels. Their samples
-use an exclusive 48 KiB sample workspace. `HEXBOARD_ENABLE_SAMPLER` (default 0,
-`config/FeatureFlags.h`) holds an unreleased sampler engine out of the build:
-the board advertises no sampler capability and rejects sampler objects and
-presets that name a sampler instrument. Wavetable modulation
+and sampler PCM share an exclusive 48 KiB sample workspace. Engine selection is
+dispatched at the DMA buffer boundary; the sampler's preparation, rendering and
+limits are described in [Classic sampler](compact-sampler.md).
+`HEXBOARD_ENABLE_SAMPLER` (`config/FeatureFlags.h`, default 1 on development)
+compiles the sampler out when 0: the board then advertises no sampler
+capability and rejects sampler objects and presets that name a sampler
+instrument. Releases without the sampler build with 0. Wavetable modulation
 and envelopes update on a 32-sample control quantum. Per-sample rendering uses
 cached ramps and RAM-resident drive lookup tables. Wheel-only volume-envelope
 targets are computed on core 0 at most every 50 ms, only when the wheel target,
@@ -559,7 +594,12 @@ Sequencer step brightness is applied to perceptual RGB before gamma.
 4.3 ms; animation work is skipped between frames, during LED tests, and while
 incoming MIDI defers LED refresh. `LedTransport` compares the
 requested frame, dithering depth, current limit, and frame period with its last accepted
-submission and converts only changes. After quantization and current limiting,
+submission and converts only changes. While the last bank was encoded at full
+scale and the depth is unchanged, it copies that bank and re-encodes only the
+pixels whose color moved (`updateLedBank`), keeping the per-phase channel sums
+the current limit checks; the velocity buttons' slow rainbow therefore costs
+three pixels a frame, not 140. A frame the limit would scale, a depth change,
+or the first frame takes the complete encode. After quantization and current limiting,
 it compares the complete ordered phase stream with the last published bank.
 Identical output updates the input cache without queuing a bank swap; unchanged
 pixels retain their phase sequence when other pixels change, unless the shared
@@ -670,6 +710,71 @@ label, scale, and key selection use those explicit degrees without deriving an
 A/C offset from cycle length. Version 1 bundle import and tuning objects without
 `ReferenceDegree` use the former mapping only as a compatibility conversion.
 
+## Interactive Manual
+
+HexBoard Sync's Manual tab shows lessons and a reference written beside the
+firmware and checked against it. Nothing in it is a screenshot: Sync runs the
+firmware, compiled to WebAssembly, behind a picture of the board.
+
+- `manual/NN-chapter.md` holds the lessons, `manual/reference.md` one entry for
+  each menu page and list, `manual/topics/` further reading, and
+  `manual/figures/` the pictures (`tools/manual/board_figure.py` draws the two
+  of the board).
+- `tools/manual/simulator.cpp` is the simulated board. `build_simulator.py`
+  compiles every firmware source unchanged against `tools/manual/host`, a small
+  Arduino and Pico SDK stand-in, leaving out only `Runtime.cpp` (included whole
+  by the simulator), the LED and display transports and the fault recorder.
+  Time, the OLED, the LED strip, the key matrix, the encoder, storage (the
+  factory library, in memory) and the audio core, which renders nothing, are
+  simulated; the menu, lists, settings, tuning, layout and LED rendering are the
+  firmware's. A firmware change that needs something the stand-ins lack fails
+  this build.
+- `menu/MenuWhere.cpp` reports where the menu is in the words on its screen:
+  page or list title, highlighted row, its value, and whether a value is being
+  edited. The simulator and the `MENU_WHERE_REQ` reply
+  ([preset sync](preset-sync-sysex.md#menu-position)) send the same bytes, which
+  is how a lesson follows either.
+
+`make manual` builds the simulator natively and then:
+
+1. crawls every page and list by turning and pressing the knob, including the
+   rows that only show in some modes (`SEEDS` in `build_manual.py`);
+2. fails if the reference lacks a page or row the crawl found, or names one it
+   did not;
+3. plays every lesson step's demonstration and fails if the menu does not end
+   where the step's `until:` says, or does not move at all;
+4. compares Sync's exported copy (`web/src/manual/classic/generated`) with this
+   firmware: the text, and the screen, lights and menu report after every page
+   path and lesson step.
+
+`make manual-export` also rebuilds the WebAssembly simulator (Emscripten) and
+rewrites Sync's copy; commit it with the change. Sync's own tests then take
+every lesson on that copy. A menu or library change that alters what the
+manual shows therefore needs the manual's text brought up to date and a new
+export; one that does not needs neither.
+
+A lesson is `## Title {#id}`, prose, an optional `start:` script with a
+`begin:` sentence for a player on a real board, and steps:
+
+```text
+step: Turn to Brightness.
+show: cw 1
+until: page="Lights & Colors" label=Brightness editing=no
+hint: Shown while the step is current.
+then: Shown once it is done.
+```
+
+Scripts are `cw N`, `ccw N`, `click`, `hold`, `wait MS` and `key N MS`,
+separated by semicolons. `until:` terms are `page`, `label`, `value`, `row` and
+the flags `editing`, `list`, `back`, `asleep` and `busy`; a term written
+`~value=Dim` names the factory library or a factory setting and is ignored when
+coaching on a board, which has its own. Every step must change the menu report,
+or it could not be followed there.
+
+The HexBoard Advanced's manual is exported from its own firmware repository
+into `web/src/manual/generated`; both are shown by one view
+(`web/src/manual/ManualView.tsx`) through a kit per model.
+
 ## Build Dependencies
 
 The Earle Philhower Arduino-Pico core owns the USB/MIDI, LittleFS, Wire, and SDK
@@ -752,6 +857,35 @@ at at most 64 incoming bytes per Core 0 loop, and change RAM-only controls. USB
 Backup retains exclusive CDC ownership while active. Serial Debug can still be
 changed locally; the menu reflects host changes.
 
+### Faults, stacks and loop timing
+
+A hard fault on either core no longer stops the board until its power is
+cycled. `app/FaultGuard.cpp` replaces the SDK's breakpoint handler with a
+RAM-resident one that moves to a small reserve stack, writes the core, the
+core-0 loop group that was running, and the faulting `pc`, `lr` and `sp` to
+watchdog scratch registers 0 to 3, and reboots. The next start reads and clears
+the record. After three faulting starts in a row, without ten seconds of normal
+running between them, the next fault leaves the board in the boot ROM's USB
+bootloader (the `RPI-RP2` drive) instead of rebooting forever, so firmware can
+be replaced without the BOOTSEL button. The RP2040 has no stack-limit register, so a stack overrun is not
+trapped; it shows as a fault with `sp` below that core's stack, or as low
+headroom in the report below.
+
+Core 1's stack is the linker's 2 KiB `.stack1` region at the top of SCRATCH_X
+(`__StackOneBottom` to `__StackOneTop`); the SDK's `core1_stack` array below it
+only sizes that region and is never used. Core 0's stack is the 4 KiB of
+SCRATCH_Y, growing down from `__StackTop`; overrunning it writes over the top
+of the audio core's stack. Each core fills the unused part of its own stack at
+startup so the least headroom since boot can be read back.
+
+`HBSYS?` prints `HBSYS fault:` (the previous run's record, or `none`), one
+`HBSYS stack:` line per core with its least free bytes, and core-0 loop timing:
+`HBSYS loop:` with pass count, mean and longest pass in microseconds, then one
+line per loop group with calls, mean and maximum. The first `HBSYS?` starts the
+timing and each later one reports and clears the window; `HBSYS 0` stops it.
+Timing off costs one branch per group. Use these figures, with the audio
+statistics above, as the before-and-after evidence for scheduling changes.
+
 ### Automated synth DSP workload
 
 Run `python3 scripts/test_synth_performance.py --serial /dev/cu.usbmodem101`
@@ -807,3 +941,23 @@ Manually cover affected categories:
 - sequencer playback, files, and USB Backup when enabled
 
 Docs-only changes require `git diff --check`, not a firmware compile.
+
+
+## Sampler ownership and selective verification
+
+Sync's `web/src/advanced/synth/sampler/prepare.mjs` and encoder own pure sampler
+preparation for the browser and Advanced command-line tools. Advanced resolves
+this checkout with `WEB_SOURCE`; do not maintain another editable copy. Keep one
+shared authoring model/editor, explicit Classic/Advanced conversion and transport,
+and separate native engines for their different memory and timing budgets.
+Language-specific validators remain at trust boundaries; browser-produced files
+must pass native codec tests. HBC1 and HBS2-v3 are current unreleased formats;
+regenerate obsolete sampler data instead of adding runtime migration chains.
+Released original-HexBoard settings migrations from version 32 remain supported.
+
+Iterate with affected Vitest files and native host contract checks, then build
+the changed target. Focus on preparation quality/pitch, malformed format/CRC,
+workspace replacement acknowledgements, captured generations/releases, exhausted
+voice capacity, interrupted installation, and safe storage failure. At integration
+boundaries use `python3 scripts/test_host.py`, the full web suite/build, and `make`.
+Keep timing, physical playing and listening qualification separate from host tests.

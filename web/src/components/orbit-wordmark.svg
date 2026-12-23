@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 55 7" shape-rendering="crispEdges">
+  <title>HexBoard</title>
+  <!-- Orbit bold, double-struck with the display’s seven-pixel advance. -->
+  <path d="M0 0h2v1h-2zM4 0h2v1h-2zM0 1h2v1h-2zM4 1h2v1h-2zM0 2h2v1h-2zM4 2h2v1h-2zM0 3h6v1h-6zM0 4h2v1h-2zM4 4h2v1h-2zM0 5h2v1h-2zM4 5h2v1h-2zM0 6h2v1h-2zM4 6h2v1h-2z"/>
+  <path d="M8 2h4v1h-4zM7 3h2v1h-2zM11 3h2v1h-2zM7 4h6v1h-6zM7 5h2v1h-2zM8 6h5v1h-5z"/>
+  <path d="M14 2h2v1h-2zM18 2h2v1h-2zM15 3h4v1h-4zM16 4h2v1h-2zM15 5h4v1h-4zM14 6h2v1h-2zM18 6h2v1h-2z"/>
+  <path d="M21 0h5v1h-5zM21 1h2v1h-2zM25 1h2v1h-2zM21 2h2v1h-2zM25 2h2v1h-2zM21 3h5v1h-5zM21 4h2v1h-2zM25 4h2v1h-2zM21 5h2v1h-2zM25 5h2v1h-2zM21 6h5v1h-5z"/>
+  <path d="M29 2h4v1h-4zM28 3h2v1h-2zM32 3h2v1h-2zM28 4h2v1h-2zM32 4h2v1h-2zM28 5h2v1h-2zM32 5h2v1h-2zM29 6h4v1h-4z"/>
+  <path d="M36 2h4v1h-4zM39 3h2v1h-2zM36 4h5v1h-5zM35 5h2v1h-2zM39 5h2v1h-2zM36 6h5v1h-5z"/>
+  <path d="M43 2h5v1h-5zM43 3h3v1h-3zM43 4h2v1h-2zM43 5h2v1h-2zM43 6h2v1h-2z"/>
+  <path d="M53 0h2v1h-2zM53 1h2v1h-2zM50 2h5v1h-5zM49 3h2v1h-2zM53 3h2v1h-2zM49 4h2v1h-2zM53 4h2v1h-2zM49 5h2v1h-2zM53 5h2v1h-2zM50 6h5v1h-5z"/>
+</svg>

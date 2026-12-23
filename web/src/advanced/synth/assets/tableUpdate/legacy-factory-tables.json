@@ -1,0 +1,80 @@
+[
+ {
+  "id": "982ec8d360143fdb60eb365205321067",
+  "name": "Classic",
+  "file": "classic",
+  "crc": 1611666623
+ },
+ {
+  "id": "4ef4fba41b50db0dc7eb7f633dac11f8",
+  "name": "GlassyBells",
+  "file": "glassybells",
+  "crc": 1081013218
+ },
+ {
+  "id": "587e58bc92406a068a9cafb95af9b0e9",
+  "name": "HarshDigitalBois",
+  "file": "harshdigitalbois",
+  "crc": 660524650
+ },
+ {
+  "id": "60e9ad317ba38c0750d8a18663afdff8",
+  "name": "NotPiano",
+  "file": "notpiano",
+  "crc": 615040013
+ },
+ {
+  "id": "9456f63b3cf94f2a9d8a706c825c76f4",
+  "name": "RoundThe808",
+  "file": "roundthe808",
+  "crc": 162719403
+ },
+ {
+  "id": "d6ace67984b751034c37169035f2b374",
+  "name": "RustyBlade",
+  "file": "rustyblade",
+  "crc": 1606648323
+ },
+ {
+  "id": "a0b7a6c841435cc8e55cc394640572b4",
+  "name": "Vowels",
+  "file": "vowels",
+  "crc": 663899556
+ },
+ {
+  "id": "710aec375a339db9a92737282308311d",
+  "name": "Bob The Ripper",
+  "file": "bob-the-ripper",
+  "crc": 705942516
+ },
+ {
+  "id": "334d6c63696ed14b597ae5fc42ad1bdc",
+  "name": "CrushGtr",
+  "file": "crushgtr",
+  "crc": 2684355579
+ },
+ {
+  "id": "72ba919fc06a2a1abf70bbbd89616015",
+  "name": "Cruzty Saw Lead",
+  "file": "cruzty-saw-lead",
+  "crc": 2525755759
+ },
+ {
+  "id": "411f82e145af521b67c40cc8e073048b",
+  "name": "Idiomas",
+  "file": "idiomas",
+  "crc": 2377229488
+ },
+ {
+  "id": "696f240c18efaa329aa6e24241196293",
+  "name": "ObjektBell",
+  "file": "objektbell",
+  "crc": 3552165136
+ },
+ {
+  "id": "ea10d8d59452bc04d2732ecc3563e066",
+  "name": "PWM Squine",
+  "file": "pwm-squine",
+  "crc": 1987238192
+ }
+]

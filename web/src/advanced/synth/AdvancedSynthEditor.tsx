@@ -1,66 +1,130 @@
-import { SynthProgress } from "./SynthProgress.tsx";
-import type { SynthProgress as Progress } from "./progress.ts";
-import { switchEstimate } from "./loadTiming.ts";
-import { editorDraft, wavetableDraft } from "./editorDraft.ts";
-import { lazy, Suspense, useEffect, useState } from 'react';
-import type { MidiTransport } from '../../midi/types.ts';
-import { PhysicalSynthClient } from './client.ts';
-import './ClassicSynthEditor.css';
+import {EngineMark} from './EngineMark.tsx';
+import {lazy, Suspense, useEffect, useRef, useState} from 'react';
+import type {MidiTransport} from '../../midi/types.ts';
+import {SynthProgress} from './SynthProgress.tsx';
+import type {SynthProgress as Progress} from './progress.ts';
+import {editorDraft, engineDraftKey, wavetableDraft} from './editorDraft.ts';
+import {PhysicalSynthClient} from './client.ts';
+import {engineNames} from './SynthShell.tsx';
+import {offeredVelocityEngine} from './schema.ts';
+import {publishPerformanceState,validatePerformance} from './performanceSchema.ts';
+import {publishJi} from './dynamicJi.ts';
+import {storedJi} from './jiSettings.mjs';
+import {isPhysicalPreset,isWavetablePreset,type SoundPreset} from './presetLibrary.ts';
+import './AdvancedSynthEditor.css';
+import './SynthIdentity.css';
+
 const SamplerEditor = lazy(() => import('./SamplerEditor.tsx').then(module => ({default: module.SamplerEditor})));
 const PhysicalSynthEditor = lazy(() => import('./PhysicalSynthEditor.tsx').then(module => ({default: module.PhysicalSynthEditor})));
-const ClassicSynthEditor = lazy(() => import('./ClassicSynthEditor.tsx').then(module => ({default: module.ClassicSynthEditor})));
 const WavetableSynthEditor = lazy(() => import('./WavetableSynthEditor.tsx').then(module => ({default: module.WavetableSynthEditor})));
-export function AdvancedSynthEditor({ transport, engines = false, sampler = false }: {
-    transport?: MidiTransport;
-    engines?: boolean;
-    sampler?: boolean;
-}) {
-    const [engine, setEngine] = useState<2 | 4 | 5 | 6 | 7>(2), [changing, setChanging] = useState(false), [error, setError] = useState(''), [progress, setProgress] = useState<Progress>();
-    useEffect(() => { if (!transport || !engines)
-        return; let disposed = false; const c = new PhysicalSynthClient(transport); void c.status().then(s => { if (!disposed)
-        setEngine(s.instrument === 7 ? 7 : s.instrument === 6 && sampler ? 6 : s.instrument === 4 ? 4 : s.instrument === 5 ? 5 : 2); }).catch(e => { if (!disposed)
-        setError(String(e)); }).finally(() => c.close()); return () => { disposed = true; c.close(); }; }, [transport, engines, sampler]);
-    const choose = async (next: 2 | 4 | 5 | 6 | 7) => {
-        if (next === engine)
-            return;
-        setChanging(true);
-        setError('');
-        const targetPreset = next===6||next===7?undefined:editorDraft(next), startedAt = Date.now(), expectedMs = switchEstimate(engine, next, targetPreset?.voiceBudget?.voices ?? 8);
-        const report = (p?: Progress) => { if (p)
-            setProgress({ label: p.label, startedAt, expectedMs }); };
-        const c = transport ? new PhysicalSynthClient(transport, report, true) : undefined;
-        try {
-            if (c) {
-                setProgress({ label: 'Stopping current engine…', startedAt, expectedMs });
-                const resume = (await c.status()).state !== 'stopped';
-                await c.stop();
-                for (let i = 0; i < 100; i++) {
-                    if ((await c.status()).state === 'stopped')
-                        break;
-                    await new Promise(r => setTimeout(r, 30));
-                    if (i === 99)
-                        throw Error('Synth did not stop.');
-                }
-                const preset = targetPreset;
-                if (next === 7)
-                    await c.applyWavetable(wavetableDraft());
-                else if (preset && preset.format === 'hexboard.advanced.v2')
-                    await c.loadClassic(preset);
-                else if(preset)
-                    await c.load(preset);
-                if (resume && next!==6)
-                    await c.start(next);
-            }
-            setEngine(next);
-        }
-        catch (e) {
-            setError(e instanceof Error ? e.message : String(e));
-        }
-        finally {
-            c?.close();
-            setProgress(undefined);
-            setChanging(false);
-        }
+type Engine = 2 | 6 | 7;
+const tabs = [[2, 'strings'], [7, 'wavetable'], [6, 'sampler']] as const;
+const editorEngine = (id:number, sampler:boolean):Engine => id===7||(id===6&&sampler) ? id : 2;
+const draft = (engine:Exclude<Engine,6>) => engine===7 ? wavetableDraft() : editorDraft(engine);
+
+async function rememberPerformance(client:PhysicalSynthClient, engine:Engine) {
+  if(engine===6)return;
+  const state=await client.status(),performance=await client.performance(),ji=await client.dynamicJi();
+  try{localStorage.setItem(`${engineDraftKey(engine)}.performance`,JSON.stringify({
+    config:performance.config,velocityEngine:state.preset.velocityEngine,dynamicJi:storedJi(ji?.sound)
+  }));}catch{/* Browser storage can be disabled. */}
+}
+
+async function playDraft(client:PhysicalSynthClient, engine:Engine) {
+  await client.stopAndWait();
+  if (engine!==6) {
+    const sound=draft(engine);
+    if(isWavetablePreset(sound)) await client.loadWavetableSound(sound);
+    else if(isPhysicalPreset(sound)) await client.load(sound,false);
+    let saved:Pick<SoundPreset,'performance'|'velocityEngine'|'dynamicJi'>|undefined;
+    try{
+      const text=localStorage.getItem(`${engineDraftKey(engine)}.performance`);
+      if(text){const {config,velocityEngine,dynamicJi}=JSON.parse(text);saved={performance:validatePerformance(config),velocityEngine:velocityEngine===undefined?undefined:offeredVelocityEngine(velocityEngine),dynamicJi:storedJi(dynamicJi)};}
+    }catch{/* An old or inaccessible draft falls back to the preset settings. */}
+    await client.recallPerformance({...sound,...saved});
+  }
+  await client.start(engine);
+}
+
+export function AdvancedSynthEditor({transport, engines=false, sampler=false}: {transport?:MidiTransport;engines?:boolean;sampler?:boolean}) {
+  const [engine,setEngine]=useState<Engine>(2),[board,setBoard]=useState<Engine>();
+  const [connection,setConnection]=useState<{transport:MidiTransport;ready:boolean}>();
+  const [changing,setChanging]=useState(false),[error,setError]=useState(''),[progress,setProgress]=useState<Progress>();
+  const [incoming,setIncoming]=useState<{sound:SoundPreset;revision:number}>();
+  const active=useRef(false),selectedTab=useRef<Engine|undefined>(undefined);
+  const checking=!!transport&&engines&&connection?.transport!==transport;
+  const away=transport&&engines&&board!==undefined&&board!==engine?engineNames[board]:undefined;
+  const editorTransport=changing||away||(engines&&!connection?.ready)?undefined:transport;
+  const loaded=(next:2|7)=>{
+    if(next!==2&&next!==7)return;
+    setIncoming(undefined);setEngine(next);setBoard(next);
+  };
+
+  useEffect(()=>{
+    if(!transport||!engines){setConnection(undefined);setBoard(undefined);return;}
+    let disposed=false,polling=false,revision:number|undefined;
+    const client=new PhysicalSynthClient(transport,value=>{if(!disposed)setProgress(value);},true);
+    const keepInSync=async()=>{
+      if(disposed||polling)return;
+      polling=true;
+      try{
+        const load=await client.deviceSoundLoad();
+        if(disposed||active.current)return;
+        if(revision===undefined){revision=load.revision;return;}
+        if(load.revision===revision)return;
+        const next=editorEngine(load.engine,sampler);
+        if(next!==load.engine){revision=load.revision;return;}
+        if(next!==6){
+          const sound=await client.readSound(load.name||'HexBoard sound');
+          if(disposed||active.current)return;
+          setIncoming({sound,revision:load.revision});
+        }else setIncoming(undefined);
+        selectedTab.current=next;setEngine(next);setBoard(next);
+        revision=load.revision;
+        publishPerformanceState(await client.performance());
+        const ji=await client.dynamicJi();if(ji)publishJi(ji);
+      }catch{/* Retry the notification or readback on the next poll. */}
+      finally{polling=false;}
     };
-    return <><nav className="engine-selector" aria-label="Synth engine">{([[2, 'Physical Strings', 'strings'], [7, 'Wavetable', 'wavetable'], [4, 'Juno', 'juno'], [5, 'DX7', 'dx7'], [6, 'Sampler', 'sampler']] as const).map(([id, name, identity]) => <button key={id} data-engine={identity} aria-pressed={engine === id} disabled={changing || (id !== 2 && !engines && !!transport) || (id===6 && !!transport && !sampler)} onClick={() => void choose(id)}>{name}</button>)}</nav>{progress && <SynthProgress progress={progress}/>} {error && <p role="alert">{error}</p>}<Suspense fallback={<p role="status">Opening instrument…</p>}>{engine===7?<WavetableSynthEditor onDeviceEngineLoaded={setEngine} key={`wavetable:${transport?.label}`} transport={changing?undefined:transport}/>:engine===6?<SamplerEditor transport={changing?undefined:transport}/>:engine === 2 ? <PhysicalSynthEditor onDeviceEngineLoaded={setEngine} advanced={engines} key={`physical:${transport?.label}`} transport={changing ? undefined : transport}/> : <ClassicSynthEditor onDeviceEngineLoaded={setEngine} key={`${engine}:${transport?.label}`} engine={engine} transport={changing ? undefined : transport}/>}</Suspense></>;
+    void (async()=>{
+      try{
+        setError('');setIncoming(undefined);
+        const state=await client.status();
+        const current=selectedTab.current!==undefined?editorEngine(selectedTab.current,sampler):editorEngine(state.instrument,sampler);
+        if(current!==state.instrument&&state.instrument!==3)await playDraft(client,current);
+        else if(current!==6&&localStorage.getItem(engineDraftKey(current)))await playDraft(client,current);
+        else if(state.state==='stopped')await client.start(state.instrument);
+        if(disposed)return;
+        setEngine(current);setBoard(current);setConnection({transport,ready:true});
+        await keepInSync();
+      }catch(e){if(!disposed){setError(e instanceof Error?e.message:String(e));setConnection({transport,ready:false});}}
+    })();
+    const poll=setInterval(()=>void keepInSync(),750);
+    return()=>{disposed=true;client.close();clearInterval(poll);};
+  },[transport,engines,sampler]);
+
+  const choose=async(next:Engine)=>{
+    if(changing||(next===engine&&next===board))return;
+    selectedTab.current=next;setError('');setIncoming(undefined);setEngine(next);
+    if(!transport||!engines||!connection?.ready||next===board)return;
+    active.current=true;setChanging(true);
+    const client=new PhysicalSynthClient(transport,setProgress,true);
+    try{
+      setProgress({label:`Loading ${engineNames[next]}…`});
+      if(board!==undefined)await rememberPerformance(client,board);
+      await playDraft(client,next);setBoard(next);
+    }catch(e){
+      setError(e instanceof Error?e.message:String(e));
+      try{setBoard(editorEngine((await client.status()).instrument,sampler));}catch{setBoard(undefined);}
+    }finally{client.close();active.current=false;setChanging(false);setProgress(undefined);}
+  };
+  const retry=()=>{if(board!==undefined&&board!==engine)void choose(engine);};
+  return <><nav className="engine-selector" aria-label="Synth engine">{tabs.map(([id,identity])=><button key={id} data-engine={identity} data-board={(!!transport&&board===id)||undefined}
+    aria-pressed={engine===id} disabled={checking||changing||(id!==2&&!engines&&!!transport)||(id===6&&!!transport&&!sampler)} onClick={()=>void choose(id)}><span>{engineNames[id]}</span><EngineMark engine={identity}/></button>)}</nav>
+    {progress&&<SynthProgress progress={progress}/>}
+    {error&&<p role="alert">{error}{away&&<button type="button" onClick={retry}>Retry loading {engineNames[engine]}</button>}</p>}
+    <Suspense fallback={<p role="status">Opening instrument…</p>}>{checking||changing?<p role="status">Connecting instrument…</p>
+      : engine===7?<WavetableSynthEditor onDeviceEngineLoaded={loaded} key={`wavetable:${transport?.label}:${incoming?.revision??0}`} incoming={incoming?.sound} transport={editorTransport} away={away}/>
+      : engine===6?<SamplerEditor transport={editorTransport}/>
+      : <PhysicalSynthEditor onDeviceEngineLoaded={loaded} advanced={engines} key={`physical:${transport?.label}:${incoming?.revision??0}`} incoming={incoming?.sound} transport={editorTransport} away={away}/>}</Suspense></>;
 }

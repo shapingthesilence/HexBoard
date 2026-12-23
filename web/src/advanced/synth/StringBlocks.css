@@ -1,0 +1,120 @@
+/* SkyBow: one large string, then a box for each part that acts on it. */
+.sky-layout {container-type:inline-size;display:grid;grid-template-columns:minmax(0,1fr);gap:8px}
+.sky-layout p {margin:0}
+
+/* The string: the largest and brightest thing in the editor. */
+.sky-stage {position:relative;border:1px solid var(--border);border-radius:3px;overflow:hidden;
+  /* Open sky with a trace of horizon; the full sunset belongs to the pads. */
+  background:linear-gradient(180deg,color-mix(in srgb,var(--sky) 62%,var(--synth-scope)),color-mix(in srgb,var(--sky) 34%,var(--synth-scope)) 72%,color-mix(in srgb,var(--horizon) 38%,var(--synth-scope)))}
+.sky-string {display:block;width:100%;height:auto;color:var(--synth-1);touch-action:pan-y}
+.sky-string [data-part] {transition:opacity 140ms}
+.sky-stage .string-glow {stroke-width:9;opacity:.2;filter:none}
+.sky-hit {stroke:transparent;stroke-width:16;fill:none;cursor:pointer}
+.sky-frame path {fill:var(--text-soft);stroke:var(--text-soft);stroke-width:1.6;stroke-linecap:round}
+.sky-frame path[data-drive] {fill:#efb86b;stroke:#efb86b}
+.sky-body {cursor:pointer}
+.sky-body-shell {fill:var(--synth-scope);stroke:color-mix(in srgb,var(--dusk) 45%,var(--text));stroke-width:1}
+.sky-body[data-off] {opacity:.4}
+.sky-body[data-off] .sky-body-shell {stroke-dasharray:3 4}
+.sky-body-mode {fill:none;stroke:var(--dial-accent);stroke-width:1.2}
+.sky-node {fill:#efb86b;stroke:#efb86b;stroke-width:1.2;cursor:pointer}
+.sky-surface {fill:none;stroke:#efb86b;stroke-linecap:round}
+.sky-surface[data-felt] {stroke:#b29aff}
+.sky-drop {stroke:#b9d6f0;stroke-width:5;opacity:.35;stroke-linecap:round}
+.sky-grab:hover {fill:color-mix(in srgb,var(--text) 9%,transparent)}
+/* Pointing at a part, here or in its block, leaves only that part lit. */
+.sky-stage[data-hovering] .sky-string [data-part] {opacity:.22}
+.sky-stage[data-hovering] .sky-string [data-part=string] {opacity:.45}
+.sky-stage[data-lit=exciter] .sky-string [data-part=exciter],.sky-stage[data-lit=string] .sky-string [data-part=string],
+.sky-stage[data-lit=partner] .sky-string [data-part=partner],.sky-stage[data-lit=touch] .sky-string [data-part=touch],
+.sky-stage[data-lit=contact] .sky-string [data-part=contact],.sky-stage[data-lit=pickups] .sky-string [data-part=pickups],
+.sky-stage[data-lit=body] .sky-string [data-part=body],.sky-stage[data-lit=drive] .sky-string [data-part=drive] {opacity:1}
+.sky-tags {position:absolute;inset:0;pointer-events:none}
+.strings-editor .sky-tag {position:absolute;transform:translate(-50%,-50%);pointer-events:auto;min-height:22px;padding:2px 7px;border-color:transparent;background:color-mix(in srgb,var(--synth-scope) 72%,transparent);font-size:12px;white-space:nowrap}
+.strings-editor .sky-tag[data-off] {border:1px dashed color-mix(in srgb,var(--text) 60%,transparent);background:color-mix(in srgb,var(--synth-scope) 30%,transparent)}
+.sky-stage[data-lit=exciter] .sky-tag[data-part=exciter],.sky-stage[data-lit=string] .sky-tag[data-part=string],.sky-stage[data-lit=partner] .sky-tag[data-part=partner],
+.sky-stage[data-lit=touch] .sky-tag[data-part=touch],.sky-stage[data-lit=contact] .sky-tag[data-part=contact],.sky-stage[data-lit=pickups] .sky-tag[data-part=pickups],
+.sky-stage[data-lit=drive] .sky-tag[data-part=drive],.sky-stage[data-lit=body] .sky-tag[data-part=body] {border:1px solid var(--brand);color:var(--brand-strong)}
+.sky-stage-tools {position:absolute;top:8px;right:8px;display:flex;gap:4px}
+
+/* The boxes are LunaWave's: a plain fieldset with its title on the edge. */
+.strings-editor .sky-block {display:flex;flex-direction:column;gap:7px;transition:border-color 200ms ease,box-shadow 200ms ease}
+.strings-editor .sky-block > legend {display:flex;align-items:center;gap:6px}
+.strings-editor .sky-block[data-hot] {border-color:var(--brand)}
+.strings-editor .sky-block[data-focused] {border-color:var(--brand);box-shadow:0 0 0 3px var(--brand-soft)}
+.sky-block[data-off] > :is(.sky-picture,.sky-offer) {opacity:.62}
+.sky-block[data-off] > .sky-picture path {opacity:.6}
+.sky-offer {font-size:12px;line-height:1.45;color:var(--text);max-width:44ch}
+.sky-picture {display:block;width:100%;border-radius:3px;background:var(--synth-scope)}
+svg.sky-picture {height:auto;max-height:96px}
+svg.sky-picture path {fill:none;stroke:var(--synth-1);stroke-width:1.6;stroke-linejoin:round}
+svg.sky-picture path.second {stroke:var(--synth-2)}
+svg.sky-picture path.fill {fill:var(--synth-1);fill-opacity:.12;stroke:none}
+svg.sky-picture path.ghost {stroke:var(--text-soft);opacity:.35;stroke-width:1}
+svg.sky-picture path.guide {stroke:var(--text-soft);stroke-width:1;stroke-dasharray:3 3}
+svg.sky-picture circle {fill:#efb86b}
+svg.sky-picture .object {fill:#b9d6f0}
+:root:not([data-theme=dark]) svg.sky-picture .object {fill:#5b87ab}
+svg.sky-picture .bar {fill:var(--synth-1)} svg.sky-picture .bar.second {fill:var(--synth-2)}
+svg.sky-picture text {fill:var(--text-soft);font-size:9px}
+.sky-chips {display:flex;flex-wrap:wrap;align-items:center;gap:3px}
+.strings-editor .sky-chips button {flex:1 1 auto;padding:3px 6px;min-height:25px;font-size:11px}
+.sky-starts span {font-size:11px;color:var(--text-soft);margin-right:3px}
+.sky-knobs {display:grid;grid-template-columns:repeat(auto-fit,minmax(50px,1fr));gap:4px 0;justify-items:center}
+.strings-editor .sky-layout .physical-control {width:100%;min-width:0}
+.strings-editor .sky-layout .physical-control > strong {height:26px;white-space:normal;padding:0 4px;box-sizing:border-box}
+.strings-editor .sky-layout .physical-knob {width:52px;height:52px}
+.strings-editor .sky-layout .knob-face {inset:10px}
+.strings-editor .sky-layout .knob-routes {min-height:0;max-width:100%}
+.sky-halves {display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:14px}
+.sky-halves > div:last-child .sky-knobs {grid-template-columns:repeat(auto-fit,minmax(46px,1fr))}
+.sky-halves > div {display:flex;flex-direction:column;gap:7px;min-width:0}
+/* The two pads carry the sunset; every other picture stays dark. */
+.strings-editor .sky-layout .material-body {display:block;min-height:0}
+.strings-editor .sky-layout .character-pad {width:calc(100% - 20px);max-width:none;height:134px;aspect-ratio:auto;margin:0 0 18px 20px;border-color:var(--border);
+  background:radial-gradient(circle,color-mix(in srgb,var(--text) 27%,transparent) .7px,transparent 1px) center/22px 22px,linear-gradient(174deg,var(--sky) 10%,var(--horizon) 58%,var(--dusk))}
+.strings-editor .sky-layout .character-pad .pad-corner {font-size:11px}
+.strings-editor .sky-layout .exciter-mode {width:100%;max-width:none;margin:0;height:28px}
+.strings-editor .sky-layout .string-modes {margin:0}
+.strings-editor .sky-layout .drive-controls {display:grid;grid-template-columns:minmax(0,1fr);gap:4px;margin:0}
+.strings-editor .sky-layout .drive-controls .drive-characters {flex-direction:row}
+.strings-editor .sky-layout .drive-shapes {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px}
+.strings-editor .sky-layout .drive-shapes button {flex-direction:row;justify-content:center;gap:4px;padding:3px}
+.strings-editor .sky-layout .drive-shapes svg {width:24px;height:14px}
+.strings-editor .sky-layout .body-panel {display:flex;flex-direction:column;gap:7px}
+.strings-editor .sky-layout .body-panel .mini-controls {display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0}
+.strings-editor .sky-layout .material-choice {margin:0}
+
+/* Choices, pad, knobs: Exciter and String share a top, a height and a knob line. */
+.strings-editor :is([data-block=exciter] > .exciter-mode,[data-block=string] > .sky-chips button) {height:28px}
+.strings-editor [data-block=string] svg.sky-picture {height:134px;max-height:none;margin-bottom:18px}
+.sky-block[data-block=contact] .sky-knobs {grid-template-columns:repeat(3,minmax(0,1fr))}
+
+.sky-grid {display:grid;grid-template-columns:repeat(20,minmax(0,1fr));gap:8px}
+.sky-block {grid-column:span 4}
+.sky-grid > [data-block=exciter],.sky-grid > [data-block=partner] {grid-column:span 5}
+.sky-grid > [data-block=string] {grid-column:span 10}
+@container (max-width:980px) {
+  .sky-grid {grid-template-columns:repeat(6,minmax(0,1fr))}
+  .sky-grid .sky-block {grid-column:span 2}
+  .sky-grid [data-block=string] {grid-column:1/-1;order:-1}
+}
+@container (max-width:620px) {
+  .sky-grid {grid-template-columns:repeat(2,minmax(0,1fr))}
+  .sky-grid .sky-block {grid-column:span 1}
+  .sky-halves {grid-template-columns:minmax(0,1fr)}
+}
+@container (max-width:430px) {.sky-grid .sky-block {grid-column:1/-1}}
+
+@media (prefers-reduced-motion:reduce) {.sky-string [data-part],.strings-editor .sky-block {transition:none}}
+
+.sky-layout .partner-tuning,.sky-layout .partner-tuning > * {display:flex;align-items:center;gap:4px;min-width:0;font-size:11px}
+.sky-layout .partner-tuning {flex-wrap:wrap;justify-content:space-between;gap:5px}
+.sky-layout .partner-tuning input {box-sizing:border-box;width:38px;height:25px;padding:2px 3px;font-size:12px;font-variant-numeric:tabular-nums}
+.strings-editor .sky-layout .partner-tuning button {padding:3px 6px;min-height:25px;font-size:11px}
+.sky-layout [data-block=partner] .sky-knobs {grid-template-columns:repeat(4,minmax(0,1fr))}
+.sky-layout [data-block=partner] .sky-knobs[data-pair-pitch] {grid-template-columns:repeat(20,minmax(0,1fr))}
+.sky-knobs[data-pair-pitch] > * {grid-column:span 5}
+.sky-knobs[data-pair-pitch] > :nth-child(n+5) {grid-column:span 4}
+.strings-editor .sky-knobs[data-pair-pitch] > :nth-child(n+5) .physical-knob {width:44px;height:44px;max-width:100%}
+.sky-layout [data-block=partner] .sky-picture {height:56px}

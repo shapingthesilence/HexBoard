@@ -7,10 +7,14 @@ protocol behavior during extraction; any semantic change needs separate review.
 
 ## 1. Give Settings Application Its Own Owner
 
-**Evidence:** [menu/MenuAndDisplay.cpp](../src/firmware/menu/MenuAndDisplay.cpp) owns `syncSettingsToRuntime()`, setting
+**Evidence:** [menu/MenuAndDisplay.cpp](../src/firmware/menu/MenuAndDisplay.cpp) owns setting
 callbacks, geometry refresh hooks, menu construction, and display behavior.
 `storage/SettingKeys.inc.h` already owns ordered keys/defaults, and
 `synth/SynthSettingsRuntime.cpp` already separates some synth synchronization.
+`syncSettingsToRuntime()` now lives in
+[app/SettingsApply.cpp](../src/firmware/app/SettingsApply.cpp) with its call
+order unchanged; it still decodes every setting in one function and calls six
+menu refresh steps directly.
 
 **Proposal:** Move settings decoding and application to an app-level settings
 service. Menu callbacks, profile loading, and preset sync should call that
@@ -28,8 +32,8 @@ non-menu callers. Grouped edits can avoid redundant pitch and LED work.
 **Cost:** An incorrect effect dependency can leave stale pitches or colors.
 Avoid an unrestricted event bus or heap-allocated callback graph.
 
-**First slice:** Extract `syncSettingsToRuntime()` while preserving call order,
-then route one setting family through a typed API and remove its old callbacks'
+**First slice:** `syncSettingsToRuntime()` is extracted (implemented). Next,
+route one setting family through a typed API and remove its old callbacks'
 duplicated effects. Compare resulting settings, pitches, routing, and LED caches
 for menu changes and profile loads. Count refresh calls and measure worst-case
 Core 0 loop time before claiming a speedup.
@@ -163,4 +167,14 @@ For firmware slices, run `make` and affected hardware checks, including the
 sequencer build when shared behavior changes. Compare worst-case Core 0 service
 latency, audio underruns, peak RAM, and input latency under dense MIDI, large
 catalogs, display activity, and transfers. Report both benefits and regressions;
-file size and reduced line count are not performance measurements.
+file size and reduced line count are not performance measurements. The
+`HBSYS?` report gives per-group Core 0 loop timing and each core's stack
+headroom for these comparisons; see the developer guide's
+[faults, stacks and loop timing](developer-guide.md#faults-stacks-and-loop-timing).
+
+Baseline for those comparisons, from a V1.2 board on the default build with the
+factory sound, nothing held (December 2026): a loop pass averages about 0.5 ms,
+of which the key scan takes 0.23 ms and LED rendering 0.06 to 0.07 ms, with
+passes up to 10 ms when the menu redraws. Core 0 keeps about 1.9 KB of its
+4 KB stack unused and core 1 about 0.85 KB of its 2 KB, at idle and through the
+automated synth workload, which ran without underruns.

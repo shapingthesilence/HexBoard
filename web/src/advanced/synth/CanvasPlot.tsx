@@ -67,6 +67,12 @@ export function CanvasPlot({width, height, paint, style, ...props}: Props) {
   return <canvas {...props} ref={root} width={width} height={height} style={{...style, aspectRatio: `${width} / ${height}`}}/>;
 }
 
+/** A pointer's place in a plot's own units, through the same centred fit the plot is drawn with. */
+export function plotPoint(e: {clientX: number; clientY: number; currentTarget: Element}, width: number, height: number) {
+  const r = e.currentTarget.getBoundingClientRect(), scale = Math.min(r.width / width, r.height / height) || 1;
+  return {x: (e.clientX - r.left - (r.width - width * scale) / 2) / scale, y: (e.clientY - r.top - (r.height - height * scale) / 2) / scale};
+}
+
 function traceWave(context: Pick<CanvasRenderingContext2D, 'moveTo' | 'lineTo'>, wave: readonly number[], x: number, y: number, width: number, height: number, scale: number) {
   for (let i = 0; i < wave.length; ++i) {
     const px = Math.round((x + i * width / (wave.length - 1)) * 10) / 10, py = Math.round((y - wave[i] / scale * height) * 10) / 10;

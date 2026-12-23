@@ -8,6 +8,9 @@ export function decodePerformance(bytes: Uint8Array): {
   velocityEngine: number;
   performance: Performance;
 };
+export const jiRecordBytes: number;
+export function jiRecord(value: import("../jiSettings.mjs").JiSettings): Uint8Array;
+export function decodeJiRecord(bytes: Uint8Array): import("../jiSettings.mjs").JiSettings;
 export const defaults: Required<import("./prepare.mjs").Settings>;
 export function trimRecording(
   src: Recording,

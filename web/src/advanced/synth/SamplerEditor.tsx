@@ -1,3 +1,6 @@
+import {PolyGlideOptions} from './MonoControls.tsx';
+import {glideFromWord,glideToWord} from './sampler/glide.mjs';
+import {SoundHistory} from "./SynthShell.tsx";
 import {AssetStorageSelector} from "./AssetStorageSelector.tsx";
 import {MotionEditor} from "./sampler/MotionEditor.tsx";
 import {useAutosave} from '../../editor/useAutosave.ts';
@@ -28,7 +31,8 @@ import {
   PhysicalSynthClient,
   type SamplerInstrument,
 } from "./client.ts";
-import {SamplerLoadingStatus} from "./sampler/SamplerLoadingStatus.tsx";
+import {LiveSamplerPanel} from "./sampler/LiveSamplerPanel.tsx";
+import {PianoMixPanel} from "./sampler/PianoMixPanel.tsx";
 import { samplerDrafts, draftWorthSaving } from "./sampler/draftStorage.ts";
 import type {
   Patch,
@@ -37,7 +41,6 @@ import type {
   Settings,
   Zone,
 } from "./sampler/prepare.mjs";
-import { crc32 } from "./sampler/prepare.mjs";
 import { defaults, defaultPerformance } from "./sampler/encode.mjs";
 import {
   openSoundFont,
@@ -52,8 +55,13 @@ import { readBank } from "./sampler/bank.mjs";
 import { PatchPreview } from "./sampler/preview.ts";
 import { RegionEnvelope, changeRegionEnvelope } from "./sampler/RegionEnvelope.tsx";
 import { SourceAudition } from "./sampler/sourceAudition.ts";
-import { ArpeggiatorEditor } from "./ArpeggiatorEditor.tsx";
-import { Knob } from "./SynthControls.tsx";
+import { PerformanceRow } from "./PerformanceRow.tsx";
+import { usePerformance, usePerformanceVelocity } from "./performanceSchema.ts";
+import { recallPlaying, samePlaying, useJi, type PlayingSettings } from "./dynamicJi.ts";
+import { defaultJi, storedJi } from "./jiSettings.mjs";
+import type { PhysicalVelocityEngine } from "./schema.ts";
+import { Knob, KnobValue } from "./SynthControls.tsx";
+import { centsText, quantityParser } from "./valueEntry.ts";
 import { SamplerKeyPreview } from "./SamplerKeyPreview.tsx";
 import { SliceStrip } from "./sampler/SliceStrip.tsx";
 import {
@@ -73,6 +81,11 @@ function LoopReviewDialog({children, onClose}: {children: ReactNode; onClose: ()
   useEffect(() => { ref.current?.showModal(); }, []);
   return <dialog ref={ref} className="sampler-review-dialog" aria-labelledby="samplerLoopReviewTitle" onCancel={event => { event.preventDefault(); onClose(); }}>{children}</dialog>;
 }
+/** The Performance row's settings as a sampler sound keeps them. */
+const playingOf = (p: Patch): PlayingSettings => ({ performance: p.performance ?? defaultPerformance(), velocityEngine: (p.velocityEngine ?? 0) as PhysicalVelocityEngine, dynamicJi: p.dynamicJi ?? defaultJi() });
+export const withPlaying = (p: Patch, playing: PlayingSettings): Patch => ({ ...p, performance: playing.performance, velocityEngine: playing.velocityEngine, dynamicJi: storedJi(playing.dynamicJi), preparedSource: undefined });
+/** Edits of one sound share recordings; another sound has its own. */
+const sameSound = (a: Patch, b: Patch) => a.assets.length === 0 ? b.assets.length === 0 : a.assets.some(x => b.assets.some(y => x.channels === y.channels));
 const empty = (): Patch => ({
   name: "New sound",
   assets: [],
@@ -152,7 +165,6 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
     [pressure, setPressure] = useState(1),
     [bend, setBend] = useState(0),
     [octave, setOctave] = useState(4),
-    [arpOpen, setArpOpen] = useState(false),
     [library, setLibrary] = useState<ImportedPatch[]>([]),
     [search, setSearch] = useState("");
   const [workspaceView,setWorkspaceView]=useState("sample");
@@ -167,7 +179,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
   const draftId=classic?"classic":"advanced";
   const [sustainDesign,setSustainDesign]=useState<SustainDesign>("natural");
   const [loopCycles,setLoopCycles]=useState(4);
-  const [exportOpen,setExportOpen]=useState(false);
+  const [exportOpen,setExportOpen]=useState<"export" | "library">();
   const [loopAuditionError, setLoopAuditionError] = useState("");
   const [loopSelection, setLoopSelection] = useState<boolean[]>([]);
   const loopAudition = useRef<TuningAudition | undefined>(undefined);
@@ -183,23 +195,16 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
     [auditionChoice, setAuditionChoice] = useState(0),
     [adaptation, setAdaptation] = useState<"faithful" | "compact">(classic ? "compact" : "faithful"),
     [sourceNote, setSourceNote] = useState(60),
-    [exportFolder, setExportFolder] = useState("My sounds"),
-    [deviceSpace, setDeviceSpace] = useState(0),
-    [deviceSettings, setDeviceSettings] = useState(false),
-    [loadedSource, setLoadedSource] = useState(-1);
+    [exportFolder, setExportFolder] = useState("My sounds");
   const [folders, setFolders] = useState<SamplerInstrument[]>([]),
     [instruments, setInstruments] = useState<SamplerInstrument[]>([]),
     [folder, setFolder] = useState(0),
     [sdSource, setSdSource] = useState(0),
-    [playing, setPlaying] = useState(false);
+    [activeSource, setActiveSource] = useState<number>();
   const tuningTargets = useTuningTargets();
   const [tuningStop, setTuningStop] = useState(0);
   const gesture = useRef(false);
-  const effectTimer = useRef<ReturnType<typeof setTimeout> | undefined>(
-      undefined,
-    ),
-    lastSpace = useRef(0.18),
-    lastDeviceSpace = useRef(0.18);
+  const lastSpace = useRef(0.18);
   const patchRef = useRef(patch);
   patchRef.current = patch;
   const client = useRef<PhysicalSynthClient | undefined>(undefined),
@@ -244,6 +249,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
       if (!alive || !draft || !draftWorthSaving(draft.patch) || patchRef.current.assets.length) return;
       savedDraft.current={patch:draft.patch,template:draft.template,id:draftId};
       setPatch(draft.patch); setTemplate(draft.template); setSelected(0); setZoneIndex(0);
+      if (!classic && !transport) recallPlaying(playingOf(draft.patch));
       setDraftNotice(`Restored your unsaved sound from ${new Date(draft.savedAt).toLocaleString(undefined,{dateStyle:"medium",timeStyle:"short"})}.`);
     }).catch(e => { if (alive) setDraftError(`Couldn’t restore the autosaved sound: ${e instanceof Error ? e.message : e}`); })
       .finally(() => { if(alive)setDraftReady(true); });
@@ -266,10 +272,19 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
       preview.current?.close();
       source.current?.close();
       worker.current?.terminate();
-      if (effectTimer.current) clearTimeout(effectTimer.current);
     },
     [],
   );
+
+  // The row plays the board, as in the synth editors. What the player changes
+  // there is kept with this sound too; what the board changes by itself (another
+  // instrument, a flick on the stick) is not, so the two can differ.
+  const performance = usePerformance(), velocityEngine = usePerformanceVelocity(), dynamicJi = useJi().sound;
+  const row = useMemo<PlayingSettings>(() => ({ performance, velocityEngine, dynamicJi }), [performance, velocityEngine, dynamicJi]);
+  const differs = useMemo(() => !classic && !samePlaying(playingOf(patch), row), [classic, patch.performance, patch.velocityEngine, patch.dynamicJi, row]);
+  const keepPlaying = (playing: PlayingSettings) => { setPatch(p => withPlaying(p, playing)); setPrepared(undefined); };
+  // A sound without recordings yet has nothing of its own to lose.
+  useEffect(() => { if (differs && !patch.assets.length) keepPlaying(row); }, [differs, patch.assets.length, row]);
 
   const edit = (next: Patch, remember = true) => {
     if (remember) {
@@ -282,12 +297,26 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
     setPatch({ ...next, preparedSource: undefined });
     setPrepared(undefined);
   };
+  // The row is not part of the sound's history, but another sound brings its own settings back.
+  const broughtBack = (p: Patch) => {
+    if (classic) return p;
+    if (sameSound(p, patch)) return { ...p, performance: patch.performance, velocityEngine: patch.velocityEngine, dynamicJi: patch.dynamicJi };
+    recallPlaying(playingOf(p)); return p;
+  };
   const undo = () => {
     if (!history.length) return;
     preview.current!.clear();
     setRedo((r) => [...r, patch]);
-    const restored=history.at(-1)!;setPatch(restored);setTemplate(restored.zones?.some(z=>z.key!==undefined&&z.key!==65535)?(template==="slices"?"slices":"kit"):"instrument");
+    const restored=broughtBack(history.at(-1)!);setPatch(restored);setTemplate(restored.zones?.some(z=>z.key!==undefined&&z.key!==65535)?(template==="slices"?"slices":"kit"):"instrument");
     setHistory((h) => h.slice(0, -1));
+    setPrepared(undefined);
+  };
+  const redoEdit = () => {
+    if (!redo.length) return;
+    preview.current!.clear();
+    setHistory((h) => [...h, patch]);
+    const restored=broughtBack(redo.at(-1)!);setPatch(restored);setTemplate(restored.zones?.some(z=>z.key!==undefined&&z.key!==65535)?(template==="slices"?"slices":"kit"):"instrument");
+    setRedo((r) => r.slice(0, -1));
     setPrepared(undefined);
   };
   // Opening a sound's instrument from Sounds.
@@ -299,6 +328,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
   const restore = (p: ImportedPatch) => {
     preview.current!.clear();
     edit(p);
+    if (!classic) recallPlaying(playingOf(p));
     setReport(p.report ?? []);
     setSelected(0);
     setZoneIndex(0);
@@ -310,7 +340,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
   };
   const newInstrument = () => {
     preview.current!.clear();
-    edit(empty());
+    edit(classic ? empty() : withPlaying(empty(), row));
     setTemplate("instrument"); setSelected(0); setZoneIndex(0); setSelectedKey(0);
     setReport([]); setWorkspaceView("sample"); setError("");
   };
@@ -357,6 +387,8 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
   };
   const editMap = (next: KeyMap) =>
     edit({ ...patch, zones: mappedZones(next, patch.assets.length, zones) });
+  /** A typed value is its own undo step. */
+  const typedGlobal = (key: keyof Settings, value: number) => { gesture.current = false; global(key, value); gesture.current = false; };
   const global = (key: keyof Settings, value: number) => {
     if (!gesture.current) {
       setHistory((h) => [...h.slice(-39), patchRef.current]);
@@ -601,7 +633,6 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
           (n, total) =>
             setBusy(`Copying audio · ${Math.round((n / total) * 100)}%`),
         );
-        setPlaying(false);
         const refreshed = await client.current.samplerLibrary(true, 32);
         setFolders(refreshed);
         const target = refreshed.find((f) => f.name === exportFolder);
@@ -636,80 +667,36 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
       const id = f.some((x) => x.id === folder) ? folder : (f[0]?.id ?? 0);
       setFolder(id);
       setInstruments(await client.current!.samplerLibrary(true, id));
-      setPlaying(false);
     } catch (e) {
       setError(String(e));
     } finally {
       setBusy("");
     }
   }
-  async function devicePlay(value = sdSource) {
-    if (effectTimer.current) clearTimeout(effectTimer.current);
-    setPlaying(false);
+  async function devicePlay(source = sdSource) {
     setBusy("Loading sound…");
     setError("");
     try {
-      await client.current!.start(6, value);
-      if (value !== 1) {
-        const header = await client.current!.playingSamplerSettings();
-        const savedSpace =
-          new DataView(header.buffer, header.byteOffset).getUint16(62, true) /
-          65535;
-        setDeviceSpace(savedSpace);
-        lastDeviceSpace.current = savedSpace > 0 ? savedSpace : 0.18;
-        setDeviceSettings(true);
-      } else {
-        setDeviceSpace(0);
-        setDeviceSettings(false);
-      }
-      setLoadedSource(value);
-      setPlaying(true);
-    } catch (e) {
-      setError(String(e));
-      setPlaying(false);
+      await client.current!.start(6, source);
+    } catch (error) {
+      setError(String(error));
     } finally {
       setBusy("");
     }
   }
-  const changeDeviceSpace = (amount: number) => {
-    setDeviceSpace(amount);
-    if (amount > 0) lastDeviceSpace.current = amount;
-    if (effectTimer.current) clearTimeout(effectTimer.current);
-    if (playing && client.current)
-      effectTimer.current = setTimeout(() => {
-        void client.current
-          ?.samplerParameter(12, Math.round(amount * 65535))
-          .catch((e) => setError(String(e)));
-      }, 30);
-  };
-  async function saveDeviceSpace() {
-    if (!client.current || !deviceSettings || loadedSource !== sdSource) return;
-    setBusy("Saving sound reverb…");
+
+  async function stopDevice() {
+    setBusy("Stopping sampler…");
     setError("");
-    const resume = playing;
     try {
-      if (effectTimer.current) clearTimeout(effectTimer.current);
-      const header = await client.current.samplerSettings();
-      setPlaying(false);
-      const v = new DataView(
-        header.buffer,
-        header.byteOffset,
-        header.byteLength,
-      );
-      v.setUint16(62, Math.round(deviceSpace * 65535), true);
-      v.setUint32(36, 0, true);
-      v.setUint32(36, crc32(header), true);
-      await client.current.samplerSettings(header);
-      if (resume) {
-        await client.current.start(6);
-        setPlaying(true);
-      }
-    } catch (e) {
-      setError(String(e));
+      await client.current!.stopAndWait();
+    } catch (error) {
+      setError(String(error));
     } finally {
       setBusy("");
     }
   }
+
   const on = (key: string, note: number, physical?: number) => {
       void preview
         .current!.on(key, note, velocity, physical)
@@ -1086,7 +1073,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
             </fieldset>
           )}
 </>} sound={<>
-          <nav className="sampler-tabs sampler-sound-pages" aria-label="Sound sections">{([['voice','Envelope'],...(!classic?[['response','Touch & release']]:[]),['motion','Motion'],['room','Room']] as [string,string][]).map(([id,label])=><button key={id} aria-pressed={soundPage===id} onClick={()=>setSoundPage(id)}>{label}</button>)}</nav>
+          <nav className="sampler-tabs sampler-sound-pages" aria-label="Sound sections">{([['voice','Envelope'],...(!classic?[['response','Touch & release'], ...(settings.pianoDamper ? [['piano','Piano']] : [])]:[]),['motion','Motion'],['room',classic?'Room':'Effects']] as [string,string][]).map(([id,label])=><button key={id} aria-pressed={(soundPage==='piano'&&!settings.pianoDamper?'response':soundPage)===id} onClick={()=>setSoundPage(id)}>{label}</button>)}</nav>
           <div className="sampler-sound-page" hidden={soundPage!=='voice'}>
             <RegionEnvelope zones={zones} index={zone ? zones.indexOf(zone) : -1} names={patch.assets.map(a => a.name ?? "Recording")} settings={settings}
             onSelect={index => { setZoneIndex(index); setSelected(zones[index].asset);if(zones[index].key!==undefined&&zones[index].key!==65535)setSelectedKey(zones[index].key!); }}
@@ -1135,13 +1122,14 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
               )}
             </fieldset>
           </div>
-          {!classic && <div className="sampler-sound-page" hidden={soundPage!=='response'}>
+          {!classic && <div className="sampler-sound-page" hidden={soundPage!=='response'&&(soundPage!=='piano'||!!settings.pianoDamper)}>
             <div className="sampler-shaping">
               {[
                 {
                   title: "Touch & tone",
                   controls: [
                     ["cutoff", "Tone", 40, 20000, "Hz"],
+                    ["velocityCutoff", "Velocity to cutoff", -4800, 4800, "cents"],
                     ["pressure", "Pressure → tone", 0, 1, ""],
                     ["pressureGain", "Pressure → level", 0, 1, ""],
                   ],
@@ -1158,9 +1146,13 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
               ].map((group) => (
                 <fieldset key={group.title}>
                   <legend>{group.title}</legend>
+                  {group.title==="Key release"&&<label>
+                    <input type="checkbox" checked={!!settings.pianoDamper} onChange={e=>edit({...patch,settings:{...patch.settings,pianoDamper:Number(e.target.checked)}})}/>
+                    Piano damping <small>Works with switch and continuous sustain pedals.</small>
+                  </label>}
                   <div className="knob-bank">
                     {group.controls.map(([k, label, min, max, unit]) => (
-                      <label className="sampler-knob" key={k}>
+                      <div className="sampler-knob" key={k}>
                         <span>{label}</span>
                         <Knob
                           label={String(label)}
@@ -1172,37 +1164,46 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
                             gesture.current = false;
                           }}
                         />
-                        <output>
-                          {settings[k as keyof Settings].toFixed(Number(max) <= 4 ? 2 : 0)} {unit}
-                        </output>
-                      </label>
+                        <KnobValue label={String(label)} parse={quantityParser(String(unit), Number(min), Number(max))} onCommit={v => typedGlobal(k as keyof Settings, v)}
+                          text={`${unit === "cents" ? centsText(settings[k as keyof Settings]) : settings[k as keyof Settings].toFixed(Number(max) <= 4 ? 2 : 0)}${unit ? ` ${unit}` : ""}`}/>
+                      </div>
                     ))}
                   </div>
                 </fieldset>
               ))}
-              <fieldset>
-                <legend>Patch response</legend>
-                <div className="sampler-fields">
-                  <label>
-                    Velocity engine
-                    <select value={patch.velocityEngine ?? 0} onChange={(e) => edit({ ...patch, velocityEngine: +e.target.value })}>
-                      {["Threshold Strike", "Expressive", "Distance", "Gesture", "Fixed"].map((label, i) => (
-                        <option value={i} key={label}>{label}</option>
-                      ))}
-                    </select>
-                  </label>
-                  <button aria-pressed={!!patch.performance?.values[0]} onClick={() => setArpOpen(true)}>
-                    Arpeggiator · {patch.performance?.values[0] ? "On" : "Off"}
-                  </button>
-                </div>
-                <p className="panel-note">Saved with the sound. Recalled when HexBoard’s Follow preset setting is on.</p>
+              <fieldset className="glide-panel"><legend>Glide</legend>
+                <PolyGlideOptions value={glideFromWord(settings.glide,settings.glideOff)} disabled={false} onRelease={()=>{gesture.current=false;}}
+                  onChange={next=>{const word=glideToWord(next),off=Number(!next.on),sliding=next.ms!==glideFromWord(settings.glide).ms;if(!gesture.current||!sliding){setHistory(h=>[...h.slice(-39),patchRef.current]);setRedo([]);}gesture.current=sliding;edit({...patchRef.current,settings:{...patchRef.current.settings,glide:word,glideOff:off}},false);}}/>
+                <small>Heard on HexBoard, not in the browser.</small>
               </fieldset>
             </div>
+          </div>}
+          {!classic && !!settings.pianoDamper && <div className="sampler-sound-focus" hidden={soundPage !== 'piano'}>
+            <PianoMixPanel
+              mix={settings}
+              onChange={global}
+              onRelease={() => { gesture.current = false; }}
+              room={{
+                amount: settings.space,
+                onChange: amount => global("space", amount),
+                onToggle: () => {
+                  if (settings.space > 0) lastSpace.current = settings.space;
+                  global("space", settings.space > 0 ? 0 : lastSpace.current);
+                  gesture.current = false;
+                },
+              }}
+            />
           </div>}
           <div className="sampler-sound-focus" hidden={soundPage!=='motion'}>{zone?<MotionEditor classic={classic} value={{...patch.motion,...zone?.motion}} onEnd={()=>{gesture.current=false;}} onChange={change=>{if(!zone)return;const m=motionSettings({...patch.motion,...zone.motion,...change});edit({...patch,zones:zones.map(z=>z===zone?{...z,motion:m}:z)},!gesture.current);gesture.current=true;}} onApplyAll={()=>{const m=motionSettings({...patch.motion,...zone?.motion});edit({...patch,motion:m,zones:zones.map(z=>({...z,motion:m}))});}}/>:<p className="panel-note">Select a recording with a mapped region to edit its motion.</p>}</div>
           <div className="sampler-sound-focus" hidden={soundPage!=='room'}><fieldset><legend>Room</legend><button aria-pressed={settings.space>0} onClick={()=>{if(settings.space>0)lastSpace.current=settings.space;global('space',settings.space>0?0:lastSpace.current);gesture.current=false;}}>Room · {settings.space>0?'On':'Off'}</button>
             <p className="panel-note">{classic?'Heard in the browser only; Classic export omits reverb.':'One shared reverb for the whole sound.'}</p>
-            <div className="knob-bank">{([['space','Amount',0,1,''],['roomDecay','Decay',200,8000,'ms'],['roomTone','Tone',0,1,''],['roomWidth','Width',0,1,'']] as const).map(([k,label,min,max,unit])=><label className="sampler-knob" key={k}><span>{label}</span><Knob label={'Room '+label} min={min} max={max} value={settings[k]} onChange={v=>global(k,v)} onRelease={()=>{gesture.current=false;}}/><output>{settings[k].toFixed(max>1?0:2)} {unit}</output></label>)}</div></fieldset></div>
+            <div className="knob-bank">{([['space','Amount',0,1,''],['roomDecay','Decay',200,8000,'ms'],['roomTone','Tone',0,1,''],['roomWidth','Width',0,1,'']] as const).map(([k,label,min,max,unit])=><div className="sampler-knob" key={k}><span>{label}</span><Knob label={'Room '+label} min={min} max={max} value={settings[k]} onChange={v=>global(k,v)} onRelease={()=>{gesture.current=false;}}/><KnobValue label={'Room '+label} text={`${settings[k].toFixed(max>1?0:2)}${unit?` ${unit}`:''}`} parse={quantityParser(unit,min,max)} onCommit={v=>typedGlobal(k,v)}/></div>)}</div></fieldset>
+              {!classic&&<fieldset><legend>Output effects</legend><div className="knob-bank">
+                {([['ensemble','Ensemble'],['drive','Drive']] as const).map(([key,label])=><div className="sampler-knob" key={key}>
+                  <span>{label}</span><Knob label={label} min={0} max={1} value={settings[key]} onChange={value=>global(key,value)} onRelease={()=>{gesture.current=false;}}/><KnobValue label={label} text={settings[key].toFixed(2)} parse={quantityParser('',0,1)} onCommit={v=>typedGlobal(key,v)}/>
+                </div>)}
+              </div></fieldset>}
+            </div>
       </>}/></main>
       </div>
 
@@ -1212,7 +1213,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
   return (
     <section
       className="physical-editor card sampler-editor"
-      aria-label="Sampler editor"
+      aria-label={classic?"Sampler editor":"EmberTape editor"}
       aria-busy={!!busy}
       onDragOver={(e) => e.preventDefault()}
       onDrop={(e) => {
@@ -1223,11 +1224,14 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
     >
       <div className="instrument-title">
         {onBack && <button type="button" className="sampler-back" onClick={onBack}>← Sounds</button>}
-        <h2>Sampler</h2>
+        <h2>{classic?"Sampler":"EmberTape"}</h2>
         {classic && <span>HexBoard Classic · eight voices</span>}
         {(busy || draftError || draftNotice) && <p role="status" className={!busy && draftError ? "error" : ""}>{busy || draftError || draftNotice}</p>}
       </div>
+      {!classic && <LiveSamplerPanel client={client} transport={transport} paused={!!busy}
+        onPlayback={setActiveSource} onBrowse={() => setExportOpen("library")}/>}
       <div className="sampler-toolbar">
+        <SoundHistory canUndo={!!history.length} canRedo={!!redo.length} disabled={!!busy} onUndo={undo} onRedo={redoEdit}/>
         <input
           aria-label="Sound name"
           disabled={!!busy}
@@ -1264,27 +1268,13 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
             }}
           />
         </label>
-        <span className="sampler-toolbar-group" role="group" aria-label="Edit history">
-          <button disabled={!history.length || !!busy} title="Undo" onClick={undo}>
-            Undo
-          </button>
-          <button
-            disabled={!redo.length || !!busy}
-            title="Redo"
-            onClick={() => {
-              preview.current!.clear();
-              setHistory((h) => [...h, patch]);
-              const restored=redo.at(-1)!;setPatch(restored);setTemplate(restored.zones?.some(z=>z.key!==undefined&&z.key!==65535)?(template==="slices"?"slices":"kit"):"instrument");
-              setRedo((r) => r.slice(0, -1));
-              setPrepared(undefined);
-            }}
-          >
-            Redo
-          </button>
-        </span>
         <InstrumentResources patch={patch} classic={classic} disabled={!!busy} onSetup={()=>setSetupOpen(true)}/>
-        <button className="sampler-toolbar-end" disabled={!!busy} onClick={()=>setExportOpen(true)}>Save / export…</button>
+        <button className="sampler-toolbar-end" disabled={!!busy} onClick={()=>setExportOpen("export")}>Save / export…</button>
       </div>
+      {!classic && <><PerformanceRow transport={transport} disabled={!!busy} lfo={false} browserAudition onEdit={change => keepPlaying({ ...row, ...change })} onClear={() => preview.current!.clear()}/>
+        {differs && patch.assets.length > 0 && <p className="sampler-playing-note" role="status">The HexBoard has other performance settings than “{patch.name || "this sound"}”.
+          <button type="button" disabled={!!busy} onClick={() => recallPlaying(playingOf(patch))}>Use the sound’s</button>
+          <button type="button" disabled={!!busy} onClick={() => keepPlaying(row)}>Save these with it</button></p>}</>}
       {classic && <section className="sampler-workflow" aria-label="Prepare and send sound">
         <div>
           <strong>{prepared ? "Ready for HexBoard" : preparationMessage || "Add recordings to begin"}</strong>
@@ -1312,9 +1302,9 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
       {setupOpen&&<InstrumentSetup patch={patch} classic={classic} design={sustainDesign} cycles={loopCycles} mode={template} onClose={()=>setSetupOpen(false)} onApply={(next,design,cycles,mode)=>{preview.current!.clear();const zones=mode!==template?(mode==="instrument"?automatic(next.assets):mappedZones(assignSequentially(next.assets.length),next.assets.length)):next.zones;edit({...next,zones});setTemplate(mode);setSustainDesign(design);setLoopCycles(cycles);if(mode!==template)setWorkspaceView(mode==="instrument"?"sample":"mapping");}}/>}
       {editingControls}
       {auditionControls}
-      {exportOpen&&<WorkspaceDialog title="Save, export and HexBoard library" onClose={()=>setExportOpen(false)}><div className="sampler-bottom">
-        <label className="sampler-export-name">Sound name<input aria-label="Export sound name" value={patch.name??""} maxLength={32} onChange={e=>edit({...patch,name:e.target.value},false)}/></label>
-        {!classic && <fieldset>
+      {exportOpen&&<WorkspaceDialog title={exportOpen === "library" ? "HexBoard sound library" : "Save, export and HexBoard library"} onClose={()=>setExportOpen(undefined)}><div className="sampler-bottom">
+        {exportOpen === "export" && <label className="sampler-export-name">Sound name<input aria-label="Export sound name" value={patch.name??""} maxLength={32} onChange={e=>edit({...patch,name:e.target.value},false)}/></label>}
+        {!classic && exportOpen === "export" && <fieldset>
           <legend>Export sound</legend>
           <div className="sampler-fields">
             <label>
@@ -1333,22 +1323,6 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
                 </option>
                 <option value="clean">Clean · protect ±2 bend</option>
                 <option value="character">Character · allow aliasing</option>
-              </select>
-            </label>
-            <label>
-              Storage
-              <select
-                value={patch.storage ?? "auto"}
-                onChange={(e) =>
-                  edit({
-                    ...patch,
-                    storage: e.target.value as Patch["storage"],
-                  })
-                }
-              >
-                <option value="auto">Automatic</option>
-                <option value="resident">Resident · stereo</option>
-                <option value="streaming">SD · long recordings</option>
               </select>
             </label>
             <label>
@@ -1382,7 +1356,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
         </fieldset>}
         {!classic && <fieldset>
           <legend>HexBoard library</legend>
-          <AssetStorageSelector client={client.current} disabled={!!busy} onChange={()=>{setFolders([]);setInstruments([]);setLoadedSource(-1);}}/>
+          <AssetStorageSelector client={client.current} disabled={!!busy} onChange={()=>{setFolders([]);setInstruments([]);}}/>
           <div className="sampler-fields">
             <button
               disabled={!transport || !!busy}
@@ -1402,10 +1376,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
                   ?.samplerLibrary(true, id)
                   .then(setInstruments)
                   .catch((e) => setError(String(e)))
-                  .finally(() => {
-                    setBusy("");
-                    setPlaying(false);
-                  });
+                  .finally(() => setBusy(""));
               }}
             >
               {!folders.length && <option value={0}>Choose a folder</option>}
@@ -1422,7 +1393,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
               onChange={(e) => {
                 const id = +e.target.value;
                 setSdSource(id);
-                if (playing) void devicePlay(id);
+                if (activeSource !== undefined) void devicePlay(id);
               }}
             >
               <option value={0}>Saved sampler patch</option>
@@ -1435,58 +1406,11 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
             </select>
             <button
               disabled={!transport || !!busy}
-              onClick={() => {
-                if (effectTimer.current) clearTimeout(effectTimer.current);
-                if (playing)
-                  void client
-                    .current!.stopAndWait()
-                    .then(() => setPlaying(false));
-                else void devicePlay();
-              }}
+              onClick={() => void (activeSource === sdSource ? stopDevice() : devicePlay())}
             >
-              {playing ? "Stop HexBoard" : "Play on HexBoard"}
+              {activeSource === sdSource ? "Stop HexBoard" : "Play on HexBoard"}
             </button>
           </div>
-          <div className="sampler-fields sampler-device-reverb">
-            <button
-              disabled={!playing || !!busy}
-              aria-pressed={deviceSpace > 0}
-              onClick={() =>
-                changeDeviceSpace(deviceSpace > 0 ? 0 : lastDeviceSpace.current)
-              }
-            >
-              HexBoard room reverb · {deviceSpace > 0 ? "On" : "Off"}
-            </button>
-            <label>
-              Amount
-              <input
-                aria-label="HexBoard reverb amount"
-                type="range"
-                min={0}
-                max={1}
-                step={0.01}
-                value={deviceSpace}
-                disabled={!playing || !!busy}
-                onChange={(e) => changeDeviceSpace(+e.target.value)}
-              />
-            </label>
-            <button
-              disabled={
-                !deviceSettings ||
-                loadedSource !== sdSource ||
-                !!busy ||
-                !transport
-              }
-              onClick={() => void saveDeviceSpace()}
-            >
-              Save effect to sound
-            </button>
-          </div>
-          <p className="panel-note">
-            Try reverb on the sound playing from the SD card, then save it
-            to that sound.
-          </p>
-          <SamplerLoadingStatus client={client} playing={playing}/>
         </fieldset>}
       </div>
       {report.length > 0 && (
@@ -1496,7 +1420,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
           </summary>
           <ul>
             {report.map((line, i) => (
-              <li key={i}>{line}{patch.assets.map((a,index)=>a.name&&line.includes(a.name)&&<button key={index} aria-label={`Review ${a.name}`} onClick={()=>{setSelected(index);setZoneIndex(zones.findIndex(z=>z.asset===index));setWorkspaceView("sample");setExportOpen(false);}}>Review</button>)}</li>
+              <li key={i}>{line}{patch.assets.map((a,index)=>a.name&&line.includes(a.name)&&<button key={index} aria-label={`Review ${a.name}`} onClick={()=>{setSelected(index);setZoneIndex(zones.findIndex(z=>z.asset===index));setWorkspaceView("sample");setExportOpen(undefined);}}>Review</button>)}</li>
             ))}
           </ul>
           <button
@@ -1649,21 +1573,6 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
             {error && <p role="alert">{error}</p>}
           </div>
         </div>
-      )}
-      {arpOpen && (
-        <ArpeggiatorEditor
-          config={patch.performance ?? defaultPerformance()}
-          disabled={!!busy}
-          physical={false}
-          browserAudition
-          connected={false}
-          saved={false}
-          error=""
-          onChange={(performance) => edit({ ...patch, performance }, false)}
-          onClose={() => setArpOpen(false)}
-          onClear={() => preview.current!.clear()}
-          onSave={() => setArpOpen(false)}
-        />
       )}
     </section>
   );

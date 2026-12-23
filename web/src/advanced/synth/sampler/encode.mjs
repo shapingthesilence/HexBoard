@@ -1,6 +1,10 @@
+import {validGlide, writeGlide} from './glide.mjs';
+import {encodePianoMix, pianoMixDefaults} from "./pianoMix.mjs";
+import { pagedLimits, residentLimits } from "./limits.mjs";
 import {motionSettings,encodeMotion,pitchBound} from "./motion.mjs";
 import {playbackLimits} from './playback.mjs';
 import { crc32, resample, downsample, rate } from "./prepare.mjs";
+import { decodeJi, encodeJi, storedJi } from "../jiSettings.mjs";
 const align = (n, q = 512) => Math.ceil(n / q) * q;
 const pitch = (n) => Math.round((Math.log2(440) + (n - 69) / 12) * 2 ** 24);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -110,6 +114,20 @@ export function decodePerformance(bytes) {
   performanceRecord(bytes[1], p);
   return { velocityEngine: bytes[1], performance: p };
 }
+/** The optional record after the performance record: the settings and a CRC-32. */
+export const jiRecordBytes = 28;
+export function jiRecord(value) {
+  const b = new Uint8Array(jiRecordBytes);
+  b.set(encodeJi(value));
+  new DataView(b.buffer).setUint32(24, crc32(b.subarray(0, 24)), true);
+  return b;
+}
+export function decodeJiRecord(bytes) {
+  const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  if (bytes.length !== jiRecordBytes || v.getUint32(24, true) !== crc32(bytes.subarray(0, 24)))
+    throw Error("Invalid Dynamic JI record.");
+  return decodeJi(bytes.subarray(0, 24));
+}
 export const defaults = {
   attack: 5,
   decay: 150,
@@ -120,11 +138,15 @@ export const defaults = {
   pressure: 0.15,
   pressureGain: 0,
   space: 0,
-  roomDecay:1600,roomTone:.34090909,roomWidth:1,
+  roomDecay:1600,roomTone:.34090909,roomWidth:1,ensemble:0,drive:0,velocityCutoff:0,
   fastRelease: 110,
   releaseResponse: 0.9,
   releaseCurve: 1.5,
   pedalRelease: 150,
+  pianoDamper: 0,
+  glide: 0,
+  glideOff: 0,
+  ...pianoMixDefaults,
   attackShape: 0,
   decayShape: 0,
   releaseShape: 0,
@@ -133,7 +155,7 @@ function settingsFor(input) {
   const s = { ...defaults, ...input };
   for (const [k, v] of Object.entries(s)) finite(v, k);
   if (
-    s.roomDecay<200||s.roomDecay>8000||s.roomTone<0||s.roomTone>1||s.roomWidth<0||s.roomWidth>1||
+    ![0,1].includes(s.pianoDamper)||!validGlide(s.glide)||![0,1].includes(s.glideOff)||s.ensemble<0||s.ensemble>1||s.drive<0||s.drive>1||Math.abs(s.velocityCutoff)>4800||s.roomDecay<200||s.roomDecay>8000||s.roomTone<0||s.roomTone>1||s.roomWidth<0||s.roomWidth>1||
     s.attack < 0 ||
     s.attack > 10000 ||
     s.decay < 0 ||
@@ -356,8 +378,10 @@ function lowpass(data, cutoff, periodic = false) {
 }
 const tick = () => new Promise((r) => setTimeout(r, 0));
 export async function preparePatch(input, onProgress = () => {}) {
-  if (!input?.assets?.length || input.assets.length > 128)
-    throw Error("Use 1–128 recordings per sound.");
+  const streaming = input?.storage !== "resident";
+  const limits = streaming ? pagedLimits : residentLimits;
+  if (!input?.assets?.length || input.assets.length > limits.recordings)
+    throw Error(`Use 1–${limits.recordings} recordings per sound.`);
   const playback = playbackLimits(input);
   const globalMotion=motionSettings(input.motion),hasMotion=!!input.motion||input.zones?.some(z=>z.motion);
   const settings = settingsFor(input.settings),
@@ -365,6 +389,8 @@ export async function preparePatch(input, onProgress = () => {}) {
       input.velocityEngine ?? 0,
       input.performance ?? defaultPerformance(),
     ),
+    ji = storedJi(input.dynamicJi),
+    records = 184 + (ji ? jiRecordBytes : 0),
     warnings = [];
   const quality = input.pitchQuality ?? "balanced";
   if (!["balanced", "clean", "character"].includes(quality))
@@ -374,11 +400,13 @@ export async function preparePatch(input, onProgress = () => {}) {
     input.zones ??
     source.map((_, asset) => ({ asset, lowMidi: -0.5, highMidi: 127.5 }))
   ).map((z) => ({ ...z }));
-  if (!zones.length || zones.length > 256)
-    throw Error("Use 1–256 zones per sound.");
+  if (!zones.length || zones.length > limits.zones)
+    throw Error(`Use 1–${limits.zones} zones per sound.`);
   for (const z of zones) {
     if(hasMotion)z.motion=motionSettings({...globalMotion,...z.motion});
-    if((z.fixed||z.keyTrack===0)&&pitchBound(z.motion??globalMotion)>970)throw Error("Fixed-pitch regions support up to 970 cents of motion. Reduce pitch motion or use pitched tracking.");
+    const tune=z.tuneCents??0;
+    if(!Number.isInteger(tune)||Math.abs(tune)>1200||![0,1,2].includes(z.damper??0))throw Error("Invalid region tuning or damper.");
+    if((z.fixed||z.keyTrack===0)&&tune+pitchBound(z.motion??globalMotion)>970)throw Error("Fixed-pitch regions support up to 970 cents of motion. Reduce pitch motion or use pitched tracking.");
     if (!Number.isInteger(z.asset) || !source[z.asset])
       throw Error("A zone has no recording.");
     const lo = z.lowMidi ?? -0.5,
@@ -437,23 +465,13 @@ export async function preparePatch(input, onProgress = () => {}) {
       else maximumCorrection = Math.max(maximumCorrection, Math.abs(shift * 100));
     }
   }
-  if (corrected.length > 128) throw Error("Loop pitch calibration needs more than 128 recordings. Use fewer tracking slopes.");
+  if (corrected.length > limits.recordings) throw Error(`Loop pitch calibration needs more than ${limits.recordings} recordings. Use fewer tracking slopes.`);
   source = corrected; zones = zones.map(z => ({ ...z, asset: assignment.get(z) }));
   if (maximumCorrection > .01) warnings.push(`Calibrated short-loop rounding by up to ${maximumCorrection.toFixed(3)} cents; loop repetition pitch is preserved.`);
-  const estimate = source.reduce(
-      (n, a) => n + a.channels[0].length * a.channels.length * 4,
-      0,
-    ),
-    region = source.some(
-      (a) =>
-        (a.mode === 1 || a.mode === 3) &&
-        (a.loopStart !== 0 || a.loopEnd !== a.channels[0].length),
-    );
-  const streaming =
-    input.storage === "streaming" ||
-    (input.storage !== "resident" && (estimate > 5.5 * 1048576 || region));
-  if (input.storage === "resident" && region)
-    throw Error("Region loops require the SD sound profile.");
+  if (!streaming && source.some(
+    (a) => (a.mode === 1 || a.mode === 3) &&
+      (a.loopStart !== 0 || a.loopEnd !== a.channels[0].length),
+  )) throw Error("Region loops require paged playback.");
   const assets = [],
     newZones = [];
   if (quality === "character")
@@ -479,7 +497,7 @@ export async function preparePatch(input, onProgress = () => {}) {
           variantZones = [];
         for (const z of originalZones) {
           const track = z.fixed ? 0 : (z.keyTrack ?? 1),
-            max = track ? a.rootMidi + (9.7 + shift-pitchBound(z.motion??globalMotion)/100) / track : Infinity;
+            max = track ? a.rootMidi + (9.7 + shift-(pitchBound(z.motion??globalMotion)+(z.tuneCents??0))/100) / track : Infinity;
           const start = covered.get(z),
             end = Math.min(z.highMidi, max);
           if (start < end) {
@@ -501,10 +519,10 @@ export async function preparePatch(input, onProgress = () => {}) {
             maxRate = Math.max(
               ...variantZones.map((z) =>
                 z.fixed
-                  ? 2**(pitchBound(z.motion??globalMotion)/1200)
+                  ? 2**((pitchBound(z.motion??globalMotion)+(z.tuneCents??0))/1200)
                   : 2 **
                     (((z.highMidi - root) * (z.keyTrack ?? 1) +
-                      (quality === "clean" ? 2.25 : 0)+pitchBound(z.motion??globalMotion)/100) /
+                      (quality === "clean" ? 2.25 : 0)+(pitchBound(z.motion??globalMotion)+(z.tuneCents??0))/100) /
                       12),
               ),
             ),
@@ -516,9 +534,9 @@ export async function preparePatch(input, onProgress = () => {}) {
             return result;
           });
           const id = assets.length;
-          if (id >= 128)
+          if (id >= limits.recordings)
             throw Error(
-              "Pitch protection requires more than 128 recordings. Narrow the range or reduce velocity layers.",
+              `Pitch protection requires more than ${limits.recordings} recordings. Narrow the range or reduce velocity layers.`,
             );
           assets.push({
             ...variant,
@@ -565,10 +583,11 @@ export async function preparePatch(input, onProgress = () => {}) {
       nextLevel += levels.length;
     }
   }
+  if(playback.voices>residentLimits.held)warnings.push("More than 16 held voices requires updated Advanced firmware and a device playback test with this sound and its effects.");
   if(assets.some(a=>a.channels.length===2)&&(playback.voices>8||playback.tails>2))warnings.push("Stereo sounds with motion and reverb should start at 8 held voices + 2 tails. Larger stereo profiles need device qualification; the selected voice count is preserved.");
-  if (zones.length > 256)
+  if (zones.length > limits.zones)
     throw Error(
-      "Pitch protection requires more than 256 zones. Narrow the map or reduce layers.",
+      `Pitch protection requires more than ${limits.zones} zones. Narrow the map or reduce layers.`,
     );
   let peak = 0;
   for (const a of assets)
@@ -626,7 +645,7 @@ export async function preparePatch(input, onProgress = () => {}) {
   if (pages > 65535)
     throw Error("This sound exceeds the 256 MiB SD bank limit.");
   const base = 128 + encoded.length * 48 + count * 16 + zones.length * 48,
-    metadata = align(base + pages * 4 + 184+(hasMotion?(zones.length+1)*64:0), quantum),
+    metadata = align(base + pages * 4 + records+(hasMotion?(zones.length+1)*64:0), quantum),
     total =
       metadata +
       encoded.reduce(
@@ -645,11 +664,11 @@ export async function preparePatch(input, onProgress = () => {}) {
   u16(12, encoded.length);
   u16(14, count);
   u16(16, zones.length);
-  u16(18, 2 | +streaming | (hasMotion?4:0));
+  u16(18, 2 | +streaming | (hasMotion?4:0) | (ji?8:0));
   u32(20, total);
   u32(24, metadata);
   u32(40, pages);
-  u32(44, +streaming);
+  u32(44, encodePianoMix(streaming, settings));
   [
     settings.attack,
     settings.decay,
@@ -671,10 +690,14 @@ export async function preparePatch(input, onProgress = () => {}) {
     settings.pedalRelease,
     settings.pressureGain * 65535,
   ].forEach((n, i) => u16(96 + i * 2, Math.round(n)));
-  bytes[106] = 16 - playback.voices;
+  bytes[106] = Math.max(0,residentLimits.held-playback.voices);
+  if(playback.voices>residentLimits.held)bytes[126]=playback.voices;
   bytes[107] = 4 - playback.tails;
+  bytes[127] = settings.pianoDamper;
+  writeGlide(bytes, settings.glide, settings.glideOff);
   // Bytes 114-119: signed envelope bends x32767 (zero is straight).
   [settings.attackShape, settings.decayShape, settings.releaseShape].forEach((b, i) => u16(114 + i * 2, Math.round(b * 32767) & 0xffff));
+  u16(120,Math.round(settings.ensemble*65535));u16(122,Math.round(settings.drive*65535));u16(124,Math.round(settings.velocityCutoff)&0xffff);
   u16(108,Math.round(settings.roomDecay));u16(110,1+Math.round(settings.roomTone*65534));u16(112,1+Math.round(settings.roomWidth*65534));
   let pcmAt = metadata,
     levelIndex = 0,
@@ -780,7 +803,8 @@ export async function preparePatch(input, onProgress = () => {}) {
     bytes[at + 15] = z.roundRobin ?? 0;
     u16(at + 16, Math.round(gain * 32768));
     v.setInt16(at + 18, Math.round(pan * 32767), true);
-    bytes[at + 20] = +!!z.fixed;
+    bytes[at + 20] = Number(!!z.fixed) | ((z.damper??0)<<1);
+    v.setInt16(at+46,z.tuneCents??0,true);
     if (z.color) {
       if (!/^#[0-9a-f]{6}$/i.test(z.color) || key === 65535)
         throw Error("Key colors need a mapped key.");
@@ -805,7 +829,8 @@ export async function preparePatch(input, onProgress = () => {}) {
 
   });
   bytes.set(perf, base + pages * 4);
-  if(hasMotion){let at=base+pages*4+184;bytes.set(encodeMotion(globalMotion),at);for(const z of zones){at+=64;bytes.set(encodeMotion(z.motion),at);}}
+  if (ji) bytes.set(jiRecord(ji), base + pages * 4 + 184);
+  if(hasMotion){let at=base+pages*4+records;bytes.set(encodeMotion(globalMotion),at);for(const z of zones){at+=64;bytes.set(encodeMotion(z.motion),at);}}
 
   u32(28, crc32(bytes.subarray(128, metadata)));
   u32(32, crc32(bytes.subarray(metadata)));

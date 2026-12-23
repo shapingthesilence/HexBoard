@@ -81,7 +81,9 @@ and `TRANSFER_END` so firmware can pace object transfers.
 
 `src/navigation.ts` owns hash routes for the main modes and Learn sections:
 `#/layouts`, `#/synth`, `#/learn/practice`, `#/learn/courses`,
-and `#/learn/progress`. Learn's section, stable course ID, and stable lesson ID are
+`#/learn/progress`, `#/manual`, and connected-only `#/calibration`. The Calibration tab and
+workspace require an actual Advanced Hello identity; offline/original-board
+connections fall back to layouts for that route. Learn's section, stable course ID, and stable lesson ID are
 saved as JSON in localStorage, separately from the URL. Course and lesson
 changes update that saved location without adding browser history. Explicit
 section links take priority over the saved section while retaining the saved
@@ -110,7 +112,9 @@ without a 404 fallback. Dialogs and course-editor previews do not change the URL
 | `audio/` | Browser synth audition worklet and audio lifecycle |
 | `animation.ts` | Visible animation scheduling, capped at 60 updates per second, with hidden/offscreen suspension |
 | `views/Learn.tsx`, `learn/` | Tuning-aware scale practice, lazy device library, beat grading, delegated sessions, and LED hints |
-| `advanced/` | Unreleased work, shown only to hardware that identifies itself as supporting it |
+| `manual/` | The Manual tab: lessons and reference on a simulated board, or coached on a connected one, for each HexBoard model ([below](#manual)). `manual/classic/generated/` is written only by `make manual-export`, and `manual/generated/` only by the Advanced firmware's |
+| `advanced/calibration/` | Connected-only Hall, velocity, pressure and diagnostic workflow; scoped SysEx client, validated records and charts |
+| `advanced/synth/` | Shared sampler import/editing tools and Classic compact target; Advanced engine editors, factory banks and typed clients |
 | `catalogs/layoutKey.ts` | Shared generated/manual layout pitch resolution |
 
 ## Learning and Course Authoring
@@ -167,11 +171,59 @@ Run `npm test` for patterns, pitch/overlap rules, timing boundaries, scoring,
 session entry/exit/re-entry, and LED batching. Version-2 sessions have no
 heartbeat or timeout after entry; abandoned browsers require encoder hold.
 
+## Manual
+
+The Manual tab teaches a HexBoard's on-device controls, with or without a
+board. `manual/ManualView.tsx` shows one model's manual at a time through a
+kit (`manual/kit.ts`): its lessons and reference, a simulator of its firmware,
+a picture of the board, and how to read where its menu is. A connected board
+selects its own kit; otherwise the reader chooses. Each kit and its simulator
+load only when shown. Neither simulator plays sound. Show me plays the current
+step from where it begins. Progress is kept in localStorage.
+
+With a board connected, *Follow along on my HexBoard* polls its menu position
+(`0x5a`/`0x5b`, about every 150 ms) and ticks each step when the board's menu
+moves and then shows what the step asks for, the same rule each firmware's
+lesson check uses. The simulator stays as a picture of the step.
+
+Do not edit either `generated/` folder; after exporting, run `npm test` here.
+
+### HexBoard
+
+`manual/classic/` is the HexBoard's kit. Its simulator is the firmware itself
+compiled to WebAssembly against a simulated board
+(`manual/classic/generated/simulator.mjs`): the screen, the lights and the
+lists of tunings, layouts, scales and sounds are the firmware's own, from the
+factory library. Drag round the knob, scroll over it or use the arrow keys to
+turn it; click it or press Space to press. Lessons, the reference and the page
+outline come from this repository's `manual/*.md` through `make manual-export`;
+`make manual` checks the text and the exported copy against the firmware (see
+the [developer guide](../docs/developer-guide.md#interactive-manual)).
+`manual/classic/classic.test.ts` plays every lesson on the exported module.
+
+### HexBoard Advanced
+
+`manual/advancedKit.ts` wraps the Advanced's: its menu, sound editor and screen
+renderer compiled to WebAssembly (`manual/generated/simulator.mjs`). Its keys
+light as the board's LEDs would, from the firmware's own content and LED code
+and a new board's factory tunings, layouts and scales. Drag the stick or use the
+arrow keys (two together for a diagonal; letting go of either centres the
+stick); the Press stick button or Space clicks, and a press held for half a
+second is a hold. Its content comes from the Advanced firmware repository
+(`manual/*.md`, checked against the real menu on every build) as
+`manual/generated/manual.json`. After a firmware change, run
+`make manual-export WEB_SOURCE=<this repository>` there;
+`manual/manual.test.ts` plays every lesson on the exported module.
+
 ## Integration Contracts
 
 - Firmware implements synth presets, wavetables, geometry preview, complete
   geometry bundle storage and geometry ordering. Negotiate capabilities;
   reserved profile/snapshot/backup object types are not implemented.
+- Advanced advertises capability bit 23 for 256 tuning bundles, progressive
+  four-record listings and 16-bit handles. Original HexBoard retains its 64-bundle
+  protocol. Both use the same HGB files and 32 layouts/scales per tuning;
+  Advanced uses its own compact on-device name index.
 - Individual geometry objects are runtime previews. Persist a complete `HGB`
   bundle, then apply its active records. Opening or exporting a device tuning
   reads the complete stored bundle once. Rescue geometry is not an editable
@@ -288,7 +340,58 @@ all reward voices stop with the Learn lifecycle. Built-in melody excerpts and
 adaptations are documented in [Course repertoire](../docs/course-repertoire.md).
 
 
-## Synth editor
+## Shared board contexts
+
+`midi/boardContext.ts` owns connected identity, logical-key translation, recovery
+and synth context. Learn and tuning/layout/library content remain shared. The
+Advanced adapter uses atomic RAM preview and a lazy-loaded React calibration
+workspace. Calibration uses the existing MIDI transport and capability bit 18, with
+a five-second session owner, bounded replies and pull-paced capture pages. `RamSettingsSync` debounces edits for 400 ms, validates the complete batch, sends
+only changed groups and records each acknowledgment. Held keys retry after release;
+capture/guided/profile work pauses updates. Explicit Save is separate. It
+imports no firmware sources or Web Serial APIs. Explicit Hall/response saves use
+existing board storage. Connected Advanced also provides a SkyBow
+editor with independent exciter/contact materials, per-note envelope/LFO
+sources using a shared modulation capacity, a localized preparation pin,
+irregular tension/bow texture, a shared formant Body EQ and an ordered singleton
+FX rack with five distortion characters, programmable Volume Steps and a stereo
+low/band/high-pass Filter. Global tilt, joystick and expression sources route
+to continuous rack knobs; SkyBow also provides shared free-running
+LFO routing. The shared DSP budget includes these connections. A short
+mono sample import/trim editor includes baked fade-in/out editing, a waveform
+envelope and actual-engine preview. Physical JSON v22
+and synth wire v17 are paired with current Advanced firmware. Physical preset
+imports accept only v22; earlier development formats are unsupported. Durable tuning
+bundles and device synth-preset storage remain unavailable. Until hardware release, Advanced UI is hidden offline and
+manual Advanced target selection is unavailable. Original synth drafts retain their
+context. The app builds/tests independently of either firmware checkout;
+keep these boundaries when moving it to a standalone repository later.
+
+## Advanced synth editors
+
+The Advanced Synth context offers SkyBow, LunaWave (wavetable) and a
+capability-gated Sampler, with shared modulation and effects where supported. Updated Advanced firmware advertises capability bit 20. The Juno and DX7
+engines were removed with their `hexboard.advanced.v2` presets and DX7 SysEx
+import; such sounds no longer load and are left out of the browser library.
+Explicit Load/Preview/Start saves the numeric startup
+sound; ordinary drags update RAM. There is no macro system or compatibility loader for macro presets.
+
+Workspaces and individual synth editors load on demand. The synth views use
+`visualPreview.ts` and `SynthVisualPreview.tsx` for bounded live snapshots and
+subscriptions to the displayed values, separate from editable presets and undo
+history. Each engine's continuous preview has one visible animation clock capped
+at 60 updates per second; SkyBow samples its motion at 30 Hz on that clock.
+Moving waveform and filter plots reuse canvas surfaces, with backing pixels capped
+at 2× display density and 2048×1024 per plot. They retain the waveform geometry,
+colors and glow; unison and flow decorations use that same clock without seeking
+native animation timelines. Drawing inputs are cached until they change, and
+unmounted plots release their backing surfaces.
+
+`stringDrive.ts` mirrors the Advanced SkyBow bridge saturation
+(`saturateWave` and its per-block thresholds in HexBoard_Advanced
+`physical_model.cpp`); update both together. The String response plot and the
+motion preview share it. The plot subscribes only to Ring time, Release, Drive,
+character and Irregularity, redraws only when those change, and has no clock.
 
 The HexBoard Classic editor (`src/views/classicSynth/`) owns Classic's option
 tables and value conversions in `classicSynthModel.ts`. Its drive curve and
@@ -306,9 +409,89 @@ Keep React and React DOM on matching versions, at least 19.3.1. Development
 performance tracks must release emitted timing records rather than accumulating
 them for the lifetime of an animated editor tab.
 
-Browser autosaves coalesce edits after 400 ms of quiet,
+Hidden pages and offscreen animation surfaces suspend visual work. Device
+telemetry does not queue overlapping polls. Live expression/meter updates are
+isolated from the editor shell; sampler loading telemetry belongs to its status
+component. Identical performance polls preserve the shared config snapshot and
+skip storage writes and editor notifications; external-clock tempo changes still
+publish. Continuous meter/readout outputs disable live-region announcements;
+operation status and errors keep their announcements. Audio rendering, sampler motion and MIDI retain their own timing and
+are independent of the visual cap.
+
+Browser autosaves coalesce edits after 400 ms of quiet (800 ms for sampler audio),
 with at most one write in flight and one latest pending edit per writer. Pending
 work flushes when the editor unmounts or the page becomes hidden. Local-storage
 writes compare with the stored value; navigation, preferences and libraries skip
 identical writes. Explicit saves, imports and earned lesson progress persist
 immediately. Animation and unchanged telemetry never schedule draft saves.
+
+The **Presets** pop-up manages an IndexedDB computer library, factory banks, and
+a 3,072-entry device catalog per medium, grouped by engine and folder (32 sounds per folder). Device storage defaults to audio
+SD with main-flash fallback. Presets embed active excitation PCM and discard unused
+imports; switching sounds resets old sample undo references. Device auditioning
+stays in the dialog and defers USB editor readback until closing. Names appear from top to bottom in small batches while a folder loads; rows keep their saved order. Slot loads
+remember a compact startup reference instead of duplicating PCM into flash. The
+resident sampler's kit/package storage is still separate. The Advanced repository
+contains the native format, load-safety contract and measured load times in
+`docs/synth-presets.md`.
+
+For offline authoring and visual QA, `npm run dev` also serves
+`/advanced-preview.html`. Engine previews work without a device connection;
+connected engine availability follows advertised capabilities.
+
+SkyBow provides Poly (eight held plus two tails), Mono Retrigger and
+Legato (one reused object). A compact selector shares the arpeggiator row;
+priority, glide and velocity behavior open in a pop-up. Captured absolute pitches
+and pressure survive held-note fallback; outgoing MIDI remains polyphonic.
+Optional `mono:{flags,glideMs}` belongs to v22 physical presets. The shared DSP
+estimate accounts for the selected voice mode, sources, sample loops, feedback
+features, Body and rack; over-budget additions are blocked. A return to Poly is
+unavailable until the draft fits its eight-voice allowance.
+
+**Test DSP budget** measures three registers for SkyBow. It mutes
+output and uses a 99% render deadline ceiling. Measured profiles save with presets and startup recall;
+revision 4 invalidates older qualifications, and sound edits invalidate the
+measurement. Poly/mono allocations stay eight/one. The estimate is not measured whole-processor CPU utilization.
+
+Joystick menu/play ownership is automatic. Pedal type, reversal and learned
+endpoints are device-menu settings with explicit save; Web operation 52 reads
+input state only. Joystick and Expression routes remain editable Web sources.
+
+
+Engine-switch progress uses measured main-USB load-to-playable timings: about 3.5 seconds into SkyBow at eight voices. The bar finishes only after the device reports DAC and patch readiness.
+
+Classic sampler authoring reuses `advanced/synth/SamplerEditor.tsx` with
+`target="classic"`. `sampler/compact.mjs` is the bounded native-rate export
+backend; `classicClient.ts` adapts the standard ACK-paced preset-sync transport.
+Advanced preparation and its device client remain independent target backends.
+Use `sampler-preview.html?target=classic` with the development server for offline
+workflow checks. See [Classic sampler](../docs/compact-sampler.md) for runtime
+limits and [preset sync](../docs/preset-sync-sysex.md#classic-compact-sampler) for
+the negotiated capability and format.
+
+`sampler/SamplerWaveform.tsx` and `loopEditing.ts` own the shared zoom, frame
+controls, stereo seam measurements and length-preserving snap/match operations.
+Display gain affects drawing only. `encode.mjs` bakes constant-period crossfades
+and calibrates Advanced roots for integer loop-rate rounding, splitting recordings
+by tracking slope when required. Fixed/zero-tracking loops with uncorrectable
+rounding are rejected. WAV import retains native data until target preparation.
+The tests verify odd/short periods, release-tail joins and serialized tuning for
+both HBC and HBS pitch variants. See [loop operation](../docs/web-app-guide.md#sampler-loop-editing).
+
+WAV imports label detected pitch or show an explicit uncertain C4 placeholder; measurement details expose detector confidence. Accepting a pitch suggestion updates an untouched automatic map; manually edited regions remain unchanged. Compact-loop suggestions can be auditioned and selected in a dialog before applying them to unlooped recordings; existing loops are preserved. Pitch and loop analysis results open in a dialog. Conversion reports identify recordings with uncertain or out-of-range loop measurements.
+
+Sampler authoring uses a single Recording/Mapping workspace and a fixed audition dock. `sampler/authoring.ts` owns tiny-periodic search and reversible PCM edits; `SamplerMidiInput.ts` preserves channel/note identity for browser audition. See [the workflow guide](../docs/sampler-tuning.md).
+
+Source pitch recognition uses short-frame normalized correlation with conservative precision refinement; rendered-loop verification retains its strict precision path. The Iowa pizzicato E2 regression fixture includes its source/license record. Native-rate filtering/downsampling is exposed only for Classic export.
+
+
+Advanced wavetable attacks use `wavetableAttack.ts`, schema v8 (100 parameters /
+168 words), and the shared `SampleEditor`. The editor disables looping and caps
+clips at 4096 mono 16 kHz frames. `sampleEditing.ts` owns preparation and CRC32;
+SkyBow retains its longer sample and loop settings. The six CC0
+recordings, original OGG sources and provenance live in
+`src/advanced/synth/attack-samples/`. Regenerate prepared PCM with
+`npm run generate:attack-samples`; its resampler is pure and uses the pinned
+Vorbis decoder. Portable v7 sounds require matching PCM/count/CRC. Device files
+reference audio-owned immutable storage. Main/audio transfer operations 87–92
+and serial asset kind 2 are defined by Advanced's web-control protocol.

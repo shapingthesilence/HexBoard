@@ -2,12 +2,13 @@ import {describe, expect, it} from 'vitest';
 import {SourcePreview, envelopePreview} from './sourcePreview.ts';
 import {WavetablePreview} from './wavetablePreview.ts';
 import {effectiveWavetable, initialWavetable, P, S, wavetablePreset} from './wavetableSchema.ts';
+import {S as Performance, defaultPerformance, publishPerformance} from './performanceSchema.ts';
 import {modulationSeconds} from './schema.ts';
 import type {PhysicalExpression} from './client.ts';
-import {PhysicalPreview, ClassicPreview} from './enginePreview.ts';
+import {keySource} from './modSpring.ts';
+import {routePatch} from './physicalRoutes.ts';
+import {PhysicalPreview} from './enginePreview.ts';
 import {effectiveParameters, initialPreset, physicalPresetFromUnknown} from './schema.ts';
-import {initialClassic} from './classicSchema.ts';
-import {effectiveAdvanced} from './advancedSchema.ts';
 
 const expression = (key: number | null, held: boolean): PhysicalExpression => ({key, held, velocity: 100, pressure: 40000, release: 60, tiltX: -.25, tiltY: .5});
 describe('wavetable live preview contracts', () => {
@@ -20,6 +21,15 @@ describe('wavetable live preview contracts', () => {
     expect(source.advance(settings, expression(11, false), 300)[0]).toBe(level);
     expect(source.advance(settings, expression(11, false), 300 + modulationSeconds(settings[3]) * 500)[0]).toBeCloseTo(level / 2);
     expect(source.advance(settings, expression(11, false), 300 + modulationSeconds(settings[3]) * 1000)[0]).toBeCloseTo(0);
+  });
+  it('starts each LFO where the board does, at the tempo while synced, with new random values per note', () => {
+    const settings = initialWavetable().mod[0]; settings[10] = 65535; settings[11] = settings[12] = settings[13] = settings[15] = 0;
+    const at = (shape: number, unipolar: boolean, ms: number) => { settings[9] = shape * 13107; settings[14] = unipolar ? 65535 : 0; const s = new SourcePreview(0); s.advance(settings, expression(1, true), 1000); return s.advance(settings, expression(1, true), 1000 + ms)[1]; };
+    for (const shape of [0, 1, 2]) { expect(at(shape, false, 0)).toBeCloseTo(0); expect(at(shape, true, 0)).toBeCloseTo(0); }
+    const saved = defaultPerformance(), synced = defaultPerformance(); synced.values[Performance.lfoSync] = 1; synced.values[Performance.lfoDivision] = 0; synced.values[Performance.bpm10] = 600;
+    publishPerformance(synced); expect(at(0, false, 250)).toBeCloseTo(1); publishPerformance(saved);
+    settings[9] = 65535; const source = new SourcePreview(0), drawn = Array.from({length: 8}, (_, i) => source.advance(settings, expression(i, true), 1000 * i)[1]);
+    expect(new Set(drawn).size).toBe(8);
   });
   it('keeps smoothing equivalent across frame rates and long pauses bounded', () => {
     const settings = initialWavetable().mod[0]; settings[9] = 4 * 13107; settings[15] = 65535;
@@ -51,7 +61,7 @@ describe('wavetable live preview contracts', () => {
     }
     preview.advance(3600000);
     expect(callbacks).toBe(200); expect(preview.parameters).toBe(parameters); expect(preview.sources).toBe(sources);
-    expect(parameters).toHaveLength(initialWavetable().parameters.length); expect(sources).toHaveLength(11);
+    expect(parameters).toHaveLength(initialWavetable().parameters.length); expect(sources).toHaveLength(14);
   });
   it('does not extend a frame when a render installs another subscription', () => {
     const preview = new WavetablePreview(wavetablePreset('Live', initialWavetable()), 0);
@@ -75,14 +85,16 @@ describe('shared engine live preview contracts', () => {
     visual.configure(next, true, 0); visual.advance(3600000);
     expect(visual.parameters.slice(0,33)).toEqual(effectiveParameters(next, visual.sources));
   });
-  it.each([4, 5] as const)('keeps engine %i native sources and modulation finite across long pauses', engine => {
-    const preset = initialClassic(engine), visual = new ClassicPreview(preset.patch, 0);
-    visual.configure(preset.patch, true, 0); visual.setExpression(expression(5, true)); visual.advance(100);
-    visual.advance(200);
-    expect(visual.parameters).toEqual(effectiveAdvanced(preset.patch, visual.sources));
-    expect(visual.sources.every(Number.isFinite)).toBe(true);
-    visual.setExpression(expression(5, false)); visual.advance(3600000);
-    expect(visual.parameters.every(Number.isFinite)).toBe(true);
-    expect(visual.parameters).toEqual(effectiveAdvanced(preset.patch, visual.sources));
-  });
+});
+
+it('previews the tuned note rather than the physical key position on SkyBow',()=>{
+  const preset=routePatch(initialPreset,33,keySource,32768,1);
+  const visual=new PhysicalPreview(preset,0);
+  visual.configure(preset,true,0);
+  for(const [time,key,tracking] of [[100,120,.25],[200,1,.25],[300,1,.75]]){
+    visual.setExpression({...expression(key,true),keyTracking:tracking});
+    visual.advance(time);
+    expect(visual.sources[keySource]).toBe(tracking);
+    expect(visual.parameters[33]).toBeCloseTo(.5+(tracking-.5)/2,3);
+  }
 });

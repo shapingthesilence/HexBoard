@@ -15,6 +15,9 @@
 
 /* Editor bar */
 .editorBar { position: sticky; top: 8px; z-index: 6; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; min-width: 0; padding: 7px 8px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: 0 6px 18px -14px rgb(0 0 0 / 45%); }
+/* The bar sits under sticky editor rows such as the modulation toolbar while scrolling,
+   but an open ••• or drafts menu must cover them so every item can be read. */
+.editorBar:has(details[open]) { z-index: 30; }
 .editorBar button, .editorBar .editorBarField { min-height: 32px; height: 32px; }
 .editorBar button { padding: 0 11px; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font-size: .82rem; font-weight: 550; letter-spacing: 0; text-transform: none; white-space: nowrap; }
 .editorBar button:hover:not(:disabled) { border-color: var(--brand); background: var(--surface-raised); }
@@ -29,9 +32,17 @@
 .editorBarField:focus-within { border-color: var(--brand); box-shadow: 0 0 0 2px color-mix(in srgb, var(--brand) 22%, transparent); }
 .editorBarField > span { padding-left: 9px; color: var(--text-soft); font-size: .66rem; font-weight: 700; letter-spacing: .07em; text-transform: uppercase; white-space: nowrap; }
 .editorBar .editorBarField > :is(input, select) { flex: 1; width: 100%; min-width: 0; height: 100%; min-height: 0; padding: 0 8px; border: 0; border-radius: 0; outline: 0; background: transparent; box-shadow: none; color: var(--text); font-size: .86rem; }
+/* The frame shows the focus; a ring inside it would cover the label. */
+.physical-editor .editorBar .editorBarField > :is(input, select):focus-visible, .editorBar .editorBarField > :is(input, select):focus-visible { outline: 0; }
 .editorBar .editorBarField.grow > input { font-weight: 650; }
 .editorBar .editorBarFavorite { width: 32px; padding: 0; border-color: transparent; background: none; color: var(--text-soft); font-size: 1.05rem; line-height: 1; }
 .editorBar .editorBarFavorite[aria-pressed="true"] { color: var(--accent); }
+.folderMenu { position: fixed; inset: auto; box-sizing: border-box; margin: 0; padding: 4px; overflow: auto; overscroll-behavior: contain; border: 1px solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface); box-shadow: 0 10px 28px -10px rgb(0 0 0 / 55%); color: var(--text); font-size: .86rem; font-weight: 500; letter-spacing: 0; text-transform: none; }
+.folderMenu > [role="option"] { padding: 7px 9px; border-radius: 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.folderMenu > [data-active] { background: color-mix(in srgb, var(--brand) 22%, transparent); }
+.folderMenu > [aria-selected="true"]::after { content: "✓"; margin-left: 8px; color: var(--brand); }
+.folderMenu > [data-new] { color: var(--text-soft); }
+.folderMenu > [data-rest] { margin-top: 4px; border-top: 1px solid var(--border); border-radius: 0 0 4px 4px; }
 .editorBarStatus { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; min-width: 0; color: var(--text-soft); font-size: .74rem; line-height: 1.3; }
 .editorBarStatus p { margin: 0; }
 .editorBarStatus .error, .saveState.error { color: var(--danger); }
@@ -41,11 +52,17 @@
 .saveState > span::before { content: ""; width: 7px; height: 7px; border-radius: 50%; background: var(--border-strong); }
 .saveState > span[data-state="ok"]::before { background: var(--brand); }
 .saveState > span[data-state="pending"]::before { background: var(--accent); }
+/* A save fades its place and its message out and in four times, twice a second. */
+@keyframes saved-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+.saveState > span[data-pulse], .editorBarStatus [data-pulse] { animation: saved-pulse .5s ease-in-out 4; }
+@media (prefers-reduced-motion: reduce) { .saveState > span[data-pulse], .editorBarStatus [data-pulse] { animation: none; } }
 .editorBarActions { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-left: auto; }
 .editorBarActions .checkField { font-size: .8rem; white-space: nowrap; }
 .editorBarGroup { display: inline-flex; }
 .editorBar .editorBarGroup button { display: inline-grid; place-items: center; width: 32px; padding: 0; border-radius: 0; }
-.editorBar .editorBarGroup button:first-child { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
+.editorBar .editorBarGroup button + button { margin-left: -1px; }
+.editorBar .editorBarGroup button:hover:not(:disabled) { z-index: 1; }
+.editorBar .editorBarGroup button:first-of-type { border-radius: var(--radius-sm) 0 0 var(--radius-sm); }
 .editorBar .editorBarGroup button:last-child { margin-left: -1px; border-radius: 0 var(--radius-sm) var(--radius-sm) 0; }
 .editorBarExtra { display: flex; flex-wrap: wrap; align-items: end; gap: 8px; padding: 8px 10px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
 .editorBarExtra > .field { display: flex; flex: 1 1 260px; flex-direction: row; align-items: center; gap: 8px; max-width: 460px; }
@@ -60,8 +77,8 @@
 }
 
 /* Library window */
-.libraryDialog { width: min(1100px, calc(100vw - 32px)); min-height: min(520px, calc(100dvh - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: 0; overflow-y: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font-size: 13px; box-shadow: 0 20px 80px rgb(0 0 0 / 35%); }
-.libraryDialog:has(.libraryColumns[data-columns="3"]) { width: min(1340px, calc(100vw - 32px)); }
+.libraryDialog { width: min(1100px, calc(100vw - 32px)); min-height: min(320px, calc(100dvh - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: 0; overflow-y: auto; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); color: var(--text); font-size: 13px; box-shadow: 0 20px 80px rgb(0 0 0 / 35%); }
+.libraryDialog:has(> .libraryColumns[data-columns="1"]) { width: min(700px, calc(100vw - 32px)); }
 .libraryDialog::backdrop { background: rgb(7 17 26 / 55%); backdrop-filter: blur(2px); }
 .libraryDialog :is(button, input, select) { min-height: 30px; padding: 4px 10px; border: 1px solid var(--border-strong); border-radius: 6px; background: var(--surface); color: var(--text); font-size: .8rem; font-weight: 550; }
 .libraryDialog button:hover:not(:disabled) { border-color: var(--brand); background: var(--surface-raised); }
@@ -83,7 +100,7 @@
 .libraryDialogStatus { color: var(--text); }
 .libraryDialogInfo .error { color: var(--danger); }
 .libraryColumns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; gap: 10px; padding: 10px 12px 12px; }
-.libraryColumns[data-columns="3"] { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.libraryColumns[data-columns="1"] { grid-template-columns: minmax(0, 1fr); }
 .libraryColumn { display: grid; align-content: start; gap: 8px; min-width: 0; padding: 10px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-raised); }
 .libraryColumn.dropReady { border-style: dashed; border-color: var(--brand); }
 .libraryColumnHeader { display: flex; align-items: center; gap: 8px; min-height: 30px; }
@@ -131,12 +148,9 @@ p.libraryEmpty { margin: 0; }
 .folderPopoverBody > :is(form, div) { display: flex; gap: 6px; }
 .folderPopoverBody :is(input, select) { flex: 1; min-width: 0; }
 
-@media (max-width: 1100px) {
-  .libraryColumns[data-columns="3"] { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-}
 @media (max-width: 760px) {
   .libraryDialog { width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
-  .libraryColumns, .libraryColumns[data-columns="3"] { grid-template-columns: minmax(0, 1fr); }
+  .libraryColumns { grid-template-columns: minmax(0, 1fr); }
 }
 .libraryBulk .muted { font-size: inherit; }
 /* Inside an instrument card the bar is the first row; it keeps the card's engine color. */
@@ -144,3 +158,13 @@ p.libraryEmpty { margin: 0; }
 .libraryBulk .muted { font-size: inherit; }
 /* Inside an instrument card the bar is the first row; it keeps the card's engine color. */
 .physical-editor > .editorBar { margin-bottom: 10px; }
+.unsavedMark { color: var(--accent); font-size: .9rem; font-weight: 800; letter-spacing: 0; }
+.overwriteDialog { max-width: 440px; }
+.overwriteDialogActions { justify-content: flex-end; gap: 8px; }
+.deleteSelectedNames { margin: 0; padding: 8px 12px 8px 28px; max-height: 12rem; overflow: auto; border: 1px solid var(--border); border-radius: var(--radius-sm, 4px); font-size: .86rem; }
+.deleteSelectedNames li { overflow-wrap: anywhere; }
+.libraryReading.error { color: var(--danger); }
+.libraryDialog[data-dropping] { outline: 2px dashed var(--brand); outline-offset: -8px; }
+
+.libraryDialog, .libraryDialog .libraryColumn { border-radius: 4px; }
+.libraryDialog .libraryColumns[data-columns="1"] .libraryColumn { background: none; padding: 0; border: 0; }

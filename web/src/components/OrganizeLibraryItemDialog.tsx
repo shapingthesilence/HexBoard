@@ -1,4 +1,5 @@
-import { useEffect, useId, useState } from "react";
+import { useEffect, useState } from "react";
+import { FolderField } from "./FolderField.tsx";
 
 export interface LibraryOrganizationConflict {
   name: string;
@@ -51,7 +52,6 @@ export function OrganizeLibraryItemDialog({
   const [draftName, setDraftName] = useState(initialName);
   const [draftFolderPath, setDraftFolderPath] = useState(initialFolderPath);
   const [saving, setSaving] = useState(false);
-  const folderListId = useId();
 
   useEffect(() => {
     setDraftName(initialName);
@@ -106,16 +106,15 @@ export function OrganizeLibraryItemDialog({
         </label>
         <label className="field">
           <span>Folder</span>
-          <input
-            list={folderListId}
-            maxLength={maxFolderLength}
+          <FolderField
             value={draftFolderPath}
-            onChange={(event) => setDraftFolderPath(event.target.value)}
+            folders={folders}
+            folderLabel={folderLabel}
+            unfiled={normalizeFolderPath("")}
+            maxLength={maxFolderLength}
+            onChange={setDraftFolderPath}
           />
-          <datalist id={folderListId}>
-            {folders.map((folder) => <option key={folder} value={folder}>{folderLabel(folder)}</option>)}
-          </datalist>
-          <small className="muted">Choose an existing folder or type a new one. Use / for Root.</small>
+          <small className="muted">Choose a folder, or type to search or name a new one.</small>
         </label>
         <div className="organizationPreview">
           <span className="muted">Destination</span>

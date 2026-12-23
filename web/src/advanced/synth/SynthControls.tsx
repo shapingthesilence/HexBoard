@@ -1,7 +1,18 @@
-import { useRef, type HTMLAttributes, type ReactNode } from "react";
+import { useEffect, useRef, useState, type HTMLAttributes, type ReactNode } from "react";
 import { modulationRings, knobRingPoint, knobRingViewBox } from "./modulationRing.ts";
-export const sourceColors = ["#efb86b", "#5cdac6", "#b29aff", "#70b8ff", "#ef8eb8", "#f3cf6e", "#91aaff", "#f39cce", "#a7dc82"];
-export const sourceShortNames = ["Strike", "Pressure", "Release", "X tilt", "Y tilt", "Env", "LFO", "Joystick", "Expression"];
+import type { ValueParser } from "./valueEntry.ts";
+import { physicalSources } from "./schema.ts";
+import "./SynthControls.css";
+
+// One path for the dial scale, leaving the outer rings free for modulation.
+const dialTicks = Array.from({length: 13}, (_, i) => {
+  const start = knobRingPoint(i / 12, 28);
+  const end = knobRingPoint(i / 12, i % 3 === 0 ? 33 : 30);
+  return `M${start.x} ${start.y}L${end.x} ${end.y}`;
+}).join(" ");
+import {physicalIds,sourcePalette} from "./modulation.ts";
+export const sourceColors=physicalIds.map(id=>sourcePalette[id]);
+export const sourceShortNames: readonly string[] = physicalSources.map(name => name === "Mod Spring" ? "Spring" : name);
 /** Selects a modulation source. Shift-click locks it; dragging it onto a knob adds a route;
  * sources with settings get a separate caret that opens their editor. */
 export function ModSourceButton({ label, color, pressed, locked, count, editorOpen, onSelect, onEditor, title, events }: {
@@ -34,7 +45,7 @@ function ringAt(el: Element, x: number, y: number, count: number) {
     for (let slot = 1; slot < count; ++slot) if (Math.abs(d - ringRadius(slot, count)) < Math.abs(d - ringRadius(best, count))) best = slot;
     return best;
 }
-export function Knob({ label, value, min = 0, max = 65535, disabled, onChange, onRelease, baseValue, effectiveValue, routes = [], onRouteDepth, onRouteMenu, alternate, neutral, keyStep, valueText }: {
+export function Knob({ label, value, min = 0, max = 65535, disabled, onChange, onRelease, baseValue, effectiveValue, routes = [], routeScale=1, routeText, onRouteDepth, onRouteMenu, onSourceMenu, alternate, neutral, keyStep, valueText }: {
     label: string;
     value: number;
     min?: number;
@@ -47,10 +58,15 @@ export function Knob({ label, value, min = 0, max = 65535, disabled, onChange, o
     baseValue?: number;
     effectiveValue?: number;
     routes?: KnobRoute[];
+    /** Fraction of dial travel represented by a full-depth connection. */
+    routeScale?: number;
+    routeText?: (depth:number)=>string;
     /** Dragging a coloured ring edits that route's depth. */
     onRouteDepth?: (source: number, depth: number) => void;
     /** Right-click or long-press on a ring. */
     onRouteMenu?: (source: number, x: number, y: number) => void;
+    /** Right-click anywhere else on the knob: choose a modulation source for it. */
+    onSourceMenu?: (x: number, y: number) => void;
     /** Option/Alt-drag edits this route depth instead of the value. */
     alternate?: { value: number; onChange: (depth: number) => void };
     /** Double-click value: centre for centred controls; default 0 for signed ranges, else the minimum (off). */
@@ -105,22 +121,84 @@ export function Knob({ label, value, min = 0, max = 65535, disabled, onChange, o
         const target = neutral ?? (min < 0 && max > 0 ? 0 : min);
         if (target !== value) { onChange(target); onRelease?.(); }
       }}
-      onContextMenu={e => { const ring = onRouteMenu ? ringRoute(e) : undefined; if (ring) { e.preventDefault(); onRouteMenu!(ring.i, e.clientX, e.clientY); } }}
-      onKeyDown={e => { if (!disabled && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
+      onContextMenu={e => {
+        const ring = onRouteMenu ? ringRoute(e) : undefined;
+        if (ring) { e.preventDefault(); onRouteMenu!(ring.i, e.clientX, e.clientY); }
+        else if (onSourceMenu && !disabled) { e.preventDefault(); onSourceMenu(e.clientX, e.clientY); }
+      }}
+      onKeyDown={e => {
+        // Enter opens the value readout beside the knob for typing.
+        if (!disabled && e.key === 'Enter') { const entry = e.currentTarget.closest('.physical-control, .sampler-knob, .mod-source-control')?.querySelector<HTMLElement>('[data-value-entry]'); if (entry) { e.preventDefault(); entry.click(); } return; }
+        if (!disabled && ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) {
         e.preventDefault();
         change(clamp(e.key === 'Home' ? min : e.key === 'End' ? max : value + (['ArrowUp', 'ArrowRight'].includes(e.key) ? 1 : -1) * (keyStep ?? (max - min) / (e.shiftKey ? 1000 : 100))));
     } }} onKeyUp={finish}>
     <svg className="knob-rings" viewBox={knobRingViewBox} aria-hidden="true">
-      {routes.flatMap((r, slot) => modulationRings(r.depth, 26 + slot * (routes.length <= 4 ? 3 : 2), base, r.bipolar ?? (r.i === 3 || r.i === 4 || r.i === 6)).map((arc, side) => {
+      {!routes.length && <path d={dialTicks} stroke="var(--text-soft)" strokeWidth="1.5" opacity=".7"/>}
+      {routes.flatMap((r, slot) => modulationRings(r.depth*routeScale, 26 + slot * (routes.length <= 4 ? 3 : 2), base, r.bipolar ?? (r.i === 3 || r.i === 4 || r.i === 6)).map((arc, side) => {
             const depth = side === 0 ? r.depth : -r.depth;
             return <g key={`${r.i}:${side}`} style={{ color: r.color ?? sourceColors[r.i] }} data-source={r.label} data-depth={r.depth}>
-        <title>{`${r.label}: ${r.depth > 0 ? "+" : ""}${Math.round(r.depth / 65536 * 100)}%`}</title>
+        <title>{r.label+": "+(routeText?routeText(r.depth):`${r.depth > 0 ? "+" : ""}${Math.round(r.depth / 65536 * 100)}%`)}</title>
         <path d={arc.path} fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round"/>
         <path d="M -2 -2 L 1 0 L -2 2" fill="none" stroke="currentColor" strokeWidth="1.5" transform={`translate(${arc.x} ${arc.y}) rotate(${arc.angle + (depth < 0 ? 180 : 0)})`}/>
       </g>;
         }))}
       {routes.length > 0 && <circle className="modulation-position" cx={Math.round(liveDot.x * 10) / 10} cy={Math.round(liveDot.y * 10) / 10} r="2.6" fill="#f4fbff" stroke="#15232e" strokeWidth="1"/>}
     </svg>
-    <span className="knob-face"><span className="knob-pointer" style={{ transform: `rotate(${-135 + 270 * (baseValue === undefined ? (value - min) / (max - min) : baseValue / 65535)}deg)` }}/></span>
+    <span className="knob-face">
+      <span className="knob-cap" style={{ transform: `rotate(${-135 + 270 * base}deg)` }}>
+        <span className="knob-pointer"/>
+      </span>
+    </span>
   </div>;
+}
+
+/** A knob's value readout. Click it (or press Enter on the knob) to type a value: Enter or
+ * clicking away applies it, Escape cancels. Without `parse` it is a plain readout. */
+export function KnobValue({ label, text, title, parse, onCommit, disabled }: {
+    label: string; text: string; title?: string; parse?: ValueParser; onCommit?: (value: number) => void; disabled?: boolean;
+}) {
+    const [draft, setDraft] = useState<string>();
+    const [invalid, setInvalid] = useState(false);
+    const editing = useRef(false), refocus = useRef(false);
+    const input = useRef<HTMLInputElement>(null), button = useRef<HTMLButtonElement>(null), leave = useRef<() => void>(undefined);
+    const open = draft !== undefined;
+    useEffect(() => { if (open) input.current?.select(); else if (refocus.current) { refocus.current = false; button.current?.focus(); } }, [open]);
+    // Knobs and pictures keep focus where it is when pressed, so the field would not blur:
+    // any press outside it ends the edit, as clicking away does.
+    useEffect(() => {
+        if (!open) return;
+        const outside = (e: PointerEvent) => { if (!input.current?.contains(e.target as Node)) leave.current?.(); };
+        document.addEventListener('pointerdown', outside, true);
+        return () => document.removeEventListener('pointerdown', outside, true);
+    }, [open]);
+    // A readout that stops accepting input mid-edit drops the draft.
+    useEffect(() => { if (disabled && editing.current) { editing.current = false; setDraft(undefined); } }, [disabled]);
+    if (!parse || !onCommit) return <output aria-live="off" title={title}>{text}</output>;
+    const close = (focus: boolean) => { editing.current = false; refocus.current = focus; setInvalid(false); setDraft(undefined); };
+    /** Enter keeps an unusable entry open to fix; leaving the field drops it and the previous value stays. */
+    const commit = (focus: boolean) => {
+        if (!editing.current || draft === undefined) return;
+        const typed = draft.trim();
+        if (!typed || typed === text) { close(focus); return; }
+        const value = parse(typed, text);
+        if (value === undefined) { if (focus) setInvalid(true); else close(false); return; }
+        close(focus);
+        onCommit(value);
+    };
+    leave.current = () => commit(false);
+    if (open) return <output className="knob-value-editing">
+      <input ref={input} className="knob-value-input" aria-label={`${label} value`} aria-invalid={invalid || undefined} spellCheck={false} autoComplete="off"
+        title={invalid ? `Not a value for ${label}. Try a number like ${text}.` : `Type a value · Enter applies · Esc cancels`}
+        value={draft} size={Math.max(4, draft.length + 1)} onChange={e => { setDraft(e.target.value); setInvalid(false); }}
+        onKeyDown={e => {
+            if (e.key === 'Enter') { e.preventDefault(); commit(true); }
+            else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true); }
+        }} onBlur={() => { if (document.hasFocus()) commit(false); }}/>
+    </output>;
+    return <output aria-live="off">
+      <button ref={button} type="button" className="knob-value" data-value-entry="" disabled={disabled}
+        aria-label={`${label} ${text}. Type a value`} title={`${title ? `${title} · ` : ''}Click to type a value`}
+        onClick={() => { if (disabled) return; editing.current = true; setDraft(text); }}>{text}</button>
+    </output>;
 }

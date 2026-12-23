@@ -1,19 +1,24 @@
-import {springDefaults,springSourceWords} from './pitchSpring.ts';
+import {voiceSource,voiceTarget,validateMatrix,curveReader,rackStart,coarseStart,cellOf,routeCurve,connectionScale} from './physicalMatrixData.ts';
+import {driveModel,driveName} from './stringDrive.ts';
+import {playingDepth,routeDepth,routeRange} from './physicalRoutes.ts';
+import {physicalIds,sourceNames,Range,fromPhysical,lfoBank,rangeCount,readSource,validWord,wordDepth,wordRange} from './modulation.ts';
+import {extensions,extensionWord,partnerAlone,sweepTarget,pairPitch,keyRoutes,keyRanges,keyRangeWords,keySource,contourRoutes,contourWord,coarseTarget,coarseSpan,pitchSettingDefaults,pitchSpringUpgrade,pitchWords,settingsRangeWords,springLegacyDirection,springRowDefaults,springUpgrade,validSettingsRanges} from './modSpring.ts';
 import {type MonoConfig,validateMono} from "./mono.ts";
-import {modulationUsage} from "./modulationBudget.ts";
-import {targetDepths, targetSourceLimit} from "./targetModulation.ts";
-import {validVoiceBudget,type VoiceBudgetProfile} from "./voiceBudget.ts";
-export function releaseSeconds(value:number) { const v=value/65535; return v<=.8 ? .03+.7125*v : .6*Math.exp(14.978661*(v-.8)); }
+export function ringSeconds(value:number,loss=0) {
+  const v=value/65535,stretch=Math.max(0,5*v-4);
+  return .15*Math.exp(4.38202663*v+1.61*stretch-2.5*loss*(1-stretch));
+}
+export function releaseSeconds(value:number) { const v=value/65535; return v<=.8 ? .03+.7125*v : .6*Math.exp((14.978661+5*1.61)*(v-.8)); }
 export function releaseDescription(value:number) { const t=releaseSeconds(value); return t<1 ? `${Math.round(t*1000)} ms` : `${t.toFixed(2)} s`; }
 export const physicalParameters = [
-  { id: 0, name: "Ring time", describe: (v: number) => `${(0.15 * Math.exp(4.38202663 * v / 65535)).toFixed(2)} s`, behavior: "Longer ring" },
+  { id: 0, name: "Ring time", describe: (v: number) => `${(ringSeconds(v)).toFixed(2)} s`, behavior: "Longer ring" },
   { id: 1, name: "Material loss", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "More damping" },
   { id: 2, name: "Striker hardness", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "Harder attack", strike: true },
   { id: 3, name: "Release time", describe: (v: number) => releaseDescription(v), behavior: "Longer release" },
   { id: 4, name: "Strike position", describe: (v: number) => `${Math.round(5 + 90 * v / 65535)}% along string`, behavior: "Pluck toward bridge", strike: true },
   { id: 5, name: "Left pickup", describe: (v: number) => `${Math.round(5 + 90 * v / 65535)}% along string`, behavior: "Pickup toward bridge" },
   { id: 6, name: "Stiffness", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "More metallic" },
-  { id: 7, name: "Output level", describe: (v: number) => `${(-12 + 36 * v / 65535).toFixed(1)} dB`, behavior: "" },
+  { id: 7, name: "Level", describe: (v: number) => `${(-12 + 36 * v / 65535).toFixed(1)} dB`, behavior: "" },
   { id: 8, name: "Contact mode", describe: (v: number) => ["Off", "Bounce", "Rattle", "Mute", "Marbles"][Math.round(v * 4 / 65535)], behavior: "" },
   { id: 9, name: "Clearance", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "More space above string" },
   { id: 10, name: "Contact mass", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "Heavier object" },
@@ -25,58 +30,153 @@ export const physicalParameters = [
   { id: 16, name: "Contact strength", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "Stronger impacts" },
   { id: 17, name: "Marbles", describe: (v: number) => v === 0 ? "Off" : `${(.5 + 29.5 * v / 65535+30*Math.pow(Math.max(0,(v/65535-.8)/.2),2)).toFixed(1)}/s average`, behavior: "More marbles" },
   { id: 18, name: "Drop center", describe: (v: number) => `${Math.round(5+90*v/65535)}% along string`, behavior: "Drops toward bridge" },
-  { id: 19, name: "Drop spread", describe: (v: number) => `${Math.round(90*v/65535)}% of string`, behavior: "Wider drop region" } ,{ id: 20, name: "Timing randomness", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "Less regular timing" } ,{id:21,name:"Excitation mode",describe:(v:number)=>v>32767?"Bow":"Strike",behavior:""}
+  { id: 19, name: "Drop spread", describe: (v: number) => `${Math.round(90*v/65535)}% of string`, behavior: "Wider drop region" } ,{ id: 20, name: "Timing randomness", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "Less regular timing" } ,{id:21,name:"Excitation mode",describe:(v:number)=>exciterNames[exciterKind(v)],behavior:""}
  ,{id:22,name:"Bow force",describe:(v:number)=>`${Math.round(v/65535*100)}%`,behavior:"More bow pressure"}
  ,{id:23,name:"Bow speed",describe:(v:number)=>`${Math.round(v/65535*100)}%`,behavior:"Faster bow"},
   { id: 24, name: "Marble hardness", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "Harder marble impacts" },
   { id: 25, name: "Marble resonance", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "More marble ringing" },
-  { id: 26, name: "Drive", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "More bridge saturation" },
-  { id: 27, name: "Saturation character", describe: (v: number) => ["Warm", "Edge", "Fold"][Math.round(v / 65535 * 2)], behavior: "" },
+  { id: 26, name: "Drive", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "More saturation per string" },
+  { id: 27, name: "Saturation character", describe: (v: number) => driveName(driveModel(v)), behavior: "" },
   { id: 28, name: "Irregularity", describe: (v: number) => `${Math.round(v/65535*100)}%`, behavior: "More pitch wandering" },
-  { id: 29, name: "Pin pressure", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "Tighter pin contact" },
-  { id: 30, name: "Pin position", describe: (v: number) => `${Math.round(5+90*v/65535)}% along string`, behavior: "Pin toward bridge" },
+  { id: 29, name: "Touch", describe: (v: number) => `${Math.round(v / 65535 * 100)}%`, behavior: "Stronger harmonic touch" },
+  { id: 30, name: "Coupling", describe: (v: number) => `${Math.round(v/65535*100)}%`, behavior: "More energy exchanged between strings" },
   { id: 31, name: "Contact starts", describe:(v:number)=>v>32767?"Note off":"Note on", behavior:"" },
   { id: 32, name: "Direct sample", describe:(v:number)=>`${Math.round(v/65535*100)}%`, behavior:"More direct sample" },
 ] as const;
 export const negativePhysicalBehaviors = ["Shorter ring", "Less damping", "Softer attack", "Shorter release", "Pluck toward nut", "Pickup toward nut", "Softer string", "", "", "Less space above string", "Lighter object", "Slower return", "Softer collisions", "More bounce", "Pickup toward nut", "Toward mono", "Weaker impacts", "Fewer marbles", "Drops toward nut", "Narrower drop region", "More regular timing", "", "Less bow pressure", "Slower bow", "Softer marble impacts", "Less marble ringing", "Cleaner bridge"];
-export const physicalSources = ["Strike velocity", "Key pressure", "Release velocity", "X tilt", "Y tilt", "Envelope", "LFO", "Joystick Mod", "Expression"] as const;
+/** Modulation sources, named the same in every Advanced engine editor. */
+export const physicalSources=physicalIds.map(id=>sourceNames[id]);
+// The velocity engines players choose. Sounds saved with a retired one (1-3:
+// Expressive Strike, Distance Window, Peak Gesture) open with Threshold Strike.
 export const velocityEngines = [
-  { id: 0, name: "Threshold Strike", hint: "Threshold timing · dynamic strikes" },
-  { id: 1, name: "Expressive Strike", hint: "Peak press speed · expressive attacks" },
-  { id: 2, name: "Distance Window", hint: "Travel over a short sample window" },
-  { id: 3, name: "Peak Gesture", hint: "Peak then retreat · timed note pulses" },
-  { id: 4, name: "Fixed Velocity", hint: "Constant attack and release · continuous pressure" }
+  { id: 0, name: "Threshold Strike", hint: "Threshold timing · dynamic strikes", standard: true,
+    about: "Measures how fast the key travels between two depths. Even, dependable dynamics for most playing." },
+  { id: 4, name: "Fixed Velocity", hint: "Constant attack and release · continuous pressure",
+    about: "Every note starts at the same level. Shape the sound with pressure instead, as for bowed or blown sounds." }
 ] as const;
 export type PhysicalVelocityEngine = typeof velocityEngines[number]["id"];
-export const fxSourceIds=[3,4,6,7,8];
+/** An engine id as stored or reported, as the engine a player can choose. */
+export const offeredVelocityEngine = (id: unknown): PhysicalVelocityEngine => id === 4 ? 4 : 0;
+/** The rack's sources, by their Physical Strings ids: tilt X/Y, LFO, joystick, expression and Mod Spring. */
+export const fxSourceIds=[3,4,6,7,8,9,11];
+export const fxSourceCount=fxSourceIds.length;
 // Mirrors Advanced src/synth/fx_rack.h: effects 1-4 use rows 0-3, row 4 is
-// Body EQ, Filter (5) row 5 and Ensemble (6) row 6.
-export const fxTargetIds=[0,1,4,5,6,8,9,10,12,13,14,20,21,22,24,25];
-export const fxSlotCount=6,fxRouteCount=fxTargetIds.length*5;
-export const fxRow=(id:number)=>id>=5?id:id-1;
-export const roomFxSchema = 18;
+// Resonant body, Filter (5) row 5, Ensemble (6) row 6, EQ (7) row 7 and Bitcrusher
+// (8) row 9. Row 8 holds what every sound has whatever its rack contains:
+// input gain, room size and the two tilt sources' polarity. Rows 10 and 11
+// carry the rest of the EQ, the output gain and Pressure's smoothing; row 12 the shelves' Q, the
+// bypass switches and Mod Spring's direction; row 13 the rest of Mod Spring.
+export const fxTargetIds=[0,1,4,5,6,8,9,10,12,13,14,20,21,22,24,25,32,36,37,38];
+export const fxSlotCount=8,fxEffectCount=8,fxRowCount=14,fxRouteCount=fxTargetIds.length*fxSourceCount;
+export const fxEq=7,fxCrusher=8,fxSharedRow=8,fxCrusherRow=9;
+export const fxShared={inputGain:0,roomSize:1,tiltX:2,tiltY:3} as const;
+/** The effect id that names the shared row's values in the helpers below. */
+export const sharedFx=0;
+export const fxRow=(id:number)=>id===sharedFx?fxSharedRow:id===fxCrusher?fxCrusherRow:id>=5?id:id-1;
+// 19: decay runs 50 ms to 8 s on an exponential knob, Room size is its own
+// value, and the rack gained EQ, input gain and tilt polarity.
+// 20: Bitcrusher, a four-band EQ with its own corners and widths, output gain
+// in the rack, input gain as a modulation target, and resonance from Q 0.3.
+// 21: a bypass switch on every effect, Q on both EQ shelves (second order),
+// and Mod Spring as the sixth source with its settings.
+export const roomFxSchema = 22;
+export const fxInputUnity=41285;
+/** Where each EQ setting and the output gain live: [row, column]. */
+export const eqCells={lowGain:[7,0],bell1Gain:[7,1],bell1Hz:[7,2],highGain:[7,3],lowHz:[10,0],highHz:[10,1],bell1Q:[10,2],bell2Gain:[10,3],bell2Hz:[11,0],bell2Q:[11,1],lowQ:[12,0],highQ:[12,1]} as const;
+export const fxOutputCell=[11,2] as const;
+/** How slowly held pressure moves this sound: 0 is the quickest, as every sound before it. */
+export const fxPressureCell=[11,3] as const;
+export const pressureSmoothingMs=(word:number)=>8*2**(6.643856*word/65535);
+export function pressureSmoothingPatch(rack:FxRack,word:number):FxRack{const values=rack.values.map(row=>[...row]);values[fxPressureCell[0]][fxPressureCell[1]]=word;return {...rack,values};}
+/** One bypass bit per effect (bit id − 1). */
+export const fxBypassCell=[12,2] as const;
+export const fxBypassed=(rack:{values:number[][]},id:number)=>((rack.values[fxBypassCell[0]]?.[fxBypassCell[1]]??0)>>(id-1)&1)===1;
+export function fxBypassPatch(rack:FxRack,id:number,bypassed:boolean):FxRack{const values=rack.values.map(row=>[...row]),bit=1<<(id-1),mask=values[fxBypassCell[0]][fxBypassCell[1]];values[fxBypassCell[0]][fxBypassCell[1]]=bypassed?mask|bit:mask&~bit;return {...rack,values};}
+/** Filter resonance at Q 0.5, the lowest it went before schema 20. */
+export const fxFilterDefaultResonance=10196;
+/** Stored tilt polarity: bipolar, then the three unipolar readings. */
+export const tiltPolarities=["Bipolar","Either way","Positive tilt only","Negative tilt only"] as const;
 export interface FxRack { room?: true; order: number[]; values: number[][]; steps:number[]; routes?:number[] }
-export const defaultFx = (): FxRack => ({room:true,order:[],routes:Array(fxRouteCount).fill(0),steps:Array.from({length:16},(_,i)=>i%2?0:65535),values:[[20000,16000,0,0],[24000,16413,35535,65535],[26214,35000,6000,47],[18000,22000,18000,0],[0,32768,32768,18000],[65535,0,65535,0],ensembleDefaults()]});
+// Every band flat: bells at 500 Hz and 1.5 kHz, corners at 200 Hz and 4 kHz,
+// Q 0.9. The last row also holds the output gain (unity) and Pressure's smoothing.
+export const eqDefaults=()=>[32768,32768,27626,32768];
+export const eqDefaults2=()=>[35208,32768,21928,32768];
+export const eqDefaults3=()=>[39643,21928,fxInputUnity,0];
+// Shelf Q 0.71 (the steepest shelf with no overshoot), nothing bypassed, and
+// Mod Spring reaching both ways.
+export const eqShelfQDefault=29618;
+export const eqDefaults4=()=>[eqShelfQDefault,eqShelfQDefault,0,0];
+// 8 bits at 11 kHz, fully wet.
+export const crusherDefaults=()=>[30583,45254,65535,0];
+export const sharedFxDefaults=()=>[fxInputUnity,65535,0,0];
+export const defaultFx = (): FxRack => ({room:true,order:[],routes:Array(fxRouteCount).fill(0),steps:Array.from({length:16},(_,i)=>i%2?0:65535),values:[[20000,16000,0,0],[24000,48589,35535,65535],[26214,35000,6000,47],[18000,22000,18000,0],[0,32768,32768,18000],[65535,fxFilterDefaultResonance,65535,0],ensembleDefaults(),eqDefaults(),sharedFxDefaults(),crusherDefaults(),eqDefaults2(),eqDefaults3(),eqDefaults4(),springRowDefaults()]});
 // Mix 50%, width, voices (0: Duo, 1: Quad) and rate ×1.
 export const ensembleDefaults=()=>[32768,52000,0,32768];
+// A control is a parameter of its own effect's row unless `shared` puts it in
+// the shared row (Room size sits with the reverb but belongs to every rack).
 export const effectTypes = [
-  {id:1,name:"Distortion",controls:["Drive","Mix"]},
-  {id:2,name:"Reverb",controls:["Amount","Decay","Tone","Width"]},
+  {id:1,name:"Distortion",controls:["Drive","Mix","Output"],params:[0,1,3]},
+  {id:2,name:"Reverb",controls:["Amount","Decay","Room size","Tone","Width"],params:[0,1,fxShared.roomSize,2,3],shared:[2]},
   {id:3,name:"Volume Steps",controls:["Tempo","Depth","Smoothing"]},
   {id:4,name:"Chorus",controls:["Mix","Rate","Depth"]},
   {id:5,name:"Filter",controls:["Cutoff","Resonance","Mix"]},
-  {id:6,name:"Ensemble",controls:["Mix","Width","Rate"],params:[0,1,3]}
-] as {id:number;name:string;controls:string[];params?:number[]}[];
+  {id:6,name:"Ensemble",controls:["Mix","Width","Rate"],params:[0,1,3]},
+  {id:7,name:"EQ",controls:[]},
+  {id:8,name:"Bitcrusher",controls:["Bit depth","Sample rate","Mix"]}
+] as {id:number;name:string;controls:string[];params?:number[];shared?:number[]}[];
+export const effectName=(id:number)=>id===sharedFx?"Rack":effectTypes[id-1].name;
+// Reverb decay and room size, as the board maps them (fx_rack.h).
+export const roomDecaySeconds=(word:number)=>.05*2**(7.321928*word/65535);
+export const roomDecayWord=(seconds:number)=>Math.round(65535*Math.max(0,Math.min(1,Math.log2(seconds/.05)/7.321928)));
+export const roomScale=(word:number)=>.1+.9*word/65535;
+/** Input gain: silence at 0, unity at fxInputUnity, +12 dB at full scale. */
+export const inputGainDb=(word:number)=>word===0?-Infinity:word===fxInputUnity?0:20*Math.log10(4*(word/65535)**3);
+export const gainText=(word:number)=>{const db=inputGainDb(word);return db===-Infinity?"−∞ dB":`${db>0?"+":db<0?"−":""}${Math.abs(db).toFixed(1)} dB`;};
+/** The stored word for a gain in dB (−∞ to +12 dB). */
+export const gainWord=(db:number)=>db===-Infinity?0:Math.abs(db)<.005?fxInputUnity:Math.round(65535*Math.max(0,Math.min(1,Math.cbrt(10**(db/20)/4))));
+export const eqGainDb=(word:number)=>(2*word/65535-1)*12.0412;
+export const eqGainWord=(db:number)=>Math.round(65535*Math.max(0,Math.min(1,(db/12.0412+1)/2)));
+// Bells run 40 Hz to 16 kHz, the low shelf's corner 40 to 800 Hz, the high
+// shelf's 1 to 16 kHz, and bell width Q 0.3 to 8.
+const octaveMap=(lowest:number,octaves:number)=>({value:(word:number)=>lowest*2**(octaves*word/65535),word:(value:number)=>Math.round(65535*Math.max(0,Math.min(1,Math.log2(value/lowest)/octaves)))});
+export const eqBell=octaveMap(40,8.643856),eqLow=octaveMap(40,4.321928),eqHigh=octaveMap(1000,4),eqQ=octaveMap(.3,4.736966);
+/** Shelf Q runs 0.3 to 2; above 0.71 the shelf overshoots at its corner. */
+export const eqShelfQ=octaveMap(.3,2.736966);
+/** Filter resonance as Q: 0.3 to 8 on an exponential knob. */
+export const filterQ=(word:number)=>.3*2**(4.736966*Math.max(0,Math.min(1,word/65535)));
+/** The word that keeps the Q a resonance had on the linear 0.5 to 8 knob (before schema 20). */
+export const filterResonanceFromLinear=(word:number)=>Math.round(65535*Math.max(0,Math.min(1,Math.log2((.5+7.5*word/65535)/.3)/4.736966)));
+/** The bell word at the frequency the single mid band's 200 Hz to 8 kHz knob held. */
+const eqBellFromMid=(word:number)=>Math.round(65535*(2.321928+5.321928*word/65535)/8.643856);
+export const crusherBits=(word:number)=>1+15*word/65535;
+export const crusherHz=(word:number)=>500*2**(6.462707*word/65535);
+export const hzText=(hz:number)=>hz>=10000?`${(hz/1000).toFixed(1)} kHz`:hz>=1000?`${(hz/1000).toFixed(2)} kHz`:`${Math.round(hz)} Hz`;
 export const ensembleVoices=["Duo","Quad"] as const;
+// Mirrors Advanced src/synth/fx_rack.h. Drive is 0 to +48 dB into the shaper;
+// the board also turns the shaped signal down as Drive rises, so the knob
+// changes character more than loudness. Output then trims it by 18 dB either
+// way around 32768. A stored 0 (sounds saved before Output existed) is unity.
+export const distortionDriveDb=48.165,distortionOutputDb=18.062,distortionOutput=3,distortionUnity=32768;
+const isDistortionOutput=(id:number,param:number)=>id===1&&param===distortionOutput;
+/** The knob position for a stored rack value, and the value to store for a knob position. */
+export const fxKnobValue=(id:number,param:number,stored:number)=>isDistortionOutput(id,param)&&stored===0?distortionUnity:stored;
+export const fxStoredValue=(id:number,param:number,knob:number)=>isDistortionOutput(id,param)?Math.max(1,knob):knob;
+/** Where a double-click returns an effect knob, when that is not its minimum. */
+export const fxNeutral=(id:number,param:number)=>isDistortionOutput(id,param)?distortionUnity:id===sharedFx?sharedFxDefaults()[param]:id===fxCrusher?crusherDefaults()[param]:undefined;
 export function validateFx(value: unknown): FxRack {
   const f=value as FxRack;
-  if(!f || !Array.isArray(f.order) || f.order.length>fxSlotCount || new Set(f.order).size!==f.order.length || f.order.some(id=>!Number.isInteger(id)||id<1||id>fxSlotCount) || !Array.isArray(f.values) || ![5,6,7].includes(f.values.length) || f.values.some(row=>!Array.isArray(row)||row.length!==4||row.some(v=>!Number.isInteger(v)||v<0||v>65535)))throw Error("Invalid effect rack.");
+  if(!f || !Array.isArray(f.order) || f.order.length>fxSlotCount || new Set(f.order).size!==f.order.length || f.order.some(id=>!Number.isInteger(id)||id<1||id>fxEffectCount) || !Array.isArray(f.values) || ![5,6,7,9,12,fxRowCount].includes(f.values.length) || f.values.some(row=>!Array.isArray(row)||row.length!==4||row.some(v=>!Number.isInteger(v)||v<0||v>65535)))throw Error("Invalid effect rack.");
   const steps=f.steps??defaultFx().steps;if(!Array.isArray(steps)||steps.length!==16||steps.some(v=>!Number.isInteger(v)||v<0||v>65535))throw Error("Invalid volume steps.");
   // Earlier racks gain a bypass-neutral filter and default ensemble; new
   // targets are appended, so earlier routes keep their positions.
-  const values=f.values.map(row=>[...row]);if(values.length===5)values.push([65535,0,65535,0]);if(values.length===6)values.push(ensembleDefaults());
+  const values=f.values.map(row=>[...row]),stored=values.length;if(values.length===5)values.push([65535,0,65535,0]);if(values.length===6)values.push(ensembleDefaults());
   if(values[5][3]>2)throw Error("Invalid filter mode.");if(values[6][2]>1)throw Error("Invalid ensemble voices.");
-  const given=f.routes??[];const routes=given.length===70?[...given,...Array(fxRouteCount-70).fill(0)]:f.routes??Array(fxRouteCount).fill(0);if(!Array.isArray(routes)||routes.length!==fxRouteCount||routes.some(v=>!Number.isInteger(v)||v<-65536||v>65536)||fxTargetIds.some((_,t)=>routes.slice(t*5,t*5+5).filter(Boolean).length>4))throw Error("Invalid global FX modulation.");
+  // Racks before schema 21 had five sources a target (70, 80 or 100 routes)
+  // and schema 21 six (120 routes): each target gains an unrouted Mod Spring
+  // and LFO 2 as needed, and new targets are appended.
+  const given=f.routes??[],width=!Array.isArray(given)?0:[70,80,100].includes(given.length)?5:given.length===120?6:0;
+  const widened=width?Array.from({length:given.length/width},(_,t)=>[...given.slice(t*width,t*width+width),...Array(fxSourceCount-width).fill(0)]).flat():undefined;
+  const routes=widened?[...widened,...Array(fxRouteCount-widened.length).fill(0)]:f.routes??Array(fxRouteCount).fill(0);if(!Array.isArray(routes)||routes.length!==fxRouteCount||routes.some((v,i)=>!validWord(v,fromPhysical(fxSourceIds[i%fxSourceCount]))))throw Error("Invalid global FX modulation.");
   const convertedRoutes = [...routes];
   if (f.room !== undefined && f.room !== true) throw Error("Invalid reverb settings.");
   if (!f.room) {
@@ -87,12 +187,37 @@ export function validateFx(value: unknown): FxRack {
     const toneRoute = fxTargetIds.indexOf(6) * fxSourceIds.length;
     for (let i = toneRoute; i < toneRoute + fxSourceIds.length; ++i) convertedRoutes[i] = -convertedRoutes[i] || 0;
   }
+  if(stored<9){
+    // Racks saved before schema 19 had decay on a linear 0.2 to 8 s knob and a
+    // room that shrank with it below one second. Keep both as they sounded.
+    const seconds=.2+7.8*values[1][1]/65535;
+    values[1][1]=roomDecayWord(seconds);
+    values.push(eqDefaults(),sharedFxDefaults());
+    values[fxSharedRow][fxShared.roomSize]=Math.round(65535*(Math.max(.2,Math.min(1,seconds))-.1)/.9);
+  }
+  if(stored<14)values.push(...(stored<12?[]:[eqDefaults4(),springRowDefaults()]));
+  if(stored<12){
+    // Before schema 20 resonance was linear from Q 0.5 and the EQ's one bell
+    // spanned 200 Hz to 8 kHz. Keep the Q and the frequency they held.
+    values[5][1]=filterResonanceFromLinear(values[5][1]);
+    if(stored===9)values[7][2]=eqBellFromMid(values[7][2]);
+    values.push(crusherDefaults(),eqDefaults2(),eqDefaults3(),eqDefaults4(),springRowDefaults());
+  }
+  if(values[fxSharedRow][fxShared.tiltX]>3||values[fxSharedRow][fxShared.tiltY]>3)throw Error("Invalid tilt polarity.");
+  if(values[fxBypassCell[0]][fxBypassCell[1]]>=1<<fxEffectCount)throw Error("Invalid effect bypass.");
+  if(values[13][0]>2||values[12][3]>2)throw Error("Invalid Mod Spring settings.");
   return {room:true,order:[...f.order],values,steps:[...steps],routes:convertedRoutes};
 }
 export function effectDescription(id:number,index:number,value:number) {
   const v=value/65535;
-  if(id===1 && index===0)return `${(1+15*v).toFixed(1)}×`;
-  if(id===2&&index===1)return `${Math.round(200+7800*v)} ms`;
+  if(id===1 && index===0)return `+${(distortionDriveDb*v).toFixed(1)} dB`;
+  if(isDistortionOutput(id,index)){const db=value===0?0:(value-distortionUnity)/32767*distortionOutputDb;return `${db>0?"+":db<0?"−":""}${Math.abs(db).toFixed(1)} dB`;}
+  if(id===2&&index===1){const s=roomDecaySeconds(value);return s<1?`${Math.round(s*1000)} ms`:`${s.toFixed(s<3?2:1)} s`;}
+  if(id===sharedFx&&index===fxShared.roomSize)return `${Math.round(roomScale(value)*100)}%`;
+  if(id===sharedFx&&index===fxShared.inputGain)return gainText(value);
+  if(id===fxCrusher&&index===0)return `${crusherBits(value).toFixed(1)} bits`;
+  if(id===fxCrusher&&index===1)return hzText(crusherHz(value));
+  if(id===5&&index===1)return `Q ${filterQ(value).toFixed(2)}`;
   if(id===3&&index===0)return `${Math.round(40+200*v)} BPM`;
   if(id===4 && index===1)return `${(.1+2.9*v).toFixed(2)} Hz`;
   if(id===6 && index===3)return `×${(2**(2*(v-.5))).toFixed(2)}`;
@@ -100,21 +225,70 @@ export function effectDescription(id:number,index:number,value:number) {
   return `${Math.round(v*100)}%`;
 }
 export function modulationRouteCount(routes:number[],source:number){return routes.filter((v,i)=>i%2===source&&v!==0).length;}
-export function canAssignModulation(routes:number[],id:number,source:number){const copy=[...routes];copy[id*2+source]=copy[id*2+source]||1;return modulationUsage({routes:Array(99).fill(0),tiltRoutes:Array(66).fill(0),modulation:{routes:copy}}).fits;}
 export interface ModulationSources { settings:number[]; routes:number[] }
 // 18-word Modulators layout: words 6/16/17 are attack/decay/release curves (32768 straight).
-export const modulationSettingCount=40;
-export const defaultModulation = ():ModulationSources => ({settings:[14000,30000,42000,34000,0,0,32768,0,30000,0,65535,0,0,0,0,0,32768,32768,...springDefaults],routes:Array(66).fill(0)});
+// Physical Strings follows them with Pitch, its ten route depths and Mod
+// Spring's 33 (see pitchWords in modSpring.ts).
+export {contourWord,contourRoutes};
+export const singleModulationSettingCount=pitchWords.secondMod, previousModulationSettingCount=pitchWords.coarse,coarseSettingCount=pitchWords.touchNode,stringSettingCount=pitchWords.partnerTune,detailSettingCount=pitchWords.surface+1,customBodyWord=contourWord+1,bodyStart=customBodyWord+1,partnerSettingCount=extensionWord(sweepTarget),tuningSettingCount=partnerAlone,modulationSettingCount=partnerAlone+1;
+const extensionDefaults=[...[0,32768,0,22937,0,0,32768].flatMap(base=>[base,...Array(13).fill(32768),0,0]),0];
+const keyDefaults=[...Array(keyRanges-keyRoutes).fill(32768),...Array(keyRangeWords).fill(0),...extensionDefaults];
+const contourDefaults=[...Array(12).fill(32768),0,0,...keyDefaults];
+const shapeDefaults=[...Array(contourRoutes-contourWord).fill(0),...contourDefaults];
+const routeDefaults=[...Array.from({length:8},()=>[...Array(12).fill(32768),0,0]).flat(),...shapeDefaults];
+const detailDefaults=[2400,50,50,0,...routeDefaults],modeDefaults=[0,0,0,...detailDefaults],coarseDefaults=[coarseSpan,...Array(12).fill(32768),0,0,...modeDefaults];
+/** Settings before connections had ranges. */
+const unrangedSettingCount=pitchWords.ranges;
+const modulatorDefaults=[14000,30000,42000,34000,0,0,32768,0,30000,0,65535,0,0,0,0,0,32768,32768];
+const secondModDefaults=[...modulatorDefaults,...Array(68).fill(32768),...Array(settingsRangeWords).fill(0),...coarseDefaults];
+export const defaultModulation = ():ModulationSources => ({
+  settings:[...modulatorDefaults,...pitchSettingDefaults(),...secondModDefaults],routes:Array(66).fill(0)
+});
 export function modulationSeconds(v:number){return v===0?0:.001*Math.exp(9.903488*v/65535);}
 export function modulationRate(v:number){return .05*Math.exp(5.991465*v/65535);}
 export function validateModulation(value:unknown):ModulationSources {
-  const m=value as ModulationSources;
-  if(!m||!Array.isArray(m.settings)||m.settings.length!==modulationSettingCount||!springSourceWords.includes(m.settings[18])||m.settings.some(v=>!Number.isInteger(v)||v<0||v>65535)||[7,10,14].some(i=>m.settings[i]!==0&&m.settings[i]!==65535)||m.settings[9]%13107!==0||!Array.isArray(m.routes)||m.routes.length!==66||m.routes.some(v=>!Number.isInteger(v)||v<-65536||v>65536)||[8,21,27,31].some(id=>m.routes.slice(id*2,id*2+2).some(Boolean)))throw Error("Invalid envelope / LFO modulation.");
-  if(!modulationUsage({routes:Array(99).fill(0),tiltRoutes:Array(66).fill(0),modulation:m}).fits)throw Error("Modulation capacity full. Remove a destination before adding another.");
+  const legacy=value as ModulationSources;
+  const m=legacy?.settings?.length===singleModulationSettingCount?
+    {...legacy,settings:[...legacy.settings,...secondModDefaults]}:legacy?.settings?.length===unrangedSettingCount?
+    {...legacy,settings:[...legacy.settings,...Array(settingsRangeWords).fill(0),...coarseDefaults]}:legacy?.settings?.length===previousModulationSettingCount?
+    {...legacy,settings:[...legacy.settings,...coarseDefaults]}:legacy?.settings?.length===coarseSettingCount?
+    {...legacy,settings:[...legacy.settings,...modeDefaults]}:legacy?.settings?.length===stringSettingCount?
+    {...legacy,settings:[...legacy.settings,...detailDefaults]}:legacy?.settings?.length===detailSettingCount?
+    {...legacy,settings:[...legacy.settings,...routeDefaults]}:legacy?.settings?.length===contourWord?
+    {...legacy,settings:[...legacy.settings,...shapeDefaults]}:legacy?.settings?.length===contourRoutes?
+    {...legacy,settings:[...legacy.settings,...contourDefaults]}:legacy?.settings?.length===keyRoutes?
+    {...legacy,settings:[...legacy.settings,...keyDefaults]}:legacy?.settings?.length===extensions?
+    {...legacy,settings:[...legacy.settings,...extensionDefaults]}:[partnerSettingCount,extensionWord(pairPitch),tuningSettingCount].includes(legacy?.settings?.length)?
+    {...legacy,settings:[...legacy.settings,...extensionDefaults.slice(legacy.settings.length-extensions)]}:legacy;
+  if(!m||!Array.isArray(m.settings)||m.settings.length!==modulationSettingCount||
+    m.settings[pitchWords.partnerTune]>4800||m.settings[pitchWords.partnerMix]>100||
+    m.settings[pitchWords.partnerTone]>100||m.settings[pitchWords.surface]>200||
+    m.settings[pitchWords.touchNode]>7||(m.settings[pitchWords.partner]>4&&(m.settings[pitchWords.partner]<256||m.settings[pitchWords.partner]>511))||
+    m.settings[customBodyWord]>1||m.settings[partnerAlone]>1||m.settings.some((v,i)=>i>=236&&i<contourWord&&(i-236)%14<12&&!fxSourceIds.includes((i-236)%14)&&v!==32768)||m.settings[pitchWords.pickup]>3||
+    m.settings[pitchWords.coarse]>2*coarseSpan||[7,8,21,27,31].some(id=>m.settings[pitchWords.spring+id]!==32768)||m.settings.some(v=>!Number.isInteger(v)||v<0||v>65535)||[7,10,14].some(i=>m.settings[i]!==0&&m.settings[i]!==65535)||m.settings[9]%13107!==0||
+    [7,10,14].some(i=>![0,65535].includes(m.settings[pitchWords.secondMod+i]))||
+    m.settings[pitchWords.secondMod+9]%13107!==0||
+    [8,21,27,31].some(id=>m.settings.slice(pitchWords.secondRoutes+2*id,pitchWords.secondRoutes+2*id+2).some(v=>v!==32768))||
+    !Array.isArray(m.routes)||m.routes.length!==66||!validSettingsRanges(m.settings)||m.routes.some((v,i)=>!validWord(v,fromPhysical(5+i%2)))||[8,21,27,31].some(id=>m.routes.slice(id*2,id*2+2).some(Boolean)))throw Error("Invalid envelope / LFO modulation.");
   return {settings:[...m.settings],routes:[...m.routes]};
 }
 export interface SampleLoop {mode:0|1|2;start:number;end:number;crossfade:number}
 export const defaultSampleLoop=():SampleLoop=>({mode:0,start:0,end:0,crossfade:0});
+// Parameter 21 selects the exciter. The original bow keeps the value earlier
+// presets store (Clean bow); the stick-slip bow sits between (Natural bow).
+// Firmware and DSP budget treat any value above 32767 as bowed.
+// Plectrum and Brush share the Natural bow image and control pair.
+export const exciterValues={strike:0,pluck:0x5304,felt:0x5301,double:0x5302,scrape:0x5303,plectrum:0xb501,brush:0xb502,tremolo:0xb510,reed:0xb511,jet:0xb512,ebow:0xb513,natural:32768,clean:65535} as const;
+export type ExciterKind=keyof typeof exciterValues;
+export type BowKind="strike"|"natural"|"clean";
+export const bowKind=(v:number):BowKind=>v>49151?"clean":v>32767?"natural":"strike";
+export const exciterNames:Record<ExciterKind,string>={
+  strike:"Strike",pluck:"Pluck",felt:"Felt hammer",double:"Double strike",scrape:"Scrape",plectrum:"Plectrum",brush:"Brush",tremolo:"Tremolo",reed:"Reed",jet:"Jet",ebow:"E-bow",natural:"Natural bow",clean:"Clean bow"
+};
+export function exciterKind(value:number):ExciterKind{
+  for(const kind of Object.keys(exciterValues) as ExciterKind[])if(exciterValues[kind]===value)return kind;
+  return bowKind(value);
+}
 export interface SampleExciter {loop?:SampleLoop;enabled:boolean;gain:number;direct:number;name:string;frames:number[]}
 export const defaultSample=():SampleExciter=>({enabled:false,gain:32768,direct:65535,loop:defaultSampleLoop(),name:"",frames:[]});
 export function validateSample(value:unknown):SampleExciter{
@@ -124,9 +298,18 @@ export function validateSample(value:unknown):SampleExciter{
  if(![0,1,2].includes(loop.mode)||![loop.start,loop.end,loop.crossfade].every(Number.isInteger)||loop.start<0||loop.end>s.frames.length||loop.crossfade<0||loop.crossfade>3200||loop.crossfade===1||(loop.mode===0?(loop.start!==0||loop.end!==0||loop.crossfade!==0):(loop.end-loop.start<160||loop.crossfade*2>loop.end-loop.start)))throw Error("Use a loop of at least 10 ms, with a crossfade up to half its length (maximum 200 ms).");
  return {enabled:s.enabled,gain:s.gain,direct,loop:{...loop},name:s.name.slice(0,80),frames:[...s.frames]};
 }
-export interface PhysicalPreset { mono?:MonoConfig; voiceBudget?:VoiceBudgetProfile; controllerRoutes?:number[]; format: "hexboard.physical.v23"; modulation:ModulationSources; tiltRoutes: number[]; effects: FxRack; sample:SampleExciter; name: string; parameters: number[]; routes: number[]; velocityEngine: PhysicalVelocityEngine }
+/** Depths and values the player has switched off but not discarded, kept with
+ * the sound: a bypassed modulation ("target:source", "fx:target:source") or a
+ * muted layer ("p:parameter", "m:target:source"). The board is sent zero. */
+export type BypassedRoutes=Record<string,number>;
+export function validBypassed(value:unknown):BypassedRoutes|undefined{
+  if(!value||typeof value!=='object'||Array.isArray(value))return undefined;
+  const entries=Object.entries(value).filter(([key,depth])=>key.length<=24&&/^[a-z0-9:]+$/.test(key)&&typeof depth==='number'&&Number.isFinite(depth)&&depth!==0&&Number.isInteger(depth)&&wordRange(depth)>=0&&wordRange(depth)<rangeCount&&Math.abs(wordDepth(depth))<=65536).slice(0,512);
+  return entries.length?Object.fromEntries(entries) as BypassedRoutes:undefined;
+}
+export interface PhysicalPreset { matrix?:number[]; bypassed?:BypassedRoutes; mono?:MonoConfig; controllerRoutes?:number[]; format: "hexboard.physical.v26"; modulation:ModulationSources; tiltRoutes: number[]; effects: FxRack; sample:SampleExciter; name: string; parameters: number[]; routes: number[]; velocityEngine: PhysicalVelocityEngine }
 export const initialPreset: PhysicalPreset = {
-  mono:{flags:0,glideMs:0},format: "hexboard.physical.v23", modulation:defaultModulation(), tiltRoutes: Array(66).fill(0), controllerRoutes:Array(66).fill(0), effects: defaultFx(), sample:defaultSample(), name: "Pressure Sweep", velocityEngine: 0,
+  mono:{flags:0,glideMs:0},format: "hexboard.physical.v26", modulation:defaultModulation(), tiltRoutes: Array(66).fill(0), controllerRoutes:Array(66).fill(0), effects: defaultFx(), sample:defaultSample(), name: "Pressure Sweep", velocityEngine: 0,
   parameters: [56000, 9000, 36000, 30000, 24000, 12000, 14000, 43690, 0, 65535, 30000, 18000, 10000, 18000, 50000, 32768, 32768, 0, 32768, 22000, 16000],
   routes: [0, 0, 0, 0, 0, 0, 14000, 0, 0, 0, 0, -26000, 0, 0, 0, 0, 42000, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, -50000, 0, ...Array(12).fill(0), 0, -20000, 0, 0, 0, 0, ...Array(15).fill(0)]
 };
@@ -159,14 +342,17 @@ for(const preset of factoryPhysicalPresets) {
 for(const preset of factoryPhysicalPresets){preset.parameters.push(preset.sample.direct);preset.routes.push(0,0,0);}
 const alienPiano=physicalPresetFromUnknown({...initialPreset,name:"Otherworldly Piano",parameters:initialPreset.parameters.map((v,i)=>({2:16000,3:63000,6:38000,12:18000,28:0,29:18000} as Record<number,number>)[i]??v),routes:initialPreset.routes.map((v,i)=>i===88?12000:v)});
 factoryPhysicalPresets.push(alienPiano);
-for(const spec of [{name:"Wooden Cabinet",body:[36000,51000,7000,30000],pin:0,wander:0},{name:"Glass Chamber",body:[43000,19000,57000,50000],pin:0,wander:0},{name:"Pinned Piano",body:[30000,48000,24000,30000],pin:40000,wander:0},{name:"Drifting Wire",body:[24000,40000,52000,39000],pin:13000,wander:43000}]){
+for(const spec of [{name:"Wooden Cabinet",body:[36000,51000,7000,30000],pin:0,wander:0},{name:"Glass Chamber",body:[43000,19000,27000,50000],pin:0,wander:0},{name:"Pinned Piano",body:[30000,48000,24000,30000],pin:40000,wander:0},{name:"Drifting Wire",body:[24000,40000,52000,39000],pin:13000,wander:43000}]){
  const preset=physicalPresetFromUnknown({...initialPreset,name:spec.name,parameters:initialPreset.parameters.map((v,i)=>i===29?spec.pin:i===28?spec.wander:i===30?26000:v)});
  preset.effects.values[4]=spec.body;factoryPhysicalPresets.push(preset);
 }
 export const materialChoices = [
   { name: "Nylon", stiffness: 1300, loss: 19000 }, { name: "Wood", stiffness: 6500, loss: 42000 },
   { name: "Wire", stiffness: 16000, loss: 5000 }, { name: "Glass", stiffness: 46000, loss: 3000 },
-  { name: "Metal", stiffness: 61000, loss: 8000 }
+  { name: "Metal", stiffness: 61000, loss: 8000 },
+  { name: "Light wire", stiffness: 57700, loss: 4000 },
+  { name: "Chime", stiffness: 61500, loss: 4000 },
+  { name: "Bell lattice", stiffness: 65100, loss: 4000 }
 ];
 export const strikerChoices = [{name:"Rubber",hardness:3300,resonance:0},{name:"Wood",hardness:23000,resonance:9800},{name:"Plastic",hardness:36000,resonance:6500},{name:"Glass",hardness:52000,resonance:49000},{name:"Steel",hardness:65535,resonance:46000}];
 export function physicalPresetFromUnknown(value: unknown): PhysicalPreset {
@@ -175,24 +361,73 @@ export function physicalPresetFromUnknown(value: unknown): PhysicalPreset {
   const valid = (v: unknown, count: number, low: number, high: number): v is number[] =>
     Array.isArray(v) && v.length === count && v.every(n => Number.isInteger(n) && n >= low && n <= high);
   if (typeof p.name !== "string" || !p.name.trim() || p.name.length > 80) throw Error("Give the preset a name.");
-  if (p.format !== "hexboard.physical.v23")
-    throw Error("This file is not a supported physical string preset. Use JSON v23.");
+  if (!["hexboard.physical.v26","hexboard.physical.v25","hexboard.physical.v24","hexboard.physical.v23"].includes(p.format as string))
+    throw Error("This file is not a supported physical string preset. Use JSON v26.");
+  // v23 carried the 40-word Pitch Spring: its Warble is now the spring's Bounce.
+  let modulation=Array.isArray((p.modulation as ModulationSources|undefined)?.settings)&&p.format!=="hexboard.physical.v26"?{...(p.modulation as ModulationSources),settings:[...springUpgrade((p.modulation as ModulationSources).settings)]}:p.modulation;
+  let effects=p.effects;
+  // v23/v24 springs: Tilt becomes Rock, other sources Pressure, and Direction
+  // (then Pressing/Easing) keeps its pitch side when Amount is negative. A v25
+  // Shake (removed then) becomes Rock. Then the Pitch Spring itself becomes a
+  // Mod Spring route onto Pitch, with its response in the rack.
+  if(p.format!=="hexboard.physical.v26"&&Array.isArray((modulation as ModulationSources|undefined)?.settings)&&(modulation as ModulationSources).settings.length===42){
+    const s=(modulation as ModulationSources).settings;springLegacyDirection(s,p.format==="hexboard.physical.v25");
+    if(s.some(v=>!Number.isInteger(v)||v<0||v>65535)||![0,32768,65535].includes(s[41]))throw Error("Invalid envelope / LFO modulation.");
+    const rack=validateFx(p.effects),upgraded=pitchSpringUpgrade(s,rack.values);
+    modulation={...(modulation as ModulationSources),settings:upgraded.settings};effects={...rack,values:upgraded.values};
+  }
   const discrete=[7,8,21,27,31];
-  if (!valid(p.tiltRoutes,66,-65536,65536) || discrete.some(id=>(p.tiltRoutes as number[]).slice(id*2,id*2+2).some(Boolean)))throw Error("Invalid tilt modulation routes.");
-  if (!valid(p.parameters,33,0,65535) || !valid(p.routes,99,-65536,65536) || discrete.some(id=>(p.routes as number[]).slice(id*3,id*3+3).some(Boolean)) || !velocityEngines.some(e => e.id === p.velocityEngine))
+  // Depth words: a depth, and a range where the source takes one.
+  const validRoutes=(v:unknown,count:number,source:(i:number)=>number):v is number[]=>Array.isArray(v)&&v.length===count&&v.every((word,i)=>validWord(word,fromPhysical(source(i))));
+  if (!validRoutes(p.tiltRoutes,66,i=>3+i%2) || discrete.some(id=>(p.tiltRoutes as number[]).slice(id*2,id*2+2).some(Boolean)))throw Error("Invalid tilt modulation routes.");
+  if (!valid(p.parameters,33,0,65535) || !validRoutes(p.routes,99,i=>i%3) || discrete.some(id=>(p.routes as number[]).slice(id*3,id*3+3).some(Boolean)) || !(Number.isInteger(p.velocityEngine) && (p.velocityEngine as number) >= 0 && (p.velocityEngine as number) <= 4))
     throw Error("This file is not a supported physical string preset.");
   if(!Array.isArray((p.effects as FxRack)?.steps)||((p.effects as FxRack).values[2][3]>127||(p.effects as FxRack).values[0][2]>4))throw Error("Invalid volume step configuration.");
-  if(p.controllerRoutes!==undefined&&(!valid(p.controllerRoutes,66,-65536,65536)||[8,21,27,31].some(id=>(p.controllerRoutes as number[]).slice(id*2,id*2+2).some(Boolean))))throw Error("Invalid controller modulation routes.");
-  const result:PhysicalPreset={mono:validateMono(p.mono),controllerRoutes:[...((p.controllerRoutes as number[]|undefined)??Array(66).fill(0))],format:"hexboard.physical.v23",sample:validateSample({...validateSample(p.sample),direct:p.parameters[32]}),modulation:validateModulation(p.modulation),tiltRoutes:[...(p.tiltRoutes as number[])],effects:validateFx(p.effects),name:p.name.trim(),parameters:[...p.parameters],routes:[...p.routes],velocityEngine:p.velocityEngine as PhysicalVelocityEngine};
-  if(result.parameters.some((_,id)=>targetDepths(result,id).filter(Boolean).length>targetSourceLimit))throw Error("Each target allows four modulation sources. Remove an assignment before adding another.");
-  if(!modulationUsage(result).fits||modulationUsage(result).connections+(result.effects.routes??[]).filter(Boolean).length>32)throw Error("Modulation capacity full. Remove a destination before adding another.");
-  const voiceBudget=validVoiceBudget(result,p.voiceBudget);return voiceBudget?{...result,voiceBudget}:result;
+  if(p.controllerRoutes!==undefined&&(!validRoutes(p.controllerRoutes,66,i=>7+i%2)||[8,21,27,31].some(id=>(p.controllerRoutes as number[]).slice(id*2,id*2+2).some(Boolean))))throw Error("Invalid controller modulation routes.");
+  const result:PhysicalPreset={mono:validateMono(p.mono),controllerRoutes:[...((p.controllerRoutes as number[]|undefined)??Array(66).fill(0))],format:"hexboard.physical.v26",sample:validateSample({...validateSample(p.sample),direct:p.parameters[32]}),modulation:validateModulation(modulation),tiltRoutes:[...(p.tiltRoutes as number[])],effects:validateFx(effects),name:p.name.trim(),parameters:[...p.parameters],routes:[...p.routes],velocityEngine:offeredVelocityEngine(p.velocityEngine)};
+  const matrix=validateMatrix(p.matrix,fxSourceIds,fxTargetIds);if(matrix)result.matrix=matrix;
+  const bypassed=validBypassed((p as {bypassed?:unknown}).bypassed);if(bypassed)result.bypassed=bypassed;
+  return result;
 }
 
-export function effectiveParameters(p: PhysicalPreset, sources: number[]): number[] {
+/** What one of a sound's connections reads: levels are the two LFOs' delays and fades so far. */
+export const physicalReading=(p:PhysicalPreset,id:number,source:number,value:number,levels:readonly number[]=[1,1])=>{
+  const bank=lfoBank(fromPhysical(source));
+  return readSource(value,fromPhysical(source),routeRange(p,id,source),bank<0?undefined:{unipolar:!!p.modulation.settings[bank?pitchWords.secondMod+14:14],level:levels[bank]},p.matrix?curveReader(p.matrix,routeCurve(p.matrix,cellOf(id,source))):undefined);
+};
+// Removing a route releases its matrix slots. A temporarily bypassed
+// connection keeps them until the sound is baked for storage.
+export function prunePhysicalMatrix(p:PhysicalPreset){
+  const words=p.matrix;if(!words)return;
+  const live=(cell:number)=>{
+    if(cell<rackStart||cell>=coarseStart){
+      const target=voiceTarget(cell),source=voiceSource(cell);
+      return routeDepth(p,target,source)||p.bypassed?.[target+":"+source];
+    }
+    const i=cell-rackStart,target=fxTargetIds[Math.floor(i/fxSourceCount)],source=fxSourceIds[i%fxSourceCount];
+    return p.effects.routes?.[i]||p.bypassed?.["fx:"+target+":"+source];
+  };
+  let next=words;
+  for(let i=0;i<96;i+=i<48?1:3){
+    if(words[i]&&!live(i<48?words[i]&1023:words[i]-1)){
+      if(next===words)next=[...words];
+      next.fill(0,i,i+(i<48?1:3));
+    }
+  }
+  return next;
+}
+export function effectiveParameters(p: PhysicalPreset, sources: number[], levels?: readonly number[]): number[] {
+  const depth=(id:number,source:number)=>playingDepth(p,id,source)/65536*connectionScale(p.matrix,cellOf(id,source),sources);
+  const moved=(id:number,source:number,rest=0)=>depth(id,source)*(physicalReading(p,id,source,sources[source]??rest,levels));
   return p.parameters.map((base,id)=>{
-    if(id===7)return Math.max(0,Math.min(1,base/65535*Math.max(0,Math.min(2,1+p.modulation.routes[14]*((sources[5]??0)-1)/65536+p.modulation.routes[15]*(sources[6]??0)/65536+(p.controllerRoutes?.[14]??0)*(sources[7]??0)/65536+(p.controllerRoutes?.[15]??0)*((sources[8]??1)-1)/65536))));
-    return Math.max(0,Math.min(1,base/65535+sources.reduce((sum,source,i)=>sum+source*(i<3?p.routes[id*3+i]:i<5?p.tiltRoutes[id*2+i-3]:i<7?p.modulation.routes[id*2+i-5]:(p.controllerRoutes?.[id*2+i-7]??0))/65536,0)));
+    // Level scales the voice about unity; an envelope or pedal read from
+    // nothing up closes it instead of opening it.
+    if(id===7){
+      const gate=(source:number)=>routeRange(p,7,source)===Range.Bipolar?0:depth(7,source);
+      const gain=[5,6,7,8,10,11,keySource].reduce((sum,source)=>sum+moved(7,source,source===8?1:0)-([5,8,10].includes(source)?gate(source):0),1);
+      return Math.max(0,Math.min(1,base/65535*Math.max(0,Math.min(2,gain))));
+    }
+    return Math.max(0,Math.min(1,base/65535+sources.reduce((sum,_,i)=>sum+moved(id,i),0)));
   });
 }
 export function encodeLogPitchHz(hz: number): number[] {
@@ -201,4 +436,5 @@ export function encodeLogPitchHz(hz: number): number[] {
   return Array.from({ length: 5 }, (_, i) => Math.floor(biased / 2 ** (7 * (4 - i))) % 128);
 }
 
-factoryPhysicalPresets.push({...initialPreset,name:'Elastic Pressure',modulation:{...defaultModulation(),settings:defaultModulation().settings.map((v,i)=>i===19?40960:i===21?18000:v)}});
+// A pressed key bends the pitch up a little and springs back with some bounce.
+factoryPhysicalPresets.push(physicalPresetFromUnknown({...initialPreset,name:'Elastic Pressure',modulation:{...defaultModulation(),settings:defaultModulation().settings.map((v,i)=>i===pitchWords.routes+9?40960:v)},effects:{...defaultFx(),values:defaultFx().values.map((row,i)=>i===13?[0,23200,16384,18000]:row)}}));

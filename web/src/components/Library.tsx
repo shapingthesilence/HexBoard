@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, type ButtonHTMLAttributes, type HTMLAttributes, type LiHTMLAttributes, type ReactNode } from "react";
+import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type DragEvent, type HTMLAttributes, type LiHTMLAttributes, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import "./library.css";
 
@@ -45,30 +45,41 @@ interface LibraryDialogProps {
   title: string;
   /** Names the instrument or engine the library belongs to. */
   eyebrow?: string;
+  /** An engine identity class (wavetable-identity, strings-identity, sampler-identity) so the library wears that engine's colours. */
+  identity?: string;
   /** Section switcher shown beside the title. */
   tabs?: ReactNode;
   /** Library-wide actions: new, import, folders. */
   actions?: ReactNode;
   hint?: ReactNode;
   status?: ReactNode;
-  columns?: 2 | 3;
+  columns?: 1 | 2;
   /** Blocks closing while a transfer is running. */
   busy?: boolean;
   onClose: () => void;
   children: ReactNode;
   /** Nested dialogs that must stay above the library. */
   overlays?: ReactNode;
+  /** Files dropped anywhere on the library, where it can import them. */
+  onFiles?: (files: File[]) => void;
 }
 
 /** The one library window every editor opens from its Library button. */
-export function LibraryDialog({ title, eyebrow, tabs, actions, hint, status, columns = 2, busy = false, onClose, children, overlays }: LibraryDialogProps) {
+export function LibraryDialog({ title, eyebrow, identity, tabs, actions, hint, status, columns = 2, busy = false, onClose, children, overlays, onFiles }: LibraryDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
+  const [dropping, setDropping] = useState(false);
+  const carriesFiles = (event: DragEvent<HTMLDialogElement>) => !!onFiles && [...event.dataTransfer.types].includes("Files");
   const titleId = useId();
+  const closeLabel = columns === 1 ? "Back to sound library" : "Close library";
   useEffect(() => {
     const dialog = ref.current;
     if (!dialog) return;
     const previousFocus = document.activeElement;
     dialog.showModal();
+    // Let keyboard users start typing without opening a phone keyboard.
+    if (window.matchMedia("(pointer: fine)").matches) {
+      dialog.querySelector<HTMLInputElement>('.librarySearch input[type="search"]:enabled')?.focus({preventScroll: true});
+    }
     const previousOverflow = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
@@ -81,7 +92,11 @@ export function LibraryDialog({ title, eyebrow, tabs, actions, hint, status, col
   return createPortal(
     <dialog
       ref={ref}
-      className="libraryDialog"
+      className={identity ? `libraryDialog ${identity}` : "libraryDialog"}
+      data-dropping={dropping || undefined}
+      onDragOver={(event) => { if (carriesFiles(event)) { event.preventDefault(); event.dataTransfer.dropEffect = "copy"; setDropping(true); } }}
+      onDragLeave={(event) => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropping(false); }}
+      onDrop={(event) => { if (!carriesFiles(event)) return; event.preventDefault(); setDropping(false); if (!busy) onFiles?.([...event.dataTransfer.files]); }}
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault();
@@ -98,7 +113,7 @@ export function LibraryDialog({ title, eyebrow, tabs, actions, hint, status, col
         {tabs}
         <div className="libraryDialogActions">
           {actions}
-          <button className="libraryDialogClose" type="button" aria-label="Close library" title="Close library" disabled={busy} onClick={requestClose}>×</button>
+          <button className="libraryDialogClose" type="button" aria-label={closeLabel} title={closeLabel} disabled={busy} onClick={requestClose}>×</button>
         </div>
       </header>
       {hint || status ? (

@@ -1,6 +1,9 @@
+import {readGlide} from './glide.mjs';
+import {decodePianoMix} from "./pianoMix.mjs";
+import { pagedLimits, residentLimits } from "./limits.mjs";
 import {decodeMotion} from "./motion.mjs";
 import { crc32 } from "./prepare.mjs";
-import { decodePerformance, defaults, defaultPerformance } from "./encode.mjs";
+import { decodeJiRecord, decodePerformance, defaults, defaultPerformance, jiRecordBytes } from "./encode.mjs";
 export function readBank(bytes, options = {}) {
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength),
     u16 = (p) => v.getUint16(p, true),
@@ -19,8 +22,12 @@ export function readBank(bytes, options = {}) {
   header.fill(0, 36, 40);
   if (crc32(header) !== u32(36))
     throw Error("Sound header checksum failed.");
-  // 114-119 hold signed envelope bends; -32768 is out of range. 120-127 are reserved.
-  if(bytes[106]>=16||bytes[107]>4||bytes.subarray(120,128).some(x=>x)||[114,116,118].some(at=>u16(at)===0x8000))throw Error("Invalid sound voice reservations.");
+  // 114–119 are envelope bends, 126 extends paged voices and 127 enables piano damping.
+  const extendedHeld=bytes[126]&127;
+  const fewerHeld=bytes[106]&15,fewerTails=bytes[107]&7,glide=readGlide(bytes);
+  if(fewerTails>4||
+     (extendedHeld&&(!(u16(18)&1)||fewerHeld||extendedHeld<=residentLimits.held||extendedHeld>pagedLimits.held))||
+     [114,116,118].some(at=>u16(at)===0x8000))throw Error("Invalid sound voice reservations.");
   const a = u16(12),
     l = u16(14),
     z = u16(16),
@@ -28,15 +35,21 @@ export function readBank(bytes, options = {}) {
     meta = u32(24),
     pages = u32(40),
     end = 128 + a * 48 + l * 16 + z * 48 + pages * 4;
+  const streaming = (flags & 1) !== 0, records = (flags & 2 ? 184 : 0) + (flags & 8 ? jiRecordBytes : 0);
+  const descriptor = u32(44);
+  if ((descriptor & 1) !== +streaming) throw Error("Sound storage mode differs from its header.");
+  const pianoMix = decodePianoMix(descriptor);
+  const limits = streaming ? pagedLimits : residentLimits;
   if (
     !a ||
-    a > 128 ||
+    a > limits.recordings ||
     !l ||
-    l > 1536 ||
+    (streaming ? l !== a : l > residentLimits.levels) ||
     !z ||
-    z > 256 ||
-    flags & ~7 ||
-    end + (flags & 2 ? 184 : 0)+(flags&4?(z+1)*64:0) > meta ||
+    z > limits.zones ||
+    flags & ~15 ||
+    (flags & 10) === 8 ||
+    end + records+(flags&4?(z+1)*64:0) > meta ||
     meta > bytes.length ||
     crc32(bytes.subarray(128, meta)) !== u32(28) ||
     crc32(bytes.subarray(meta)) !== u32(32)
@@ -78,7 +91,8 @@ export function readBank(bytes, options = {}) {
     const p = 128 + a * 48 + l * 16 + i * 48,
       key = u16(p + 10);
     if (u16(p + 8) >= a) throw Error("Invalid region recording.");
-    if(bytes[p+44]>127||bytes[p+45]>128||bytes[p+46]||bytes[p+47])throw Error("Invalid fixed region controls.");
+    const tuneCents=v.getInt16(p+46,true),damper=bytes[p+20]>>1;
+    if(bytes[p+44]>127||bytes[p+45]>128||Math.abs(tuneCents)>1200||damper>2)throw Error("Invalid region controls.");
     return {
       asset: u16(p + 8),
       lowMidi: midi(v.getInt32(p, true)),
@@ -90,7 +104,9 @@ export function readBank(bytes, options = {}) {
       roundRobin: bytes[p + 15],
       gain: u16(p + 16) / 32768,
       pan: v.getInt16(p + 18, true) / 32767,
-      fixed: !!bytes[p + 20],
+      fixed: !!(bytes[p + 20]&1),
+      tuneCents:tuneCents||undefined,
+      damper:damper||undefined,
       color: bytes[p + 24]
         ? "#" +
           Array.from(bytes.subarray(p + 21, p + 24), (x) =>
@@ -115,8 +131,10 @@ export function readBank(bytes, options = {}) {
     flags & 2
       ? decodePerformance(bytes.subarray(end, end + 184))
       : { velocityEngine: 0, performance: defaultPerformance() };
+  const dynamicJi = flags & 8 ? decodeJiRecord(bytes.subarray(end + 184, end + records)) : undefined;
   let motion;
-  if(flags&4){let at=end+(flags&2?184:0);motion=decodeMotion(bytes.subarray(at,at+64));for(const zone of zones){at+=64;zone.motion=decodeMotion(bytes.subarray(at,at+64));}}
+  if(flags&4){let at=end+records;motion=decodeMotion(bytes.subarray(at,at+64));for(const zone of zones){at+=64;zone.motion=decodeMotion(bytes.subarray(at,at+64));}}
+  const velocityCutoff=v.getInt16(124,true);if(Math.abs(velocityCutoff)>4800)throw Error("Invalid velocity cutoff.");
   const roomDecay=u16(108)||1600;if(roomDecay<200||roomDecay>8000)throw Error("Invalid reverb decay");
   return {
     motion,
@@ -125,7 +143,7 @@ export function readBank(bytes, options = {}) {
       .replace(/\0.*$/s, ""),
     assets,
     zones,
-    playback:{voices:16-bytes[106],tails:4-bytes[107]},
+    playback:{voices:extendedHeld||residentLimits.held-fewerHeld,tails:4-fewerTails},
     settings: {
       ...defaults,
       attack: u16(48),
@@ -136,17 +154,21 @@ export function readBank(bytes, options = {}) {
       resonance: 0.5 + (u16(58) / 65535) * 3.5,
       pressure: u16(60) / 65535,
       space: u16(62) / 65535,
+      ensemble:u16(120)/65535,drive:u16(122)/65535,velocityCutoff,
       roomDecay,roomTone:u16(110)?(u16(110)-1)/65534:defaults.roomTone,roomWidth:u16(112)?(u16(112)-1)/65534:1,
       fastRelease: u16(96),
       releaseResponse: u16(98) / 65535,
       releaseCurve: 0.25 + (u16(100) / 65535) * 3.75,
       pedalRelease: u16(102),
+      pianoDamper:bytes[127]&1,glide:glide.word,glideOff:glide.off,
+      ...pianoMix,
       pressureGain: u16(104) / 65535,
       attackShape: ((u16(114) << 16) >> 16) / 32767,
       decayShape: ((u16(116) << 16) >> 16) / 32767,
       releaseShape: ((u16(118) << 16) >> 16) / 32767,
     },
     ...performance,
+    dynamicJi,
     preparedSource: bytes,
   };
 }

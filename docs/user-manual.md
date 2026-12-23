@@ -9,7 +9,9 @@ HexBoard is a 140-button hexagonal MIDI controller and instrument. It can act as
 - A standalone synth with mono retrigger, mono legato, polyphonic, and arpeggiated playback
 - A visual performance surface with per-key LEDs, animations, scales, and color modes
 
-This manual focuses on playing and configuring HexBoard.
+This manual focuses on playing and configuring HexBoard. HexBoard Sync's
+**Manual** tab teaches the same controls as short lessons on a simulated board
+and lists every menu page; see the [HexBoard Sync guide](web-app-guide.md#manual).
 
 ## Basic Hardware Layout
 
@@ -45,6 +47,12 @@ Most buttons are note buttons. What each button plays depends on:
 - Whether scale lock is enabled
 
 If `Scale Lock` is off, every note button can play. If `Scale Lock` is on, only notes in the active scale respond.
+
+Most layouts repeat each pitch on several buttons. When MIDI goes out on one
+channel (MPE off), two buttons with the same pitch are one note to the
+receiving instrument: it starts with the first button and stops when the last
+one is released. Pressing the second button does not restart it. The onboard
+synth plays each button separately, and so does MPE output.
 
 ### Played Note Display
 
@@ -137,7 +145,8 @@ include `File Management` -> `USB Backup` for
 using the desktop HexBoard Backup GUI with saved `.hbseq` sequences.
 
 `Sound:<current sound>` opens the `Sounds` list from the top level. Sounds are
-the HexBoard's saved synth presets. If the current sound has changed since it was loaded or saved, its
+the HexBoard's saved synth presets, whether they play a wavetable or a sampler
+instrument. If the current sound has changed since it was loaded or saved, its
 name is shown with a leading `*`.
 Resting on an item in the `Sounds`, `Tuning`, `Layout` or `Scales` list for
 200 ms auditions it, so you can play it before choosing it. Press to choose
@@ -147,7 +156,7 @@ headphones; an auditioned tuning, layout or scale shows a hollow diamond. An aud
 with Auto-save on, and a restart starts with the chosen item. Auditioning a
 layout keeps the screen's current rotation; choosing it applies the layout's
 rotation. Changing the key in `Scales` while a scale is auditioned keeps that
-scale.
+scale. Sampler sounds with a different instrument take about 0.2 s to switch.
 Library browsers show an arrow beside folders, and a diamond at the right of a
 row marks the loaded item. Long names scroll when you leave the selection on them.
 
@@ -395,6 +404,29 @@ the last frame. These menu positions land directly on the named frame; modulatio
 can still add to or subtract from this base position, so setting `WT Pos` above
 frame `1` lets a negative envelope or LFO amount move backward through the
 wavetable.
+
+Every sound uses one of two engines. Wavetable sounds play a wavetable; sampler
+sounds play imported mono samples, and the
+sound you load chooses the engine. In HexBoard Sync's Synth editor, open
+**Library → New sampler sound**
+to convert your own SoundFonts or recordings: **Send to HexBoard** saves a
+sampler sound with its samples inside it (in `Sampler` unless you choose
+another folder). Each sampler sound holds its own samples, so copying or
+sharing the sound takes them along, and deleting the sound deletes
+them. `Save Sound` and `Save as new` on the HexBoard copy the playing samples
+into the saved sound. The HexBoard holds up to 128 sampler sounds. In the
+`Sounds` list, the diamond on the right marks the loaded sound. Sync edits
+sampler sounds with the same controls as the board.
+
+With a sampler sound loaded, the `Synth` page shows `Smpl: <name>` (fixed by
+the sound), and hides the wavetable, `WT Pos`, `Wheel FX`, `FX Env` and `LFO`
+items. Its `Amp Env` page starts every stage at `Smpl`, each sample's own
+envelope; choosing a value replaces that stage for the whole sound, and
+choosing `Smpl` again restores it. New notes use the change. The mod wheel adds
+vibrato to sampler sounds: `Wheel Amt` sets how deep and `Vib Speed` how fast.
+Engine changes briefly mute audio; held keys need a fresh press afterward. If a sampler sound's samples
+can't be read, the HexBoard shows `Resend sound` and plays the wavetable
+engine instead. See [Classic sampler](compact-sampler.md) for importing and limits.
 
 `Drive` adds soft saturation after the voices are mixed:
 
@@ -712,7 +744,13 @@ HexBoard saves settings to onboard storage.
 What to expect:
 
 - Changes become ready to save immediately
-- If `Auto-Save` is enabled, HexBoard saves after about `10 seconds` of inactivity
+- If `Auto-Save` is enabled, HexBoard saves about `10 seconds` after the last
+  change, once no key or command button has been held for a second. It never
+  interrupts playing: changes wait until you pause, and while the sequencer
+  is running they wait until it stops
+- Unplugging before that pause loses the unsaved changes; save a profile to
+  keep them at once
+- Changing a setting back to its saved value needs no save and causes no mute
 - Manual profile saves happen immediately
 - While saving, the OLED briefly shows `Saving to flash.` and `Audio muted.`
 - Saving may mute the onboard synth and pause controls very briefly

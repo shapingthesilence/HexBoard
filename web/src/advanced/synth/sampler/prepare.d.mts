@@ -25,6 +25,8 @@ export interface Zone {
   resonance?:number;
   fixedVelocity?:number;
   fixedNote?:number;
+  tuneCents?:number;
+  damper?:0|1|2;
   asset: number;
   lowMidi?: number;
   highMidi?: number;
@@ -60,10 +62,22 @@ export interface Settings {
   roomDecay?:number;
   roomTone?:number;
   roomWidth?:number;
+  ensemble?:number;
+  drive?:number;
+  velocityCutoff?:number;
   fastRelease?: number;
   releaseResponse?: number;
   releaseCurve?: number;
   pedalRelease?: number;
+  pianoDamper?: number;
+  /** Glide as one word: see glide.mjs. */
+  glide?: number;
+  /** 1 while glide is switched off; the word is kept. */
+  glideOff?: number;
+  pianoKeyNoise?: number;
+  pianoPedalNoise?: number;
+  pianoStringRelease?: number;
+  pianoResonance?: number;
   /** Amp envelope segment bends, -1..1 (0 straight); shared Modulators curve. */
   attackShape?: number;
   decayShape?: number;
@@ -89,6 +103,8 @@ export interface Patch {
   settings?: Settings;
   velocityEngine?: number;
   performance?: Performance;
+  /** How Dynamic JI moves the sound's notes; absent at the defaults. */
+  dynamicJi?: import("../jiSettings.mjs").JiSettings;
   storage?: "auto" | "resident" | "streaming";
   pitchQuality?: "balanced" | "clean" | "character";
   provenance?: string;

@@ -1,20 +1,103 @@
-import {springEnabled,springRouteWord,springWord} from './pitchSpring.ts';
-import {fxRoutingUsage} from './fxRouting.ts';
+import {driveModel} from './stringDrive.ts';
+import {exciterValues,fxBypassed,fxRouteCount,fxSourceCount,fxSourceIds,type FxRack,type PhysicalPreset} from './schema.ts';
+import {pitchWords,coarseTarget,pitchTarget} from './modSpring.ts';
 import {monoEnabled} from './mono.ts';
-import {modulationUsage,routeDepth,type Routing} from './modulationBudget.ts';
-import {fxRouteCount,type PhysicalPreset,type FxRack} from './schema.ts';
-export const dspCapacity=2873,dspDeadline=2902;
-export const effectDspCost=(id:number)=>id===1?60:id===2?220:id===3?40:id===4?200:id===5?200:id===6?86:0;
-export function dspUsage(p:PhysicalPreset){
- const mono=monoEnabled(p),routing=modulationUsage(p),fx=fxRoutingUsage(p.effects),bow=p.parameters[21]>32767;
- const enabled=(id:number)=>p.parameters[id]>0||Array.from({length:9},(_,s)=>routeDepth(p,id,s)).some(Boolean);
- const rack=p.effects.order.reduce((sum,id)=>sum+effectDspCost(id),(p.effects.values[4][0]>0?80:0)+fx.cost);
- const units=(springEnabled(p.modulation.settings)?(mono?65:200):0)+(mono?650:1250)+rack+(mono?1:3)*routing.units+(bow?(mono?100:350):p.sample.enabled&&p.sample.frames.length?(mono?200:730)+(p.sample.loop?.mode?40:0):0)+(enabled(26)?(mono?40:150):0)+(!bow&&enabled(29)?(mono?55:200):0)+(enabled(28)?(mono?20:60):0)+(p.parameters[8]>0?(mono?25:70):0);
- return {...routing,connections:routing.connections+fx.connections,targetsValid:routing.targetsValid&&fx.valid,units,modulationUnits:routing.units,fits:units<=dspCapacity&&routing.connections+fx.connections<=32&&routing.targetsValid&&fx.valid};
+import {idleControl,physicalSourceCount,physicalTargetCount,playingDepth,routeDepth,routePatch} from './physicalRoutes.ts';
+import {voiceTarget,rackStart,coarseStart} from './physicalMatrixData.ts';
+import {attackEncoding,AttackEncoding} from './wavetableAttack.ts';
+import {P,Warp,openResonance,option,rackConnection,routeActive,sourceCount,unusedModifier,type WavetablePatch} from './wavetableSchema.ts';
+// What a sound costs to play: microseconds of an audio block's 2,902 µs, at the
+// worst moment, for eight held voices and two releasing tails. Each thing a
+// player can switch on has one price. The board checks edits with the same
+// prices (Advanced src/synth/dsp_budget.h), and its dsp_budget suite prices the
+// same sounds with both, so change them together.
+export const dspLimitUs=2873;
+/** Whether an edit fits, or at least makes an over-budget sound no dearer. */
+export const dspAccepts=(before:number,after:number)=>after<=dspLimitUs||after<=before;
+
+// Distortion, Reverb, Delay, Chorus, Filter, Ensemble, EQ, Crusher.
+const effectUs=[0,60,220,40,200,200,86,70,60],rackConnectionUs=3;
+export const rackCost=(rack:FxRack)=>rack.order.reduce((us,id)=>us+(id&&fxBypassed(rack,id)?0:effectUs[id]),0)+rackConnectionUs*(rack.routes??[]).filter(Boolean).length;
+
+export type WavetableStage='oscillator'|'osc2'|'warp'|'unison'|'layers'|'sub'|'resonator'|'drive'|'filter'|'amp'|'fx'|'output';
+export interface WavetableCost {us:number;stages:Record<WavetableStage,number>;fits:boolean}
+const moved=(p:WavetablePatch,id:number)=>p.routes.some(r=>routeActive(r)&&r.destination===id);
+export const wavetableAmountActive=(p:WavetablePatch,id:number)=>p.parameters[id]>0||moved(p,id);
+/** True when the filter is skipped: switched off, or an open low-pass with no resonance or movement. */
+export const filterOpen=(p:WavetablePatch)=>option(P.FilterBypass,p.parameters[P.FilterBypass])===1||option(P.FilterMode,p.parameters[P.FilterMode])===0&&p.parameters[P.Cutoff]>=65470&&p.parameters[P.Resonance]<openResonance&&
+  p.parameters[P.KeyTrack]===0&&p.parameters[P.FilterStereo]===32768&&![P.Cutoff,P.Resonance,P.KeyTrack,P.FilterStereo].some(id=>moved(p,id));
+export function wavetableCost(p:WavetablePatch&{effects?:FxRack}):WavetableCost {
+  const choice=(id:number)=>option(id,p.parameters[id]),on=(id:number)=>wavetableAmountActive(p,id);
+  const copies=choice(P.Unison)+1,warp=choice(P.WarpMode);
+  // Each copy blends two spectral levels unless the table plays fully bright.
+  const copy=p.parameters[P.Brightness]<65470||moved(p,P.Brightness)||warp?275:175;
+  const stereoAttack=choice(P.TransientShape)===3&&attackEncoding(p.parameters[P.AttackFrames])===AttackEncoding.Stereo32;
+  // Routes and their modifiers, and a little more for one read through a drawn curve.
+  const route=(us:number,r:{curve?:number})=>us+(r.curve?10:6);
+  const modifiers=p.modifiers.filter(m=>m.source!==sourceCount&&m.depth!==0&&(m.route<rackConnection?routeActive(p.routes[m.route]):!!p.effects?.routes?.[m.route-rackConnection]));
+  const stages:Record<WavetableStage,number>={
+    oscillator:400+copy,
+    unison:(copies-1)*copy,
+    warp:!warp?0:warp===Warp.Sync||warp===Warp.Pwm?80+40*copies:15+32*copies,
+    osc2:on(P.Osc2Level)||on(P.PhaseMod)?(choice(P.Osc2Shape)===5?225:85)+(on(P.PhaseMod)?95:0):0,
+    sub:on(P.Sub)?[30,30,80,45][choice(P.SubShape)]:0,  // Sine, triangle, square, saw.
+    layers:(on(P.Noise)?20:0)+(on(P.Transient)?stereoAttack?140:75:0),
+    resonator:on(P.ResonatorMix)&&choice(P.Resonator)?choice(P.BodyMotion)===2?890:530:0,
+    filter:filterOpen(p)?0:(choice(P.FilterMode)>=3?210:85)+(p.parameters[P.FilterStereo]!==32768||moved(p,P.FilterStereo)?25:0),
+    drive:[0,240,240,290,290][choice(P.DriveMode)],
+    amp:modifiers.reduce(route,p.routes.filter(routeActive).reduce(route,0)),
+    fx:p.effects?rackCost(p.effects):0,
+    output:0
+  };
+  const us=Object.values(stages).reduce((a,b)=>a+b,0);
+  return {us,stages,fits:us<=dspLimitUs};
 }
-export function dspAllows(before:PhysicalPreset,after:PhysicalPreset){const a=dspUsage(before),b=dspUsage(after);return b.fits||(b.targetsValid&&b.units<=a.units&&b.connections<=a.connections);}
-export function routePatch(p:PhysicalPreset,id:number,source:number,value:number):PhysicalPreset{if(id>=33)return {...p,modulation:{...p.modulation,settings:p.modulation.settings.map((v,i)=>i===springRouteWord(id,source)?springWord(value):v)}};return source<3?{...p,routes:p.routes.map((v,i)=>i===id*3+source?value:v)}:source<5?{...p,tiltRoutes:p.tiltRoutes.map((v,i)=>i===id*2+source-3?value:v)}:source>=7?{...p,controllerRoutes:(p.controllerRoutes??Array(66).fill(0)).map((v,i)=>i===id*2+source-7?value:v)}:{...p,modulation:{...p.modulation,routes:p.modulation.routes.map((v,i)=>i===id*2+source-5?value:v)}};}
-export function dspRouteAllows(p:PhysicalPreset,id:number,source:number,value=1){return dspAllows(p,routePatch(p,id,source,value));}
-export function dspSourceContribution(p:PhysicalPreset,source:number){let next=p;for(let id=0;id<35;++id)next=routePatch(next,id,source,0);const s= [3,4,6,7,8].indexOf(source);if(s>=0)next={...next,effects:{...next.effects,routes:(next.effects.routes??Array(fxRouteCount).fill(0)).map((v,i)=>i%5===s?0:v)}};return dspUsage(p).units-dspUsage(next).units;}
-export const parameterPatch=(p:PhysicalPreset,id:number,value:number):PhysicalPreset=>id>=33?({...p,modulation:{...p.modulation,settings:p.modulation.settings.map((v,i)=>i===(id===33?19:20)?value:v)}}):({...p,parameters:p.parameters.map((v,i)=>i===id?value:v)});
-export const rackPatch=(p:PhysicalPreset,effects:FxRack):PhysicalPreset=>({...p,effects});
+/** Share of the estimate attributable to one modulation source's routes. */
+export function wavetableSourceCost(p:WavetablePatch&{effects?:FxRack},source:number){
+  const without={...p,routes:p.routes.map(r=>r.source===source?{source:sourceCount,destination:0,depth:0}:r),modifiers:p.modifiers.map(m=>m.source===source?unusedModifier():m)};
+  return wavetableCost(p).us-wavetableCost(without).us;
+}
+
+import {pairPitch,pairAM,pairFeed,regeneration,extensionWord} from "./modSpring.ts";
+export function physicalCost(p:PhysicalPreset){
+  const mono=monoEnabled(p),price=(poly:number,one:number)=>mono?one:poly,v=p.parameters,bow=v[21]>32767;
+  const moves=Array.from({length:physicalTargetCount},(_,id)=>Array.from({length:physicalSourceCount},(_,s)=>playingDepth(p,id,s)).filter(Boolean).length);
+  const plays=(cell:number)=>(cell>=rackStart&&cell<coarseStart)||!idleControl(p,voiceTarget(cell));
+  const on=(id:number)=>v[id]>0||moves[id]>0;
+  let us=price(1250,650)+(p.effects.values[4][0]?145:0);  // The shared Body.
+  if(bow)us+=v[21]>=exciterValues.reed&&v[21]<=exciterValues.ebow?price(600,150):price(350,100);
+  else if(p.sample.enabled&&p.sample.frames.length)us+=price(770,200);
+  else if(v[21]===exciterValues.double)us+=price(200,55);
+  else if(v[21]===exciterValues.scrape)us+=price(60,20);
+  if(on(26))us+=driveModel(v[27])>=3?price(350,90):price(150,40);          // Drive.
+  if(on(29))us+=price(110,30);
+  if(p.modulation.settings[pitchWords.partner])us+=price(310,80);
+  if(moves[38]||p.modulation.settings[pitchWords.surface])us+=price(145,40);
+  if(p.modulation.settings[pitchWords.pickup])us+=price(135,40);
+  if(on(28))us+=price(60,20);           // Irregularity.
+  if(v[8])us+=price(70,25);             // Contact mode.
+  // Each control something moves, and each connection to it; Pitch retunes the string.
+  const enabled=(id:number)=>moves[id]||(!idleControl(p,id)&&p.modulation.settings[extensionWord(id)]);
+  if(enabled(pairAM))us+=price(65,20);
+  if(enabled(pairFeed))us+=price(180,55);
+  if(enabled(regeneration))us+=price(135,40);
+  moves.forEach((n,id)=>{
+    if(!n)return;
+    if(id===43){us+=price(120,40)+price(3,1)*n;return;}
+    if(id>=39&&id<43){us+=3*n+(id===39?(p.effects.values[4][0]?0:145):30);return;}
+    us+=(id===35||(id===pairPitch&&!moves[35])?price(90,25):id===pitchTarget||(id===coarseTarget&&!moves[pitchTarget])?price(200,65):price(16,5))+price(3,1)*n;});
+  if(p.matrix){
+    for(let i=0;i<48;i++)if(p.matrix[i]&&plays(p.matrix[i]&1023))us+=price(5,2);
+    for(let i=48;i<96;i+=3)if(p.matrix[i]&&p.matrix[i+2]&&plays(p.matrix[i]-1))us+=price(p.matrix[i+1]>>4?10:6,3);
+  }
+  us+=rackCost(p.effects);
+  return {us,connections:moves.reduce((a,b)=>a+b,0)+(p.effects.routes??[]).filter(Boolean).length,fits:us<=dspLimitUs};
+}
+export const dspAllows=(before:PhysicalPreset,after:PhysicalPreset)=>dspAccepts(physicalCost(before).us,physicalCost(after).us);
+export const dspRouteAllows=(p:PhysicalPreset,id:number,source:number,value=2)=>dspAllows(p,routePatch(p,id,source,value));
+export function dspSourceContribution(p:PhysicalPreset,source:number){
+  let next=p;for(let id=0;id<physicalTargetCount;++id)if(routeDepth(next,id,source))next=routePatch(next,id,source,0);
+  const s=fxSourceIds.indexOf(source);
+  if(s>=0)next={...next,effects:{...next.effects,routes:(next.effects.routes??Array(fxRouteCount).fill(0)).map((v,i)=>i%fxSourceCount===s?0:v)}};
+  return physicalCost(p).us-physicalCost(next).us;
+}

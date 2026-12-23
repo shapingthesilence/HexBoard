@@ -2494,6 +2494,44 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
     }
   }
 
+  /** Deletes the selected sounds; the player confirmed them by name. */
+  async function deleteSelectedPresets(space: LibrarySpace) {
+    const sources = selectedPresets(space);
+    if (sources.length === 0) return;
+    const ids = new Set(sources.map((source) => source.objectIdHex));
+    const what = sources.length === 1 ? sources[0].name : `${sources.length} sounds`;
+    if (space === "computer") {
+      setComputerPresets((current) => current.filter((candidate) => !ids.has(candidate.objectIdHex)));
+      for (const source of sources) if (source.sampler) void deleteBrowserInstrument(source.objectIdHex);
+      clearPresetSelection(space);
+      setSyncStatus(`Deleted ${what} from Browser Library`);
+      return;
+    }
+    if (transport instanceof MockMidiTransport) {
+      setHexboardPresets((current) => current.filter((candidate) => !ids.has(candidate.objectIdHex)));
+      clearPresetSelection(space);
+      setSyncStatus(`Deleted ${what} from HexBoard Library`);
+      return;
+    }
+    setBulkPresetBusy(true);
+    let deleted = 0;
+    try {
+      for (const source of sources) {
+        setSyncStatus(`Deleting sound ${deleted + 1}/${sources.length}: ${source.name}`);
+        if (source.deviceHandle !== undefined) await client.deleteSynthPreset(source.deviceHandle);
+        deleted += 1;
+      }
+      clearPresetSelection(space);
+      await refreshHexBoardLibrary(`Deleted ${what} from HexBoard Library`);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : "Failed to delete HexBoard sounds";
+      if (deleted) await refreshHexBoardLibrary(`Deleted ${deleted} of ${sources.length}. ${reason}`);
+      else setSyncStatus(reason);
+    } finally {
+      setBulkPresetBusy(false);
+    }
+  }
+
   function exportSelectedPresets(space: LibrarySpace) {
     const sources = selectedPresets(space);
     if (sources.length > 0) void downloadPresetLibraryFile(sources);
@@ -2921,7 +2959,8 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
       {libraryOpen ? (
         <LibraryDialog
           title="Sound library"
-          eyebrow="HexBoard"
+          eyebrow="HexBoard Classic"
+          identity="wavetable-identity"
           onClose={() => setLibraryOpen(false)}
           tabs={<LibraryTabs label="Sound library sections" value={libraryKind} options={[{ value: "presets", label: "Sounds" }, { value: "wavetables", label: "Wavetables" }]} onChange={setLibraryKind} />}
           actions={libraryKind === "presets" ? <>
@@ -3146,6 +3185,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
                 onClearSelection={clearPresetSelection}
                 onBulkTransfer={(space) => void transferSelectedPresets(space)}
                 onBulkExport={exportSelectedPresets}
+                onBulkDelete={(space) => void deleteSelectedPresets(space)}
                 onUpload={(item) => void uploadToHexBoard(item)}
                 onDownload={downloadFromHexBoard}
                 onExport={downloadPresetFile}
@@ -3178,6 +3218,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
                 onClearSelection={clearPresetSelection}
                 onBulkTransfer={(space) => void transferSelectedPresets(space)}
                 onBulkExport={exportSelectedPresets}
+                onBulkDelete={(space) => void deleteSelectedPresets(space)}
                 onUpload={(item) => void uploadToHexBoard(item)}
                 onDownload={downloadFromHexBoard}
                 onExport={downloadPresetFile}
@@ -3226,7 +3267,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
       <div className="card physical-editor wavetable-editor stack synthMainPanel">
         <div className="editorBody">
         {preset.sampler ? <>
-        <header className="instrument-title"><h2>Sampler</h2><span>HexBoard · samples inside the sound</span></header>
+        <header className="instrument-title"><h2>Sampler</h2><span>HexBoard Classic · samples inside the sound</span></header>
         <ClassicSamplerSoundEditor
           values={preset.values}
           onChange={updateValue}
@@ -3238,7 +3279,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
           modWheel={previewMod}
         />
         </> : <>
-        <header className="instrument-title"><h2>Wavetable</h2><span>HexBoard · 16-frame wavetables</span></header>
+        <header className="instrument-title"><h2>Wavetable</h2><span>HexBoard Classic · 16-frame wavetables</span></header>
 
         <section className={auditionOpen ? "auditionPanel" : "auditionPanel collapsed"}>
           <SynthMidiPreview transport={transport} connected={connected} controller={previewController}
@@ -3394,6 +3435,7 @@ interface LibrarySpacePanelProps {
   onClearSelection: (space: LibrarySpace) => void;
   onBulkTransfer: (space: LibrarySpace) => void;
   onBulkExport: (space: LibrarySpace) => void;
+  onBulkDelete: (space: LibrarySpace) => void;
   onUpload: (preset: EditableSynthPreset) => void;
   onDownload: (preset: EditableSynthPreset) => void;
   onExport: (preset: EditableSynthPreset) => void;
@@ -3429,6 +3471,7 @@ function LibrarySpacePanel({
   onClearSelection,
   onBulkTransfer,
   onBulkExport,
+  onBulkDelete,
   onUpload,
   onDownload,
   onExport,
@@ -3501,6 +3544,14 @@ function LibrarySpacePanel({
         onClear={() => onClearSelection(space)}
         onTransfer={() => onBulkTransfer(space)}
         onExport={() => onBulkExport(space)}
+        deletion={{
+          noun: "sound",
+          plural: "sounds",
+          library: title,
+          from: space === "computer" ? "this browser" : "your HexBoard",
+          names: presets.filter((preset) => selectedIdSet.has(preset.objectIdHex)).map((preset) => preset.name),
+          onDelete: () => onBulkDelete(space)
+        }}
       />
 
       <LibraryList>

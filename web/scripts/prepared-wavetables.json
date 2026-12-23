@@ -1,0 +1,22 @@
+[
+  {
+    "name": "Sine2SquareMorph",
+    "group": "Matthew Parker",
+    "file": "web/public/advanced-wavetables/sine2squaremorph.hwt"
+  },
+  {
+    "name": "MultiplicationStation2",
+    "group": "Matthew Parker",
+    "file": "web/public/advanced-wavetables/multiplicationstation2.hwt"
+  },
+  {
+    "name": "ThornDream",
+    "group": "Matthew Parker",
+    "file": "web/public/advanced-wavetables/thorndream.hwt"
+  },
+  {
+    "name": "AdventureTime Tri",
+    "group": "Matthew Parker",
+    "file": "web/public/advanced-wavetables/adventuretime-tri.hwt"
+  }
+]

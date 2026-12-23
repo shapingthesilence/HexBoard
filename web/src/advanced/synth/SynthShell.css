@@ -1,0 +1,97 @@
+/* Shared engine-editor frame. The budget sits on its own row under the tools in every editor. */
+/* Tools (the Matrix) get a row of three columns: the history, the tools and the hint, so the tools stay in the exact middle. */
+.physical-editor .modulation-toolbar .modulation-toolbar-center { flex: 0 0 100%; display: grid; grid-template-columns: minmax(0,1fr) auto minmax(0,1fr); align-items: center; gap: 10px; min-width: 0; }
+.physical-editor .modulation-toolbar .modulation-toolbar-start { justify-self: start; display: flex; min-width: 0; }
+.physical-editor .modulation-toolbar .modulation-toolbar-start .sound-history { padding-right: 0; border-right: 0; }
+.physical-editor .modulation-toolbar .modulation-toolbar-center > small { justify-self: end; margin: 0; max-width: 360px; justify-content: flex-end; text-align: right; text-wrap: balance; }
+@media (max-width: 650px) { .physical-editor .modulation-toolbar .modulation-toolbar-center { grid-template-columns: 1fr; justify-items: center; } .physical-editor .modulation-toolbar .modulation-toolbar-start { justify-self: center; } .physical-editor .modulation-toolbar .modulation-toolbar-center > small { justify-self: stretch; max-width: none; text-align: left; justify-content: flex-start; } }
+.physical-editor .modulation-toolbar .shell-budget { flex: 0 0 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; min-width: 0; border-top: 1px solid var(--border); padding-top: 3px; }
+.physical-editor .modulation-toolbar .shell-budget .modulation-budget { flex: 1 1 320px; border-top: 0; padding-top: 0; }
+.physical-editor .modulation-toolbar .shell-budget > small { margin: 0; max-width: none; min-height: 0; }
+/* The board is on another engine: say so once, with the way to switch. */
+.engine-away { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 8px 0 0; padding: 8px 12px; border: 1px solid var(--border-strong); border-radius: 8px; background: var(--surface-muted); font-size: 12px; }
+.engine-away strong { font-size: 12px; }
+.engine-away span { flex: 1 1 260px; color: var(--text-soft); }
+.engine-selector button[data-board=true]::after { content: "on board"; margin-left: 4px; font-size: 9px; letter-spacing: .04em; text-transform: uppercase; color: var(--text-soft); }
+.sampler-editor .sound-history { display: flex; gap: 3px; padding-right: 6px; border-right: 1px solid var(--border-strong); }
+/* Output meter: the level leaving the board. The bar grows from the left; the mark holds the recent peak. */
+.output-meter { display: inline-flex; align-items: center; gap: 6px; min-width: 0; font-size: 10px; color: var(--text-soft); }
+.output-meter-name { text-transform: uppercase; letter-spacing: .05em; font-size: 9px; }
+.output-meter-track { position: relative; width: 132px; height: 8px; border-radius: 4px; overflow: hidden; background: var(--surface-muted); border: 1px solid var(--border); }
+.output-meter-bar { position: absolute; inset: 0; transform: scaleX(0); transform-origin: left center; background: linear-gradient(90deg, #5cdac6 0%, #5cdac6 68%, #f3cf6e 88%, #ef8e6b 100%); background-size: 132px 100%; }
+.output-meter-hold { position: absolute; top: 0; bottom: 0; width: 2px; margin-left: -1px; background: var(--text); opacity: 0; }
+.output-meter-value { min-width: 46px; font-variant-numeric: tabular-nums; }
+.output-meter[data-limiting=true] .output-meter-track { border-color: #ef6b6b; }
+.output-meter[data-limiting=true] .output-meter-value { color: #ef6b6b; font-weight: 600; }
+/* Copying the whole sound between the editor and the board. */
+.sound-sync { position: relative; display: inline-flex; align-items: center; gap: 4px; }
+.sound-sync-warn { color: var(--accent); }
+/* Asked before the board's sound replaces unsaved work in the browser. */
+.sound-sync-confirm { position: absolute; z-index: 30; top: calc(100% + 6px); right: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; width: max-content; max-width: min(340px, 80vw); padding: 8px 10px; border: 1px solid var(--accent); border-radius: 8px; background: var(--surface-raised); box-shadow: 0 8px 24px rgb(0 0 0 / .35); font-size: 12px; }
+.sound-sync-confirm > span { flex: 1 1 100%; }
+.sound-sync-confirm .danger { border-color: var(--danger); color: var(--danger); }
+.sound-sync small { font-size: 9px; text-transform: uppercase; letter-spacing: .05em; color: var(--text-soft); margin-right: 2px; }
+
+/* An important message fades out and in four times, like a save notice. */
+@keyframes synth-status-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+.physical-editor .synth-header p span[data-pulse] { animation: synth-status-pulse .5s ease-in-out 4; }
+/* Start synth when the board waits for it: three fades, then two seconds lit, repeating. */
+@keyframes synth-start-wait { 0%, 14%, 28%, 43%, 100% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 55%, transparent); opacity: 1; } 7%, 21%, 35% { box-shadow: none; opacity: .45; } }
+.physical-editor .synth-header button.synth-start[data-waiting] { animation: synth-start-wait 3.5s ease-in-out infinite; }
+/* Not connected: two gentle fades, then five seconds still. */
+@keyframes synth-connect-wait { 0%, 8%, 17%, 100% { opacity: 1; } 4%, 12% { opacity: .35; } }
+.physical-editor .synth-header p[data-waiting] { animation: synth-connect-wait 6s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .physical-editor .synth-header p span[data-pulse], .physical-editor .synth-header p[data-waiting] { animation: none; }
+  .physical-editor .synth-header button.synth-start[data-waiting] { animation: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 55%, transparent); }
+}
+/* Expression panel fold: a small − / + beside its title; folded, only the title row remains. */
+.physical-editor .expression-fold > legend { display: flex; align-items: center; gap: 6px; }
+.physical-editor .expression-fold .panel-fold { display: inline-grid; place-items: center; width: 18px; height: 18px; min-height: 0; padding: 0; border: 1px solid var(--border-strong); border-radius: 5px; background: transparent; color: var(--text-soft); cursor: pointer; }
+.physical-editor .expression-fold .panel-fold:hover { color: var(--text); border-color: var(--brand); }
+.physical-editor .expression-fold .panel-fold svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.physical-editor .expression-fold[data-folded] { padding-bottom: 2px; }
+
+/* Keep the section name and disclosure in the same place when folded. */
+.physical-editor :is(.performance-row, .modulation-toolbar) {
+  padding: 5px 7px;
+  min-height: 40px;
+}
+.physical-editor.card button.section-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0 6px;
+  min-height: 28px;
+  background: transparent;
+  color: var(--brand-strong);
+  border: 0;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: .06em;
+  text-transform: uppercase;
+}
+.physical-editor.card button.section-toggle:hover { background: var(--surface-accent); }
+.section-toggle svg { width: 12px; fill: none; stroke: currentColor; stroke-width: 1.8; }
+.section-toggle[aria-expanded=false] svg { transform: rotate(-90deg); }
+.performance-summary { font-size: 11px; color: var(--text-soft); }
+.physical-editor .modulation-toolbar[data-folded] .shell-budget {
+  flex: 1 1 240px;
+  border: 0;
+  padding: 0;
+  margin-left: auto;
+  max-width: 400px;
+}
+.physical-editor .modulation-toolbar[data-folded] .shell-budget > small { display: none; }
+.physical-editor .modulation-toolbar[data-folded] .matrix-open { min-width: 0; }
+.physical-editor .modulation-toolbar[data-folded] .matrix-open .matrix-chevron { display: none; }
+
+@media (max-width: 540px) {
+  .physical-editor .modulation-toolbar[data-folded] .shell-budget { flex-basis: 100%; }
+  .physical-editor .modulation-toolbar[data-folded] .matrix-open { margin-left: auto; padding-inline: 6px; }
+}
+@media (max-width: 440px) {
+  .physical-editor .modulation-toolbar[data-folded] .sound-history { border: 0; padding: 0; }
+  .physical-editor .modulation-toolbar[data-folded] .sound-history button { padding-inline: 5px; }
+  .physical-editor .modulation-toolbar[data-folded] .history-icon { display: none; }
+}
