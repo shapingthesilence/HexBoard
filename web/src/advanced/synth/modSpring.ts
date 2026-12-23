@@ -39,13 +39,14 @@ export const pitchSettingDefaults=()=>Array(44).fill(32768) as number[];
 export const contourTarget=43,contourWord=292,contourRoutes=326;
 export const keySource=12,keyRoutes=contourRoutes+14,keyRanges=keyRoutes+contourTarget+1,keyRangeWords=Math.ceil((contourTarget+1)/8);
 export const extensions=keyRanges+keyRangeWords,extStride=16;
-export const pairAM=44,pairRing=45,pairFeed=46,pairPoint=47,regeneration=48,sweepTarget=49,pairPitch=50;
-export const extensionTargets=[pairAM,pairRing,pairFeed,pairPoint,regeneration,sweepTarget,pairPitch];
-export const extensionWord=(id:number)=>extensions+(id-pairAM)*extStride;
+export const pairAM=44,pairRing=45,pairFeed=46,pairPoint=47,regeneration=48,sweepTarget=49,pairPitch=50,pairPan=51;
+export const extensionTargets=[pairAM,pairRing,pairFeed,pairPoint,regeneration,sweepTarget,pairPitch,pairPan];
+/** One lone word, partnerAlone, sits before Pan. */
+export const extensionWord=(id:number)=>extensions+(id-pairAM)*extStride+(id>=pairPan?1:0);
 /** 0: String's Offset and Fine move both strings. 1: only the main string. */
-export const partnerAlone=extensionWord(pairPitch+1);
+export const partnerAlone=extensionWord(pairPan)-1;
 /** Pan: 0 is String right and Partner left, 100 is together, 200 is String left and Partner right. */
-export const partnerPan=partnerAlone+1,panCentre=100;
+export const partnerPan=extensionWord(pairPan),panCentre=100;
 export const keyTarget=(id:number)=>id>=0&&id<=contourTarget&&![8,21,27,31,39,40,41,42].includes(id);
 export const detailTargets=[35,36,37,38,39,40,41,42,contourTarget], bodyTarget=39;
 export const detailStart=(id:number)=>id===contourTarget?contourRoutes:180+(id-35)*14;

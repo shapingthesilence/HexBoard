@@ -5,9 +5,9 @@ import {PhysicalSynthEditor} from './PhysicalSynthEditor.tsx';
 import {partnerRatios} from './PartnerRatios.tsx';
 import {touchHarmonic} from './StringBlocks.tsx';
 import {StringMotion} from './stringMotion.ts';
-import {routePatch} from './physicalRoutes.ts';
+import {detailBase,detailValue,parameterPatch,playingDepth,routeDepth,routePatch} from './physicalRoutes.ts';
 import {physicalCost} from './dspBudget.ts';
-import {partnerPan,partnerRatio,pitchWords,ratioWord,springSource} from './modSpring.ts';
+import {pairPan,partnerPan,partnerRatio,pitchWords,ratioWord,springSource} from './modSpring.ts';
 import {Range} from './modulation.ts';
 import {effectiveParameters,exciterValues,factoryPhysicalPresets,initPatchName,initialPreset,physicalPresetFromUnknown,validateModulation} from './schema.ts';
 import {factoryWavetableSounds} from './assets/factorySounds.ts';
@@ -40,6 +40,20 @@ it('pans String and Partner apart with one knob, centered in every earlier sound
   p.modulation.settings[partnerPan]=160;expect(render(p)).toContain('Pair R 60%');
   p.modulation.settings[partnerPan]=0;expect(render(p)).toContain('Pair L 100%');
   p.modulation.settings[partnerPan]=201;expect(()=>validateModulation(p.modulation)).toThrow();
+});
+it('modulates Pan like the knobs beside it, and keeps it in sounds saved before that',()=>{
+  const p=paired();expect(render(p)).toMatch(new RegExp(`data-mod-target="${pairPan}"[^>]*data-modulatable="true"`));
+  for(const pan of [0,1,37,100,163,200]){const next=parameterPatch(p,pairPan,Math.round(pan*65535/200));expect(next.modulation.settings[partnerPan]).toBe(pan);expect(detailValue(pairPan,detailBase(next,pairPan))).toBe(pan);}
+  for(let source=0;source<13;++source){
+    const routed=routePatch(p,pairPan,source,-20000);
+    expect(routed.modulation.settings[partnerPan+1+source]).not.toBe(32768);expect(Math.abs(routeDepth(routed,pairPan,source)+20000)).toBeLessThan(3);
+    expect(validateModulation(routed.modulation)).toEqual(routed.modulation);
+    expect(physicalCost(routed).us).toBeGreaterThan(physicalCost(p).us);
+    routed.modulation.settings[pitchWords.partner]=0;expect(playingDepth(routed,pairPan,source)).toBe(0);
+  }
+  p.modulation.settings[partnerPan]=160;
+  const old=validateModulation({...p.modulation,settings:p.modulation.settings.slice(0,partnerPan+1)});
+  expect(old).toEqual(p.modulation);
 });
 it('puts the dragged dot under the pointer, catches whole harmonics and stays on the string',()=>{
   expect(touchHarmonic(300,0)).toBe(2);expect(touchHarmonic(301.5,0)).toBe(2);expect(touchHarmonic(210,0)).toBe(3);

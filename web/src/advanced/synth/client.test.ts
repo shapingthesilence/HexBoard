@@ -1,3 +1,4 @@
+import {pairPan} from './modSpring.ts';
 import {pitchTarget,pitchWords,ratioWord} from "./modSpring.ts";
 import {routePatch,routeDepth} from "./physicalRoutes.ts";
 import {DevicePresetLibrary,deviceFolderProblem,deviceEngineBase} from './DevicePresetLibrary.tsx';
@@ -451,6 +452,11 @@ it('says to update a board that cannot pan the strings or move Volume with every
  expect(c.supportsPartnerPan||c.supportsVolumeRoutes).toBe(false);
  for(const source of [0,1,2,3,4,9])await expect(c.apply(routePatch(initialPreset,7,source,30000))).rejects.toThrow('to move Volume');
  const panned=structuredClone(initialPreset);panned.modulation.settings[503]=150;await expect(c.apply(panned)).rejects.toThrow('to pan String');
+});
+it('keeps Pan on a board that cannot modulate it, and says to update for its connections',async()=>{
+ const t=new Transport(),c=new PhysicalSynthClient(t);Object.assign(c,{settingCount:504});
+ expect(c.supportsPartnerPan&&c.supportsVolumeRoutes).toBe(true);expect(c.supportsPanRoutes).toBe(false);
+ await expect(c.apply(routePatch(initialPreset,pairPan,1,30000))).rejects.toThrow('to modulate Pan');
 });
 
 it('reports acknowledged sample frames and clears progress after completion',async()=>{

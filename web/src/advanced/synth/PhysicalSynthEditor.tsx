@@ -1,6 +1,6 @@
 import {ModulationSources} from "./ModulationSources.tsx";
-import {extensionWord,pairAM,pairRing,pairFeed,pairPoint,regeneration,sweepTarget,pairPitch} from './modSpring.ts';
-import {partnerAlone,partnerPan,panCentre,contourTarget} from "./modSpring.ts";
+import {extensionWord,pairAM,pairRing,pairFeed,pairPoint,regeneration,sweepTarget,pairPitch,pairPan} from './modSpring.ts';
+import {partnerAlone,panCentre,contourTarget} from "./modSpring.ts";
 import {PartnerRatios} from "./PartnerRatios.tsx";
 import {contourWord,contourRoutes,customBodyWord,bodyStart} from "./schema.ts";
 import {ResonantBody} from './Resonance.tsx';
@@ -59,7 +59,6 @@ import {SynthHeader, ModulationToolbar, ExpressionPanel, SoundHistory, SoundSync
 const previewParameterIds = Array.from({length:physicalTargetCount},(_,id)=>id);
 const draftKey = "hexboard.physical.draft.v1";
 /** Pan has a knob in Partner's row but is a plain setting: nothing modulates it. */
-const panControl=-1;
 type ExciterMode=ExciterKind|"sample";
 const exciterModes=Object.keys(exciterValues) as ExciterKind[];
 const strikerMaterials=strikerChoices.map(({name,hardness,resonance})=>({name,x:hardness,y:resonance}));
@@ -284,7 +283,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     if(fxWaiting)setEffects(effects);else queue("fx",()=>client!.effects(effects));
   };
   const setParameter = (id: number, value: number) => {
-    if(id>=pairAM){setModSetting(extensionWord(id),value);if(id===sweepTarget&&node<7)setModSetting(pitchWords.touchNode,7);return;}
+    if(id>=pairAM){setModSetting(extensionWord(id),detailValue(id,value));if(id===sweepTarget&&node<7)setModSetting(pitchWords.touchNode,7);return;}
     if(id===contourTarget){setModSetting(contourWord,value);return;}
     if(id>=39){setBody(id-39,detailValue(id,value));return;}
     if(id>=35){setModSetting(pitchWords.partnerTune+id-35,detailValue(id,value));return;}
@@ -421,8 +420,8 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   const keyTracking=client?.supportsKeyTracking!==false;
   const shapeEnabled=client?.supportsShapes!==false;
   const targetState=(id:number,src:number)=>{
-    const sampleGate=performanceGated(id), unavailable = ((id===sweepTarget||id===pairPitch)&&client?.supportsIndependentTuning===false)||(id>=pairAM&&!expanded)||(id===contourTarget&&!shapeEnabled)||(id===coarseTarget&&client?.supportsCoarse===false)||sampleGate || ([30,35,36,37,pairAM,pairRing,pairFeed,pairPoint,pairPitch].includes(id)&&!interval) || (id===32&&(bowMode||!preset.sample.enabled));
-    const modulatable = (src!==keySource||keyTracking) && (id<35||extended) && (id===contourTarget?client?.supportsContourRoutes!==false:id<39||id>=pairAM||fxSourceIds.includes(src)) && !unavailable && ![8,21,27,31].includes(id) && (id!==7 || (src>=5&&src!==springSource) || client?.supportsVolumeRoutes!==false);
+    const sampleGate=performanceGated(id), unavailable = ((id===sweepTarget||id===pairPitch)&&client?.supportsIndependentTuning===false)||(id===pairPan&&client?.supportsPartnerPan===false)||(id>=pairAM&&!expanded)||(id===contourTarget&&!shapeEnabled)||(id===coarseTarget&&client?.supportsCoarse===false)||sampleGate || ([30,35,36,37,pairAM,pairRing,pairFeed,pairPoint,pairPitch,pairPan].includes(id)&&!interval) || (id===32&&(bowMode||!preset.sample.enabled));
+    const modulatable = (src!==keySource||keyTracking) && (id<35||extended) && (id===contourTarget?client?.supportsContourRoutes!==false:id<39||id>=pairAM||fxSourceIds.includes(src)) && (id!==pairPan||client?.supportsPanRoutes!==false) && !unavailable && ![8,21,27,31].includes(id) && (id!==7 || (src>=5&&src!==springSource) || client?.supportsVolumeRoutes!==false);
     const full=modulatable&&!dspRouteAllows(preset,id,src);
     return {sampleGate,unavailable,modulatable,full};
   };
@@ -470,7 +469,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   const movesBoth=interval&&follows?"Moves both strings while Partner follows String":"Moves the main string";
   const pitchControl={id:pitchTarget,name:"String Fine",label:"Fine",describe:(v:number)=>signedCents(pitchCents*springSigned(v)),behavior:movesBoth};
   const coarseControl={id:coarseTarget,name:"String Offset",label:"Offset",describe:(v:number)=>pitchOffsetText((v-coarseSpan)*100,semitones),behavior:movesBoth};
-  const detailControls=["Partner Offset","Balance","Pair tone","Surface","Mix","Tune","Morph","Decay","Contour","AM","Pair ring","Feed","Feed point","Hold","Position","Partner Fine"].map((name,index)=>{
+  const detailControls=["Partner Offset","Balance","Pair tone","Surface","Mix","Tune","Morph","Decay","Contour","AM","Pair ring","Feed","Feed point","Hold","Position","Partner Fine","Pan"].map((name,index)=>{
     const id=35+index;
     const tip=({
       [pairAM]:"Partner modulates the output at audio rate",
@@ -480,12 +479,14 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
       [regeneration]:"Return energy while a key or sustain pedal is held. Full freezes the vibration.",
       35:"Moves the Partner only, up to two octaves either way",
       [pairPitch]:"Moves the Partner only, up to 200 cents either way",
+      [pairPan]:"Right puts Partner on the right and String on the left. Left swaps them.",
       [sweepTarget]:"Where the finger rests, from the 2nd to the 8th harmonic. The fractions jump to exact spots."
     } as Record<number,string>)[id];
     return {id,name,...(name.startsWith("Partner ")?{label:name.slice(8)}:{}),behavior:tip??(id===contourTarget?"Bends upper partials while holding the fundamental":id>=39&&id<contourTarget?"Shared body":"Per string"),describe:(word:number)=>{
       const value=detailValue(id,word);
       switch(id){
         case pairPitch:return pitchControl.describe(word);
+        case pairPan:return value===panCentre?"Center":`Pair ${value>panCentre?"R":"L"} ${Math.abs(value-panCentre)}%`;
         case sweepTarget:return (2+6*word/65535).toFixed(2)+"×";
         case regeneration:if(word===65535)return "Freeze";return Math.round(word*100/65535)+"%";
         case 35:return pitchOffsetText(value-2400,semitones);
@@ -517,10 +518,10 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     const dropState=drag?(()=>{const t=targetState(id,drag.source);return t.modulatable&&!t.full?"ok":"blocked";})():undefined;
     const alternate=tool==="value"&&modulatable&&!full?{value:routeDepth(preset,id,source),onChange:(d:number)=>setRoute(id,source,d)}:undefined;
     const menu=(i:number,x:number,y:number)=>setRouteMenu({target:id,source:i,x,y});
-    return <div className="physical-control" key={id} data-mod-target={id} data-drop={dropState} data-drop-hover={drag?.target===id||undefined} data-source-route={highlight===undefined?undefined:routes.some(r=>r.i===highlight)?"yes":targetState(id,highlight).modulatable?"no":"unavailable"} data-unavailable={unavailable||undefined} data-modulatable={modulatable} data-route-full={routeFull||undefined} title={id===contourTarget&&client?.supportsContourRoutes===false?"Update firmware to modulate Contour":blocked&&id>=39&&id<contourTarget?"Choose a shared FX source":routeFull?"DSP budget full · reduce another feature":unavailable?[30,35,36,37,pairAM,pairRing,pairFeed,pairPoint,pairPitch].includes(id)?"Choose a Partner interval":coarse?"Update Advanced firmware for Coarse tuning":sampleGate?"DSP budget full · reduce another feature":"Available with Strike":id===7?"Each note's volume, before the effects. Any source can move it.":undefined} onPointerEnter={()=>{if(modulatable){setBudgetTarget(id);setBudgetSource(undefined);}}} onFocusCapture={()=>{if(modulatable){setBudgetFocus(id);setBudgetSource(undefined);}}} onBlurCapture={()=>setBudgetFocus(undefined)} onPointerMove={e=>{if(routeFull)setBlockedTip({x:e.clientX+16,y:e.clientY+18});}} onPointerLeave={()=>{setBlockedTip(undefined);setBudgetTarget(undefined);}}>
+    return <div className="physical-control" key={id} data-mod-target={id} data-drop={dropState} data-drop-hover={drag?.target===id||undefined} data-source-route={highlight===undefined?undefined:routes.some(r=>r.i===highlight)?"yes":targetState(id,highlight).modulatable?"no":"unavailable"} data-unavailable={unavailable||undefined} data-modulatable={modulatable} data-route-full={routeFull||undefined} title={id===contourTarget&&client?.supportsContourRoutes===false?"Update firmware to modulate Contour":id===pairPan&&client?.supportsPartnerPan===false?"Update firmware to pan the strings apart":id===pairPan&&client?.supportsPanRoutes===false?"Update firmware to modulate Pan":blocked&&id>=39&&id<contourTarget?"Choose a shared FX source":routeFull?"DSP budget full · reduce another feature":unavailable?[30,35,36,37,pairAM,pairRing,pairFeed,pairPoint,pairPitch,pairPan].includes(id)?"Choose a Partner interval":coarse?"Update Advanced firmware for Coarse tuning":sampleGate?"DSP budget full · reduce another feature":"Available with Strike":id===7?"Each note's volume, before the effects. Any source can move it.":undefined} onPointerEnter={()=>{if(modulatable){setBudgetTarget(id);setBudgetSource(undefined);}}} onFocusCapture={()=>{if(modulatable){setBudgetFocus(id);setBudgetSource(undefined);}}} onBlurCapture={()=>setBudgetFocus(undefined)} onPointerMove={e=>{if(routeFull)setBlockedTip({x:e.clientX+16,y:e.clientY+18});}} onPointerLeave={()=>{setBlockedTip(undefined);setBudgetTarget(undefined);}}>
       <strong>{"label" in p?p.label:p.name}</strong>
       <PreviewValues ids={[id]}>{([effective]) => <><div className="knob-wrap">
-        {id===32?<input key={modulating?`route-${source}`:"value"} className="sample-direct-slider" type="range" aria-label={modulating?`${physicalSources[source]} to ${p.name}`:p.name} min={modulating?-65536:0} max={modulating?65536:65535} step="1" value={value} disabled={busy||unavailable||blocked||routeFull} onChange={e=>modulating?setRoute(id,source,Number(e.target.value)):setParameter(id,Number(e.target.value))} onPointerUp={()=>{if(modulating&&!locked)setTool("value");}} onKeyUp={()=>{if(modulating&&!locked)setTool("value");}}/>:<Knob key={modulating?`route-${source}`:"value"} label={modulating ? `${physicalSources[source]} to ${p.name}` : p.name} value={value} min={modulating ? -65536 : 0} max={modulating ? 65536 : coarse ? 2*coarseSpan : 65535} keyStep={coarse&&!modulating?1:undefined} neutral={!modulating&&coarse?coarseSpan:!modulating && id === 7 ? 21845 : !modulating && [pitchTarget,pairPitch,35,36,37,38,40,pairRing].includes(id) ? 32768 : undefined} disabled={busy || unavailable || blocked || routeFull} baseValue={coarse?base*65535/(2*coarseSpan):base} effectiveValue={effective} routeScale={format||id===38 ? .5 : 1} routeText={format} routes={routes} onRouteDepth={(i,d)=>setRoute(id,i,d)} onRouteMenu={menu} alternate={alternate} onSourceMenu={tool==="value"?(x,y)=>{setRouteMenu(undefined);setSourceMenu({target:id,x,y});}:undefined}
+        {id===32?<input key={modulating?`route-${source}`:"value"} className="sample-direct-slider" type="range" aria-label={modulating?`${physicalSources[source]} to ${p.name}`:p.name} min={modulating?-65536:0} max={modulating?65536:65535} step="1" value={value} disabled={busy||unavailable||blocked||routeFull} onChange={e=>modulating?setRoute(id,source,Number(e.target.value)):setParameter(id,Number(e.target.value))} onPointerUp={()=>{if(modulating&&!locked)setTool("value");}} onKeyUp={()=>{if(modulating&&!locked)setTool("value");}}/>:<Knob key={modulating?`route-${source}`:"value"} label={modulating ? `${physicalSources[source]} to ${p.name}` : p.name} value={value} min={modulating ? -65536 : 0} max={modulating ? 65536 : coarse ? 2*coarseSpan : 65535} keyStep={coarse&&!modulating?1:undefined} neutral={!modulating&&coarse?coarseSpan:!modulating && id === 7 ? 21845 : !modulating && [pitchTarget,pairPitch,pairPan,35,36,37,38,40,pairRing].includes(id) ? 32768 : undefined} disabled={busy || unavailable || blocked || routeFull} baseValue={coarse?base*65535/(2*coarseSpan):base} effectiveValue={effective} routeScale={format||id===38||id===pairPan ? .5 : 1} routeText={format} routes={routes} onRouteDepth={(i,d)=>setRoute(id,i,d)} onRouteMenu={menu} alternate={alternate} onSourceMenu={tool==="value"?(x,y)=>{setRouteMenu(undefined);setSourceMenu({target:id,x,y});}:undefined}
           onChange={v => modulating ? setRoute(id, source, Math.round(v)) : setParameter(id, Math.round(v))} onRelease={() => { if (modulating&&!locked) setTool("value"); }} />}
       </div>
       <KnobValue label={modulating?`${physicalSources[source]} to ${p.name}`:p.name} title={`${"strike" in p ? "Next strike" : "Live"}: ${p.describe(Math.round(effective*(coarse?2*coarseSpan:65535)))}`}
@@ -588,13 +589,6 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     const back=remembered.current[soloKey];
     setModSetting(pitchWords.partnerMix,soloed?(back===undefined||back===100?50:back):100);
   };
-  const panWord=modes[partnerPan],panReady=client?.supportsPartnerPan!==false;
-  const panText=(v:number)=>v===panCentre?"Center":`Pair ${v>panCentre?"R":"L"} ${Math.abs(v-panCentre)}%`;
-  const panKnob=<div className="physical-control" key="pan" data-unavailable={!panReady||undefined}
-    title={panReady?"Right puts Partner on the right and String on the left. Left swaps them.":"Update firmware to pan the strings apart"}>
-    <strong>Pan</strong><div className="knob-wrap"><Knob label="Pan" value={panWord} min={0} max={2*panCentre} neutral={panCentre} keyStep={1} valueText={panText(panWord)} disabled={busy||!panReady} onChange={v=>setModSetting(partnerPan,Math.round(v))}/></div>
-    <KnobValue label="Pan" text={panText(panWord)} parse={readoutParser(panText,0,2*panCentre)} disabled={busy||!panReady} onCommit={v=>setModSetting(partnerPan,v)}/>
-  </div>;
   const partnerModes=<div className="partner-tuning">
     <div role="group" aria-label="Partner ratio" title="Frequency ratio · 1/1 unison, 3/2 fifth, 2/1 octave">
       Ratio
@@ -614,7 +608,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   const exciterKnobs=exciter==="sample"?[4]:showBowPad?[23,22,28,4]:[2,12,4];
   const ringKnobs=[0,3,...(expanded?[regeneration]:[]),coarseTarget,pitchTarget,...(showBowPad?[]:[28])];
   const contactKnobs=marbleMode?[16,17,18,19,20,24,25]:contact===3?[16,9,10]:[16,9,10,11,13];
-  const partnerKnobs=expanded?[35,...(client?.supportsIndependentTuning!==false?[pairPitch]:[]),36,panControl,pairAM,37,pairRing,30,pairFeed,pairPoint]:[30,...(details&&(extended||interval===4)?[35]:[]),...(details?[36,37]:[])];
+  const partnerKnobs=expanded?[35,...(client?.supportsIndependentTuning!==false?[pairPitch]:[]),36,pairPan,pairAM,37,pairRing,30,pairFeed,pairPoint]:[30,...(details&&(extended||interval===4)?[35]:[]),...(details?[36,37]:[])];
   const surfaceOn=details&&(modes[pitchWords.partnerTune+3]!==detailValue(38,32768)||routed(38));
   const parts:StringUi["parts"]={
     exciter:{title:"Exciter",on:true},
@@ -632,7 +626,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
       offer:"Adds a wood, ceramic or glass body, or loose strings that ring in sympathy."}
   };
   const stringUi:StringUi={
-    parts,busy,control:id=>id===panControl?panKnob:control(id),exciterSelect,exciterKnobs,
+    parts,busy,control,exciterSelect,exciterKnobs,
     exciterPad:characterPad(gesture?gesture.join(" and "):pick?"Plectrum character":brush?"Brush character":showBowPad?"Bow character":"Striker material",showBowPad?23:2,showBowPad?22:12,gesture?gesture[1]:brush?"Density":showBowPad?"Speed":"Hardness",
       gesture?gesture[0]:pick||brush?"Stiffness":showBowPad?"Force":"Resonance",exciterCorners,showBowPad?[]:strikerMaterials,true),
     sample:exciter==="sample"?<><div className="sample-panel-controls">{control(32)}</div><button type="button" disabled={busy} onClick={()=>setSampleEditor(true)}>{preset.sample.frames.length?"Edit sample…":"Import sample…"}</button>
