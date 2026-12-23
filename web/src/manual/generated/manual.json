@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "0de2c50-dirty",
+ "firmware": "a89a2bf",
  "sectors": [
   "synth",
   "tuning",
@@ -57,7 +57,8 @@
   "Profiles",
   "ProfileSlot",
   "Stick",
-  "StickTry"
+  "StickTry",
+  "MidiIn"
  ],
  "flags": {
   "editing": 1,
@@ -856,7 +857,7 @@
      "start": "hold; push synth",
      "begin": "Open Synth from the quick menu.",
      "more": "",
-     "text": "The arpeggiator plays the keys you hold as a pattern. Its tempo is shared with the metronome. Each sound is saved with its own arpeggiator settings and tempo, and brings them as soon as you rest on it in the sound list.",
+     "text": "The arpeggiator plays the keys you hold as a pattern. Its tempo is shared with the metronome, and can follow another instrument. Each sound is saved with its own arpeggiator settings and tempo, and brings them as soon as you rest on it in the sound list.",
      "steps": [
       {
        "do": "Flick down to Arpeggiator and open it.",
@@ -1738,6 +1739,48 @@
      ]
     },
     {
+     "id": "midi-in",
+     "title": "Play the board from another instrument",
+     "start": "hold; push setup; flick down; flick down; flick right",
+     "begin": "Open MIDI in Setup.",
+     "more": "",
+     "text": "A keyboard or sequencer on the **MIDI In** jack plays the board's sound in its tuning, and lights the keys it plays, as soon as you connect it. Your computer can do the same over USB once you turn that on. Each input can do something different.\n\n\n\n\nA drum machine or a music program that sends **MIDI clock** also sets the tempo of the arpeggiator, the metronome and effects that follow it, even from an input that is Off. **Clock**, on the Arpeggiator and Metronome pages, chooses which one to follow.",
+     "steps": [
+      {
+       "do": "Flick down to MIDI In and flick right to open it.",
+       "show": "flick down; flick down; flick down; flick down; flick down; flick down; flick right",
+       "until": {
+        "page": "MidiIn"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Jack is set to Synth. Flick down to USB and flick right to change it.",
+       "show": "flick down; flick down; flick right",
+       "until": {
+        "page": "MidiIn",
+        "label": "USB",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": "Lights only lights the keys. Synth plays the board's sound. Retune out sends the notes on in the board's tuning. Synth + out does both."
+      },
+      {
+       "do": "Flick up until it shows Retune out, then flick left.",
+       "show": "flick up; flick up; flick up; flick left",
+       "until": {
+        "page": "MidiIn",
+        "label": "USB",
+        "value": "Retune out",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": "The board is now a translator: notes from your music program go in as ordinary MIDI and come back in the tuning loaded on the board. Send them from one track, and record or play what returns on another, with an MPE instrument."
+      }
+     ]
+    },
+    {
      "id": "restore-defaults",
      "title": "Start again with the default settings",
      "start": "hold; push setup",
@@ -2068,7 +2111,7 @@
     "Speed": "How many notes per beat.",
     "Note length": "How long each note sounds, as part of its step.",
     "Tempo": "Beats per minute, shared with the metronome.",
-    "Clock": "Internal tempo, or follows the MIDI clock from your computer."
+    "Clock": "Where the tempo comes from. Auto follows a MIDI clock from the MIDI In jack or your computer whenever one is sent, the jack first. Jack and USB follow only that one, and Internal always uses Tempo above. While a clock is followed, Tempo shows its speed and where it comes from, such as 124 Jack. Start on the other instrument begins the pattern on beat one, and Stop silences it. This is your setting: sounds do not change it."
    },
    "more": ""
   },
@@ -2096,6 +2139,7 @@
    "rows": {
     "Enabled": "Turns the click on and off.",
     "Tempo": "Beats per minute, shared with the arpeggiator.",
+    "Clock": "Where the tempo comes from: Auto, Jack, USB or Internal, the same choice as on the Arpeggiator page. The click falls on the beats of the clock it follows, and Start makes the next one beat one.",
     "Beats / bar": "How many beats before the accented first beat comes round again.",
     "Click level": "How loud the click is."
    },
@@ -2117,15 +2161,30 @@
    "keys": [
     "Midi"
    ],
-   "text": "MIDI over USB, to and from your computer, and out of the MIDI Out jack to other instruments. What you play goes to each one that is on.\n\nIn standard tuning every note plays on channel 1, which any synth understands. Other tunings, and Dynamic JI, use MPE: each note goes out on a channel of its own with a pitch bend that puts it in tune, and with its own pressure. The board tells the synth so, and which bend range to use. If a synth does not follow, set it to MPE yourself, with the same bend range and note channels as here. The stick bends every note by up to 2 semitones, on channel 1.",
+   "text": "MIDI over USB to your computer, and out of the MIDI Out jack to other instruments. What you play goes to each one that is on. MIDI In has a page of its own.\n\nIn standard tuning every note plays on channel 1, which any synth understands. Other tunings, and Dynamic JI, use MPE: each note goes out on a channel of its own with a pitch bend that puts it in tune, and with its own pressure. The board tells the synth so, and which bend range to use. If a synth does not follow, set it to MPE yourself, with the same bend range and note channels as here. The stick bends every note by up to 2 semitones, on channel 1.",
    "rows": {
-    "USB MIDI": "Sends and receives MIDI over USB.",
+    "USB MIDI": "Sends what you play to your computer over USB.",
     "TRS MIDI": "Sends MIDI from the MIDI Out jack, with or without a computer. The jack is a 3.5 mm TRS jack, Type A.",
     "MPE": "When each note gets a channel of its own. Auto does it when the tuning needs it, On does it in standard tuning too, so every note has its own pressure. Off plays everything on channel 1 with no bends and one note number for each step of the tuning, for a synth or program with the same tuning loaded, such as a Tuning System in Ableton Live.",
     "Bend range": "How far a full pitch bend moves a note, in semitones up and down, from 1 to 48. It must match the synth's MPE or per-note bend range, or notes sound out of tune. It starts at 2, which tunes most finely. Many MPE synths start at 48: change either one to match the other.",
     "Note channels": "The channels MPE notes use, 2-16 or fewer. Match a synth with fewer voices or a smaller MPE zone: 2-9 for eight notes. When all are in use, a note that needs a bend does not play.",
     "Aftertouch": "How pressing into a key is sent. Auto sends channel aftertouch for a note with a channel of its own, as MPE synths expect, and poly aftertouch for notes that share one. Channel suits synths without poly aftertouch: notes that share a channel follow the hardest pressed key. Poly sends poly aftertouch for every note, and Off sends none.",
+    "MIDI In": "What notes and controls arriving at the MIDI In jack and over USB do.",
     "All notes off": "Silences every note, here and on anything listening to the board's MIDI, and sends the MPE settings again, for a synth you turned on after the board."
+   },
+   "more": ""
+  },
+  {
+   "keys": [
+    "MidiIn"
+   ],
+   "text": "What arrives at the **MIDI In** jack and over USB can light the keys, play the board's synth, or go out again in the board's tuning. Each input has its own choice:\n\n- **Off** ignores its notes. It can still send the tempo.\n- **Lights** lights the keys that play each note, and does nothing else.\n- **Synth** plays the board's sound, in its tuning.\n- **Retune out** sends the notes on over MIDI in the board's tuning, through the outputs that are on in MIDI and with the MPE settings there. The board's own synth stays silent.\n- **Synth + out** does both.\n\nAll but Off light the keys, in the style chosen for Animation, or Glow if that is off. A note the layout has no key for plays without a light. Sustain, the modulation wheel, pitch bend and pressure work too, and the arpeggiator and Dynamic JI treat the notes as if you had played them. Transpose and scale lock do not change them, and Sketchbook does not record them. Notes you play and notes that arrive share the sound's voices.\n\nA music program that sends back what the board sends it can set up a loop. The board recognizes notes returning to it and ignores them. If notes still double, turn off the program's MIDI thru or monitoring for that track.",
+   "rows": {
+    "Jack": "What the MIDI In jack does. It starts at Synth. The jack is a 3.5 mm TRS jack, Type A.",
+    "Jack channel": "The channel the jack listens to, or All. Shown unless Jack is Off.",
+    "USB": "What notes from your computer do. It starts at Off.",
+    "USB channel": "The channel USB listens to, or All. Shown unless USB is Off.",
+    "Tuning": "How arriving notes are placed in the tuning. Nearest plays the step closest to each note of the ordinary 12-note scale, measured from your key, so a melody keeps its shape. Every step moves one step of the tuning for each MIDI note, so a keyboard reaches all of them, and its octaves no longer match."
    },
    "more": ""
   },
@@ -2746,6 +2805,40 @@
    "kind": "page"
   },
   {
+   "key": "MidiIn",
+   "page": "MidiIn",
+   "title": "MIDI In",
+   "path": "hold; push setup; flick down; flick down; flick right; flick down; flick down; flick down; flick down; flick down; flick down; flick right; flick down; flick down; flick right; flick up; flick left; flick up; flick up",
+   "rows": [
+    {
+     "label": "Jack",
+     "value": "Synth",
+     "kind": "value"
+    },
+    {
+     "label": "Jack channel",
+     "value": "All",
+     "kind": "value"
+    },
+    {
+     "label": "USB",
+     "value": "Lights",
+     "kind": "value"
+    },
+    {
+     "label": "USB channel",
+     "value": "All",
+     "kind": "value"
+    },
+    {
+     "label": "Tuning",
+     "value": "Nearest",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
    "key": "Quick",
    "page": "Quick",
    "title": "",
@@ -3209,7 +3302,7 @@
     },
     {
      "label": "Clock",
-     "value": "Internal",
+     "value": "Auto",
      "kind": "value"
     }
    ],
@@ -3273,6 +3366,11 @@
     {
      "label": "Tempo",
      "value": "120 BPM",
+     "kind": "value"
+    },
+    {
+     "label": "Clock",
+     "value": "Auto",
      "kind": "value"
     },
     {
@@ -3371,6 +3469,11 @@
      "label": "Aftertouch",
      "value": "Auto",
      "kind": "value"
+    },
+    {
+     "label": "MIDI In",
+     "value": "",
+     "opens": "MidiIn"
     },
     {
      "label": "All notes off",
