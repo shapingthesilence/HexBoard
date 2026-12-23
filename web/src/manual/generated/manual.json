@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "9aa5d39-dirty",
+ "firmware": "0de2c50-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -116,7 +116,7 @@
         "page": "Performance"
        },
        "hint": "",
-       "then": "A hold always takes you back to playing, wherever you are in the menu."
+       "then": "A hold always takes you back to playing, wherever you are in the menu. To make it quicker or slower, set **Hold time** in **Setup > Stick**."
       }
      ]
     },
@@ -1903,7 +1903,7 @@
     "MIDI": "MIDI over USB and from the MIDI Out jack, each on or off, and All notes off.",
     "Expression": "Pressure and the velocity curve.",
     "Pedal setup": "The pedal plugged into the pedal jack.",
-    "Stick": "What the stick does while you play, and its calibration.",
+    "Stick": "What the stick does while you play, how long a hold takes, and its calibration.",
     "Turn screen": "On, the screen, stick and tilt turn with a layout that is played with the board turned. Off keeps them upright, for playing flat on a table.",
     "Note display": "What the screen shows for the notes you hold while you play: Label (note names with their octave), Number (scale step and octave), MIDI (note number) or Off.",
     "Split sketches": "How long you pause, with no key held, before the next note starts a new Sketchbook idea: 0.5 to 5 seconds.",
@@ -1926,6 +1926,7 @@
     "Up/down": "The job for pushing up and down.",
     "Bend range": "How far Pitch bend goes at the edge, from a quarter of a semitone to two semitones each way.",
     "Try it": "Plays the stick as on Performance, so you can try its jobs here.",
+    "Hold time": "How long you hold the stick button to open the menu, or to go back to playing, from 0.25 to 1 second. A new board has half a second. The hexagon draws in over the same time. If a double-click opens the menu by mistake, make it longer.",
     "Menu dead zone": "How far the stick must move before the menu follows it, 3 to 40%.",
     "Calibrate joystick": "Teaches the board where the stick rests and how far it reaches."
    },
@@ -3460,6 +3461,11 @@
      "opens": "StickTry"
     },
     {
+     "label": "Hold time",
+     "value": "0.50 s",
+     "kind": "value"
+    },
+    {
      "label": "Menu dead zone",
      "value": "15%",
      "kind": "value"
@@ -3960,7 +3966,7 @@
    "key": "JoystickCalibration",
    "page": "JoystickCalibration",
    "title": "Joystick",
-   "path": "hold; push setup; flick down; flick down; flick down; flick down; flick down; flick right; flick down; flick down; flick down; flick down; flick down; flick right",
+   "path": "hold; push setup; flick down; flick down; flick down; flick down; flick down; flick right; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
    "rows": [
     {
      "label": "",
