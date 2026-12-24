@@ -3,8 +3,8 @@ import { CourseMarkdown } from "../learn/CourseMarkdown.tsx";
 import type { DeviceConnection } from "../views/DeviceConnect.tsx";
 import type { BoardId } from "../midi/boardContext.ts";
 import {
-  beforeSync, fetchLatestRelease, hasSequencer, isOlderFirmware, isPostponed, postpone, shownVersion, updateFile, updateKeeps,
-  type BoardFirmware, type FirmwareRelease, type Keeps
+  beforeSync, changesSince, fetchChangesSince, fetchLatestRelease, hasSequencer, isOlderFirmware, isPostponed, postpone, releasesPage, shownVersion,
+  updateFile, updateKeeps, type BoardFirmware, type FirmwareRelease, type Keeps, type ReleaseChanges
 } from "./release.ts";
 import "./firmwareUpdate.css";
 
@@ -106,7 +106,7 @@ function guideText(board: BoardId, from: BoardFirmware, keeps: Keeps) {
     copyDetail: "Drag it there from your downloads. The board restarts by itself, and your computer may say the drive was not ejected. That is fine.",
     wait: "Leave it plugged in for about a minute",
     waitDetail: "It finishes updating its sound engine. Keep this page open and it will tell you when it is ready.",
-    help: "Unplug the USB cable. Two small buttons sit beside the USB port. Hold the one that is harder to press while you plug the cable back in, then let go."
+    help: "Unplug the USB cable. Hold the bootloader button while you plug the cable back in, then let go. Of the two small buttons next to the USB port, it is the one closer to the top edge of the board than to the left edge. The RP2350 drive then appears, even if the board would not start. Copy the update file onto it again. Your sounds and settings stay."
   };
   return {
     drive: "RPI-RP2",
@@ -115,7 +115,7 @@ function guideText(board: BoardId, from: BoardFirmware, keeps: Keeps) {
     copyDetail: `Drag it there from your downloads.${keeps === "nothing" ? " This copy takes a few minutes, so leave the board plugged in until it finishes." : ""} The board restarts by itself, and your computer may say the drive was not ejected. That is fine.`,
     wait: "Wait for the board to start again",
     waitDetail: "Keep this page open and it will tell you when it is ready.",
-    help: "Unplug the USB cable. Hold the board’s bootloader button while you plug the cable back in, then let go. On hardware 1.1 the button is next to the USB port. On 1.2 it is underneath the board, near the ports, and a paperclip reaches it."
+    help: "Unplug the USB cable. Hold the board’s bootloader button while you plug the cable back in, then let go. On hardware 1.1 the button is next to the USB port. On 1.2 it is underneath the board, near the ports, and a paperclip reaches it. The RPI-RP2 drive then appears, even if the board would not start. Copy the update file onto it again."
   };
 }
 
@@ -139,6 +139,25 @@ function megabytes(bytes: number) {
   return bytes > 0 ? `${(bytes / 1_000_000).toFixed(1)} MB` : "";
 }
 
+/** What changed in each release the board does not have, newest first. Betas start closed: the finished release covers them. */
+export function FirmwareChanges({ changes, more }: { changes: ReleaseChanges[]; more?: string }) {
+  if (!changes.length) return null;
+  return (
+    <details className="firmwareNotes">
+      <summary>What’s new{changes.length > 1 ? ` in ${changes.length} versions` : ""}</summary>
+      <div className="firmwareChanges">
+        {changes.map(change => (
+          <details key={change.version} open={!change.uncertain && !change.version.includes("-beta.")}>
+            <summary>Version {shownVersion(change.version)}{change.uncertain ? <span> · your board may already have this</span> : null}</summary>
+            <CourseMarkdown source={change.notes} />
+          </details>
+        ))}
+        {more ? <p><a href={more} target="_blank" rel="noreferrer">See the changes in earlier versions</a></p> : null}
+      </div>
+    </details>
+  );
+}
+
 export function FirmwareGuide({ job: { release, from }, connection, onClose }: {
   job: FirmwareJob;
   connection: DeviceConnection;
@@ -150,6 +169,7 @@ export function FirmwareGuide({ job: { release, from }, connection, onClose }: {
   const dialog = useRef<HTMLDialogElement>(null);
   const [downloaded, setDownloaded] = useState(false);
   const [left, setLeft] = useState(false);
+  const [changes, setChanges] = useState<ReleaseChanges[] | null>();
   const [sequencer, setSequencer] = useState(hasSequencer(from));
   const [start] = useState({ unseen: !connected, onUsb });
   const phase = guidePhase({ connected, onUsb, left, firmware, unseen: start.unseen }, release.version);
@@ -162,6 +182,11 @@ export function FirmwareGuide({ job: { release, from }, connection, onClose }: {
     dialog.current?.showModal();
     return () => focused?.focus();
   }, []);
+  useEffect(() => {
+    const request = new AbortController();
+    void fetchChangesSince(from, release, request.signal).then(found => { if (!request.signal.aborted) setChanges(found); });
+    return () => request.abort();
+  }, [from, release]);
   useEffect(() => { if (start.unseen ? onUsb !== start.onUsb : !connected) setLeft(true); }, [connected, onUsb, start]);
   // The board comes back by itself. Each try that finds it still starting ends
   // with `busy` false again, which sets up the next one.
@@ -196,7 +221,7 @@ export function FirmwareGuide({ job: { release, from }, connection, onClose }: {
             <button type="button" className="firmwareClose" aria-label="Close" onClick={onClose}>×</button>
           </header>
           <p className={keeps === "nothing" ? "firmwareNotice" : undefined}>{keepsText[keeps]}</p>
-          {release.notes ? <details className="firmwareNotes"><summary>What’s new</summary><CourseMarkdown source={release.notes} /></details> : null}
+          <FirmwareChanges changes={changes ?? changesSince(from, release, null)} more={changes === null ? releasesPage(release.board) : undefined} />
           {phase === "unchanged" ? <p className="firmwareNotice" role="status">Your HexBoard is back, but the update was not installed. Follow the steps again.</p> : null}
           <ol className="firmwareSteps">
             <li {...mark(1)}>
@@ -223,10 +248,10 @@ export function FirmwareGuide({ job: { release, from }, connection, onClose }: {
               <span role="status">{phase === "returning" ? "Your HexBoard is back. Finishing the update…" : text.waitDetail}</span>
             </li>
           </ol>
-          <details className="firmwareHelp">
-            <summary>The drive doesn’t appear</summary>
+          <aside className="firmwareHelp" aria-labelledby="firmware-help-title">
+            <strong id="firmware-help-title">If the update fails, the drive doesn’t appear or the board won’t start</strong>
             <p>{text.help}</p>
-          </details>
+          </aside>
         </>
       )}
     </dialog>

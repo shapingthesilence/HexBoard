@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "495502c-dirty",
+ "firmware": "0e8ea63-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -2062,6 +2062,15 @@
        "then": "Choose Firmware only when you have an update to install. The board stops playing and appears on your computer as a drive named RP2350, for the update file."
       }
      ]
+    },
+    {
+     "id": "recover",
+     "title": "If the board won't start",
+     "start": "",
+     "begin": "",
+     "more": "",
+     "text": "If an update fails or the board won't start, you can still put the update on it. The way in is the bootloader button. There are two small buttons next to the USB port, and it is the one closer to the top edge of the board than to the left edge. The other is the power button.\n\n1. Unplug the USB cable.\n2. Hold the bootloader button while you plug the cable back in, then let go.\n3. A drive named RP2350 appears on your computer. Copy the update file onto it.\n4. The board restarts by itself. Leave it alone for about a minute while it finishes.\n\nIf you don't have the file, download the one ending in .uf2 from the [latest release](https://github.com/shapingthesilence/HexBoard_Advanced/releases/latest). Your sounds, tunings and settings stay.",
+     "steps": []
     }
    ]
   }
@@ -3890,7 +3899,7 @@
     },
     {
      "label": "Firmware",
-     "value": "1.0.6",
+     "value": "1.0.7",
      "kind": "switch"
     },
     {

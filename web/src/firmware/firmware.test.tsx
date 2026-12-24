@@ -4,8 +4,8 @@ import { MockMidiTransport } from "../midi/mockTransport.ts";
 import { PresetSyncClient } from "../midi/presetSyncClient.ts";
 import { ErrorCode, MessageType, decodePresetSyncFrame, encodeDefaultPresetSyncFrame } from "../protocol/index.ts";
 import { DeviceConnect, type DeviceConnection } from "../views/DeviceConnect.tsx";
-import { guidePhase, type FirmwareUpdate } from "./FirmwareUpdate.tsx";
-import { beforeSync, isOlderFirmware, isPostponed, parseRelease, postpone, readableNotes, shownVersion, updateFile, updateKeeps, versionForSettings } from "./release.ts";
+import { FirmwareChanges, guidePhase, type FirmwareUpdate } from "./FirmwareUpdate.tsx";
+import { beforeSync, changesSince, isOlderFirmware, isPostponed, parseRelease, postpone, readableNotes, shownVersion, updateFile, updateKeeps, versionForSettings } from "./release.ts";
 
 const answer = {
   tag_name: "v1.0.6",
@@ -38,6 +38,40 @@ describe("newest firmware release", () => {
   });
   it("joins wrapped lines without joining headings, lists or paragraphs", () => {
     expect(readableNotes("# A\nb\nc\n\nd\n- e\n- f")).toBe("# A\nb c\n\nd\n- e\n- f");
+  });
+});
+
+describe("what is new since the board's version", () => {
+  const listed = (...tags: string[]) => tags.map(tag_name => ({ tag_name, body: `Notes for ${tag_name}.\n\n## Installing\n\nSteps.` }));
+  const versions = (firmware: string | null, release: ReturnType<typeof parseRelease>, answer: unknown) => changesSince(firmware, release!, answer).map(change => change.version);
+  const newest = parseRelease("advanced", { ...answer, tag_name: "v1.0.10" });
+  const all = listed("v1.0.9", "v1.0.10", "v1.0.7", "v1.0.6", "nightly", "v1.0.5", "v1.0.4", "v1.1.0");
+
+  it("has every change log in between, newest first", () => {
+    expect(versions("1.0.6", newest, all)).toEqual(["1.0.10", "1.0.9", "1.0.7"]);
+    expect(versions("1.0.9", newest, all)).toEqual(["1.0.10"]);
+    expect(changesSince("1.0.7", newest!, all)[1]).toEqual({ version: "1.0.9", notes: "Notes for v1.0.9." });
+  });
+  it("marks the one a board that cannot say may already have", () => {
+    const changes = changesSince(null, newest!, all);
+    expect(changes.map(change => [change.version, Boolean(change.uncertain)])).toEqual([["1.0.10", false], ["1.0.9", false], ["1.0.7", false], ["1.0.6", false], ["1.0.5", true]]);
+    const page = renderToStaticMarkup(<FirmwareChanges changes={changes} />);
+    expect(page).toContain("in 5 versions");
+    expect(page).toContain("your board may already have this");
+  });
+  it("follows the original through its betas", () => {
+    const releases = listed("v2.0.0", "v2.0.0-beta.4", "v2.0.0-beta.3", "v2.0.0-beta.2", "v1.3.0", "1.2.0", "v1.0.2-alpha");
+    expect(versions("2.0.0-beta.3", parseRelease("hexboard", original), releases)).toEqual(["2.0.0", "2.0.0-beta.4"]);
+    expect(versions(beforeSync, parseRelease("hexboard", original), releases)).toEqual(["2.0.0", "2.0.0-beta.4", "2.0.0-beta.3", "2.0.0-beta.2"]);
+  });
+  it("still has the newest one's without GitHub's list, and skips unpublished ones", () => {
+    expect(versions("1.0.5", newest, null)).toEqual(["1.0.10"]);
+    expect(versions("1.0.5", newest, { message: "rate limited" })).toEqual(["1.0.10"]);
+    expect(versions("1.0.7", newest, [{ ...all[0], prerelease: true }])).toEqual(["1.0.10"]);
+  });
+  it("drops a title that only repeats the version", () => {
+    const titled = parseRelease("advanced", { ...answer, body: "# HexBoard Advanced 1.0.6\n\nDecember 23." });
+    expect(changesSince("1.0.5", titled!, null)[0].notes).toBe("December 23.");
   });
 });
 

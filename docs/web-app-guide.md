@@ -912,10 +912,16 @@ such as no board being found, appear beside the button.
 When the connected board is behind its newest release, a card under its name says
 an update is ready. **Update…** opens a guide that downloads the right file, says
 what to do on the board, reconnects when the board comes back and confirms the
-version it then has. **Not now** rests the card for a week, or until the next
-release; the update stays in the menu under the board's name. Sync asks GitHub
+version it then has. **What's new** in the guide has the change log of every
+version since the one on the board, newest first. **Not now** rests the card for a
+week, or until the next release; the update stays in the menu under the board's name. Sync asks GitHub
 for the newest release when a board connects, and offers nothing if it cannot
 reach it. Boards with a modified version name are left alone.
+
+The guide also says how to recover a board that will not start after an update:
+hold its bootloader button while plugging in USB, then copy the file again. On a
+HexBoard Advanced that is the button next to the USB port that is closer to the
+top edge of the board than to the left edge.
 
 An original HexBoard on 2.0 beta 4 or later gets the Update file, which keeps its
 library. One on an earlier beta gets the Factory file, which erases the sounds,

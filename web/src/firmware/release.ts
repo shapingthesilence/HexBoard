@@ -20,6 +20,14 @@ export interface FirmwareRelease {
   notes: string;
 }
 
+/** One release's part of what changed since the board's version. */
+export interface ReleaseChanges {
+  version: string;
+  notes: string;
+  /** The board cannot say whether it already has this one. */
+  uncertain?: boolean;
+}
+
 /** The last HexBoard Advanced release that cannot report its version. */
 const lastSilentVersion = "1.0.5";
 
@@ -130,6 +138,43 @@ export async function fetchLatestRelease(board: BoardId, signal?: AbortSignal): 
   } catch {
     return null;
   }
+}
+
+/** A release's notes without a title that only repeats its version. */
+function changeNotes(notes: string): string {
+  return notes.replace(/^# HexBoard Advanced [\d.]+\s*\n+/, "");
+}
+
+/**
+ * Every change log between the board's firmware and the release, newest first,
+ * from GitHub's list of releases. The release itself is always there.
+ */
+export function changesSince(firmware: BoardFirmware, release: FirmwareRelease, answer: unknown): ReleaseChanges[] {
+  const earlier = (Array.isArray(answer) ? answer : []).flatMap((entry: { tag_name?: unknown; body?: unknown; draft?: unknown; prerelease?: unknown } | null) => {
+    if (typeof entry?.tag_name !== "string" || typeof entry.body !== "string" || entry.draft || entry.prerelease) return [];
+    const version = entry.tag_name.replace(/^v/, "");
+    if (!isOlderFirmware(version, release.version)) return [];
+    const uncertain = release.board === "advanced" && firmware === null && version === lastSilentVersion;
+    return uncertain || isOlderFirmware(firmware, version) ? [{ version, notes: readableNotes(entry.body), ...(uncertain ? { uncertain } : {}) }] : [];
+  });
+  earlier.sort((a, b) => isOlderFirmware(a.version, b.version) ? 1 : isOlderFirmware(b.version, a.version) ? -1 : 0);
+  return [{ version: release.version, notes: release.notes }, ...earlier]
+    .map(change => ({ ...change, notes: changeNotes(change.notes) })).filter(change => change.notes);
+}
+
+/** The change logs in between, or null when GitHub cannot be reached. */
+export async function fetchChangesSince(firmware: BoardFirmware, release: FirmwareRelease, signal?: AbortSignal): Promise<ReleaseChanges[] | null> {
+  try {
+    const response = await fetch(`https://api.github.com/repos/${repositories[release.board]}/releases?per_page=100`, { signal, headers: { Accept: "application/vnd.github+json" } });
+    return response.ok ? changesSince(firmware, release, await response.json()) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Where every release can be read. */
+export function releasesPage(board: BoardId): string {
+  return `https://github.com/${repositories[board]}/releases`;
 }
 
 const laterKey = (topic: string) => `hexboard-sync-${topic}-later`;
