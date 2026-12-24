@@ -14,6 +14,7 @@ import { engineMeasurement } from "./engines.mjs";
 import { PressureCurve, PressureRange, PressureTrace } from "./Pressure.tsx";
 import { NumberField, VelocityControls } from "./VelocityControls.tsx";
 import { VelocityCurve } from "./VelocityCurve.tsx";
+import { keyList, keySet, lightPress } from "./keyRange.ts";
 import { HallPeakMap, parseHallPeaks, parseHallRests, parseHallRaw, parseHallLimits } from "./HallPeakMap.tsx";
 import { CapStudyPanel } from "./CapStudyPanel.tsx";
 import { PressureSmoothingPanel } from "./PressureSmoothingPanel.tsx";
@@ -47,6 +48,13 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
   const [hallRaw, setHallRaw] = useState<number[]>([]);
   const [hallRests, setHallRests] = useState<number[]>([]);
   const [hallPeaks, setHallPeaks] = useState<number[]>([]);
+  const [weakBelow, setWeakBelow] = useState(0);
+  // The factory calibration, or the board's first one: its key ranges, and what to call it.
+  const [copy, setCopy] = useState<{ name: string; peaks: number[] }>({ name: "", peaks: [] });
+  // Fix a few keys: null while the page works on all of them; then the keys a sweep is for and their old ranges.
+  const [chosen, setChosen] = useState<ReadonlySet<number> | null>(null);
+  const [fixing, setFixing] = useState<{ keys: number[]; before: number[] } | null>(null);
+  const [fixed, setFixed] = useState<{ key: number; before: number; after: number }[]>([]);
   const [hall, setHall] = useState<Record<string, string>>({}), [velocityStatus, setVelocityStatus] = useState<Record<string, string>>({});
   const [key, setKey] = useState(61), [showKeys, setShowKeys] = useState(false), [profile, setProfile] = useState(1);
   const [strikes, setStrikes] = useState<Strike[]>([]), [paused, setPaused] = useState(false), [filter, setFilter] = useState("all");
@@ -83,10 +91,44 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
   const points = config.curves[curveKind], curveStrikes = strikes.filter(s => s.kind === curveKind && !s.engine && s.speed);
   const freshPressure = pressure?.key === key && pressure.valid ? pressure : null;
   const notify = (text: string, failed = false) => { if (alive.current) { setMessage(text); setError(failed); } };
+  async function readCopy() {
+    const lines = await client.command("cal protected"), name = record(lines, "cal,protected,").copy;
+    if (alive.current) setCopy(name && name !== "none" ? { name, peaks: parseHallPeaks(lines.map(line => line.replace("protected_peaks", "peaks"))) } : { name: "", peaks: [] });
+  }
+  async function readHall() {
+    const progress = await client.command("cal progress"), peaks = parseHallPeaks(progress);
+    setHallPeaks(peaks); setHall(record(await client.command("cal status"), "cal,status="));
+    return peaks;
+  }
+  async function startFix() {
+    const keys = [...chosen ?? []].sort((a, b) => a - b), before = await readHall();
+    await client.command(`cal start ${keySet(keys)}`);
+    setFixing({ keys, before }); setFixed([]); setHall(record(await client.command("cal status"), "cal,status="));
+    notify("Keep every key released while rest is measured.");
+  }
+  async function finishFix() {
+    if (!fixing) return;
+    const captured = parseHallPeaks(await client.command("cal progress"));
+    await client.command("cal finish");
+    const after = await readHall(), { keys, before } = fixing;
+    const missed = keys.filter(k => captured[k] < hallMinimum), pressed = keys.filter(k => !missed.includes(k));
+    setFixed(pressed.map(k => ({ key: k, before: before[k], after: after[k] }))); setFixing(null); setChosen(null);
+    notify(missed.length ? `${keyList(missed).replace(/^k/, "K")} ${missed.length === 1 ? "was not pressed and keeps its" : "were not pressed and keep their"} calibration.`
+      : "Measured. Play them beside their neighbours, then save.");
+  }
+  function restoreCopy(keys: number[]) {
+    const which = keys.length ? keyList(keys) : "all 133 keys", name = copy.name === "factory" ? "factory" : "original";
+    requestConfirm(`Restore the ${name} calibration?`, `This brings back the ${copy.name === "factory" ? "calibration your board came with" : "first calibration this board kept"} for ${which}. Play it, then save to keep it after a restart.`, async () => {
+      await client.command(keys.length ? `cal restore ${keySet(keys)}` : "cal restore"); await readHall();
+      setChosen(null); setFixed([]); notify(`Restored the ${name} calibration for ${which}. Save Hall calibration to keep it.`);
+    });
+  }
   async function refresh() {
     const next = await client.config(); if (!alive.current) return;
     ramSync.reset(next); setConfig(next); setApplied(next);
-    setHall(record(await client.command("cal status"), "cal,status="));
+    const calibrated = record(await client.command("cal status"), "cal,status="); setHall(calibrated);
+    if (next.capabilities.includes("cal_keys")) await readCopy();
+    if (!["rest", "running"].includes(calibrated.status)) setFixing(null);
     const status = record(await client.command("velocity status"), "velocity,status,");
     setVelocityStatus(status);
     setSaved(status.manual_saved === "1" ? { config: next, profile: Number(status.profile) } : null);
@@ -141,6 +183,7 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
                 const progress = await client.command("cal progress");
                 setHallPeaks(parseHallPeaks(progress)); setHallRests(parseHallRests(progress));
                 setHallLimits(parseHallLimits(progress)); setHallMinimum(Number(record(progress, "cal,peak_edit,").min) || 1);
+                setWeakBelow(Number(record(progress, "cal,peak_edit,").weak) || 0);
               }
             }
             if (current.guided) {
@@ -270,7 +313,22 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
       <p>Release every key before starting. Keep them untouched while rest readings are captured. Then press each key firmly and release it. Finish after sweeping the whole board.</p>
       <ol className="calInstructions"><li>Start with all keys released.</li><li>{hall.status === "rest" ? "Capturing rest readings. Keep keys untouched…" : "Wait for rest capture to finish."}</li>
         <li>{hall.status === "running" ? "Capture is running. Press every key firmly, then release all keys." : "Sweep all 133 keys with a firm press."}</li><li>Finish, check coverage, then save Hall calibration.</li></ol>
-      {config.capabilities.includes("cal_peaks") && <HallPeakMap limits={hallLimits} minimum={hallMinimum} onPeakEdit={config.capabilities.includes("cal_peak_edit") ? async (key, delta) => {
+      {config.capabilities.includes("cal_keys") && <div className="calFix">
+        <h4>Fix a few keys</h4>
+        {fixing ? <><p className="calHint">{hall.status === "rest" ? "Measuring rest. Keep every key released." : `Press ${keyList(fixing.keys)} firmly, a few times. The other keys keep their calibration.`}</p>
+          <ul className="calFixKeys">{fixing.keys.map(k => { const now = hallPeaks[k] ?? 0, ready = hall.status === "running" && now >= hallMinimum, light = ready && lightPress(fixing.before[k], now);
+            return <li key={k} data-state={light ? "light" : ready ? "done" : undefined}>Key {k} <strong>{ready ? now : "—"}</strong> <small>{light ? `lighter than before (${fixing.before[k]}): press harder` : `was ${fixing.before[k]}`}</small></li>; })}</ul>
+          <div className="calActions"><button type="button" className="primary" disabled={!ready || busy || hall.status !== "running"} onClick={run(finishFix)}>Finish these keys</button></div></>
+        : chosen ? <><p className="calHint">Click each key that feels off, then release every key and start. {chosen.size ? `Chosen: ${keyList([...chosen].sort((a, b) => a - b))}.` : "No keys chosen yet."}</p>
+          <div className="calActions"><button type="button" className="primary" disabled={!canEdit || !chosen.size} onClick={run(startFix)}>Measure {chosen.size === 1 ? "this key" : `these ${chosen.size || ""} keys`.replace("  ", " ")}</button>
+            {copy.name && <button type="button" disabled={!canEdit || !chosen.size} onClick={() => restoreCopy([...chosen].sort((a, b) => a - b))}>Restore {copy.name} for these</button>}
+            <button type="button" onClick={() => setChosen(null)}>Cancel</button></div></>
+        : <><p className="calHint">Measure one key or a handful again, and leave the rest as they are.</p>
+          {fixed.length > 0 && <ul className="calFixKeys">{fixed.map(f => <li key={f.key} data-state={lightPress(f.before, f.after) ? "light" : "done"}>Key {f.key} <strong>{f.after}</strong> <small>was {f.before}</small></li>)}</ul>}
+          <div className="calActions"><button type="button" disabled={!canEdit || !Number(hall.valid)} onClick={() => { setFixed([]); setChosen(new Set()); }}>Choose keys</button>
+            {weakBelow > 0 && hallPeaks.some(v => v < weakBelow) && <button type="button" disabled={!canEdit || !Number(hall.valid)} onClick={() => { setFixed([]); setChosen(new Set(hallPeaks.flatMap((v, k) => v < weakBelow ? [k] : []))); }}>Choose the weak keys</button>}</div></>}
+      </div>}
+      {config.capabilities.includes("cal_peaks") && <HallPeakMap weakBelow={weakBelow} copy={copy.peaks} copyName={copy.name} chosen={chosen ?? undefined} onChoose={chosen && !fixing ? k => setChosen(previous => { const next = new Set(previous); if (!next.delete(k)) next.add(k); return next; }) : undefined} limits={hallLimits} minimum={hallMinimum} onPeakEdit={config.capabilities.includes("cal_peak_edit") ? async (key, delta) => {
         await perform(async () => {
           await client.command(`cal peak ${key} ${delta}`);
           const progress = await client.command("cal progress"); setHallPeaks(parseHallPeaks(progress));
@@ -278,15 +336,16 @@ export function CalibrationWorkspace({ transport, hello }: { transport: MidiTran
           notify(`Key ${key} peak applied in RAM. Save Hall calibration to keep it.`);
         });
       } : undefined} raw={hallRaw} liveSupported={config.capabilities.includes("cal_live")} peaks={hallPeaks} rests={hallRests} phase={hall.status} disabled={busy || !ready} onView={view => void perform(async () => { await client.command(`cal lights ${view}`); })} />}
-      <div className="calReadings"><strong>{hall.valid ?? "—"}<small>of 133 keys ready</small></strong><span>{hall.status === "rest" ? "Rest capture" : hall.status === "running" ? "Press capture running" : hall.valid === "133" ? "Full board ready" : Number(hall.valid) > 0 ? "Partial coverage · only calibrated keys play" : "Calibration needed"}</span></div>
-      <div className="calActions"><button type="button" className="primary" disabled={!ready || locked} onClick={run(async () => { await client.command("cal start"); setHallPeaks([]); setHallRests([]); setHall(record(await client.command("cal status"), "cal,status=")); notify("Keep keys released until rest capture finishes."); })}>Start Hall calibration</button>
-        <button type="button" className="primary" disabled={!ready || busy || hall.status !== "running"} onClick={run(async () => { await client.command("cal finish"); setHall(record(await client.command("cal status"), "cal,status=")); notify("Capture finished. Check ready-key coverage before saving."); })}>Finish calibration</button>
+      <div className="calReadings"><strong>{hall.valid ?? "—"}<small>of 133 keys ready</small></strong><span>{hall.status === "rest" ? "Rest capture" : hall.status === "running" ? "Press capture running" : hall.valid === "133" ? "Full board ready" : Number(hall.valid) > 0 ? "Partial coverage · only calibrated keys play" : "Calibration needed"}{hall.status === "done" && " · not saved yet"}</span></div>
+      <div className="calActions"><button type="button" className="primary" disabled={!ready || locked || chosen !== null} onClick={run(async () => { setFixed([]); await client.command("cal start"); setHallPeaks([]); setHallRests([]); setHall(record(await client.command("cal status"), "cal,status=")); notify("Keep keys released until rest capture finishes."); })}>Start Hall calibration</button>
+        <button type="button" className="primary" disabled={!ready || busy || fixing !== null || hall.status !== "running"} onClick={run(async () => { await client.command("cal finish"); setHall(record(await client.command("cal status"), "cal,status=")); notify("Capture finished. Check ready-key coverage before saving."); })}>Finish calibration</button>
         <button type="button" disabled={!canEdit} onClick={run(refresh)}>Refresh</button></div>
       <p className="calHint">Calibration stays in memory until you choose Save. Starting a new sweep replaces the current rest/press measurements; saved calibration can be restored.</p>
-      <div className="calActions"><button type="button" disabled={!canEdit || !Number(hall.valid)} onClick={() => requestConfirm("Save Hall calibration?", "This stores the current key measurements on the board. Saving briefly pauses scanning.", async () => { await client.command("cal save"); notify("Hall calibration saved. It will load on restart."); })}>Save Hall calibration</button>
+      <div className="calActions"><button type="button" disabled={!canEdit || !Number(hall.valid)} onClick={() => requestConfirm("Save Hall calibration?", "This stores the current key measurements on the board. Saving briefly pauses scanning.", async () => { await client.command("cal save"); setFixed([]); if (config.capabilities.includes("cal_keys")) await readCopy(); notify("Hall calibration saved. It will load on restart."); })}>Save Hall calibration</button>
         <button type="button" disabled={!canEdit} onClick={() => requestConfirm("Restore saved Hall calibration?", "This replaces current key measurements with the last saved calibration.", async () => { await client.command("cal load"); setHall(record(await client.command("cal status"), "cal,status=")); notify("Saved Hall calibration restored."); })}>Restore saved calibration</button>
+        {copy.name && <button type="button" disabled={!canEdit} onClick={() => restoreCopy([])}>Restore {copy.name} calibration</button>}
         <button type="button" disabled={!canEdit} onClick={() => setStep("velocity")}>Next: tune velocity →</button></div>
-      <details className="calDetails"><summary>Reset options</summary><p>Clear removes the current measurements from memory. Erase removes the saved copy. Neither runs automatically.</p>
+      <details className="calDetails"><summary>Reset options</summary><p>Clear removes the current measurements from memory. Erase removes the saved copy.{copy.name && ` The ${copy.name} copy stays, and plays after a restart if nothing else is saved.`} Neither runs automatically.</p>
         <button type="button" disabled={!canEdit} onClick={() => requestConfirm("Clear current Hall measurements?", "Keys will need calibration again. The saved copy is retained.", async () => { await client.command("cal clear"); setHall(record(await client.command("cal status"), "cal,status=")); })}>Clear current measurements</button>{" "}
         <button type="button" disabled={!canEdit} onClick={() => requestConfirm("Erase saved Hall calibration?", "This removes the saved copy from the board. Current measurements remain in memory until restart.", async () => { await client.command("cal erase"); notify("Saved Hall calibration erased."); })}>Erase saved calibration</button></details>
     </section>}

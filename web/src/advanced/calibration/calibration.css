@@ -149,6 +149,7 @@
 
 .hallPeakLegend { display: flex; align-items: center; gap: 10px; font-size: .8rem; margin: 12px 0; }
 .hallPeakRamp { flex: 1; height: 14px; border-radius: 5px; background: linear-gradient(to right, hsl(240 80% 38%), hsl(180 80% 38%), hsl(120 80% 38%), hsl(60 80% 38%), hsl(0 80% 38%)); }
+.hallRangeRamp { background: linear-gradient(to right, hsl(0 80% 38%), hsl(60 80% 38%), hsl(120 80% 38%), hsl(180 80% 38%), hsl(240 80% 38%)); }
 .hallPeakMap { display: block; width: min(100%, 620px); height: auto; margin: 16px auto; overflow: visible; }
 .hallPeakMap g { outline: none; }
 .hallPeakMap polygon { stroke: var(--border); stroke-width: 1; }
@@ -161,3 +162,15 @@
 .calLegend { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; color: var(--text-soft); font-size: .8rem; margin: 4px 0 12px; }
 .calSwatch { display: inline-block; width: 14px; height: 3px; border-radius: 2px; margin-right: -8px; vertical-align: middle; }
 .calCheck { display: inline-flex; align-items: center; gap: 6px; font-size: .84rem; color: var(--text-soft); }
+.hallPeakMap g[data-choosing] { cursor: pointer; }
+.hallPeakMap g[data-weak] polygon { stroke: var(--text); stroke-width: 3; stroke-dasharray: 5 3; }
+.hallPeakMap g[data-chosen] polygon { stroke: var(--text); stroke-width: 4; stroke-dasharray: none; }
+.hallRangeTable { width: min(100%, 520px); margin: 12px auto; border-collapse: collapse; font-size: 12px; font-variant-numeric: tabular-nums; }
+.hallRangeTable caption { text-align: left; font-weight: 700; padding: 4px 0; }
+.hallRangeTable th, .hallRangeTable td { text-align: left; padding: 4px 8px 4px 0; border-top: 1px solid var(--border); }
+.hallRangeTable tr[data-weak] { font-weight: 700; }
+.calibrationPage .calFix { border: 1px solid var(--border); border-radius: 6px; padding: 10px 12px; margin: 12px 0; }
+.calibrationPage .calFix h4 { margin: 0 0 4px; }
+.calibrationPage .calFixKeys { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 4px; font-size: 12px; font-variant-numeric: tabular-nums; }
+.calibrationPage .calFixKeys li[data-state=done] strong::after { content: " ✓"; }
+.calibrationPage .calFixKeys li[data-state=light] small { font-weight: 700; color: var(--text); }
