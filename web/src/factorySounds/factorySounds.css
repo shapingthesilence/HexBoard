@@ -1,0 +1,6 @@
+.factorySoundsList { display: grid; gap: 10px; margin: 14px 0; padding: 12px 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface-raised); font-size: .9rem; }
+.factorySoundsList dt { color: var(--text-soft); font-size: .78rem; font-weight: 650; }
+.factorySoundsList dd { margin: 0; }
+.factorySoundsProgress { display: grid; gap: 8px; margin-top: 16px; color: var(--text-soft); font-size: .86rem; }
+.factorySoundsProgress [role="status"] { color: var(--text); font-weight: 600; }
+.factorySoundsProgress progress { width: 100%; accent-color: var(--brand); }

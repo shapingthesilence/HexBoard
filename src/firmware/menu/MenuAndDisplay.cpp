@@ -3,6 +3,7 @@
 #include "../app/PlatformCommon.h"
 #include "../app/RuntimeDefaults.h"
 #include "../app/SettingsApply.h"
+#include "../app/Version.h"
 #include "../hardware/GridState.h"
 #include "../hardware/LedRender.h"
 #include "../hardware/LedTiming.h"
@@ -727,7 +728,7 @@ void rebootToBootloader();
     These GEMItems are read-only display items.
     They do not change any variable or run any procedure.
   */
-GEMItem menuItemVersion("Firmware 2.0");
+GEMItem menuItemVersion(HEXBOARD_FIRMWARE_LABEL);
 SelectOptionByte optionByteHardware[] = {
   { "V1.1", HARDWARE_UNKNOWN }, { "V1.1", HARDWARE_V1_1 }, { "V1.2", HARDWARE_V1_2 }
 };

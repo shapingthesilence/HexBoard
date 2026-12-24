@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "e9abf43",
+ "firmware": "495502c-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -2049,7 +2049,7 @@
      "start": "hold; push setup",
      "begin": "Open Setup from the quick menu (lower left of the hexagon).",
      "more": "",
-     "text": "New versions add sounds, features and fixes. When you connect a board that is behind, **Sync** says an update is ready. Choose **Update\u2026** and it takes you through downloading the file and copying it to the board. Your sounds, tunings and settings stay.\n\nPartway through, Sync asks you to choose **Firmware** on the board. This is where it is.",
+     "text": "New versions add sounds, features and fixes. When you connect a board that is behind, **Sync** says an update is ready. Choose **Update\u2026** and it takes you through downloading the file and copying it to the board. Your sounds, tunings and settings stay.\n\nSync also tells you when there are new factory sounds. Choose **Add sounds\u2026** to put them on the board, in their folders beside the sounds you have.\n\nPartway through, Sync asks you to choose **Firmware** on the board. This is where it is.",
      "steps": [
       {
        "do": "Flick down to Firmware, below Scanner diagnostics. It shows the version your board has.",

@@ -11,7 +11,7 @@ import {LibraryChip,LibraryChips,LibraryColumn,LibraryDialog,LibraryEmpty,Librar
 import {updateBoardSounds} from './assets/boardSoundUpdate.ts';
 import {SoundStepper} from './SoundStepper.tsx';
 import {soundListName,stepIndex,stepLists,type SoundList,type StepWay} from './soundStepper.ts';
-import {DevicePresetLibrary,useDeviceLibrary,deviceEngineBase,deviceOrder,type DeviceMedium,type DeviceRow} from './DevicePresetLibrary.tsx';
+import {DevicePresetLibrary,checkDeviceSpace,useDeviceLibrary,deviceEngineBase,deviceOrder,type DeviceMedium,type DeviceRow} from './DevicePresetLibrary.tsx';
 import {deviceFavoriteLimit,type PhysicalSynthClient,type DeviceFavorite} from './client.ts';
 import {factoryPhysicalPresets,initPatchName} from './schema.ts';
 import {playableSound,missingAssets,savedSound} from './assets/pack.ts';
@@ -19,7 +19,6 @@ import {AssetLibraryColumn} from './AssetLibraryColumn.tsx';
 import {factoryWavetableSounds} from './assets/factorySounds.ts';
 import {factoryAssets,currentFactoryAssets} from './assets/factory.ts';
 import {assetInfo,getAsset,listAssets} from './assets/store.ts';
-import {deviceFolderLimit,devicePresetsPerFolder} from './DevicePresetLibrary.tsx';
 import {tableCrc} from './wavetableSchema.ts';
 import {LibraryBulkActions} from '../../components/LibraryBulkActions.tsx';
 import {SynthProgress} from './SynthProgress.tsx';
@@ -179,13 +178,7 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
  const boardFolders=async()=>{if(!library.catalog)await library.refresh();return library.catalog;};
  /** Checks that every sound fits its folder before anything is written: at
   * most 32 sounds in a folder and 32 folders for the engine. */
- const checkSpace=(catalog:NonNullable<typeof library.catalog>,adding:{folder:string}[])=>{
-  const counts=new Map<string,number>();for(const r of catalog.rows)counts.set(r.label.folder,(counts.get(r.label.folder)??0)+1);
-  const extra=new Map<string,number>();for(const r of adding)extra.set(r.folder,(extra.get(r.folder)??0)+1);
-  for(const [path,n] of extra)if((counts.get(path)??0)+n>devicePresetsPerFolder)throw Error(`“${folderName(path)}” would hold ${(counts.get(path)??0)+n} sounds on the HexBoard; a folder holds ${devicePresetsPerFolder}. Nothing was copied.`);
-  const folders=new Set([...counts.keys(),...extra.keys()]);
-  if(folders.size>deviceFolderLimit)throw Error(`These sounds need ${folders.size} folders on the HexBoard; it holds ${deviceFolderLimit} for each engine. Nothing was copied.`);
- };
+ const checkSpace=(catalog:NonNullable<typeof library.catalog>,adding:{folder:string}[])=>checkDeviceSpace(catalog.rows.map(r=>r.label),adding);
  /** Puts each Wavetable sound's table and attack in the board's asset library, so the board can offer them. */
  const installSoundAssets=async(sounds:SoundPreset[])=>{
   const ids=new Set<string>();
@@ -220,6 +213,8 @@ export function PresetLibrary({preset,client,disabled,onLoad,onDeviceLoad,onBusy
   checkSpace(catalog,missing);const touched=new Set<number>();
   try{for(const [i,r] of missing.entries()){step('Adding factory sounds',i,missing.length);const s=await client.saveDevicePreset(r.sound,deviceEngineBase(engine),{name:r.sound.name,folder:r.folder,favorite:false},medium,undefined,true);touched.add(folderOf(s.slot));}}
   finally{if(touched.size)await library.refresh([...touched]);}
+  // The board now has every factory sound, so Sync need not offer the newest ones.
+  await client.factorySoundsGiven().catch(()=>undefined);
   setNotice(missing.length?`Restored ${missing.length} factory sound${missing.length===1?'':'s'} and the factory assets.`:'Every factory sound and asset is on the HexBoard.');
  };
  /** Lists tables and attacks the board stored before its asset library, when

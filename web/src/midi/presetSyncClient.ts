@@ -128,12 +128,23 @@ export class PresetSyncClient {
     const hello=decodeHelloResponsePayload(frame.payload);this.wideGeometry=!!(hello.capabilityFlags&CapabilityFlag.AdvancedContentLibrary);return hello;
   }
 
-  /** The version a HexBoard Advanced runs, or null for firmware from before it could say (1.0.5 and earlier). */
+  /** The version the board runs, or null for firmware from before it could say (Advanced 1.0.5, original 2.0.0 and earlier). */
   async readFirmwareVersion(timeoutMs = DEFAULT_RESPONSE_TIMEOUT_MS): Promise<string | null> {
+    const answer = await this.askIfKnown(MessageType.FirmwareVersionRequest, [], MessageType.FirmwareVersionResponse, timeoutMs);
+    return answer && String.fromCharCode(...answer);
+  }
+
+  /** The newest set of factory sounds a HexBoard Advanced was given or turned down (0: never asked), after
+   * setting it when `set` is given. Null for firmware that does not keep it (1.0.6 and earlier). */
+  async factorySoundSet(set?: number, timeoutMs = DEFAULT_RESPONSE_TIMEOUT_MS): Promise<number | null> {
+    const answer = await this.askIfKnown(MessageType.FactorySoundsRequest, set === undefined ? [] : [set], MessageType.FactorySoundsResponse, timeoutMs);
+    return answer && answer.length === 1 ? answer[0] : null;
+  }
+
+  /** The answer's payload, or null from firmware that does not know the request. */
+  private async askIfKnown(request: number, payload: number[], response: number, timeoutMs: number): Promise<number[] | null> {
     try {
-      const frame = await this.requestFrame(MessageType.FirmwareVersionRequest, [],
-        candidate => candidate.message === MessageType.FirmwareVersionResponse, timeoutMs);
-      return String.fromCharCode(...frame.payload);
+      return (await this.requestFrame(request, payload, candidate => candidate.message === response, timeoutMs)).payload;
     } catch (error) {
       if (error instanceof RejectedByBoard && error.errorCode === ErrorCode.UnknownMessage) return null;
       throw error;

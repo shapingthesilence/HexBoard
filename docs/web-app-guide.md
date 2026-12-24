@@ -33,13 +33,19 @@ Advanced features appear only while an Advanced main board is connected. Choose
 **Connect HexBoard** and grant browser MIDI/SysEx access. Main USB is sufficient;
 display/audio USB and a separate serial connection are unnecessary.
 
-When the connected Advanced board is behind the newest public release, a card
-under its name says an update is ready. **Update…** opens a guide that downloads
-the file, says what to do on the board, reconnects when the board comes back and
-confirms the version it then has. **Not now** rests the card for a week, or until
-the next release; the update stays in the menu under the board's name. Sync asks
-GitHub for the newest release when an Advanced board connects, and offers nothing
-if it cannot reach it. Boards with a modified version name are left alone.
+Sync offers new firmware as described under
+[Firmware Updates](#firmware-updates).
+
+When there are factory sounds the board has not been offered, a card under its
+name says so. **Add sounds…** lists them by folder and adds them beside the
+sounds the board has, which stay as they are; a sound already in its folder
+under the same name is kept. The synth stops while they are added and then plays
+again. **Not now** rests the card for a week, and the sounds stay in the menu
+under the board's name. **No, thanks** turns these sounds down for good. The
+board remembers what it was offered, so another computer does not ask again and
+a sound you deleted does not come back. **Restore factory content** in the
+Library still adds every factory sound. A board that needs a firmware update is
+offered that first.
 
 Open **Calibration → Hall setup**. Release every key, start, wait for the press
 instruction, sweep keys firmly, then release and finish. Check coverage before
@@ -900,6 +906,24 @@ becomes a chip with the board's name; its menu switches to another connected boa
 and has **Look for boards again**. If several compatible boards are found before
 you connect, the chip reads **Choose a HexBoard** and its menu lists them. Problems,
 such as no board being found, appear beside the button.
+
+### Firmware Updates
+
+When the connected board is behind its newest release, a card under its name says
+an update is ready. **Update…** opens a guide that downloads the right file, says
+what to do on the board, reconnects when the board comes back and confirms the
+version it then has. **Not now** rests the card for a week, or until the next
+release; the update stays in the menu under the board's name. Sync asks GitHub
+for the newest release when a board connects, and offers nothing if it cannot
+reach it. Boards with a modified version name are left alone.
+
+An original HexBoard on 2.0 beta 4 or later gets the Update file, which keeps its
+library. One on an earlier beta gets the Factory file, which erases the sounds,
+tunings and settings saved on the board; the card and the guide say so first.
+If your board has the Sequencer menu, tick the box beside the download.
+
+Boards on firmware 1.3 or earlier cannot connect to Sync. When no board is found,
+a card offers the same guide for them.
 
 Editing uses normal page scrolling: libraries, sidebars, and controls move with
 the page. Synth save actions stay available as you edit. On laptop windows at

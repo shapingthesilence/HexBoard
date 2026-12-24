@@ -1,3 +1,5 @@
+import {PresetSyncClient} from '../../midi/presetSyncClient.ts';
+import {factorySoundSets,factorySoundsGiven} from '../../factorySounds/sets.ts';
 import {matrixWords,validateMatrix} from './physicalMatrixData.ts';
 import {fxSourceIds,fxTargetIds} from './schema.ts';
 import { pagedLimits, residentLimits } from "./sampler/limits.mjs";
@@ -527,6 +529,8 @@ export class PhysicalSynthClient {
     try{return await work();}
     finally{this.onProgress?.();try{await this.request(71,[0]);}finally{if(resume)await this.start(before.instrument);}}
   }
+  /** Records that the board has every factory sound there is, so Sync stops offering the newest. */
+  async factorySoundsGiven(){await new PresetSyncClient(this.transport).factorySoundSet(factorySoundSets.length);window.dispatchEvent(new Event(factorySoundsGiven));}
   /** The names the held Wavetable sound knows its table and attack by (each with the CRC32 it names). */
   boardAssetNames(){return this.request<BoardAssetNames>(95);}
   /** Tells the board what the held sound's table and attack are called, so its saved file can name a missing one. */

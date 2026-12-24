@@ -2,6 +2,7 @@ import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react
 import {writeStoredText} from './editor/autosave.ts';
 import { DeviceConnect, useDeviceConnection } from "./views/DeviceConnect.tsx";
 import { FirmwareGuide, useFirmwareUpdate } from "./firmware/FirmwareUpdate.tsx";
+import { FactorySoundsDialog, useFactorySounds } from "./factorySounds/FactorySounds.tsx";
 import { boardForHello, hasAdvancedDevice } from "./midi/boardContext.ts";
 import { MockMidiTransport } from "./midi/mockTransport.ts";
 import type { MidiTransport } from "./midi/types.ts";
@@ -76,6 +77,7 @@ export function App() {
   });
 
   const firmwareUpdate = useFirmwareUpdate(connection);
+  const factorySounds = useFactorySounds(connection, transport, Boolean(firmwareUpdate.offer || firmwareUpdate.installing));
 
   const advancedConnected = hasAdvancedDevice(deviceHello) && !(transport instanceof MockMidiTransport);
   const activeView = visibleLocation(location, advancedConnected).view;
@@ -145,12 +147,15 @@ export function App() {
                 : <path d="M9 2a8 8 0 1 0 9 9A7 7 0 0 1 9 2Z"/>}
             </svg>
           </button>
-          <DeviceConnect connection={connection} update={firmwareUpdate} />
+          <DeviceConnect connection={connection} update={firmwareUpdate} sounds={factorySounds} />
         </div>
       </header>
-      {firmwareUpdate.installing ? <FirmwareGuide release={firmwareUpdate.installing} connection={connection} onClose={firmwareUpdate.close} /> : null}
+      {firmwareUpdate.installing ? <FirmwareGuide job={firmwareUpdate.installing} connection={connection} onClose={firmwareUpdate.close} /> : null}
+      {factorySounds.job ? <FactorySoundsDialog sounds={factorySounds} job={factorySounds.job} /> : null}
       <main>
-        <Suspense fallback={<p role="status">Opening workspace…</p>}>{content}</Suspense>
+        {/* The workspaces talk to the synth too, so they step aside while sounds are added. */}
+        {factorySounds.job?.state === "working" ? <p>Adding sounds to your HexBoard…</p>
+          : <Suspense fallback={<p role="status">Opening workspace…</p>}>{content}</Suspense>}
       </main>
     </div>
   );

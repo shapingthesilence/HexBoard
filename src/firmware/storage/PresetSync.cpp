@@ -2,6 +2,7 @@
 #include "../app/DiagnosticsTiming.h"
 #include "../app/PlatformCommon.h"
 #include "../app/RuntimeDefaults.h"
+#include "../app/Version.h"
 #include "../menu/GeometryMenu.h"
 #include "../menu/MenuAndDisplay.h"
 #include "../menu/MenuWhere.h"
@@ -1302,6 +1303,17 @@ bool processPresetSyncSysEx(const uint8_t* data, const unsigned int len) {
       std::vector<uint8_t> response(MenuWhere::kBytes);
       response.resize(MenuWhere::encode(report, response.data()));
       presetSyncSendFrame(PRESET_SYNC_MSG_MENU_WHERE_RESP, transactionId, response);
+      break;
+    }
+    case PRESET_SYNC_MSG_FIRMWARE_VERSION_REQ: {
+      // Also answers only. Firmware 2.0.0 and earlier sends "unknown message".
+      if (payloadLength != 0) {
+        presetSyncSendNack(transactionId, message, PRESET_SYNC_ERROR_BAD_LENGTH);
+        break;
+      }
+      const std::vector<uint8_t> response(HEXBOARD_FIRMWARE_VERSION,
+                                          HEXBOARD_FIRMWARE_VERSION + sizeof(HEXBOARD_FIRMWARE_VERSION) - 1);
+      presetSyncSendFrame(PRESET_SYNC_MSG_FIRMWARE_VERSION_RESP, transactionId, response);
       break;
     }
     case PRESET_SYNC_MSG_OBJECT_LIST_REQ:
