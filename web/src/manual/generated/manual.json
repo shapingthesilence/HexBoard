@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "739e3a8-dirty",
+ "firmware": "0e8ea63-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -58,7 +58,8 @@
   "ProfileSlot",
   "Stick",
   "StickTry",
-  "MidiIn"
+  "MidiIn",
+  "CalibrateKeys"
  ],
  "flags": {
   "editing": 1,
@@ -1999,8 +2000,48 @@
      "start": "",
      "begin": "",
      "more": "",
-     "text": "Two things on the board are measured, so they respond the way you expect:\n\n- **The keys.** Setup \u2192 Calibrate keys measures every key at rest and fully pressed, so all 133 feel alike. Do it once when the board is new, and again if a key ever feels different from its neighbours.\n- **The stick.** Setup \u2192 Stick \u2192 Calibrate joystick learns where the stick rests and how far it reaches: let go, roll it round the edge, then try it and click to save. If the board says **Stick off center?** when it starts, this is the fix.\n\nKey calibration walks you through each step on the screen. The joystick calibration saves with a click at the end; hold the stick button to leave it without saving.",
+     "text": "Two things on the board are measured, so they respond the way you expect:\n\n- **The keys.** Your board comes with its keys calibrated. If one ever feels different from its neighbours, measure just that key again ([Fix a key that feels off](#fix-keys)).\n- **The stick.** Setup \u2192 Stick \u2192 Calibrate joystick learns where the stick rests and how far it reaches: let go, roll it round the edge, then try it and click to save. If the board says **Stick off center?** when it starts, this is the fix.\n\nThe joystick calibration saves with a click at the end; hold the stick button to leave it without saving.",
      "steps": []
+    },
+    {
+     "id": "fix-keys",
+     "title": "Fix a key that feels off",
+     "start": "hold; push setup",
+     "begin": "Open Setup from the quick menu (lower left of the hexagon).",
+     "more": "",
+     "text": "A key can start to feel different from its neighbours: its pressure comes in too early or too late, or it sounds when you barely touch it. You can measure one key, or a handful, without touching the rest.\n\n\n\n\nIf a new calibration feels worse, **Restore** on the same page brings back the one your board came with, for the keys you tap or for all of them.\n\nA key that stays red after a firm press may have a loose or tilted magnet. Calibrating helps its pressure, but it will still play softer and later than the others until the magnet is fixed.",
+     "steps": [
+      {
+       "do": "Flick down to Calibrate keys.",
+       "show": "flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down",
+       "until": {
+        "page": "Settings",
+        "label": "Calibrate keys"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right to open it.",
+       "show": "flick right",
+       "until": {
+        "page": "CalibrateKeys",
+        "label": "Key range"
+       },
+       "hint": "",
+       "then": "Key range shows how far each key's reading moves. Red keys are weak: press one firmly to see if it can do better."
+      },
+      {
+       "do": "Flick down to Fix a few keys.",
+       "show": "flick down",
+       "until": {
+        "page": "CalibrateKeys",
+        "label": "Fix a few keys"
+       },
+       "hint": "",
+       "then": "Flick right to start. Tap the keys that feel off, take your hands away while they are measured, then press each one firmly a few times. Play them beside their neighbours before you save."
+      }
+     ]
     },
     {
      "id": "update",
@@ -2008,7 +2049,7 @@
      "start": "hold; push setup",
      "begin": "Open Setup from the quick menu (lower left of the hexagon).",
      "more": "",
-     "text": "New versions add sounds, features and fixes. When you connect a board that is behind, **Sync** says an update is ready. Choose **Update\u2026** and it takes you through downloading the file and copying it to the board. Your sounds, tunings and settings stay.\n\nPartway through, Sync asks you to choose **Firmware** on the board. This is where it is.",
+     "text": "New versions add sounds, features and fixes. When you connect a board that is behind, **Sync** says an update is ready. Choose **Update\u2026** and it takes you through downloading the file and copying it to the board. Your sounds, tunings and settings stay.\n\nSync also tells you when there are new factory sounds. Choose **Add sounds\u2026** to put them on the board, in their folders beside the sounds you have.\n\nPartway through, Sync asks you to choose **Firmware** on the board. This is where it is.",
      "steps": [
       {
        "do": "Flick down to Firmware, below Scanner diagnostics. It shows the version your board has.",
@@ -2021,6 +2062,15 @@
        "then": "Choose Firmware only when you have an update to install. The board stops playing and appears on your computer as a drive named RP2350, for the update file."
       }
      ]
+    },
+    {
+     "id": "recover",
+     "title": "If the board won't start",
+     "start": "",
+     "begin": "",
+     "more": "",
+     "text": "If an update fails or the board won't start, you can still put the update on it. The way in is the bootloader button. There are two small buttons next to the USB port, and it is the one closer to the top edge of the board than to the left edge. The other is the power button.\n\n1. Unplug the USB cable.\n2. Hold the bootloader button while you plug the cable back in, then let go.\n3. A drive named RP2350 appears on your computer. Copy the update file onto it.\n4. The board restarts by itself. Leave it alone for about a minute while it finishes.\n\nIf you don't have the file, download the one ending in .uf2 from the [latest release](https://github.com/shapingthesilence/HexBoard_Advanced/releases/latest). Your sounds, tunings and settings stay.",
+     "steps": []
     }
    ]
   }
@@ -2144,12 +2194,25 @@
     "Turn screen": "On, the screen, stick and tilt turn with a layout that is played with the board turned. Off keeps them upright, for playing flat on a table.",
     "Note display": "What the screen shows for the notes you hold while you play: Label (note names with their octave), Number (scale step and octave), MIDI (note number) or Off.",
     "Split sketches": "How long you pause, with no key held, before the next note starts a new Sketchbook idea: 0.5 to 5 seconds.",
-    "Calibrate keys": "Measures every key at rest and fully pressed, so all of them respond alike.",
+    "Calibrate keys": "Checks how the keys read, measures one key or all of them again, and restores an earlier calibration.",
     "Save settings now": "Writes your settings at once, instead of a few seconds after the last change.",
     "Restore defaults": "Puts the settings back to how a new board has them. It asks first.",
     "Scanner diagnostics": "Timing of the key scanner, for checking the board.",
     "Firmware": "The version on the board. Choosing it gets the board ready for an update from your computer: it shows what to do, then restarts as a USB drive to copy the update file onto. Sync tells you when a newer version is out and guides you through installing it.",
     "Serial no.": "This board's own number. It never changes, and firmware updates keep it."
+   },
+   "more": ""
+  },
+  {
+   "keys": [
+    "CalibrateKeys"
+   ],
+   "text": "Every key is measured at rest and pressed firmly, so the board knows where it starts and how far it goes. That sets where pressure is full, and keeps a key from sounding by itself. Nothing changes for good until you save at the end.",
+   "rows": {
+    "Key range": "Shows how far each key's reading moves, from rest to a firm press. The weakest keys light red if they are below the healthy limit, and the rest of the ten weakest light amber. Press a key to see its number, how it compares with a typical key on your board, and how far this press went. Flick up or down to step through the keys from the weakest. Flick right to fix the red ones. A light press while calibrating reads low too, so press a red key firmly again first. If it stays low, its magnet may be loose, tilted or missing.",
+    "Fix a few keys": "Measures only the keys you choose. Tap each key that feels off, and tap again to leave it out. Take your hands off while the board measures them at rest, press each one firmly a few times, then play them beside their neighbours and save. The other keys keep their calibration.",
+    "Calibrate all keys": "Measures all 133 keys at rest, then as you press each one firmly. A key that turns purple moved much less than last time: press it harder, or flick right again to keep it.",
+    "Restore": "Brings back the calibration your board came with. The row says Factory, or Original if your board is older than this feature: that is the calibration it had when you first saved over it. Tap the keys to restore, or choose none for all 133. Try them, then save."
    },
    "more": ""
   },
@@ -3817,7 +3880,8 @@
     },
     {
      "label": "Calibrate keys",
-     "value": ""
+     "value": "",
+     "opens": "CalibrateKeys"
     },
     {
      "label": "Save settings now",
@@ -3835,7 +3899,7 @@
     },
     {
      "label": "Firmware",
-     "value": "1.0.6",
+     "value": "1.0.7",
      "kind": "switch"
     },
     {
@@ -5101,6 +5165,31 @@
      "label": "Calibrate joystick",
      "value": "",
      "opens": "JoystickCalibration"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "CalibrateKeys",
+   "page": "CalibrateKeys",
+   "title": "Calibrate keys",
+   "path": "hold; push setup; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "Key range",
+     "value": ""
+    },
+    {
+     "label": "Fix a few keys",
+     "value": ""
+    },
+    {
+     "label": "Calibrate all keys",
+     "value": ""
+    },
+    {
+     "label": "Restore",
+     "value": "Factory"
     }
    ],
    "kind": "page"

@@ -7,7 +7,7 @@ function connection(overrides: Partial<DeviceConnection>): DeviceConnection {
   const idle = async () => {};
   return {
     connectionLabel: "Not connected", status: "", busy: false, hasConnected: false, devices: [], selectedDeviceKey: "",
-    selectDevice: () => {}, connect: idle, findAgain: idle, reconnect: idle, connectTo: idle, connected: false, onUsb: false, firmware: undefined, ...overrides
+    selectDevice: () => {}, connect: idle, findAgain: idle, reconnect: idle, connectTo: idle, connected: false, onUsb: false, noneFound: false, board: undefined, firmware: undefined, soundSet: undefined, ...overrides
   };
 }
 

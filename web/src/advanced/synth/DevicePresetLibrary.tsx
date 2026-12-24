@@ -18,12 +18,23 @@ export function deviceFolderProblem(folders:DevicePresetFolder[],path:string){
  return used.length>=deviceFolderLimit?`The HexBoard already has ${deviceFolderLimit} folders for this engine. Choose an existing folder with space.`:undefined;
 }
 
+/** Refuses sounds that would not fit; `held` has one entry for each sound stored. */
+export function checkDeviceSpace(held:{folder:string}[],adding:{folder:string}[]){
+ const counts=new Map<string,number>();for(const r of held)counts.set(r.folder,(counts.get(r.folder)??0)+1);
+ const extra=new Map<string,number>();for(const r of adding)extra.set(r.folder,(extra.get(r.folder)??0)+1);
+ for(const [path,n] of extra)if((counts.get(path)??0)+n>devicePresetsPerFolder)throw Error(`“${folderName(path)}” would hold ${(counts.get(path)??0)+n} sounds on the HexBoard; a folder holds ${devicePresetsPerFolder}. Nothing was copied.`);
+ const folders=new Set([...counts.keys(),...extra.keys()]);
+ if(folders.size>deviceFolderLimit)throw Error(`These sounds need ${folders.size} folders on the HexBoard; it holds ${deviceFolderLimit} for each engine. Nothing was copied.`);
+}
+
 /** `unread` lists folders the HexBoard holds but could not be read this time. */
 interface DeviceCatalog {medium:1|2;folders:DevicePresetFolder[];rows:DeviceRow[];unread:number[]}
 // One read per engine and storage choice per page visit; later changes re-read only their folders.
 const catalogs=new Map<string,DeviceCatalog>();
 // Folders that changed while the library was closed, read again when it is next needed.
 const stale=new Map<string,Set<number>>();
+/** Sounds were stored without the library: read everything again when it next opens. */
+export function forgetDeviceLibraries(){catalogs.clear();stale.clear();}
 /** The order the HexBoard Library lists sounds in. */
 export const deviceOrder=(a:DeviceRow,b:DeviceRow)=>a.label.folder.localeCompare(b.label.folder)||a.label.name.localeCompare(b.label.name,undefined,{numeric:true});
 

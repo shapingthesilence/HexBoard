@@ -67,7 +67,9 @@ export const MessageType = {
   ProfileRequest: 0x5c,
   ProfileResponse: 0x5d,
   FirmwareVersionRequest: 0x60,
-  FirmwareVersionResponse: 0x61
+  FirmwareVersionResponse: 0x61,
+  FactorySoundsRequest: 0x62,
+  FactorySoundsResponse: 0x63
 } as const;
 
 export type MessageTypeValue = (typeof MessageType)[keyof typeof MessageType];

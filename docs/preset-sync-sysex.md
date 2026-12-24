@@ -303,8 +303,10 @@ must not be applied.
 | `0x2B` | `SYNTH_WAVETABLE_SELECT` | Host to device | Select an existing synth wavetable at runtime |
 | `0x5A` | `MENU_WHERE_REQ` | Host to device | Ask where the on-device menu is; empty payload |
 | `0x5B` | `MENU_WHERE_RESP` | Device to host | The menu's page, highlighted row and value |
-| `0x60` | `FIRMWARE_VERSION_REQ` | Host to device | Ask a HexBoard Advanced for its firmware version; empty payload |
-| `0x61` | `FIRMWARE_VERSION_RESP` | Device to host | The version as ASCII, such as `1.0.6`. Advanced firmware up to 1.0.5 answers `NACK UnknownMessage` |
+| `0x60` | `FIRMWARE_VERSION_REQ` | Host to device | Ask for the firmware version; empty payload |
+| `0x61` | `FIRMWARE_VERSION_RESP` | Device to host | The version as ASCII, such as `1.0.6`. The original HexBoard's Sequencer build adds `+sequencer`. Advanced firmware up to 1.0.5 and original firmware up to 2.0.0 answer `NACK UnknownMessage`; Sync then tells original releases apart by the settings version in `HELLO_RESP` |
+| `0x62` | `FACTORY_SOUNDS_REQ` | Host to device | Advanced: read the newest set of factory sounds the board was offered (empty payload), or set it (one byte) |
+| `0x63` | `FACTORY_SOUNDS_RESP` | Device to host | That set as one byte; 0 before the board was asked. Advanced firmware up to 1.0.6 answers `NACK UnknownMessage` |
 
 Only one write transfer should be active at a time. A device may also allow only
 one total transfer at a time. If busy, it should send `NACK Busy`.

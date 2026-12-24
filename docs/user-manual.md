@@ -787,7 +787,10 @@ defaults and reports the affected item under `Settings` -> `Advanced` ->
 12 EDO tuning and `Basic Shapes`, and saving remains disabled until the next
 restart.
 
-How to update:
+[HexBoard Sync](web-app-guide.md#firmware-updates) tells you when there is a new
+version, picks the file for your board and walks you through the steps.
+
+To update by hand:
 
 1. Plug your HexBoard into your computer.
 2. Navigate to `Settings` -> `Advanced` -> `Update Firmware` in the menu.
