@@ -75,7 +75,7 @@ describe('changing exciter',()=>{
     };
     let full=strike();for(const pad of [2,12])for(let s=0;s<physicalSourceCount;++s)full=routePatch(full,pad,s,5000+s);
     // Filled until the reed just fits.
-    let heavy:PhysicalPreset={...full,effects:{...full.effects,order:[2,5,6,7]}};
+    let heavy:PhysicalPreset={...full,effects:{...full.effects,order:[2,5,6,1]}};
     for(const id of [0,1,3,4,5,6,14,15])for(let s=0;s<physicalSourceCount&&dspLimitUs-physicalCost(exciterPatch(heavy,exciterValues.reed)).us>=19;++s)heavy=routePatch(heavy,id,s,9000);
     const reed=exciterPatch(heavy,exciterValues.reed);expect(dspLimitUs-physicalCost(reed).us).toBeGreaterThanOrEqual(0);expect(dspLimitUs-physicalCost(reed).us).toBeLessThan(19);
     for(const [from,to] of [[strike(),exciterPatch(strike(),65535)],[heavy,reed],[reed,exciterPatch(reed,0)],[strike(),exciterPatch(strike(),0,sample)]]){
