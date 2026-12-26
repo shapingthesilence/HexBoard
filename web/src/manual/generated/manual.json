@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "0e8ea63-dirty",
+ "firmware": "21f88ca-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -59,7 +59,8 @@
   "Stick",
   "StickTry",
   "MidiIn",
-  "CalibrateKeys"
+  "CalibrateKeys",
+  "NewSound"
  ],
  "flags": {
   "editing": 1,
@@ -318,7 +319,7 @@
      "start": "hold; push synth",
      "begin": "Play a LunaWave sound, then open Synth from the quick menu.",
      "more": "",
-     "text": "The sound editor works on the LunaWave or SkyBow sound you are playing. Every change is heard straight away, so keep playing while you edit. With nothing playing, Edit sound starts a plain LunaWave sound for you to build from, even on a board with no saved sounds. These lessons use a LunaWave sound first; the last few show what SkyBow has in its place.",
+     "text": "The sound editor works on the LunaWave or SkyBow sound you are playing. Every change is heard straight away, so keep playing while you edit. To build one from nothing instead, see [Start a new sound](#new-sound). These lessons use a LunaWave sound first; the last few show what SkyBow has in its place.",
      "steps": [
       {
        "do": "Flick down to Edit sound.",
@@ -337,7 +338,35 @@
         "editor": "Hex"
        },
        "hint": "",
-       "then": "If the row says *LunaWave, SkyBow only*, an EmberTape instrument is playing. Choose a LunaWave or SkyBow sound under Synth presets first."
+       "then": "If the row says *LunaWave, SkyBow only*, an EmberTape instrument is playing. Choose a LunaWave or SkyBow sound under Synth presets first, or start one with New sound."
+      }
+     ]
+    },
+    {
+     "id": "new-sound",
+     "title": "Start a new sound",
+     "start": "hold; push synth",
+     "begin": "Open Synth from the quick menu.",
+     "more": "",
+     "text": "**New sound** gives you a plain sound to build on, and opens the editor on it. Choose **LunaWave** for a wavetable sound or **SkyBow** for a plucked string. It works whatever is playing, and on a board with no saved sounds at all. The new sound has no glide, arpeggio or effects until you add them.\n\n\n\nWhen you like it, click at the centre of the hexagon and choose **Save sound** to keep it.",
+     "steps": [
+      {
+       "do": "Flick down to New sound and flick right.",
+       "show": "flick down; flick down; flick right",
+       "until": {
+        "page": "NewSound"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick down to SkyBow and flick right to start it.",
+       "show": "flick down; flick right; wait 400",
+       "until": {
+        "editor": "SkyBow"
+       },
+       "hint": "",
+       "then": "Play a key: one plucked string. If you have changes you never saved, the board says *Not saved. Right again* first. Flick right again to let them go, or left to go back and save them."
       }
      ]
     },
@@ -347,7 +376,7 @@
      "start": "hold; push synth; flick down; flick right",
      "begin": "Open the sound editor (Synth, Edit sound).",
      "more": "",
-     "text": "The editor opens on a hexagon, just like the quick menu. Its six parts follow the sound from start to finish, clockwise from the top: **Wave**, **Mixer**, **Filter**, **Amp**, **FX** and **Motion**. Push toward one and let go to open it. The middle previews the part as you push. Click at the centre for the sound menu. Hold to return to Performance without closing the editor.",
+     "text": "The editor opens on a hexagon, just like the quick menu. Its six parts follow the sound from start to finish, clockwise from the top: **Wave**, **Mixer**, **Filter**, **Amp**, **FX** and **Motion**. Push toward one and let go to open it. The middle previews the part as you push. Click at the centre for the sound menu. Hold to return to Performance without closing the editor. The lower left corner shows both.",
      "steps": [
       {
        "do": "Push toward Filter (down and to the right) and let go.",
@@ -541,7 +570,46 @@
         "editing": "yes"
        },
        "hint": "",
-       "then": "Lean the depth back to zero to remove a motion again."
+       "then": "To take a motion away again, see the next lesson."
+      }
+     ]
+    },
+    {
+     "id": "remove-motion",
+     "title": "Remove a motion",
+     "start": "hold; push synth; flick down; flick right; push filter; flick right; flick right; flick down; flick right; flick right; flick left",
+     "begin": "Open the Filter part, hold Cutoff, and add a motion from Velocity.",
+     "more": "",
+     "text": "A click on a motion only switches it off: it stays in the list, ready to come back. To take it away for good, open it and choose **Remove motion**. Undo in the sound menu brings it back.",
+     "steps": [
+      {
+       "do": "Flick right twice: once to hold the motion's depth, once to open it.",
+       "show": "flick right; flick right",
+       "until": {
+        "editor": "Connection"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick down to Remove motion.",
+       "show": "flick down; flick down; flick down; flick down",
+       "until": {
+        "editor": "Connection",
+        "label": "Remove motion"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right to remove it.",
+       "show": "flick right",
+       "until": {
+        "editor": "Control motion",
+        "label": "+ Add motion"
+       },
+       "hint": "",
+       "then": "There is a shortcut. Lean a motion's depth to zero and the lower left corner changes from Done to Remove. Flick left and it is gone."
       }
      ]
     },
@@ -609,6 +677,58 @@
        },
        "hint": "",
        "then": "Opening the controls leaves the sound unchanged. A coral dot appears when you change the sound, even if you only adjust an effect."
+      }
+     ]
+    },
+    {
+     "id": "effect-order",
+     "title": "Change the order of the effects",
+     "start": "hold; push synth; flick down; flick right; push fx",
+     "begin": "Open FX in the sound editor on a sound with two or more effects.",
+     "more": "",
+     "text": "Each effect feeds the next, so their order changes the sound: distortion before reverb is a dirty note in a clean room, and after it the whole room is dirty. **Order** on an effect's page moves it through the rack.",
+     "steps": [
+      {
+       "do": "Flick down to Reverb and flick right to open it.",
+       "show": "flick down; flick right",
+       "until": {
+        "editor": "Reverb"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick down to Order. It says where the effect is, such as 1 of 2.",
+       "show": "flick down",
+       "until": {
+        "editor": "Reverb",
+        "label": "Order"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right to hold it, then flick up to play it later. Its box moves along the rack above.",
+       "show": "flick right; flick up",
+       "until": {
+        "editor": "Reverb",
+        "label": "Order",
+        "value": "2 of 2",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick left to let go.",
+       "show": "flick left",
+       "until": {
+        "editor": "Reverb",
+        "label": "Order",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": "Flick down instead to move an effect earlier. An effect that is switched off keeps its place."
       }
      ]
     },
@@ -990,7 +1110,7 @@
      "steps": [
       {
        "do": "Flick down to Save synth preset and flick right.",
-       "show": "flick down; flick down; flick right",
+       "show": "flick down; flick down; flick down; flick right",
        "until": {
         "page": "PresetEngines"
        },
@@ -1036,7 +1156,7 @@
      "steps": [
       {
        "do": "Flick down to Arpeggiator and open it.",
-       "show": "flick down; flick down; flick down; flick right",
+       "show": "flick down; flick down; flick down; flick down; flick right",
        "until": {
         "page": "Arpeggiator"
        },
@@ -1077,7 +1197,7 @@
      "steps": [
       {
        "do": "Flick down to Glide and open it.",
-       "show": "flick down; flick down; flick down; flick down; flick right",
+       "show": "flick down; flick down; flick down; flick down; flick down; flick right",
        "until": {
         "page": "Glide"
        },
@@ -2099,12 +2219,24 @@
    "text": "Sounds and the things that play along with them.",
    "rows": {
     "Synth presets": "Browse and choose sounds: Favorites, All presets, then folders. Rest on a sound to hear it, flick right to choose it. If the synth is off, choose the sound with the check mark to start it again.",
-    "Edit sound": "Opens the sound editor for the LunaWave or SkyBow sound that is playing. With nothing playing, it starts the sound you last played again, or a plain LunaWave sound to build from. An EmberTape instrument is edited in Sync.",
+    "Edit sound": "Opens the sound editor for the LunaWave or SkyBow sound that is playing. With nothing playing, it starts the sound you last played again, or offers a new one if there is none. An EmberTape instrument is edited in Sync.",
+    "New sound": "Starts a plain LunaWave or SkyBow sound and opens the editor on it.",
     "Save synth preset": "Saves the sound that is playing: choose its engine, a folder, then a new slot or one to replace.",
     "Arpeggiator": "Plays the keys you hold as a pattern.",
     "Glide": "Slides each note in from the one before, and chooses how many notes sound.",
     "Metronome": "A click to play along with.",
     "Velocity": "How the keys read how hard you strike in this sound. Threshold measures how fast each key travels, so harder strikes play louder; Fixed plays every note at the same level and leaves the shaping to pressure. Each keeps its own depths and pressure, so switching back returns yours. Save the sound to keep its choice. If you chose one for every sound in Sync's Calibration, that one plays instead. Release the keys before changing it."
+   },
+   "more": ""
+  },
+  {
+   "keys": [
+    "NewSound"
+   ],
+   "text": "Starts a plain sound for you to build on, and opens the sound editor on it. It needs no saved sounds, and what was playing stops. The new sound has no glide, arpeggio or effects. If you changed a sound and never saved it, the board says *Not saved. Right again* and waits for a second flick. Save sound, in the editor's sound menu, keeps the new one.",
+   "rows": {
+    "LunaWave": "A wavetable sound: Basic Shapes, with nothing added.",
+    "SkyBow": "One plucked string, with nothing added."
    },
    "more": ""
   },
@@ -2673,13 +2805,13 @@
    "keys": [
     "Sound editor: FX"
    ],
-   "text": "The picture shows the effects in playback order. Click **Add** to put an effect at the end. **Off** bypasses it without moving it. **On** brings it back. Flick right to edit its controls. Reorder the rack in Sync.",
+   "text": "The picture shows the effects in playback order. Click **Add** to put an effect at the end. **Off** bypasses it without moving it. **On** brings it back. Flick right to edit its controls, and to change its place with **Order**.",
    "rows": {
     "Distortion": "Saturation and grit.",
     "Reverb": "Space around the sound.",
     "Volume Steps": "Rhythmic volume steps in time with the tempo.",
     "Chorus": "Shimmer and width.",
-    "Filter": "A filter after the other effects.",
+    "Filter": "Low-pass, band-pass or high-pass, for the whole sound.",
     "Ensemble": "A lush, multi-voice chorus.",
     "EQ": "Low, middle and high tone controls.",
     "Bitcrusher": "Lo-fi grit.",
@@ -2695,6 +2827,7 @@
    "text": "Saturation and grit. Pad: Drive and Mix.",
    "rows": {
     "On": "Turns it on and off.",
+    "Order": "Its place in the rack, such as 2 of 4. Up plays it later, down earlier. A dash means it is not in the rack yet: turn it on first.",
     "Drive": "How hard it is pushed.",
     "Mix": "How much of the distorted sound you hear.",
     "Output": "Its level afterwards.",
@@ -2709,6 +2842,7 @@
    "text": "Space around the sound. Pad: Decay and Amount.",
    "rows": {
     "On": "Turns it on and off.",
+    "Order": "Its place in the rack, such as 2 of 4. Up plays it later, down earlier. A dash means it is not in the rack yet: turn it on first.",
     "Amount": "How much reverb you hear.",
     "Decay": "How long it lasts.",
     "Room size": "How big the space sounds.",
@@ -2724,6 +2858,7 @@
    "text": "Rhythmic volume steps in time. Pad: Depth and Smoothing. The step pattern is set in Sync.",
    "rows": {
     "On": "Turns it on and off.",
+    "Order": "Its place in the rack, such as 2 of 4. Up plays it later, down earlier. A dash means it is not in the rack yet: turn it on first.",
     "Tempo": "The shared tempo in beats per minute, as on the Arpeggiator and Metronome pages.",
     "Depth": "How far the volume drops between steps.",
     "Smoothing": "Softens the edges of each step."
@@ -2737,6 +2872,7 @@
    "text": "Shimmer and width. Pad: Rate and Depth.",
    "rows": {
     "On": "Turns it on and off.",
+    "Order": "Its place in the rack, such as 2 of 4. Up plays it later, down earlier. A dash means it is not in the rack yet: turn it on first.",
     "Mix": "How much chorus you hear.",
     "Rate": "How fast it moves.",
     "Depth": "How far it moves."
@@ -2750,6 +2886,7 @@
    "text": "A filter in the effects rack. Pad: Cutoff and Resonance.",
    "rows": {
     "On": "Turns it on and off.",
+    "Order": "Its place in the rack, such as 2 of 4. Up plays it later, down earlier. A dash means it is not in the rack yet: turn it on first.",
     "Cutoff": "Where it starts to act.",
     "Resonance": "Emphasis at the cutoff.",
     "Mix": "How much of the filtered sound you hear.",
@@ -2764,6 +2901,7 @@
    "text": "A lush, multi-voice chorus. Pad: Rate and Mix.",
    "rows": {
     "On": "Turns it on and off.",
+    "Order": "Its place in the rack, such as 2 of 4. Up plays it later, down earlier. A dash means it is not in the rack yet: turn it on first.",
     "Mix": "How much you hear.",
     "Width": "How wide it spreads.",
     "Voices": "Duo or quad.",
@@ -2778,6 +2916,7 @@
    "text": "Tone controls for lows, two middle bands and highs.",
    "rows": {
     "On": "Turns it on and off.",
+    "Order": "Its place in the rack, such as 2 of 4. Up plays it later, down earlier. A dash means it is not in the rack yet: turn it on first.",
     "Low": "Boost or cut of the lows.",
     "Low corner": "Where the lows start.",
     "Mid 1": "Boost or cut of the first middle band.",
@@ -2798,6 +2937,7 @@
    "text": "Lo-fi grit. Pad: Sample rate and Bit depth.",
    "rows": {
     "On": "Turns it on and off.",
+    "Order": "Its place in the rack, such as 2 of 4. Up plays it later, down earlier. A dash means it is not in the rack yet: turn it on first.",
     "Bit depth": "Fewer bits, more grit.",
     "Sample rate": "Lower rates, more aliasing.",
     "Mix": "How much of the crushed sound you hear."
@@ -2878,7 +3018,8 @@
     "On": "Switches the motion on and off, keeping its depth.",
     "Curve": "How the motion reads its source: Linear, or one of four curves drawn in Sync.",
     "Range": "Unipolar moves the control one way from its setting; Bipolar swings it both ways, so with Velocity a medium strike leaves it alone, a soft one pulls it back and a hard one pushes it on. As LFO follows the LFO's own Positive only switch. With Key tracking, Unipolar rises from the lowest note to the highest, and Bipolar pulls the control back on low notes and pushes it on with high ones. Tilt, Joystick and Mod Spring have no range here.",
-    "+ Add modifier": "Lets another source scale this motion, such as how firmly you press."
+    "+ Add modifier": "Lets another source scale this motion, such as how firmly you press.",
+    "Remove motion": "Takes the motion away, with its modifiers. Undo brings it back."
    },
    "more": ""
   },
@@ -2921,7 +3062,7 @@
    "keys": [
     "Sound editor: All motion"
    ],
-   "text": "Every motion in the sound: which source moves which control, and how far. Flick right to change its depth. Set it to zero to remove it, or click in the list to bypass it temporarily.",
+   "text": "Every motion in the sound: which source moves which control, and how far. Flick right to change its depth, and right again to open it, where **Remove motion** takes it away. Leaning its depth to zero and letting go removes it too. Click in the list to switch it off and keep it.",
    "rows": {},
    "more": ""
   },
@@ -3733,6 +3874,11 @@
      "opens": "Sound editor: Hex"
     },
     {
+     "label": "New sound",
+     "value": "",
+     "opens": "NewSound"
+    },
+    {
      "label": "Save synth preset",
      "value": "",
      "opens": "PresetEngines"
@@ -4278,6 +4424,10 @@
      "kind": "switch"
     },
     {
+     "label": "Order",
+     "value": "-"
+    },
+    {
      "label": "Drive",
      "value": "+14.7dB",
      "kind": "value"
@@ -4310,6 +4460,11 @@
      "label": "On",
      "value": "On",
      "kind": "switch"
+    },
+    {
+     "label": "Order",
+     "value": "1 of 1",
+     "kind": "value"
     },
     {
      "label": "Amount",
@@ -4351,6 +4506,10 @@
      "kind": "switch"
     },
     {
+     "label": "Order",
+     "value": "-"
+    },
+    {
      "label": "Tempo",
      "value": "120bpm",
      "kind": "value"
@@ -4380,6 +4539,10 @@
      "kind": "switch"
     },
     {
+     "label": "Order",
+     "value": "-"
+    },
+    {
      "label": "Mix",
      "value": "27%",
      "kind": "value"
@@ -4407,6 +4570,10 @@
      "label": "On",
      "value": "Off",
      "kind": "switch"
+    },
+    {
+     "label": "Order",
+     "value": "-"
     },
     {
      "label": "Cutoff",
@@ -4443,6 +4610,10 @@
      "kind": "switch"
     },
     {
+     "label": "Order",
+     "value": "-"
+    },
+    {
      "label": "Mix",
      "value": "50%",
      "kind": "value"
@@ -4475,6 +4646,10 @@
      "label": "On",
      "value": "Off",
      "kind": "switch"
+    },
+    {
+     "label": "Order",
+     "value": "-"
     },
     {
      "label": "Low",
@@ -4539,6 +4714,10 @@
      "label": "On",
      "value": "Off",
      "kind": "switch"
+    },
+    {
+     "label": "Order",
+     "value": "-"
     },
     {
      "label": "Bit depth",
@@ -4853,10 +5032,29 @@
    ]
   },
   {
+   "key": "NewSound",
+   "page": "NewSound",
+   "title": "New sound",
+   "path": "hold; push synth; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "LunaWave",
+     "value": "Wavetable",
+     "opens": "Sound editor: Hex"
+    },
+    {
+     "label": "SkyBow",
+     "value": "String",
+     "opens": "Sound editor: SkyBow"
+    }
+   ],
+   "kind": "page"
+  },
+  {
    "key": "Arpeggiator",
    "page": "Arpeggiator",
    "title": "Arpeggiator",
-   "path": "hold; push synth; flick down; flick down; flick down; flick right",
+   "path": "hold; push synth; flick down; flick down; flick down; flick down; flick right",
    "rows": [
     {
      "label": "Enabled",
@@ -4900,7 +5098,7 @@
    "key": "Glide",
    "page": "Glide",
    "title": "Glide",
-   "path": "hold; push synth; flick down; flick down; flick down; flick down; flick right",
+   "path": "hold; push synth; flick down; flick down; flick down; flick down; flick down; flick right",
    "rows": [
     {
      "label": "Enabled",
@@ -4944,7 +5142,7 @@
    "key": "Metronome",
    "page": "Metronome",
    "title": "Metronome",
-   "path": "hold; push synth; flick down; flick down; flick down; flick down; flick down; flick right",
+   "path": "hold; push synth; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
    "rows": [
     {
      "label": "Enabled",
@@ -5359,6 +5557,11 @@
      "label": "+ Add modifier",
      "value": "",
      "opens": "Sound editor: Scaled by"
+    },
+    {
+     "label": "Remove motion",
+     "value": "",
+     "opens": "Sound editor: All motion"
     }
    ],
    "kind": "page"
