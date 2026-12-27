@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "a47fdc5-dirty",
+ "firmware": "e7ae12d-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -83,7 +83,7 @@
      "start": "",
      "begin": "",
      "more": "",
-     "text": "The HexBoard Advanced has three things you use all the time:\n\n- **The keys.** 133 hexagonal keys, each lit in its own colour. They feel how hard and how fast you strike, and how firmly you keep pressing.\n- **The screen** at the top left, to the left of the keys, which shows where you are in the menu. In a sound name, a dot inside a zero distinguishes it from the letter O.\n- **The stick**, just below the screen. It moves in every direction and it is also a button: press straight down on it.\n\nOn the side, the **rocker** sets the volume (press it to mute) and the **power button** turns the board on and off on battery: hold it for half a second to start, two seconds to turn off.\n\nThe **jacks** run down the left side, beside the screen. From the top: **Link 1**, **Link 2**, **MIDI Out**, **MIDI In** and **Pedal**, then **Audio** near the bottom, just above the rocker.\n\n![The board from above, with each jack on its left side named](ports.svg)\n\nWhen the board starts, the screen shows **Performance**: the sound, tuning and layout you are playing. Just play: the notes you hold light up on the hexagon, which is one octave with C at the top, and join into the chord's shape. On this page the stick bends the pitch (left and right, two semitones each way) and adds modulation (up and down). You can give it other jobs, such as changing octave, in Setup under **Stick**.",
+     "text": "The HexBoard Advanced has three things you use all the time:\n\n- **The keys.** 133 hexagonal keys, each lit in its own colour. They feel how hard and how fast you strike, and how firmly you keep pressing.\n- **The screen** at the top left, to the left of the keys, which shows where you are in the menu. In a sound name, a dot inside a zero distinguishes it from the letter O.\n- **The stick**, just below the screen. It moves in every direction and it is also a button: press straight down on it.\n\nOn the side, the **rocker** sets the volume (press it to mute) and the **power button** turns the board on and off on battery: hold it for half a second to start, two seconds to turn off.\n\nThe **jacks** run down the left side, beside the screen. From the top: **Link 1**, **Link 2**, **MIDI Out**, **MIDI In** and **Pedal**, then **Audio** near the bottom, just above the rocker.\n\n![The board from above, with each jack on its left side named](ports.svg)\n\nWhen the board starts, the screen shows **Performance**: the sound, tuning and layout you are playing. Just play: the notes you hold light up on the hexagon, which is one octave with C at the top, and join into the chord's shape. White lines join the notes that are purely in tune with each other. When you stop, the key and scale come back to its middle. On this page the stick bends the pitch (left and right, two semitones each way) and adds modulation (up and down). You can give it other jobs, such as changing octave, in Setup under **Stick**.",
      "steps": []
     },
     {
@@ -1308,7 +1308,7 @@
      "start": "hold; push tuning",
      "begin": "Open Tuning from the quick menu (upper right of the hexagon).",
      "more": "dynamic-ji",
-     "text": "Equal tunings put most intervals a little off pure, which is why a held chord can shimmer. **Dynamic JI** retunes the notes you hold, as you play, so each chord rings pure, in whichever tuning you have chosen. The switch is yours: changing sounds never turns it on or off.",
+     "text": "Equal tunings put most intervals a little off pure, which is why a held chord can shimmer. **Dynamic JI** retunes the notes you hold, as you play, so each chord rings pure, in whichever tuning you have chosen. You can see it too: on Performance, a white line joins every two notes that are in tune. The switch is yours: changing sounds never turns it on or off.",
      "steps": [
       {
        "do": "Flick right on Dynamic JI to switch it on. Hold a chord and listen to it settle.",
@@ -1593,7 +1593,7 @@
      "start": "hold; push scale",
      "begin": "Open Scale from the quick menu (bottom of the hexagon).",
      "more": "",
-     "text": "The keys light the notes of the scale. **Key** moves the scale to another starting note, and **Scale Lock** silences notes outside it, so every key you press fits.",
+     "text": "The keys light the notes of the scale. **Key** moves the scale to another starting note, and **Scale Lock** silences notes outside it, so every key you press fits. Performance shows the key and scale in the middle of its hexagon.",
      "steps": [
       {
        "do": "Flick down to Key and flick right to edit it.",
@@ -2201,7 +2201,7 @@
    "keys": [
     "Performance"
    ],
-   "text": "The page you play from. Look for **HexBoard** at the top. Below it are the sound, tuning and layout in use, each with its picture from the quick menu. The hexagon is one octave of your tuning, clockwise from C at the top: a dot for each step, in the colour of its key's light and dim where the scale leaves it out. The notes you hold light up on it and join into the chord's shape, so the same kind of chord keeps its shape and turns with its root. Uneven tunings show their own spacing. Bohlen-Pierce has no octave, so its hexagon spans the wider interval it repeats at instead. The Carlos tunings repeat at a fifth, so theirs goes round two of them. Beside it, **Recording** and the tape under it show the last 20 seconds you played, with the length of the latest idea at the end. The dot fills while notes sound. The stick bends the pitch left and right (two semitones each way) and adds modulation up and down, unless you gave it other jobs in Setup, under Stick. A flick that changes the octave, step or profile shows the result at the bottom for a moment. Hold the stick button to open the quick menu, which grows out of the hexagon; double-click it to keep what you just played in the Sketchbook. The bottom row is a reminder of both. While you hold keys, and for three seconds after, their names take the top of the page: each note in the colour of its key's light, lowest first. In a tuning with twelve equal steps, the chord they make is named above them. **Note display** in Setup chooses how the notes read, or turns this off. While Dynamic JI is on, the chord you hold also shows its reading, the drift and a chart of how each note moves, with the names in the chart's colours.",
+   "text": "The page you play from. Look for **HexBoard** at the top. Below it are the sound, tuning and layout in use, each with its picture from the quick menu. The hexagon is one octave of your tuning, clockwise from C at the top: a dot for each step, in the colour of its key's light and dim where the scale leaves it out. The notes you hold light up on it and join into the chord's shape, so the same kind of chord keeps its shape and turns with its root. A white line joins two notes that are purely in tune with each other: a fifth or fourth, a third or sixth, or a natural seventh. In 12 EDO that is only the fifths and fourths; other tunings and Dynamic JI light up more. The key and scale you are playing in stand in the middle. They make way for the notes while you play and come back three seconds after the last key is up. Uneven tunings show their own spacing. Bohlen-Pierce has no octave, so its hexagon spans the wider interval it repeats at instead. The Carlos tunings repeat at a fifth, so theirs goes round two of them. Beside it, **Recording** and the tape under it show the last 20 seconds you played, with the length of the latest idea at the end. The dot fills while notes sound. The stick bends the pitch left and right (two semitones each way) and adds modulation up and down, unless you gave it other jobs in Setup, under Stick. A flick that changes the octave, step or profile shows the result at the bottom for a moment. Hold the stick button to open the quick menu, which grows out of the hexagon; double-click it to keep what you just played in the Sketchbook. The bottom row is a reminder of both. While you hold keys, and for three seconds after, their names take the top of the page: each note in the colour of its key's light, lowest first. In a tuning with twelve equal steps, the chord they make is named above them. **Note display** in Setup chooses how the notes read, or turns this off. While Dynamic JI is on, the chord you hold also shows its reading, the drift and a chart of how each note moves, with the names in the chart's colours.",
    "rows": {},
    "more": "dynamic-ji"
   },
