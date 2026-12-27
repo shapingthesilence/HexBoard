@@ -1,7 +1,7 @@
 import {PresetSyncClient} from '../../midi/presetSyncClient.ts';
 import {factorySoundSets,factorySoundsGiven} from '../../factorySounds/sets.ts';
 import {matrixWords,validateMatrix} from './physicalMatrixData.ts';
-import {fxSourceIds,fxTargetIds} from './schema.ts';
+import {fxSourceIds,fxTargetIds,fxSourceCount,fxDelay} from './schema.ts';
 import { pagedLimits, residentLimits } from "./sampler/limits.mjs";
 import {type TuningGrid} from './wavetableIntervals.ts';
 import {SerialAudioUpload} from "./serialAudioUpload.ts";
@@ -104,14 +104,30 @@ export function unpackWords16(bytes:number[],count:number):number[]{
 }
 // Order bytes; then the values and the volume steps, packed as above; then
 // the global routes as 3-byte U21. Packed, a rack write stays within the 750
-// bytes the board receives whole (Advanced docs/web-control-protocol.md).
+// bytes the board receives whole (Advanced src/app/web_control.cpp).
 const fxWordsAt=1+fxSlotCount,fxWordCount=fxRowCount*4+16,fxRoutesAt=fxWordsAt+Math.ceil(16*fxWordCount/7),fxBytes=fxRoutesAt+fxRouteCount*3;
 /** A rack write as it travels: its nine-byte frame, version and operation, the rack, and the schema tag. */
 export const fxWriteFrameBytes=9+2+(fxBytes-1)+1;
+// Firmware up to 1.0.7 (schema 22) has no Delay: fourteen value rows and
+// twenty targets, every value and step a 3-byte U21. A rack read from it gains
+// the Delay's defaults (validateFx); a write leaves the Delay's rows and
+// targets out.
+export const legacyFxSchema=22;
+const legacyRows=14,legacyRoutes=20*fxSourceCount,legacyStepsAt=fxWordsAt+legacyRows*4*3,legacyRoutesAt=legacyStepsAt+16*3,legacyFxBytes=legacyRoutesAt+legacyRoutes*3;
+const u21At=(payload:number[],at:number)=>decodeU21(payload.slice(at,at+3));
+/** The rack as firmware up to 1.0.7 takes it. It cannot hold the Delay. */
+export function encodeLegacyFx(f:FxRack):number[]{
+  if(f.order.includes(fxDelay))throw Error("Update Advanced firmware for the Delay.");
+  return [...f.order,...Array(fxSlotCount-f.order.length).fill(0),...f.values.slice(0,legacyRows).flat().flatMap(encodeU21),...f.steps.flatMap(encodeU21),...f.routes!.slice(0,legacyRoutes).flatMap(v=>encodeU21(v+65536)),legacyFxSchema];
+}
 export function decodeFx(payload:number[]): FxRack {
-  if(payload.length!==fxBytes||payload[0]!==roomFxSchema)throw Error("Unsupported FX response. Update Advanced firmware.");
-  const padded=payload.slice(1,fxWordsAt), end=padded.indexOf(0),words=unpackWords16(payload.slice(fxWordsAt,fxRoutesAt),fxWordCount);
+  const legacy=payload.length===legacyFxBytes&&payload[0]===legacyFxSchema;
+  if(!legacy&&(payload.length!==fxBytes||payload[0]!==roomFxSchema))throw Error("Unsupported FX response. Update Advanced firmware.");
+  const padded=payload.slice(1,fxWordsAt), end=padded.indexOf(0);
   if(end>=0 && padded.slice(end).some(id=>id!==0))throw Error("Invalid effect order.");
+  if(legacy)return validateFx({room:true,order:padded.filter(Boolean),steps:Array.from({length:16},(_,i)=>u21At(payload,legacyStepsAt+i*3)),
+    routes:Array.from({length:legacyRoutes},(_,i)=>u21At(payload,legacyRoutesAt+i*3)-65536),values:Array.from({length:legacyRows},(_,i)=>Array.from({length:4},(_,j)=>u21At(payload,fxWordsAt+(i*4+j)*3)))});
+  const words=unpackWords16(payload.slice(fxWordsAt,fxRoutesAt),fxWordCount);
   return validateFx({room:true,steps:words.slice(fxRowCount*4),order:padded.filter(Boolean),routes:Array.from({length:fxRouteCount},(_,i)=>decodeU21(payload.slice(fxRoutesAt+i*3,fxRoutesAt+3+i*3))-65536),values:Array.from({length:fxRowCount},(_,i)=>words.slice(i*4,i*4+4))});
 }
 export function decodeModulation(payload:number[]):ModulationSources {
@@ -143,6 +159,9 @@ export class PhysicalSynthClient {
   private matrixSupport?:boolean;
   private modulation = defaultModulation();
   private settingCount?:number;
+  // The rack schema the board last answered with: 22 up to firmware 1.0.7, which has no Delay.
+  private fxSchema?:number;
+  get supportsDelay(){return this.fxSchema===undefined||this.fxSchema>legacyFxSchema;}
   get supportsCoarse(){return this.settingCount===undefined||this.settingCount>=coarseSettingCount;}
   get supportsStringModes(){return this.settingCount===undefined||this.settingCount>=stringSettingCount;}
   get supportsStringDetails(){return this.settingCount===undefined||this.settingCount>=detailSettingCount;}
@@ -391,7 +410,17 @@ export class PhysicalSynthClient {
   private async waitSample(){this.onProgress?.({label:"Preparing synth…"});for(let i=0;i<300;i++){if(!(await this.request<SampleMeta>(20)).busy)return;await new Promise(r=>setTimeout(r,20));}throw Error("Sample transfer did not finish.");}
   async previewSample(){if(!this.sample.frames.length)throw Error("Import a sample first.");this.onProgress?.({label:"Preparing preview…"});try{await this.request<SampleMeta>(24,[1,...encodeU21(this.sample.gain),...encodeU21(this.sample.direct)]);this.sample.enabled=true;const state=await this.request(0);if(state.state==="stopped")await this.start();await this.waitSample();if(this.previewNeedsStartup){this.onProgress?.({label:"Preparing audio…"});await new Promise(resolve=>setTimeout(resolve,2000));this.previewNeedsStartup=false;}await this.request<SampleMeta>(25);return await this.request(0);}finally{this.onProgress?.();}}
   async readEffects(){return validateFx(await this.request<FxRack>(10));}
-  async effects(fx:FxRack) { const f=validateFx(fx);await this.request<FxRack>(11,[...f.order,...Array(fxSlotCount-f.order.length).fill(0),...packWords16([...f.values.flat(),...f.steps]),...f.routes!.flatMap(v=>encodeU21(v+65536)),roomFxSchema]);return this.request(0); }
+  async effects(fx:FxRack) { const f=validateFx(fx);
+    const write=()=>this.supportsDelay?this.request<FxRack>(11,[...f.order,...Array(fxSlotCount-f.order.length).fill(0),...packWords16([...f.values.flat(),...f.steps]),...f.routes!.flatMap(v=>encodeU21(v+65536)),roomFxSchema]):this.request<FxRack>(11,encodeLegacyFx(f));
+    try{await write();}
+    catch(error){
+      // A board whose rack format is not known yet may be on firmware up to 1.0.7, which refuses today's write: ask, and write its own.
+      if(this.fxSchema!==undefined)throw error;
+      await this.readEffects();
+      if(this.supportsDelay)throw error;
+      await write();
+    }
+    return this.request(0); }
   async expression() {const e=await this.request<PhysicalExpression>(8);this.motion=await this.request<MotionState>(12);return {...e,tiltX:this.motion.tiltX,tiltY:this.motion.tiltY,rock:this.motion.rock,motionValid:this.motion.valid,motionDetected:this.motion.detected};}
   async zeroMotion(){this.motion=await this.request<MotionState>(15);return this.motion;}
   async tiltRoute(id:number,axis:number,depth:number){this.motion=await this.request<MotionState>(14,[id,axis,...encodeU21(depth+65536)]);return this.request(0);}
@@ -836,7 +865,7 @@ export class PhysicalSynthClient {
             if(operation===26){const p=frame.payload;if(p[0]!==17||p.length!==2+3*p[1]||p[1]>64)throw Error("Invalid sample chunk.");const values=Array.from({length:p[1]},(_,i)=>decodeU21(p.slice(2+3*i,5+3*i))-32768);if(values.some(v=>v<-32768||v>32767))throw Error("Invalid sample PCM.");finish(undefined,values as T);}
             else finish(undefined,decodeSample(frame.payload) as T);
           } else if(frame.message===0x42&&operation===56){const p=frame.payload;if((p.length!==5&&p.length!==6)||p[0]!==17)throw Error('Invalid mono response.');this.mono=validateMono({flags:p[1],glideMs:decodeU21(p.slice(2,5)),poly:p[5]});finish(undefined,this.mono as T);
-          } else if (frame.message === (operation === 8 ? 0x36 : (operation===28||operation===45||operation===72) ? 0x35 : operation>=16 ? 0x39 : operation>=12 ? 0x38 : operation>=10 ? 0x37 : 0x35)) { if(operation>=16&&operation!==28&&operation!==45&&operation!==72){this.modulation=decodeModulation(frame.payload);this.settingCount=(frame.payload.length-1)/3-66;finish(undefined,this.modulation as T);}else if(operation>=12&&operation!==28&&operation!==45&&operation!==72){this.motion=decodeMotion(frame.payload);finish(undefined,this.motion as T);}else if(operation>=10&&operation!==28&&operation!==45&&operation!==72){this.fx=decodeFx(frame.payload);finish(undefined,this.fx as T);}else if(operation===8){const e=decodePhysicalExpression(frame.payload);publishMeter(e.peak??0,e.limiter??1);finish(undefined,e as T);}else {const state=decodePhysicalState(frame.payload);finish(undefined,{...state,preset:{...state.preset,matrix:this.matrix,mono:this.mono,controllerRoutes:this.controllerRoutes,sample:this.sample,modulation:this.modulation,effects:this.fx,tiltRoutes:this.motion.tiltRoutes}} as T);} }
+          } else if (frame.message === (operation === 8 ? 0x36 : (operation===28||operation===45||operation===72) ? 0x35 : operation>=16 ? 0x39 : operation>=12 ? 0x38 : operation>=10 ? 0x37 : 0x35)) { if(operation>=16&&operation!==28&&operation!==45&&operation!==72){this.modulation=decodeModulation(frame.payload);this.settingCount=(frame.payload.length-1)/3-66;finish(undefined,this.modulation as T);}else if(operation>=12&&operation!==28&&operation!==45&&operation!==72){this.motion=decodeMotion(frame.payload);finish(undefined,this.motion as T);}else if(operation>=10&&operation!==28&&operation!==45&&operation!==72){this.fx=decodeFx(frame.payload);this.fxSchema=frame.payload[0];finish(undefined,this.fx as T);}else if(operation===8){const e=decodePhysicalExpression(frame.payload);publishMeter(e.peak??0,e.limiter??1);finish(undefined,e as T);}else {const state=decodePhysicalState(frame.payload);finish(undefined,{...state,preset:{...state.preset,matrix:this.matrix,mono:this.mono,controllerRoutes:this.controllerRoutes,sample:this.sample,modulation:this.modulation,effects:this.fx,tiltRoutes:this.motion.tiltRoutes}} as T);} }
         } catch (error) { finish(error instanceof Error ? error : Error("Invalid synth response.")); }
       });
       void this.transport.send(encodeDefaultPresetSyncFrame(0x34, transaction, [17, operation, ...data]))

@@ -70,7 +70,7 @@ export const fxSourceCount=fxSourceIds.length;
 // The Delay's time, feedback, mix and tone (56 to 59) come last: new targets
 // are appended, so earlier routes and SkyBow's matrix cells keep their places.
 // Each target adds 21 bytes to the rack write, and a frame sent to the board
-// must stay within 750 bytes (Advanced docs/web-control-protocol.md): with
+// must stay within 750 bytes (Advanced src/app/web_control.cpp): with
 // these it is 707 (client.ts, fxWriteFrameBytes), room for two more.
 export const fxTargetIds=[0,1,4,5,6,8,9,10,12,13,14,20,21,22,24,25,32,36,37,38,56,57,58,59];
 export const fxSlotCount=8,fxEffectCount=9,fxRowCount=16,fxRouteCount=fxTargetIds.length*fxSourceCount;

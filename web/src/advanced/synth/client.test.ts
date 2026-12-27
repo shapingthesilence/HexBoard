@@ -21,6 +21,8 @@ class Transport implements MidiTransport {
   sent: number[][] = [];
   tableAudioActive=false;tableCandidate=false;samplerBytes=0;samplerReceived=0;badSamplerOffset=false;respond = true;state = 1;sampleLoop:number[]|undefined;sampleReplyLength?:number;catalogReplies?:number[][];
   modulation=defaultModulation();
+  // A board on firmware up to 1.0.7: the rack as schema 22 had it, and today's write refused.
+  legacyFx=false;
   instrument=2;samplerSource=encodeU14(0);samplerSession?:number;
   async send(bytes: ArrayLike<number>) {
     this.sent.push(Array.from(bytes));
@@ -52,7 +54,8 @@ class Transport implements MidiTransport {
     const motionResponse=[17,1,1,...encodeU21(32767),...encodeU21(32767),...(frame.payload[1]===13?frame.payload.slice(2):Array(66).fill(65536).flatMap(encodeU21)),...encodeU21(32767)];
     if(frame.payload[1]===27)this.sampleLoop=frame.payload.slice(2);
     if(frame.payload[1]>=20){const sample=[17,0,...encodeU21(32768),...encodeU21(this.sampleLoop?1600:0),0,0,0,0,0,0,...encodeU21(65535),...(this.sampleLoop??[0,...encodeU21(0),...encodeU21(0),...encodeU21(0)])];const reply=this.sampleReplyLength===undefined?sample:Array.from({length:this.sampleReplyLength},(_,i)=>sample[i]??0);queueMicrotask(()=>this.listeners.forEach(l=>l(Uint8Array.from(encodeDefaultPresetSyncFrame(0x3b,frame.transactionId,reply)))));return;}
-    const response=frame.payload[1]===11?[roomFxSchema,...frame.payload.slice(2,-1)]:[roomFxSchema,0,0,0,0,0,0,0,0,...packWords16([...defaultFx().values.flat(),...defaultFx().steps]),...Array(fxRouteCount).fill(65536).flatMap(encodeU21)];
+    if(this.legacyFx&&frame.payload[1]===11&&(frame.payload.length!==647||frame.payload[frame.payload.length-1]!==22)){for(const listener of this.listeners)listener(Uint8Array.from(encodeDefaultPresetSyncFrame(7,frame.transactionId,[0x34,2,0,0,0,0])));return;}
+    const response=frame.payload[1]===11?[frame.payload[frame.payload.length-1],...frame.payload.slice(2,-1)]:this.legacyFx?[22,0,0,0,0,0,0,0,0,...defaultFx().values.slice(0,14).flat().flatMap(encodeU21),...defaultFx().steps.flatMap(encodeU21),...Array(140).fill(65536).flatMap(encodeU21)]:[roomFxSchema,0,0,0,0,0,0,0,0,...packWords16([...defaultFx().values.flat(),...defaultFx().steps]),...Array(fxRouteCount).fill(65536).flatMap(encodeU21)];
     if (this.respond) for (const listener of this.listeners) listener(Uint8Array.from(encodeDefaultPresetSyncFrame(modulation?0x39:motion?0x38:fx?0x37:0x35, frame.transactionId, modulation?modResponse:motion?motionResponse:fx?response:[17,this.state,this.instrument,...payload().slice(3)])));
   }
   subscribe(listener: MidiMessageListener) { this.listeners.add(listener); return () => this.listeners.delete(listener); }
@@ -163,7 +166,19 @@ describe("Advanced physical editor", () => {
     const transport=new Transport(),client=new PhysicalSynthClient(transport);
     const result=await client.effects(fx);expect(result.preset.effects).toEqual(fx);
     expect(decodePresetSyncFrame(transport.sent[0]).payload.slice(2,7)).toEqual([4,1,2,0,0]);
+    expect(client.supportsDelay).toBe(true);
     client.close();
+    // A board on firmware up to 1.0.7 refuses today's write. Sync asks what it has, then writes the rack
+    // its way: fourteen rows, twenty targets, tag 22. The Delay waits for the update; the rest keeps working.
+    {const old=new Transport();old.legacyFx=true;const c=new PhysicalSynthClient(old);
+     const written=await c.effects(fx);expect(written.preset.effects).toEqual(fx);expect(c.supportsDelay).toBe(false);
+     const writes=old.sent.map(bytes=>decodePresetSyncFrame(bytes).payload).filter(p=>p[1]===11);
+     expect(writes.map(p=>[p.length,p[p.length-1]])).toEqual([[698,roomFxSchema],[647,22]]);
+     const read=await c.readEffects();expect(read.values).toHaveLength(16);expect(read.routes).toHaveLength(fxRouteCount);expect(read.values[14]).toEqual(defaultFx().values[14]);
+     await expect(c.effects({...fx,order:[2,9]})).rejects.toThrow("Update Advanced firmware for the Delay.");
+     // Known to be an older board, it is written its own way at once.
+     old.sent=[];await c.effects({...fx,order:[5]});expect(old.sent.map(bytes=>decodePresetSyncFrame(bytes).payload).filter(p=>p[1]===11).map(p=>p.length)).toEqual([647]);
+     c.close();}
   });
   it("validates presets and rejects unsupported or malformed state before use", () => {
     expect(decodePhysicalState(payload()).preset.parameters).toEqual(initialPreset.parameters);
