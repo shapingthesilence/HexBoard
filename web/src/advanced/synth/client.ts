@@ -89,13 +89,30 @@ export function decodePhysicalExpression(p: number[]): PhysicalExpression {
   if(rawTrack>65534)throw Error('Invalid key tracking response.');
   return { ...(p.length===18?{keyTracking:(rawTrack-32767)/32767}:{}),key: key === 16383 ? null : key, held: Boolean(p[3]), velocity: p[4], pressure, release: p[8], peak: Math.min(4, meterValue(peak)), limiter: Math.min(1, meterValue(limiter)) };
 }
-// Order bytes, then values, volume steps and global routes as 3-byte U21.
-const fxValuesAt=1+fxSlotCount,fxStepsAt=fxValuesAt+fxRowCount*4*3,fxRoutesAt=fxStepsAt+16*3,fxBytes=fxRoutesAt+fxRouteCount*3;
+// Sixteen-bit words in seven-bit bytes, the first word's high bits first and
+// the last byte padded with zeros: 16 bits take 16/7 bytes instead of three.
+export function packWords16(words:number[]):number[]{
+  const out:number[]=[];let acc=0,bits=0;
+  for(const word of words){acc=(acc<<16)|(word&0xffff);bits+=16;while(bits>=7){bits-=7;out.push((acc>>>bits)&127);}acc&=(1<<bits)-1;}
+  if(bits)out.push((acc<<(7-bits))&127);
+  return out;
+}
+export function unpackWords16(bytes:number[],count:number):number[]{
+  const out:number[]=[];let acc=0,bits=0,at=0;
+  for(let i=0;i<count;i++){while(bits<16){acc=(acc<<7)|(bytes[at++]&127);bits+=7;}bits-=16;out.push((acc>>>bits)&0xffff);acc&=(1<<bits)-1;}
+  return out;
+}
+// Order bytes; then the values and the volume steps, packed as above; then
+// the global routes as 3-byte U21. Packed, a rack write stays within the 750
+// bytes the board receives whole (Advanced docs/web-control-protocol.md).
+const fxWordsAt=1+fxSlotCount,fxWordCount=fxRowCount*4+16,fxRoutesAt=fxWordsAt+Math.ceil(16*fxWordCount/7),fxBytes=fxRoutesAt+fxRouteCount*3;
+/** A rack write as it travels: its nine-byte frame, version and operation, the rack, and the schema tag. */
+export const fxWriteFrameBytes=9+2+(fxBytes-1)+1;
 export function decodeFx(payload:number[]): FxRack {
   if(payload.length!==fxBytes||payload[0]!==roomFxSchema)throw Error("Unsupported FX response. Update Advanced firmware.");
-  const padded=payload.slice(1,fxValuesAt), end=padded.indexOf(0);
+  const padded=payload.slice(1,fxWordsAt), end=padded.indexOf(0),words=unpackWords16(payload.slice(fxWordsAt,fxRoutesAt),fxWordCount);
   if(end>=0 && padded.slice(end).some(id=>id!==0))throw Error("Invalid effect order.");
-  return validateFx({room:true,steps:Array.from({length:16},(_,i)=>decodeU21(payload.slice(fxStepsAt+i*3,fxStepsAt+3+i*3))),order:padded.filter(Boolean),routes:Array.from({length:fxRouteCount},(_,i)=>decodeU21(payload.slice(fxRoutesAt+i*3,fxRoutesAt+3+i*3))-65536),values:Array.from({length:fxRowCount},(_,i)=>Array.from({length:4},(_,j)=>decodeU21(payload.slice(fxValuesAt+(i*4+j)*3,fxValuesAt+3+(i*4+j)*3))))});
+  return validateFx({room:true,steps:words.slice(fxRowCount*4),order:padded.filter(Boolean),routes:Array.from({length:fxRouteCount},(_,i)=>decodeU21(payload.slice(fxRoutesAt+i*3,fxRoutesAt+3+i*3))-65536),values:Array.from({length:fxRowCount},(_,i)=>words.slice(i*4,i*4+4))});
 }
 export function decodeModulation(payload:number[]):ModulationSources {
   const n=(payload.length-1)/3-66;if(![singleModulationSettingCount,previousModulationSettingCount,coarseSettingCount,stringSettingCount,detailSettingCount,contourWord,contourRoutes,keyRoutes,extensions,partnerSettingCount,tuningSettingCount,followSettingCount,panSettingCount,panRouteSettingCount,modulationSettingCount].includes(n)||payload[0]!==17)throw Error("Update Advanced firmware for Mod Spring.");
@@ -374,7 +391,7 @@ export class PhysicalSynthClient {
   private async waitSample(){this.onProgress?.({label:"Preparing synth…"});for(let i=0;i<300;i++){if(!(await this.request<SampleMeta>(20)).busy)return;await new Promise(r=>setTimeout(r,20));}throw Error("Sample transfer did not finish.");}
   async previewSample(){if(!this.sample.frames.length)throw Error("Import a sample first.");this.onProgress?.({label:"Preparing preview…"});try{await this.request<SampleMeta>(24,[1,...encodeU21(this.sample.gain),...encodeU21(this.sample.direct)]);this.sample.enabled=true;const state=await this.request(0);if(state.state==="stopped")await this.start();await this.waitSample();if(this.previewNeedsStartup){this.onProgress?.({label:"Preparing audio…"});await new Promise(resolve=>setTimeout(resolve,2000));this.previewNeedsStartup=false;}await this.request<SampleMeta>(25);return await this.request(0);}finally{this.onProgress?.();}}
   async readEffects(){return validateFx(await this.request<FxRack>(10));}
-  async effects(fx:FxRack) { const f=validateFx(fx);await this.request<FxRack>(11,[...f.order,...Array(fxSlotCount-f.order.length).fill(0),...f.values.flat().flatMap(encodeU21),...f.steps.flatMap(encodeU21),...f.routes!.flatMap(v=>encodeU21(v+65536)),roomFxSchema]);return this.request(0); }
+  async effects(fx:FxRack) { const f=validateFx(fx);await this.request<FxRack>(11,[...f.order,...Array(fxSlotCount-f.order.length).fill(0),...packWords16([...f.values.flat(),...f.steps]),...f.routes!.flatMap(v=>encodeU21(v+65536)),roomFxSchema]);return this.request(0); }
   async expression() {const e=await this.request<PhysicalExpression>(8);this.motion=await this.request<MotionState>(12);return {...e,tiltX:this.motion.tiltX,tiltY:this.motion.tiltY,rock:this.motion.rock,motionValid:this.motion.valid,motionDetected:this.motion.detected};}
   async zeroMotion(){this.motion=await this.request<MotionState>(15);return this.motion;}
   async tiltRoute(id:number,axis:number,depth:number){this.motion=await this.request<MotionState>(14,[id,axis,...encodeU21(depth+65536)]);return this.request(0);}

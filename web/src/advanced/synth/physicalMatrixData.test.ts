@@ -31,18 +31,18 @@ it('rejects corrupt curves, duplicate assignments and per-note sources on shared
   const perNote=writeModifier(base,0,{route:rackStart,source:1,curve:0,depth:2000});
   expect(()=>physicalPresetFromUnknown({...initialPreset,matrix:perNote})).toThrow(/matrix/);
   // The cell after the last one: the Delay's rack cells now follow the string's.
-  for(const [i,v] of [[96,9],[1,base[0]],[48,moreRackStart+22],[50,32768],[49,15]]){
+  for(const [i,v] of [[96,9],[1,base[0]],[48,moreRackStart+29],[50,32768],[49,15]]){
     const bad=[...words];bad[i]=v;
     expect(()=>physicalPresetFromUnknown({...initialPreset,matrix:bad})).toThrow(/matrix/);
   }
 });
 
 it('keeps the cells released sounds address and puts the rack targets added since after everything else',()=>{
-  // As physical_matrix.h has them: the first twenty targets from 408, Coarse at 548, the Delay's three from 829.
+  // As physical_matrix.h has them: the first twenty targets from 408, Coarse at 548, the Delay's four from 829.
   expect([rackStart,coarseStart,moreRackStart]).toEqual([408,548,829]);
-  expect(rackCellAt(0)).toBe(408);expect(rackCellAt(139)).toBe(547);expect(rackCellAt(140)).toBe(829);expect(rackCellAt(160)).toBe(849);
-  for(let i=0;i<161;i++){expect(rackCell(rackCellAt(i))).toBe(true);expect(rackIndex(rackCellAt(i))).toBe(i);}
-  for(const cell of [407,548,828,850])expect(rackCell(cell)).toBe(false);
+  expect(rackCellAt(0)).toBe(408);expect(rackCellAt(139)).toBe(547);expect(rackCellAt(140)).toBe(829);expect(rackCellAt(167)).toBe(856);
+  for(let i=0;i<168;i++){expect(rackCell(rackCellAt(i))).toBe(true);expect(rackIndex(rackCellAt(i))).toBe(i);}
+  for(const cell of [407,548,828,857])expect(rackCell(cell)).toBe(false);
   // A modifier on a Delay connection is a rack modifier like the others: global sources only.
   const onDelay=writeModifier(base,0,{route:rackCellAt(140),source:3,curve:0,depth:2000});
   expect(physicalPresetFromUnknown({...initialPreset,matrix:onDelay}).matrix).toEqual(onDelay);

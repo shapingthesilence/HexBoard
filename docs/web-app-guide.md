@@ -364,11 +364,9 @@ shared equally among the thirteen lengths, so the position it had as a time
 picks the length at the same place (300 ms becomes a dotted eighth). A length
 too long for three seconds at a slow tempo plays at half. **Mode** is Stereo, each side repeating on its own side,
 or Ping-pong, bouncing from left to right. Time and the Sync switch share the
-card's first row, with Feedback, Mix and Tone on the next. Time, Feedback and
-Mix take modulation like the other effects' knobs; a source on Time bends the
-repeats, or with Sync on steps through the note lengths. Tone is not a
-modulation target: one more would take the rack's write to the board past the
-750 bytes that arrive whole. Filter **Resonance** now reads as Q and reaches down
+card's first row, with Feedback, Mix and Tone on the next. All four knobs take
+modulation like the other effects'; a source on Time bends the repeats, or
+with Sync on steps through the note lengths. Filter **Resonance** now reads as Q and reaches down
 to 0.3 (sounds saved earlier keep the Q they had). Distortion has Warm, Clip, Fold, Diode and Crush
 characters. **Drive** adds up to 48 dB of gain before the shaper, and the
 effect turns its own output down as Drive rises so the knob changes character

@@ -6,8 +6,8 @@ import type {WavetableModifier} from './wavetableSchema.ts';
 
 // Mirrors physical_matrix.h. Addresses survive reordering and include Pitch.
 // The rack's first twenty targets keep the cells released sounds address;
-// targets added since (the Delay's three) have theirs after everything else.
-const firstRackCells=20*7,laterRackCells=3*7;
+// targets added since (the Delay's four) have theirs after everything else.
+const firstRackCells=20*7,laterRackCells=4*7;
 export const rackStart=34*12, coarseStart=rackStart+firstRackCells, matrixWords=196, assignmentCount=48, curvesAt=96;
 const keyStart=coarseStart+120,extraStart=keyStart+pairAM;
 export const moreRackStart=extraStart+(pairWidth-pairAM+1)*physicalIds.length,rackCellCount=firstRackCells+laterRackCells;

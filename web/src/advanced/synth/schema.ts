@@ -67,12 +67,12 @@ export const fxSourceCount=fxSourceIds.length;
 // carry the rest of the EQ, the output gain and Pressure's smoothing; row 12 the shelves' Q, the
 // bypass switches and Mod Spring's direction; row 13 the rest of Mod Spring.
 // Rows 14 and 15 are the Delay (9): any eight of the nine effects fit the rack.
-// The Delay's time, feedback and mix (56 to 58) come last: new targets are
-// appended, so earlier routes and SkyBow's matrix cells keep their places.
+// The Delay's time, feedback, mix and tone (56 to 59) come last: new targets
+// are appended, so earlier routes and SkyBow's matrix cells keep their places.
 // Each target adds 21 bytes to the rack write, and a frame sent to the board
 // must stay within 750 bytes (Advanced docs/web-control-protocol.md): with
-// these three it is 743, so the Delay's tone is not a target.
-export const fxTargetIds=[0,1,4,5,6,8,9,10,12,13,14,20,21,22,24,25,32,36,37,38,56,57,58];
+// these it is 707 (client.ts, fxWriteFrameBytes), room for two more.
+export const fxTargetIds=[0,1,4,5,6,8,9,10,12,13,14,20,21,22,24,25,32,36,37,38,56,57,58,59];
 export const fxSlotCount=8,fxEffectCount=9,fxRowCount=16,fxRouteCount=fxTargetIds.length*fxSourceCount;
 if(rackCellCount!==fxRouteCount)throw Error("SkyBow's matrix must address every rack connection.");
 export const fxEq=7,fxCrusher=8,fxDelay=9,fxSharedRow=8,fxCrusherRow=9,fxDelayRow=14,fxDelayRow2=15;
