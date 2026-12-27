@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "d8388b2-dirty",
+ "firmware": "d18ca68-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -167,7 +167,7 @@
      "start": "hold; push setup",
      "begin": "Open Setup from the quick menu (lower left of the hexagon).",
      "more": "",
-     "text": "Most pages are lists. **Flick** the stick up or down to move the highlight: a quick push and let go. Hold it there to keep moving. **Flick right** opens the highlighted row, and **flick left** steps back.",
+     "text": "Most pages are lists. **Flick** the stick up or down to move the highlight: a quick push and let go. Hold it there to keep moving. **Flick right** opens the highlighted row, and **flick left** steps back to the row you came from.",
      "steps": [
       {
        "do": "Flick down twice to highlight MIDI.",
@@ -192,10 +192,11 @@
        "do": "Flick left to come back.",
        "show": "flick left",
        "until": {
-        "page": "Settings"
+        "page": "Settings",
+        "label": "MIDI"
        },
        "hint": "",
-       "then": ""
+       "then": "Every page remembers its place this way, so you can look into one row and carry on from there."
       }
      ]
     },
