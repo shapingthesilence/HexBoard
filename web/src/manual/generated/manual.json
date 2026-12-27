@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "9df4a2a-dirty",
+ "firmware": "d8388b2-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -83,7 +83,7 @@
      "start": "",
      "begin": "",
      "more": "",
-     "text": "The HexBoard Advanced has three things you use all the time:\n\n- **The keys.** 133 hexagonal keys, each lit in its own colour. They feel how hard and how fast you strike, and how firmly you keep pressing.\n- **The screen** at the top left, to the left of the keys, which shows where you are in the menu. In a sound name, a dot inside a zero distinguishes it from the letter O.\n- **The stick**, just below the screen. It moves in every direction and it is also a button: press straight down on it.\n\nOn the side, the **rocker** sets the volume (press it to mute) and the **power button** turns the board on and off on battery: hold it for half a second to start, two seconds to turn off.\n\nThe **jacks** run down the left side, beside the screen. From the top: **Link 1**, **Link 2**, **MIDI Out**, **MIDI In** and **Pedal**, then **Audio** near the bottom, just above the rocker.\n\n![The board from above, with each jack on its left side named](ports.svg)\n\nWhen the board starts, the screen shows **Performance**: the sound, tuning and layout you are playing. Just play. On this page the stick bends the pitch (left and right, two semitones each way) and adds modulation (up and down). You can give it other jobs, such as changing octave, in Setup under **Stick**.",
+     "text": "The HexBoard Advanced has three things you use all the time:\n\n- **The keys.** 133 hexagonal keys, each lit in its own colour. They feel how hard and how fast you strike, and how firmly you keep pressing.\n- **The screen** at the top left, to the left of the keys, which shows where you are in the menu. In a sound name, a dot inside a zero distinguishes it from the letter O.\n- **The stick**, just below the screen. It moves in every direction and it is also a button: press straight down on it.\n\nOn the side, the **rocker** sets the volume (press it to mute) and the **power button** turns the board on and off on battery: hold it for half a second to start, two seconds to turn off.\n\nThe **jacks** run down the left side, beside the screen. From the top: **Link 1**, **Link 2**, **MIDI Out**, **MIDI In** and **Pedal**, then **Audio** near the bottom, just above the rocker.\n\n![The board from above, with each jack on its left side named](ports.svg)\n\nWhen the board starts, the screen shows **Performance**: the sound, tuning and layout you are playing. Just play: the notes you hold light up on the hexagon, which is one octave with C at the top, and join into the chord's shape. On this page the stick bends the pitch (left and right, two semitones each way) and adds modulation (up and down). You can give it other jobs, such as changing octave, in Setup under **Stick**.",
      "steps": []
     },
     {
@@ -284,7 +284,7 @@
      "start": "",
      "begin": "",
      "more": "",
-     "text": "The HexBoard is always listening. When you play something you like, you do not need to have pressed record: **double-click** the stick button on Performance and the last thing you played is kept in the **Sketchbook**, with a name.",
+     "text": "The HexBoard is always recording, as the tape on Performance shows. When you play something you like, you do not need to have pressed anything first: **double-click** the stick button on Performance and the last thing you played is kept in the **Sketchbook**, with a name.",
      "steps": [
       {
        "do": "Play something, then double-click the stick button.",
@@ -1495,7 +1495,7 @@
      "start": "hold; push layout",
      "begin": "Open Layout from the quick menu (lower right of the hexagon).",
      "more": "",
-     "text": "Some layouts are played with the board turned on its side. A small turning arrow beside a layout shows which way to turn the board for it. The screen stays as it is while you look through the list. When you choose one, the screen shows how to turn the board, then turns itself to match. The stick turns with it, so up on the stick is up on the screen, and so does tilting. The tunings list shows the same arrow where a tuning opens with a layout that turns the board.",
+     "text": "Some layouts are played with the board turned on its side. A small turning arrow beside a layout shows which way to turn the board for it. The screen stays as it is while you look through the list. When you choose one, the screen shows how to turn the board, on a picture with your keys lit as they are now, then turns itself to match. The stick turns with it, so up on the stick is up on the screen, and so does tilting. The tunings list shows the same arrow where a tuning opens with a layout that turns the board.",
      "steps": [
       {
        "do": "Flick down to Harmonic Table. The arrow beside it says to turn the board a quarter turn clockwise.",
@@ -2200,7 +2200,7 @@
    "keys": [
     "Performance"
    ],
-   "text": "The page you play from. Look for **HexBoard** at the top. Below it are the sound, tuning and layout in use and a listening tape of the last 20 seconds. The stick bends the pitch left and right (two semitones each way) and adds modulation up and down, unless you gave it other jobs in Setup, under Stick. A flick that changes the octave, step or profile shows the result at the bottom for a moment. Hold the stick button to open the quick menu; double-click it to keep what you just played in the Sketchbook. While you hold keys, and for three seconds after, their names take the top of the page: each note in the colour of its key's light, lowest first. In a tuning with twelve equal steps, the chord they make is named above them. **Note display** in Setup chooses how the notes read, or turns this off. While Dynamic JI is on, the chord you hold also shows its reading, the drift and a chart of how each note moves, with the names in the chart's colours.",
+   "text": "The page you play from. Look for **HexBoard** at the top. Below it are the sound, tuning and layout in use, each with its picture from the quick menu. The hexagon is one octave of your tuning, clockwise from C at the top: a dot for each step, in the colour of its key's light and dim where the scale leaves it out. The notes you hold light up on it and join into the chord's shape, so the same kind of chord keeps its shape and turns with its root. Beside it, **Recording** and the tape under it show the last 20 seconds you played, with the length of the latest idea at the end. The dot fills while notes sound. The stick bends the pitch left and right (two semitones each way) and adds modulation up and down, unless you gave it other jobs in Setup, under Stick. A flick that changes the octave, step or profile shows the result at the bottom for a moment. Hold the stick button to open the quick menu, which grows out of the hexagon; double-click it to keep what you just played in the Sketchbook. The bottom row is a reminder of both. While you hold keys, and for three seconds after, their names take the top of the page: each note in the colour of its key's light, lowest first. In a tuning with twelve equal steps, the chord they make is named above them. **Note display** in Setup chooses how the notes read, or turns this off. While Dynamic JI is on, the chord you hold also shows its reading, the drift and a chart of how each note moves, with the names in the chart's colours.",
    "rows": {},
    "more": "dynamic-ji"
   },
