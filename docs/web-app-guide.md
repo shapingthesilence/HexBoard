@@ -357,14 +357,18 @@ step, so single quiet notes drop out; raise Input gain to push more through.
 **Delay** has **Time** (10 ms to 3 s; a change bends the repeats that are
 sounding, as tape does), **Feedback** (up to 97%), **Mix** and **Tone**: flat
 in the middle, each repeat darker below it and thinner above it. The **Sync**
-checkbox keeps the repeats in time with the tempo (the board's, or a MIDI
+switch keeps the repeats in time with the tempo (the board's, or a MIDI
 clock it follows): Time then picks a note length instead, from 1/32 to a bar,
 with triplets and dotted notes, and its readout names it. The knob's travel is
 shared equally among the thirteen lengths, so the position it had as a time
 picks the length at the same place (300 ms becomes a dotted eighth). A length
 too long for three seconds at a slow tempo plays at half. **Mode** is Stereo, each side repeating on its own side,
-or Ping-pong, bouncing from left to right. The Delay's knobs are not
-modulation targets yet. Filter **Resonance** now reads as Q and reaches down
+or Ping-pong, bouncing from left to right. Time and the Sync switch share the
+card's first row, with Feedback, Mix and Tone on the next. Time, Feedback and
+Mix take modulation like the other effects' knobs; a source on Time bends the
+repeats, or with Sync on steps through the note lengths. Tone is not a
+modulation target: one more would take the rack's write to the board past the
+750 bytes that arrive whole. Filter **Resonance** now reads as Q and reaches down
 to 0.3 (sounds saved earlier keep the Q they had). Distortion has Warm, Clip, Fold, Diode and Crush
 characters. **Drive** adds up to 48 dB of gain before the shaper, and the
 effect turns its own output down as Drive rises so the knob changes character

@@ -1,9 +1,9 @@
 import {driveModel} from './stringDrive.ts';
-import {exciterValues,fxBypassed,fxRouteCount,fxSourceCount,fxSourceIds,type FxRack,type PhysicalPreset} from './schema.ts';
+import {exciterValues,fxBypassed,fxDelay,fxDelayRow,fxRouteCount,fxSourceCount,fxSourceIds,fxTargetIds,type FxRack,type PhysicalPreset} from './schema.ts';
 import {pitchWords,coarseTarget,pitchTarget} from './modSpring.ts';
 import {monoEnabled} from './mono.ts';
 import {idleControl,physicalSourceCount,physicalTargetCount,playingDepth,routeDepth,routePatch} from './physicalRoutes.ts';
-import {voiceTarget,rackStart,coarseStart} from './physicalMatrixData.ts';
+import {voiceTarget,rackCell} from './physicalMatrixData.ts';
 import {attackEncoding,AttackEncoding} from './wavetableAttack.ts';
 import {P,Warp,openResonance,option,rackConnection,routeActive,sourceCount,unusedModifier,type WavetablePatch} from './wavetableSchema.ts';
 // What a sound costs to play: microseconds of an audio block's 2,902 µs, at the
@@ -17,7 +17,10 @@ export const dspAccepts=(before:number,after:number)=>after<=dspLimitUs||after<=
 
 // Distortion, Reverb, Volume Steps, Chorus, Filter, Ensemble, EQ, Crusher, Delay.
 const effectUs=[0,60,220,40,200,200,86,70,60,170],rackConnectionUs=3;
-export const rackCost=(rack:FxRack)=>rack.order.reduce((us,id)=>us+(id&&fxBypassed(rack,id)?0:effectUs[id]),0)+rackConnectionUs*(rack.routes??[]).filter(Boolean).length;
+// A source on the Delay's Time keeps the repeats gliding, and a gliding block fetches up to half as much again.
+const delayMovingUs=45,delayTimeRoutes=fxTargetIds.indexOf(fxDelayRow*4)*fxSourceCount;
+const delayMoving=(rack:FxRack)=>rack.order.includes(fxDelay)&&!fxBypassed(rack,fxDelay)&&(rack.routes??[]).slice(delayTimeRoutes,delayTimeRoutes+fxSourceCount).some(Boolean);
+export const rackCost=(rack:FxRack)=>rack.order.reduce((us,id)=>us+(id&&fxBypassed(rack,id)?0:effectUs[id]),0)+rackConnectionUs*(rack.routes??[]).filter(Boolean).length+(delayMoving(rack)?delayMovingUs:0);
 
 export type WavetableStage='oscillator'|'osc2'|'warp'|'unison'|'layers'|'sub'|'resonator'|'drive'|'filter'|'amp'|'fx'|'output';
 export interface WavetableCost {us:number;stages:Record<WavetableStage,number>;fits:boolean}
@@ -62,7 +65,7 @@ import {pairPitch,pairAM,pairFeed,pairWidth,regeneration,extensionWord} from "./
 export function physicalCost(p:PhysicalPreset){
   const mono=monoEnabled(p),price=(poly:number,one:number)=>mono?one:poly,v=p.parameters,bow=v[21]>32767;
   const moves=Array.from({length:physicalTargetCount},(_,id)=>Array.from({length:physicalSourceCount},(_,s)=>playingDepth(p,id,s)).filter(Boolean).length);
-  const plays=(cell:number)=>(cell>=rackStart&&cell<coarseStart)||!idleControl(p,voiceTarget(cell));
+  const plays=(cell:number)=>rackCell(cell)||!idleControl(p,voiceTarget(cell));
   const on=(id:number)=>v[id]>0||moves[id]>0;
   // Tail replacement and sustained movement peak at different times.
   // Keep the larger estimate, with shared work added once, as on main.

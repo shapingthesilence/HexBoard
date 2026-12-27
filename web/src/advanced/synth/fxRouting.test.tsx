@@ -1,5 +1,5 @@
 import {springRowDefaults} from './modSpring.ts';
-import {fxSourceCount,roomFxSchema,eqDefaults4,eqShelfQ,fxBypassed,fxBypassPatch,fxDelay,fxDelayRow2,delayDefaults,delayDefaults2,delaySyncSeconds,delayTimeWord,delayDivision,delayDivisionWord,fxStoredValue,type FxRack as FxRackType} from './schema.ts';
+import {fxSourceCount,roomFxSchema,eqDefaults4,eqShelfQ,fxBypassed,fxBypassPatch,fxDelay,fxDelayRow2,delayDefaults,delayDefaults2,delaySyncSeconds,delayTimeWord,delayDivision,delayDivisionWord,fxStoredValue,fxTargetIds,type FxRack as FxRackType} from './schema.ts';
 import {EqEditor} from './EqEditor.tsx';
 import {describe,it,expect} from 'vitest';import {renderToStaticMarkup} from 'react-dom/server';
 import {ModSourceEditor} from './ModSourceEditor.tsx';
@@ -73,11 +73,18 @@ describe('FX filter and global routing',()=>{
  });
  it('adds the Delay with its four knobs, a Sync checkbox and its mode; with Sync on, Time picks a note length',()=>{
   const f:FxRackType={...defaultFx(),order:[9]},html=renderToStaticMarkup(<FxRackEditor rack={f} onChange={()=>{}}/>);
-  for(const label of ['Delay','Time','Feedback','Mix','Tone','300 ms','38%','25%','Flat','Delay sync','type="checkbox"','Delay mode','Ping-pong'])expect(html).toContain(label);
-  expect(html).not.toContain('Dotted 1/8');
+  for(const label of ['Delay','Time','Feedback','Mix','Tone','300 ms','38%','25%','Flat','role="switch" aria-checked="false" aria-label="Delay sync"','Delay mode','Ping-pong'])expect(html).toContain(label);
+  expect(html).not.toContain('Dotted 1/8');expect(html).not.toContain('type="checkbox"');
+  // Time and the Sync switch share the first row; Feedback, Mix and Tone the next.
+  {const row=html.slice(html.indexOf('fx-delay-time')),next=row.indexOf('class="fx-controls"');expect(row.indexOf('Delay sync')).toBeGreaterThan(0);expect(row.indexOf('Delay sync')).toBeLessThan(next);expect(row.indexOf('<strong>Feedback</strong>')).toBeGreaterThan(next);expect(row.indexOf('<strong>Tone</strong>')).toBeGreaterThan(row.indexOf('<strong>Mix</strong>'));}
   // The same Time word reads as a note length once Sync is on: 300 ms sits in the dotted eighth's share.
   const synced={...f,values:f.values.map((row,i)=>i===fxDelayRow2?[1,1,0,0]:row)},held=renderToStaticMarkup(<FxRackEditor rack={synced} onChange={()=>{}}/>);
-  expect(held).not.toContain('300 ms');expect(held).toContain('Dotted 1/8');expect(held).toContain('Time');expect(validateFx(synced).values[fxDelayRow2]).toEqual([1,1,0,0]);
+  expect(held).not.toContain('300 ms');expect(held).toContain('Dotted 1/8');expect(held).toContain('Time');expect(held).toContain('role="switch" aria-checked="true" aria-label="Delay sync"');
+  // Time, Feedback and Mix are modulation targets, last in the rack's list: a source on Time is a rack route like any other.
+  // Tone is not: a twenty-fourth target would take the rack write past the 750 bytes the board receives whole.
+  expect(fxTargetIds.slice(-3)).toEqual([56,57,58]);expect(fxTargetIds).not.toContain(59);expect(9+2+8+64*3+16*3+fxTargetIds.length*fxSourceCount*3+1).toBeLessThanOrEqual(750);expect(fxRouteDepth(fxRoutePatch(f,56,8,12000),56,8)).toBe(12000);expect(removeFx(fxRoutePatch(f,57,3,-9000),9).routes!.some(Boolean)).toBe(false);
+  // A rack saved with the twenty earlier targets keeps its routes in place and gains the Delay's unrouted.
+  {const earlier=fxRoutePatch({...defaultFx(),order:[5]},20,6,7000),old={...earlier,routes:earlier.routes!.slice(0,140)},next=validateFx(old);expect(next.routes).toHaveLength(161);expect(fxRouteDepth(next,20,6)).toBe(7000);expect(next.routes!.slice(140).some(Boolean)).toBe(false);}expect(validateFx(synced).values[fxDelayRow2]).toEqual([1,1,0,0]);
   expect(effectDescription(fxDelay,0,delayDefaults()[0],synced)).toBe('Dotted 1/8');expect(effectDescription(fxDelay,0,delayDefaults()[0],f)).toBe('300 ms');
   // The knob's travel is shared equally among the thirteen lengths, and a turn lands on the middle of one.
   expect(delayDivision(0)).toBe(1);expect(delayDivision(65535)).toBe(13);
@@ -104,7 +111,7 @@ describe('FX filter and global routing',()=>{
  it('charges shared routes once, includes them in DSP admission and source hover',()=>{let p=physicalPresetFromUnknown(initialPreset);p.routes.fill(0);p.effects={...p.effects,order:[5]};const base=physicalCost(p);p={...p,effects:fxRoutePatch(p.effects,20,8,1234)};expect(physicalCost(p).us-base.us).toBe(3);expect(dspSourceContribution(p,8)).toBe(3);for(let i=0;i<32;++i)p=routePatch(p,i,1,1);const played=Array.from({length:32},(_,i)=>i).filter(i=>!idleControl(p,i)).length;expect(played).toBe(18);expect(physicalCost(p).connections).toBe(played+1);expect(physicalCost(p).fits).toBe(true);});
  it('returns removed FX routing capacity without changing other cards',()=>{const f=fxRoutePatch(fxRoutePatch({...defaultFx(),order:[5,2]},20,8,30000),4,3,10000);const next=removeFx(f,5);expect(next.order).toEqual([2]);expect(fxRouteDepth(next,20,8)).toBe(0);expect(fxRouteDepth(next,4,3)).toBe(10000);});
  it('preserves imported graphs with more than 32 voice and FX connections',()=>{let p=physicalPresetFromUnknown(initialPreset);p.routes.fill(0);for(const id of [0,1,2,3,4,5,6,9,10,11,12,13,14,15,16,17])for(const source of [0,1])p=routePatch(p,id,source,1);p.effects=fxRoutePatch({...p.effects,order:[5]},20,8,1);expect(physicalPresetFromUnknown(p).effects.routes).toEqual(p.effects.routes);});
- it('round-trips filter, body, steps and all FX routes through the extended wire layout',()=>{const f=fxRoutePatch({...defaultFx(),order:[5,2]},20,8,-65536);const bytes=[roomFxSchema,...f.order,...Array(8-f.order.length).fill(0),...f.values.flat().flatMap(encodeU21),...f.steps.flatMap(encodeU21),...f.routes!.flatMap(v=>encodeU21(v+65536))];expect(bytes.length).toBe(669);expect(()=>decodeFx([20,...bytes.slice(1)])).toThrow(/Update Advanced firmware/);expect(decodeFx(bytes)).toEqual(f);});
+ it('round-trips filter, body, steps and all FX routes through the extended wire layout',()=>{const f=fxRoutePatch({...defaultFx(),order:[5,2]},20,8,-65536);const bytes=[roomFxSchema,...f.order,...Array(8-f.order.length).fill(0),...f.values.flat().flatMap(encodeU21),...f.steps.flatMap(encodeU21),...f.routes!.flatMap(v=>encodeU21(v+65536))];expect(bytes.length).toBe(732);expect(()=>decodeFx([20,...bytes.slice(1)])).toThrow(/Update Advanced firmware/);expect(decodeFx(bytes)).toEqual(f);});
  it.each([
   ['Physical Strings',undefined,{tool:'value',source:-1,values:[],finish:()=>{}}],
   ['Wavetable',undefined,undefined],
@@ -126,7 +133,7 @@ describe('FX filter and global routing',()=>{
  it('brings a schema 20 rack forward: every value kept, five sources widened to six, new rows at their defaults',()=>{
   const f=fxRoutePatch(fxRoutePatch({...defaultFx(),order:[7,8]},36,8,-4000),32,3,9000);
   const old={...f,values:f.values.slice(0,12).map((row,i)=>i===9?[1000,2000,3000,0]:row),routes:narrow(f.routes!,20)};
-  const next=validateFx(old);expect(next.routes).toEqual(f.routes);expect(next.routes).toHaveLength(140);expect(next.values[9]).toEqual([1000,2000,3000,0]);
+  const next=validateFx(old);expect(next.routes).toEqual(f.routes);expect(next.routes).toHaveLength(161);expect(next.values[9]).toEqual([1000,2000,3000,0]);
   expect(next.values.slice(12)).toEqual([eqDefaults4(),springRowDefaults(),delayDefaults(),delayDefaults2()]);expect(fxRouteDepth(next,36,8)).toBe(-4000);expect(fxRouteDepth(next,32,3)).toBe(9000);expect(fxRouteDepth(next,36,9)).toBe(0);});
  it('routes LFO 2 as the seventh rack source and brings schema 21 racks forward',()=>{
   const f=fxRoutePatch(fxRoutePatch({...defaultFx(),order:[5]},20,11,-12000),20,9,3000);expect(f.routes![11*fxSourceCount+6]).toBe(-12000);expect(fxRouteDepth(f,20,11)).toBe(-12000);

@@ -5,12 +5,20 @@ import {fromPhysical,readSource} from './modulation.ts';
 import type {WavetableModifier} from './wavetableSchema.ts';
 
 // Mirrors physical_matrix.h. Addresses survive reordering and include Pitch.
-export const rackStart=34*12, coarseStart=rackStart+20*7, matrixWords=196, assignmentCount=48, curvesAt=96;
+// The rack's first twenty targets keep the cells released sounds address;
+// targets added since (the Delay's three) have theirs after everything else.
+const firstRackCells=20*7,laterRackCells=3*7;
+export const rackStart=34*12, coarseStart=rackStart+firstRackCells, matrixWords=196, assignmentCount=48, curvesAt=96;
 const keyStart=coarseStart+120,extraStart=keyStart+pairAM;
+export const moreRackStart=extraStart+(pairWidth-pairAM+1)*physicalIds.length,rackCellCount=firstRackCells+laterRackCells;
+/** Whether a cell is a rack connection, its place among the rack's connections (target × sources + source), and the cell at a place. */
+export const rackCell=(cell:number)=>(cell>=rackStart&&cell<coarseStart)||(cell>=moreRackStart&&cell<moreRackStart+laterRackCells);
+export const rackIndex=(cell:number)=>cell<coarseStart?cell-rackStart:firstRackCells+cell-moreRackStart;
+export const rackCellAt=(index:number)=>index<firstRackCells?rackStart+index:moreRackStart+index-firstRackCells;
 const extraCell=(cell:number)=>cell-extraStart;
 export const voiceTarget=(cell:number)=>cell>=extraStart?pairAM+Math.floor(extraCell(cell)/physicalIds.length):cell>=keyStart?cell-keyStart:cell>=coarseStart?coarseTarget+Math.floor((cell-coarseStart)/12):Math.floor(cell/12);
 export const voiceSource=(cell:number)=>cell>=extraStart?extraCell(cell)%physicalIds.length:cell>=keyStart?keySource:(cell>=coarseStart?cell-coarseStart:cell)%12;
-const invalidCell=(cell:number)=>cell>=extraStart?voiceTarget(cell)>pairWidth:cell>=keyStart&&!keyTarget(cell-keyStart);
+const invalidCell=(cell:number)=>cell>=moreRackStart?!rackCell(cell):cell>=extraStart?voiceTarget(cell)>pairWidth:cell>=keyStart&&!keyTarget(cell-keyStart);
 export const cellOf=(id:number,source:number)=>(id>=pairAM)?extraStart+(id-pairAM)*physicalIds.length+source:source===keySource?keyStart+id:(id>=coarseTarget?coarseStart+12*(id-coarseTarget):id*12)+source;
 export const physicalIndex=(source:number)=>physicalIds.indexOf(source);
 export function validateMatrix(input:unknown,fxSources:number[],fxTargets:number[]):number[]|undefined{
@@ -21,7 +29,7 @@ export function validateMatrix(input:unknown,fxSources:number[],fxTargets:number
   const cells=new Set<number>();
   for(const v of input.slice(0,assignmentCount))if(v){
     const cell=v&1023;
-    if((cell>=rackStart&&cell<coarseStart)||invalidCell(cell)||!(v>>10)||(v>>10)>4||cells.has(cell))fail();
+    if(rackCell(cell)||invalidCell(cell)||!(v>>10)||(v>>10)>4||cells.has(cell))fail();
     cells.add(cell);
   }
   for(let i=assignmentCount;i<curvesAt;i+=3){
@@ -29,7 +37,7 @@ export function validateMatrix(input:unknown,fxSources:number[],fxTargets:number
     if(cell<0?(input[i+1]||input[i+2]):(source>=physicalIds.length||(input[i+1]>>4)>4||input[i+2]===32768||
       invalidCell(cell)||
       (cell>=coarseStart+60&&cell<coarseStart+108&&!fxSources.includes(source))||
-      (cell>=rackStart&&cell<coarseStart&&fxTargets[Math.floor((cell-rackStart)/fxSources.length)]!==32&&!fxSources.includes(source))))fail();
+      (rackCell(cell)&&fxTargets[Math.floor(rackIndex(cell)/fxSources.length)]!==32&&!fxSources.includes(source))))fail();
   }
   for(let i=curvesAt;i<matrixWords;i+=25)if(!(input[i]&15)||(input[i]&15)>8)fail();
   return [...input];

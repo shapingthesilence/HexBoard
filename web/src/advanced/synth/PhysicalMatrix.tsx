@@ -1,7 +1,7 @@
 import {useState} from "react";
 import {CurveSelect, ModifierList, newModifier} from "./ConnectionEditor.tsx";
 import {S,matrixCurvePresets,curveWordsOf,modifierCount,sourceCount} from "./wavetableSchema.ts";
-import {voiceTarget,cellOf,coarseStart,rackStart,curvesAt,assignmentCount,matrixModifiers,moveCell,routeCurve,writeModifier} from "./physicalMatrixData.ts";
+import {voiceTarget,cellOf,rackCell,rackCellAt,curvesAt,assignmentCount,matrixModifiers,moveCell,routeCurve,writeModifier} from "./physicalMatrixData.ts";
 import {voiceChoices,rackChoices,MatrixPanel,ConnectionControls,fxNames,type ConnectionControlsData} from "./ModulationMatrix.tsx";
 import {fxSourceIds,fxTargetIds,physicalParameters,physicalSources,type PhysicalPreset} from "./schema.ts";
 import {fxRouteDepth,fxRouteRange,fxRoutePatch} from "./fxRouting.ts";
@@ -49,14 +49,14 @@ export function PhysicalMatrix({preset,keyTracking=true,bypass,disabled,voice,se
   const [editing,setEditing]=useState<number>();
   const curves=matrixCurvePresets.map(({nodes},i)=>preset.matrix?.slice(curvesAt+25*i,curvesAt+25*(i+1))??curveWordsOf(nodes));
   const words=preset.matrix??[...Array(curvesAt).fill(0),...curves.flat()];
-  const modifiers=matrixModifiers(words),waiting=(route:number)=>(route<rackStart||route>=coarseStart)&&idleControl(preset,voiceTarget(route));
+  const modifiers=matrixModifiers(words),waiting=(route:number)=>!rackCell(route)&&idleControl(preset,voiceTarget(route));
   const stored=modifiers.filter(m=>m.source!==sourceCount),shownModifiers=stored.filter(m=>!waiting(m.route)).length;
   const modifierTotal=modifierCount-stored.length+shownModifiers;  // Those a waiting connection keeps are not on offer.
   const free=modifiers.findIndex(m=>m.source===sourceCount);
   const choices=keyTracking?voiceChoices:voiceChoices.filter(c=>c.id!==S.KeyTracking);
   const edit=(next:number[])=>onMatrix?.(next)??false;
   const address=(rack:boolean,id:number,source:number)=>rack?
-    rackStart+fxTargetIds.indexOf(id)*fxSourceIds.length+fxSourceIds.indexOf(source):cellOf(id,source);
+    rackCellAt(fxTargetIds.indexOf(id)*fxSourceIds.length+fxSourceIds.indexOf(source)):cellOf(id,source);
   const rows=(rackRow:boolean,targets:number[],sources:readonly number[],read:Props["voice"])=>targets.flatMap(target=>sources.flatMap(source=>{
     const c=read(target,source);
     if(!c)return [];

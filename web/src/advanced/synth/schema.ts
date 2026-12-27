@@ -1,4 +1,4 @@
-import {voiceSource,voiceTarget,validateMatrix,curveReader,rackStart,coarseStart,cellOf,routeCurve,connectionScale} from './physicalMatrixData.ts';
+import {voiceSource,voiceTarget,validateMatrix,curveReader,rackCell,rackIndex,rackCellCount,cellOf,routeCurve,connectionScale} from './physicalMatrixData.ts';
 import {driveModel,driveName} from './stringDrive.ts';
 import {playingDepth,routeDepth,routeRange} from './physicalRoutes.ts';
 import {physicalIds,sourceNames,Range,fromPhysical,lfoBank,rangeCount,readSource,validWord,wordDepth,wordRange} from './modulation.ts';
@@ -67,8 +67,14 @@ export const fxSourceCount=fxSourceIds.length;
 // carry the rest of the EQ, the output gain and Pressure's smoothing; row 12 the shelves' Q, the
 // bypass switches and Mod Spring's direction; row 13 the rest of Mod Spring.
 // Rows 14 and 15 are the Delay (9): any eight of the nine effects fit the rack.
-export const fxTargetIds=[0,1,4,5,6,8,9,10,12,13,14,20,21,22,24,25,32,36,37,38];
+// The Delay's time, feedback and mix (56 to 58) come last: new targets are
+// appended, so earlier routes and SkyBow's matrix cells keep their places.
+// Each target adds 21 bytes to the rack write, and a frame sent to the board
+// must stay within 750 bytes (Advanced docs/web-control-protocol.md): with
+// these three it is 743, so the Delay's tone is not a target.
+export const fxTargetIds=[0,1,4,5,6,8,9,10,12,13,14,20,21,22,24,25,32,36,37,38,56,57,58];
 export const fxSlotCount=8,fxEffectCount=9,fxRowCount=16,fxRouteCount=fxTargetIds.length*fxSourceCount;
+if(rackCellCount!==fxRouteCount)throw Error("SkyBow's matrix must address every rack connection.");
 export const fxEq=7,fxCrusher=8,fxDelay=9,fxSharedRow=8,fxCrusherRow=9,fxDelayRow=14,fxDelayRow2=15;
 export const fxShared={inputGain:0,roomSize:1,tiltX:2,tiltY:3} as const;
 /** The effect id that names the shared row's values in the helpers below. */
@@ -198,8 +204,9 @@ export function validateFx(value: unknown): FxRack {
   if(values[5][3]>2)throw Error("Invalid filter mode.");if(values[6][2]>1)throw Error("Invalid ensemble voices.");
   // Racks before schema 21 had five sources a target (70, 80 or 100 routes)
   // and schema 21 six (120 routes): each target gains an unrouted Mod Spring
-  // and LFO 2 as needed, and new targets are appended.
-  const given=f.routes??[],width=!Array.isArray(given)?0:[70,80,100].includes(given.length)?5:given.length===120?6:0;
+  // and LFO 2 as needed, and new targets are appended. Racks from before the
+  // Delay's targets have seven sources and twenty targets (140 routes).
+  const given=f.routes??[],width=!Array.isArray(given)?0:[70,80,100].includes(given.length)?5:given.length===120?6:given.length===140?fxSourceCount:0;
   const widened=width?Array.from({length:given.length/width},(_,t)=>[...given.slice(t*width,t*width+width),...Array(fxSourceCount-width).fill(0)]).flat():undefined;
   const routes=widened?[...widened,...Array(fxRouteCount-widened.length).fill(0)]:f.routes??Array(fxRouteCount).fill(0);if(!Array.isArray(routes)||routes.length!==fxRouteCount||routes.some((v,i)=>!validWord(v,fromPhysical(fxSourceIds[i%fxSourceCount]))))throw Error("Invalid global FX modulation.");
   const convertedRoutes = [...routes];
@@ -433,11 +440,11 @@ export const physicalReading=(p:PhysicalPreset,id:number,source:number,value:num
 export function prunePhysicalMatrix(p:PhysicalPreset){
   const words=p.matrix;if(!words)return;
   const live=(cell:number)=>{
-    if(cell<rackStart||cell>=coarseStart){
+    if(!rackCell(cell)){
       const target=voiceTarget(cell),source=voiceSource(cell);
       return routeDepth(p,target,source)||p.bypassed?.[target+":"+source];
     }
-    const i=cell-rackStart,target=fxTargetIds[Math.floor(i/fxSourceCount)],source=fxSourceIds[i%fxSourceCount];
+    const i=rackIndex(cell),target=fxTargetIds[Math.floor(i/fxSourceCount)],source=fxSourceIds[i%fxSourceCount];
     return p.effects.routes?.[i]||p.bypassed?.["fx:"+target+":"+source];
   };
   let next=words;
