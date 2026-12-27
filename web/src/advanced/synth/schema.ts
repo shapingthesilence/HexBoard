@@ -113,12 +113,17 @@ export const eqDefaults4=()=>[eqShelfQDefault,eqShelfQDefault,0,0];
 export const crusherDefaults=()=>[30583,45254,65535,0];
 export const sharedFxDefaults=()=>[fxInputUnity,65535,0,0];
 // Delay (fx_rack.h). Row 14: Time (10 ms to 3 s), Feedback, Mix and Tone, at
-// 300 ms, 38%, a quarter wet and flat. Row 15: the tempo division (0 leaves
-// Time free) and the mode (0 stereo, 1 ping-pong).
+// 300 ms, 38%, a quarter wet and flat. Row 15: Sync (0 or 1) and the mode
+// (0 stereo, 1 ping-pong). With Sync on, Time picks a note length instead:
+// its travel is shared equally among the thirteen.
 export const delayDefaults=()=>[39079,26000,16384,32768];
 export const delayDefaults2=()=>[0,0,0,0];
 export const delaySync=0,delayMode=1,delayMaxFeedback=.97;
-export const delayDivisions=["Free","1/32","1/16 triplet","1/16","1/8 triplet","Dotted 1/16","1/8","1/4 triplet","Dotted 1/8","1/4","1/2 triplet","Dotted 1/4","1/2","1 bar"] as const;
+export const delayDivisions=["1/32","1/16 triplet","1/16","1/8 triplet","Dotted 1/16","1/8","1/4 triplet","Dotted 1/8","1/4","1/2 triplet","Dotted 1/4","1/2","1 bar"] as const;
+/** The note length (1 to 13) a Time word picks with Sync on, and the word at the middle of a length's share of the knob. */
+export const delayDivision=(word:number)=>1+Math.floor(Math.max(0,Math.min(65535,word))*delayDivisions.length/65536);
+export const delayDivisionWord=(division:number)=>Math.floor((2*division-1)*65536/(2*delayDivisions.length));
+export const delaySynced=(rack:{values:number[][]})=>(rack.values[fxDelayRow2]?.[delaySync]??0)>0;
 export const delayModes=["Stereo","Ping-pong"] as const;
 /** Each division's length in twenty-fourths of a beat. */
 export const delayBeats24=[3,4,6,8,9,12,16,18,24,32,36,48,96];
@@ -180,7 +185,7 @@ export const distortionDriveDb=48.165,distortionOutputDb=18.062,distortionOutput
 const isDistortionOutput=(id:number,param:number)=>id===1&&param===distortionOutput;
 /** The knob position for a stored rack value, and the value to store for a knob position. */
 export const fxKnobValue=(id:number,param:number,stored:number)=>isDistortionOutput(id,param)&&stored===0?distortionUnity:stored;
-export const fxStoredValue=(id:number,param:number,knob:number)=>isDistortionOutput(id,param)?Math.max(1,knob):knob;
+export const fxStoredValue=(id:number,param:number,knob:number,rack?:{values:number[][]})=>isDistortionOutput(id,param)?Math.max(1,knob):id===fxDelay&&param===0&&rack&&delaySynced(rack)?delayDivisionWord(delayDivision(knob)):knob;
 /** Where a double-click returns an effect knob, when that is not its minimum. */
 export const fxNeutral=(id:number,param:number)=>isDistortionOutput(id,param)?distortionUnity:id===sharedFx?sharedFxDefaults()[param]:id===fxCrusher?crusherDefaults()[param]:id===fxDelay&&param===3?32768:undefined;
 export function validateFx(value: unknown): FxRack {
@@ -225,13 +230,14 @@ export function validateFx(value: unknown): FxRack {
   }
   // Racks from before the Delay take its defaults.
   if(values.length<fxRowCount)values.push(delayDefaults(),delayDefaults2());
-  if(values[fxDelayRow2][delaySync]>=delayDivisions.length||values[fxDelayRow2][delayMode]>=delayModes.length)throw Error("Invalid delay settings.");
+  if(values[fxDelayRow2][delaySync]>1||values[fxDelayRow2][delayMode]>=delayModes.length)throw Error("Invalid delay settings.");
   if(values[fxSharedRow][fxShared.tiltX]>3||values[fxSharedRow][fxShared.tiltY]>3)throw Error("Invalid tilt polarity.");
   if(values[fxBypassCell[0]][fxBypassCell[1]]>=1<<fxEffectCount)throw Error("Invalid effect bypass.");
   if(values[13][0]>2||values[12][3]>2)throw Error("Invalid Mod Spring settings.");
   return {room:true,order:[...f.order],values,steps:[...steps],routes:convertedRoutes};
 }
-export function effectDescription(id:number,index:number,value:number) {
+/** `rack` gives a value its context: the Delay's Time reads as a note length while its Sync is on. */
+export function effectDescription(id:number,index:number,value:number,rack?:{values:number[][]}) {
   const v=value/65535;
   if(id===1 && index===0)return `+${(distortionDriveDb*v).toFixed(1)} dB`;
   if(isDistortionOutput(id,index)){const db=value===0?0:(value-distortionUnity)/32767*distortionOutputDb;return `${db>0?"+":db<0?"−":""}${Math.abs(db).toFixed(1)} dB`;}
@@ -240,6 +246,7 @@ export function effectDescription(id:number,index:number,value:number) {
   if(id===sharedFx&&index===fxShared.inputGain)return gainText(value);
   if(id===fxCrusher&&index===0)return `${crusherBits(value).toFixed(1)} bits`;
   if(id===fxCrusher&&index===1)return hzText(crusherHz(value));
+  if(id===fxDelay&&index===0&&rack&&delaySynced(rack))return delayDivisions[delayDivision(value)-1];
   if(id===fxDelay&&index===0){const s=delaySeconds(value);return s<1?`${Math.round(s*1000)} ms`:`${s.toFixed(2)} s`;}
   if(id===fxDelay&&index===1)return `${Math.round(v*100*delayMaxFeedback)}%`;
   if(id===fxDelay&&index===3)return Math.abs(value-32768)<262?"Flat":value<32768?`Dark · ${hzText(delayLowHz(value))}`:`Thin · ${hzText(delayHighHz(value))}`;

@@ -1,5 +1,5 @@
 import {springRowDefaults} from './modSpring.ts';
-import {fxSourceCount,roomFxSchema,eqDefaults4,eqShelfQ,fxBypassed,fxBypassPatch,fxDelay,fxDelayRow2,delayDefaults,delayDefaults2,delaySyncSeconds,delayTimeWord,type FxRack as FxRackType} from './schema.ts';
+import {fxSourceCount,roomFxSchema,eqDefaults4,eqShelfQ,fxBypassed,fxBypassPatch,fxDelay,fxDelayRow2,delayDefaults,delayDefaults2,delaySyncSeconds,delayTimeWord,delayDivision,delayDivisionWord,fxStoredValue,type FxRack as FxRackType} from './schema.ts';
 import {EqEditor} from './EqEditor.tsx';
 import {describe,it,expect} from 'vitest';import {renderToStaticMarkup} from 'react-dom/server';
 import {ModSourceEditor} from './ModSourceEditor.tsx';
@@ -71,14 +71,22 @@ describe('FX filter and global routing',()=>{
   const html=renderToStaticMarkup(<ModSourceEditor source={1} settings={[]} disabled={false} onChange={()=>{}} onClose={()=>{}} onAssign={()=>{}} renderControl={()=>null} pressure={{smoothing:0,onChange:()=>{}}}/>);
   expect(html).toContain('Quick</output>');expect(html).toContain('type="range"');
  });
- it('adds the Delay with its four knobs, its division and its mode; a division hides Time',()=>{
+ it('adds the Delay with its four knobs, a Sync checkbox and its mode; with Sync on, Time picks a note length',()=>{
   const f:FxRackType={...defaultFx(),order:[9]},html=renderToStaticMarkup(<FxRackEditor rack={f} onChange={()=>{}}/>);
-  for(const label of ['Delay','Time','Feedback','Mix','Tone','300 ms','38%','25%','Flat','Delay sync','Delay mode','Dotted 1/8','Ping-pong'])expect(html).toContain(label);
-  const synced={...f,values:f.values.map((row,i)=>i===fxDelayRow2?[8,1,0,0]:row)},held=renderToStaticMarkup(<FxRackEditor rack={synced} onChange={()=>{}}/>);
-  expect(held).not.toContain('300 ms');expect(held).toContain('Feedback');expect(validateFx(synced).values[fxDelayRow2]).toEqual([8,1,0,0]);
-  // A rack saved before the Delay gains its two rows; a division or mode past the last is refused.
+  for(const label of ['Delay','Time','Feedback','Mix','Tone','300 ms','38%','25%','Flat','Delay sync','type="checkbox"','Delay mode','Ping-pong'])expect(html).toContain(label);
+  expect(html).not.toContain('Dotted 1/8');
+  // The same Time word reads as a note length once Sync is on: 300 ms sits in the dotted eighth's share.
+  const synced={...f,values:f.values.map((row,i)=>i===fxDelayRow2?[1,1,0,0]:row)},held=renderToStaticMarkup(<FxRackEditor rack={synced} onChange={()=>{}}/>);
+  expect(held).not.toContain('300 ms');expect(held).toContain('Dotted 1/8');expect(held).toContain('Time');expect(validateFx(synced).values[fxDelayRow2]).toEqual([1,1,0,0]);
+  expect(effectDescription(fxDelay,0,delayDefaults()[0],synced)).toBe('Dotted 1/8');expect(effectDescription(fxDelay,0,delayDefaults()[0],f)).toBe('300 ms');
+  // The knob's travel is shared equally among the thirteen lengths, and a turn lands on the middle of one.
+  expect(delayDivision(0)).toBe(1);expect(delayDivision(65535)).toBe(13);
+  for(let d=1;d<=13;++d)expect(delayDivision(delayDivisionWord(d))).toBe(d);
+  expect(fxStoredValue(fxDelay,0,40000,synced)).toBe(delayDivisionWord(8));expect(fxStoredValue(fxDelay,0,40000,f)).toBe(40000);expect(fxStoredValue(fxDelay,1,40000,synced)).toBe(40000);
+  expect(effectDescription(fxDelay,0,delayDivisionWord(9),synced)).toBe('1/4');expect(effectDescription(fxDelay,0,65535,synced)).toBe('1 bar');
+  // A rack saved before the Delay gains its two rows; a Sync that is neither off nor on, or a mode past the last, is refused.
   expect(validateFx({...f,order:[2],values:f.values.slice(0,14)}).values.slice(14)).toEqual([delayDefaults(),delayDefaults2()]);
-  expect(()=>validateFx({...f,values:f.values.map((row,i)=>i===fxDelayRow2?[14,0,0,0]:row)})).toThrow(/delay/);expect(()=>validateFx({...f,values:f.values.map((row,i)=>i===fxDelayRow2?[0,2,0,0]:row)})).toThrow(/delay/);
+  expect(()=>validateFx({...f,values:f.values.map((row,i)=>i===fxDelayRow2?[2,0,0,0]:row)})).toThrow(/delay/);expect(()=>validateFx({...f,values:f.values.map((row,i)=>i===fxDelayRow2?[0,2,0,0]:row)})).toThrow(/delay/);
   expect(fxRow(fxDelay)).toBe(14);expect(effectDescription(fxDelay,0,0)).toBe('10 ms');expect(effectDescription(fxDelay,0,65535)).toBe('3.00 s');expect(effectDescription(fxDelay,1,65535)).toBe('97%');
   expect(effectDescription(fxDelay,3,0)).toBe('Dark · 500 Hz');expect(effectDescription(fxDelay,3,65535)).toBe('Thin · 2.00 kHz');expect(delayTimeWord(.3)).toBe(delayDefaults()[0]);
   // A quarter note at 120 BPM is half a second; a bar at 40 BPM halves to fit three seconds.

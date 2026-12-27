@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "53d12f4-dirty",
+ "firmware": "18b712b-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -739,7 +739,7 @@
      "start": "hold; push synth; flick down; flick right; push fx",
      "begin": "Open FX in the sound editor.",
      "more": "",
-     "text": "The Delay repeats what you play. **Time** sets the gap between repeats by hand. **Sync** takes it from the tempo instead, as a note length, so the repeats stay in time with the Arpeggiator, the Metronome or a MIDI clock.",
+     "text": "The Delay repeats what you play. **Time** sets the gap between repeats. Switch **Sync** on and Time chooses a note length instead, so the repeats stay in time with the Arpeggiator, the Metronome or a MIDI clock.",
      "steps": [
       {
        "do": "Flick down to Delay, the last effect in the list, and click to add it.",
@@ -752,22 +752,32 @@
        "then": ""
       },
       {
-       "do": "Flick right to open its controls, then down to Sync. It says Free: Time sets the gap.",
+       "do": "Flick right to open its controls, then down to Sync.",
        "show": "flick right; flick down; flick down; flick down",
        "until": {
         "editor": "Delay",
-        "label": "Sync",
-        "value": "Free"
+        "label": "Sync"
        },
        "hint": "",
        "then": ""
       },
       {
-       "do": "Flick right to hold it, then flick up until it says 1/4: one repeat a beat.",
-       "show": "flick right; flick up; flick up; flick up; flick up; flick up; flick up; flick up; flick up; flick up",
+       "do": "Flick right to switch it on, then flick up to Time. It now reads as a note length: 1/8 dot, a dotted eighth.",
+       "show": "flick right; flick up",
        "until": {
         "editor": "Delay",
-        "label": "Sync",
+        "label": "Time",
+        "value": "1/8 dot"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right to hold Time, then flick up once for 1/4: one repeat a beat.",
+       "show": "flick right; flick up",
+       "until": {
+        "editor": "Delay",
+        "label": "Time",
         "value": "1/4",
         "editing": "yes"
        },
@@ -779,11 +789,11 @@
        "show": "flick left",
        "until": {
         "editor": "Delay",
-        "label": "Sync",
+        "label": "Time",
         "editing": "no"
        },
        "hint": "",
-       "then": "Time now reads Synced. Change the tempo and the repeats follow. Feedback sets how many repeats you hear, and Mode can bounce them from side to side."
+       "then": "Change the tempo and the repeats follow. Feedback sets how many repeats you hear, and Mode can bounce them from side to side. Switch Sync off and Time is a time again."
       }
      ]
     },
@@ -3008,8 +3018,8 @@
    "rows": {
     "On": "Turns it on and off.",
     "Order": "Its place in the rack, such as 2 of 4. Up plays it later, down earlier. A dash means it is not in the rack yet: turn it on first.",
-    "Time": "The gap between repeats, from 10 ms to 3 s. Changing it bends the repeats that are sounding, as tape does. It reads Synced while Sync sets the time.",
-    "Sync": "Free leaves the time to Time. A note length takes it from the shared tempo instead, from 1/32 to a bar, with triplets and dotted notes. A length too long for three seconds at a slow tempo plays at half.",
+    "Time": "The gap between repeats, from 10 ms to 3 s. Changing it bends the repeats that are sounding, as tape does. With Sync on it chooses a note length instead, from 1/32 to a bar, with triplets and dotted notes, one a flick.",
+    "Sync": "Keeps the repeats in time with the shared tempo: Time then chooses the note length. A length too long for three seconds at a slow tempo plays at half.",
     "Feedback": "How much of each repeat comes back as the next. At zero you hear one repeat.",
     "Mix": "How much of the repeats you hear against the dry sound.",
     "Tone": "In the middle, each repeat sounds like the last. Below it they get darker each time, above it thinner.",
@@ -4837,8 +4847,8 @@
     },
     {
      "label": "Sync",
-     "value": "Free",
-     "kind": "value"
+     "value": "Off",
+     "kind": "switch"
     },
     {
      "label": "Feedback",
