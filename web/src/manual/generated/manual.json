@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "90f5c08-dirty",
+ "firmware": "0e5d20f-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -4133,7 +4133,7 @@
     },
     {
      "label": "Firmware",
-     "value": "1.0.7",
+     "value": "1.0.8",
      "kind": "switch"
     },
     {
