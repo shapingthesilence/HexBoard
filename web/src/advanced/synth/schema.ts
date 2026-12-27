@@ -66,20 +66,23 @@ export const fxSourceCount=fxSourceIds.length;
 // input gain, room size and the two tilt sources' polarity. Rows 10 and 11
 // carry the rest of the EQ, the output gain and Pressure's smoothing; row 12 the shelves' Q, the
 // bypass switches and Mod Spring's direction; row 13 the rest of Mod Spring.
+// Rows 14 and 15 are the Delay (9): any eight of the nine effects fit the rack.
 export const fxTargetIds=[0,1,4,5,6,8,9,10,12,13,14,20,21,22,24,25,32,36,37,38];
-export const fxSlotCount=8,fxEffectCount=8,fxRowCount=14,fxRouteCount=fxTargetIds.length*fxSourceCount;
-export const fxEq=7,fxCrusher=8,fxSharedRow=8,fxCrusherRow=9;
+export const fxSlotCount=8,fxEffectCount=9,fxRowCount=16,fxRouteCount=fxTargetIds.length*fxSourceCount;
+export const fxEq=7,fxCrusher=8,fxDelay=9,fxSharedRow=8,fxCrusherRow=9,fxDelayRow=14,fxDelayRow2=15;
 export const fxShared={inputGain:0,roomSize:1,tiltX:2,tiltY:3} as const;
 /** The effect id that names the shared row's values in the helpers below. */
 export const sharedFx=0;
-export const fxRow=(id:number)=>id===sharedFx?fxSharedRow:id===fxCrusher?fxCrusherRow:id>=5?id:id-1;
+export const fxRow=(id:number)=>id===sharedFx?fxSharedRow:id===fxDelay?fxDelayRow:id===fxCrusher?fxCrusherRow:id>=5?id:id-1;
 // 19: decay runs 50 ms to 8 s on an exponential knob, Room size is its own
 // value, and the rack gained EQ, input gain and tilt polarity.
 // 20: Bitcrusher, a four-band EQ with its own corners and widths, output gain
 // in the rack, input gain as a modulation target, and resonance from Q 0.3.
 // 21: a bypass switch on every effect, Q on both EQ shelves (second order),
 // and Mod Spring as the sixth source with its settings.
-export const roomFxSchema = 22;
+// 22: LFO 2 as the seventh source.
+// 23: the Delay, as the ninth effect, with two more value rows.
+export const roomFxSchema = 23;
 export const fxInputUnity=41285;
 /** Where each EQ setting and the output gain live: [row, column]. */
 export const eqCells={lowGain:[7,0],bell1Gain:[7,1],bell1Hz:[7,2],highGain:[7,3],lowHz:[10,0],highHz:[10,1],bell1Q:[10,2],bell2Gain:[10,3],bell2Hz:[11,0],bell2Q:[11,1],lowQ:[12,0],highQ:[12,1]} as const;
@@ -109,7 +112,23 @@ export const eqDefaults4=()=>[eqShelfQDefault,eqShelfQDefault,0,0];
 // 8 bits at 11 kHz, fully wet.
 export const crusherDefaults=()=>[30583,45254,65535,0];
 export const sharedFxDefaults=()=>[fxInputUnity,65535,0,0];
-export const defaultFx = (): FxRack => ({room:true,order:[],routes:Array(fxRouteCount).fill(0),steps:Array.from({length:16},(_,i)=>i%2?0:65535),values:[[20000,16000,0,0],[24000,48589,35535,65535],[26214,35000,6000,47],[18000,22000,18000,0],[0,32768,32768,18000],[65535,fxFilterDefaultResonance,65535,0],ensembleDefaults(),eqDefaults(),sharedFxDefaults(),crusherDefaults(),eqDefaults2(),eqDefaults3(),eqDefaults4(),springRowDefaults()]});
+// Delay (fx_rack.h). Row 14: Time (10 ms to 3 s), Feedback, Mix and Tone, at
+// 300 ms, 38%, a quarter wet and flat. Row 15: the tempo division (0 leaves
+// Time free) and the mode (0 stereo, 1 ping-pong).
+export const delayDefaults=()=>[39079,26000,16384,32768];
+export const delayDefaults2=()=>[0,0,0,0];
+export const delaySync=0,delayMode=1,delayMaxFeedback=.97;
+export const delayDivisions=["Free","1/32","1/16 triplet","1/16","1/8 triplet","Dotted 1/16","1/8","1/4 triplet","Dotted 1/8","1/4","1/2 triplet","Dotted 1/4","1/2","1 bar"] as const;
+export const delayModes=["Stereo","Ping-pong"] as const;
+/** Each division's length in twenty-fourths of a beat. */
+export const delayBeats24=[3,4,6,8,9,12,16,18,24,32,36,48,96];
+export const delaySeconds=(word:number)=>.01*2**(8.228819*word/65535);
+export const delayTimeWord=(seconds:number)=>Math.round(65535*Math.max(0,Math.min(1,Math.log2(seconds/.01)/8.228819)));
+/** A division's time at a tempo: one too long for the delay's three seconds plays at half its length, and half again if need be. */
+export function delaySyncSeconds(division:number,bpm:number){let seconds=delayBeats24[division-1]*2.5/Math.max(40,Math.min(240,bpm));while(seconds>3)seconds/=2;return seconds;}
+export const delayLowHz=(word:number)=>word>=32768?20000:20000*2**(-10.643856*(.5-word/65535));
+export const delayHighHz=(word:number)=>word<=32768?20:20*2**(13.287712*(word/65535-.5));
+export const defaultFx = (): FxRack => ({room:true,order:[],routes:Array(fxRouteCount).fill(0),steps:Array.from({length:16},(_,i)=>i%2?0:65535),values:[[20000,16000,0,0],[24000,48589,35535,65535],[26214,35000,6000,47],[18000,22000,18000,0],[0,32768,32768,18000],[65535,fxFilterDefaultResonance,65535,0],ensembleDefaults(),eqDefaults(),sharedFxDefaults(),crusherDefaults(),eqDefaults2(),eqDefaults3(),eqDefaults4(),springRowDefaults(),delayDefaults(),delayDefaults2()]});
 // Mix 50%, width, voices (0: Duo, 1: Quad) and rate ×1.
 export const ensembleDefaults=()=>[32768,52000,0,32768];
 // A control is a parameter of its own effect's row unless `shared` puts it in
@@ -122,7 +141,8 @@ export const effectTypes = [
   {id:5,name:"Filter",controls:["Cutoff","Resonance","Mix"]},
   {id:6,name:"Ensemble",controls:["Mix","Width","Rate"],params:[0,1,3]},
   {id:7,name:"EQ",controls:[]},
-  {id:8,name:"Bitcrusher",controls:["Bit depth","Sample rate","Mix"]}
+  {id:8,name:"Bitcrusher",controls:["Bit depth","Sample rate","Mix"]},
+  {id:9,name:"Delay",controls:["Time","Feedback","Mix","Tone"]}
 ] as {id:number;name:string;controls:string[];params?:number[];shared?:number[]}[];
 export const effectName=(id:number)=>id===sharedFx?"Rack":effectTypes[id-1].name;
 // Reverb decay and room size, as the board maps them (fx_rack.h).
@@ -162,10 +182,10 @@ const isDistortionOutput=(id:number,param:number)=>id===1&&param===distortionOut
 export const fxKnobValue=(id:number,param:number,stored:number)=>isDistortionOutput(id,param)&&stored===0?distortionUnity:stored;
 export const fxStoredValue=(id:number,param:number,knob:number)=>isDistortionOutput(id,param)?Math.max(1,knob):knob;
 /** Where a double-click returns an effect knob, when that is not its minimum. */
-export const fxNeutral=(id:number,param:number)=>isDistortionOutput(id,param)?distortionUnity:id===sharedFx?sharedFxDefaults()[param]:id===fxCrusher?crusherDefaults()[param]:undefined;
+export const fxNeutral=(id:number,param:number)=>isDistortionOutput(id,param)?distortionUnity:id===sharedFx?sharedFxDefaults()[param]:id===fxCrusher?crusherDefaults()[param]:id===fxDelay&&param===3?32768:undefined;
 export function validateFx(value: unknown): FxRack {
   const f=value as FxRack;
-  if(!f || !Array.isArray(f.order) || f.order.length>fxSlotCount || new Set(f.order).size!==f.order.length || f.order.some(id=>!Number.isInteger(id)||id<1||id>fxEffectCount) || !Array.isArray(f.values) || ![5,6,7,9,12,fxRowCount].includes(f.values.length) || f.values.some(row=>!Array.isArray(row)||row.length!==4||row.some(v=>!Number.isInteger(v)||v<0||v>65535)))throw Error("Invalid effect rack.");
+  if(!f || !Array.isArray(f.order) || f.order.length>fxSlotCount || new Set(f.order).size!==f.order.length || f.order.some(id=>!Number.isInteger(id)||id<1||id>fxEffectCount) || !Array.isArray(f.values) || ![5,6,7,9,12,14,fxRowCount].includes(f.values.length) || f.values.some(row=>!Array.isArray(row)||row.length!==4||row.some(v=>!Number.isInteger(v)||v<0||v>65535)))throw Error("Invalid effect rack.");
   const steps=f.steps??defaultFx().steps;if(!Array.isArray(steps)||steps.length!==16||steps.some(v=>!Number.isInteger(v)||v<0||v>65535))throw Error("Invalid volume steps.");
   // Earlier racks gain a bypass-neutral filter and default ensemble; new
   // targets are appended, so earlier routes keep their positions.
@@ -203,6 +223,9 @@ export function validateFx(value: unknown): FxRack {
     if(stored===9)values[7][2]=eqBellFromMid(values[7][2]);
     values.push(crusherDefaults(),eqDefaults2(),eqDefaults3(),eqDefaults4(),springRowDefaults());
   }
+  // Racks from before the Delay take its defaults.
+  if(values.length<fxRowCount)values.push(delayDefaults(),delayDefaults2());
+  if(values[fxDelayRow2][delaySync]>=delayDivisions.length||values[fxDelayRow2][delayMode]>=delayModes.length)throw Error("Invalid delay settings.");
   if(values[fxSharedRow][fxShared.tiltX]>3||values[fxSharedRow][fxShared.tiltY]>3)throw Error("Invalid tilt polarity.");
   if(values[fxBypassCell[0]][fxBypassCell[1]]>=1<<fxEffectCount)throw Error("Invalid effect bypass.");
   if(values[13][0]>2||values[12][3]>2)throw Error("Invalid Mod Spring settings.");
@@ -217,6 +240,9 @@ export function effectDescription(id:number,index:number,value:number) {
   if(id===sharedFx&&index===fxShared.inputGain)return gainText(value);
   if(id===fxCrusher&&index===0)return `${crusherBits(value).toFixed(1)} bits`;
   if(id===fxCrusher&&index===1)return hzText(crusherHz(value));
+  if(id===fxDelay&&index===0){const s=delaySeconds(value);return s<1?`${Math.round(s*1000)} ms`:`${s.toFixed(2)} s`;}
+  if(id===fxDelay&&index===1)return `${Math.round(v*100*delayMaxFeedback)}%`;
+  if(id===fxDelay&&index===3)return Math.abs(value-32768)<262?"Flat":value<32768?`Dark · ${hzText(delayLowHz(value))}`:`Thin · ${hzText(delayHighHz(value))}`;
   if(id===5&&index===1)return `Q ${filterQ(value).toFixed(2)}`;
   if(id===3&&index===0)return `${Math.round(40+200*v)} BPM`;
   if(id===4 && index===1)return `${(.1+2.9*v).toFixed(2)} Hz`;

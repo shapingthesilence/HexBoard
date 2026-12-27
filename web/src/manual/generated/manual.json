@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "e7ae12d-dirty",
+ "firmware": "53d12f4-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -730,6 +730,60 @@
        },
        "hint": "",
        "then": "Flick down instead to move an effect earlier. An effect that is switched off keeps its place."
+      }
+     ]
+    },
+    {
+     "id": "effect-delay",
+     "title": "Repeat in time with the tempo",
+     "start": "hold; push synth; flick down; flick right; push fx",
+     "begin": "Open FX in the sound editor.",
+     "more": "",
+     "text": "The Delay repeats what you play. **Time** sets the gap between repeats by hand. **Sync** takes it from the tempo instead, as a note length, so the repeats stay in time with the Arpeggiator, the Metronome or a MIDI clock.",
+     "steps": [
+      {
+       "do": "Flick down to Delay, the last effect in the list, and click to add it.",
+       "show": "flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; click",
+       "until": {
+        "editor": "FX",
+        "label": "Delay"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right to open its controls, then down to Sync. It says Free: Time sets the gap.",
+       "show": "flick right; flick down; flick down; flick down",
+       "until": {
+        "editor": "Delay",
+        "label": "Sync",
+        "value": "Free"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right to hold it, then flick up until it says 1/4: one repeat a beat.",
+       "show": "flick right; flick up; flick up; flick up; flick up; flick up; flick up; flick up; flick up; flick up",
+       "until": {
+        "editor": "Delay",
+        "label": "Sync",
+        "value": "1/4",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick left to let go.",
+       "show": "flick left",
+       "until": {
+        "editor": "Delay",
+        "label": "Sync",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": "Time now reads Synced. Change the tempo and the repeats follow. Feedback sets how many repeats you hear, and Mode can bounce them from side to side."
       }
      ]
     },
@@ -2816,6 +2870,7 @@
     "Ensemble": "A lush, multi-voice chorus.",
     "EQ": "Low, middle and high tone controls.",
     "Bitcrusher": "Lo-fi grit.",
+    "Delay": "Repeats of what you play, in time with the tempo if you like.",
     "Input gain": "The level into the rack.",
     "Output gain": "The level out of the rack."
    },
@@ -2942,6 +2997,23 @@
     "Bit depth": "Fewer bits, more grit.",
     "Sample rate": "Lower rates, more aliasing.",
     "Mix": "How much of the crushed sound you hear."
+   },
+   "more": ""
+  },
+  {
+   "keys": [
+    "Sound editor: Delay"
+   ],
+   "text": "Repeats of what you play. Pad: Time and Feedback. The rack holds eight effects at once, so with all nine in the list one of them stays out.",
+   "rows": {
+    "On": "Turns it on and off.",
+    "Order": "Its place in the rack, such as 2 of 4. Up plays it later, down earlier. A dash means it is not in the rack yet: turn it on first.",
+    "Time": "The gap between repeats, from 10 ms to 3 s. Changing it bends the repeats that are sounding, as tape does. It reads Synced while Sync sets the time.",
+    "Sync": "Free leaves the time to Time. A note length takes it from the shared tempo instead, from 1/32 to a bar, with triplets and dotted notes. A length too long for three seconds at a slow tempo plays at half.",
+    "Feedback": "How much of each repeat comes back as the next. At zero you hear one repeat.",
+    "Mix": "How much of the repeats you hear against the dry sound.",
+    "Tone": "In the middle, each repeat sounds like the last. Below it they get darker each time, above it thinner.",
+    "Mode": "Stereo repeats each side on its own side. Ping-pong bounces the repeats from left to right."
    },
    "more": ""
   },
@@ -3769,6 +3841,11 @@
      "label": "Bitcrusher",
      "value": "Off",
      "opens": "Sound editor: Bitcrusher"
+    },
+    {
+     "label": "Delay",
+     "value": "Off",
+     "opens": "Sound editor: Delay"
     },
     {
      "label": "Input gain",
@@ -4733,6 +4810,54 @@
     {
      "label": "Mix",
      "value": "100%",
+     "kind": "value"
+    }
+   ],
+   "kind": "page"
+  },
+  {
+   "key": "Sound editor: Delay",
+   "page": "SoundEdit",
+   "title": "Delay",
+   "path": "hold; push synth; flick right; flick right; flick down; flick down; flick right; wait 800; flick left; flick left; flick down; flick right; push fx; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick right",
+   "rows": [
+    {
+     "label": "On",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Order",
+     "value": "-"
+    },
+    {
+     "label": "Time",
+     "value": "300ms",
+     "kind": "value"
+    },
+    {
+     "label": "Sync",
+     "value": "Free",
+     "kind": "value"
+    },
+    {
+     "label": "Feedback",
+     "value": "40%",
+     "kind": "value"
+    },
+    {
+     "label": "Mix",
+     "value": "25%",
+     "kind": "value"
+    },
+    {
+     "label": "Tone",
+     "value": "Flat",
+     "kind": "value"
+    },
+    {
+     "label": "Mode",
+     "value": "Stereo",
      "kind": "value"
     }
    ],

@@ -156,7 +156,7 @@ describe("Advanced physical editor", () => {
     const fx={...defaultFx(),order:[4,1,2]};
     expect(physicalPresetFromUnknown({...initialPreset,effects:fx}).effects).toEqual(fx);
     expect(()=>validateFx({...fx,order:[1,1]})).toThrow();
-    expect(validateFx({...fx,order:[7,8]}).order).toEqual([7,8]);expect(()=>validateFx({...fx,order:[9]})).toThrow();
+    expect(validateFx({...fx,order:[7,8,9]}).order).toEqual([7,8,9]);expect(()=>validateFx({...fx,order:[10]})).toThrow();
     expect(()=>validateFx({...fx,values:fx.values.map((row,i)=>i===8?[row[0],row[1],4,0]:row)})).toThrow(); // Four tilt polarities.
     expect(()=>validateFx({...fx,values:fx.values.map((row,i)=>i===6?[0,0,2,0]:row)})).toThrow(); // Duo or Quad only.
     expect(()=>validateFx({...fx,values:[[65536,0,0,0]]})).toThrow();

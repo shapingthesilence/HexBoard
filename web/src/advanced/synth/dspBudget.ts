@@ -15,8 +15,8 @@ export const dspLimitUs=2873;
 /** Whether an edit fits, or at least makes an over-budget sound no dearer. */
 export const dspAccepts=(before:number,after:number)=>after<=dspLimitUs||after<=before;
 
-// Distortion, Reverb, Delay, Chorus, Filter, Ensemble, EQ, Crusher.
-const effectUs=[0,60,220,40,200,200,86,70,60],rackConnectionUs=3;
+// Distortion, Reverb, Volume Steps, Chorus, Filter, Ensemble, EQ, Crusher, Delay.
+const effectUs=[0,60,220,40,200,200,86,70,60,170],rackConnectionUs=3;
 export const rackCost=(rack:FxRack)=>rack.order.reduce((us,id)=>us+(id&&fxBypassed(rack,id)?0:effectUs[id]),0)+rackConnectionUs*(rack.routes??[]).filter(Boolean).length;
 
 export type WavetableStage='oscillator'|'osc2'|'warp'|'unison'|'layers'|'sub'|'resonator'|'drive'|'filter'|'amp'|'fx'|'output';

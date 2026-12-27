@@ -1,5 +1,5 @@
 import {springRowDefaults} from './modSpring.ts';
-import {fxSourceCount,roomFxSchema,eqDefaults4,eqShelfQ,fxBypassed,fxBypassPatch,type FxRack as FxRackType} from './schema.ts';
+import {fxSourceCount,roomFxSchema,eqDefaults4,eqShelfQ,fxBypassed,fxBypassPatch,fxDelay,fxDelayRow2,delayDefaults,delayDefaults2,delaySyncSeconds,delayTimeWord,type FxRack as FxRackType} from './schema.ts';
 import {EqEditor} from './EqEditor.tsx';
 import {describe,it,expect} from 'vitest';import {renderToStaticMarkup} from 'react-dom/server';
 import {ModSourceEditor} from './ModSourceEditor.tsx';
@@ -28,7 +28,7 @@ describe('FX filter and global routing',()=>{
   // Linear half scale was Q 4.25; the mid knob's centre was 1.265 kHz.
   expect(filterQ(next.values[5][1])).toBeCloseTo(4.25,2);expect(eqBell.value(next.values[7][2])).toBeCloseTo(200*2**(5.321928/2),0);
   expect([next.values[7][0],next.values[7][1],next.values[7][3]]).toEqual([40000,20000,50000]);
-  expect(next.values.slice(9)).toEqual([crusherDefaults(),eqDefaults2(),eqDefaults3(),eqDefaults4(),springRowDefaults()]);expect(next.routes).toEqual(f.routes);
+  expect(next.values.slice(9)).toEqual([crusherDefaults(),eqDefaults2(),eqDefaults3(),eqDefaults4(),springRowDefaults(),delayDefaults(),delayDefaults2()]);expect(next.routes).toEqual(f.routes);
   expect(filterQ(fxFilterDefaultResonance)).toBeCloseTo(.5,3);expect(filterQ(0)).toBeCloseTo(.3,5);expect(filterQ(65535)).toBeCloseTo(8,3);
  });
  it('draws the EQ as the board plays it: flat at defaults, shelves and bells where they are set',()=>{
@@ -71,6 +71,19 @@ describe('FX filter and global routing',()=>{
   const html=renderToStaticMarkup(<ModSourceEditor source={1} settings={[]} disabled={false} onChange={()=>{}} onClose={()=>{}} onAssign={()=>{}} renderControl={()=>null} pressure={{smoothing:0,onChange:()=>{}}}/>);
   expect(html).toContain('Quick</output>');expect(html).toContain('type="range"');
  });
+ it('adds the Delay with its four knobs, its division and its mode; a division hides Time',()=>{
+  const f:FxRackType={...defaultFx(),order:[9]},html=renderToStaticMarkup(<FxRackEditor rack={f} onChange={()=>{}}/>);
+  for(const label of ['Delay','Time','Feedback','Mix','Tone','300 ms','38%','25%','Flat','Delay sync','Delay mode','Dotted 1/8','Ping-pong'])expect(html).toContain(label);
+  const synced={...f,values:f.values.map((row,i)=>i===fxDelayRow2?[8,1,0,0]:row)},held=renderToStaticMarkup(<FxRackEditor rack={synced} onChange={()=>{}}/>);
+  expect(held).not.toContain('300 ms');expect(held).toContain('Feedback');expect(validateFx(synced).values[fxDelayRow2]).toEqual([8,1,0,0]);
+  // A rack saved before the Delay gains its two rows; a division or mode past the last is refused.
+  expect(validateFx({...f,order:[2],values:f.values.slice(0,14)}).values.slice(14)).toEqual([delayDefaults(),delayDefaults2()]);
+  expect(()=>validateFx({...f,values:f.values.map((row,i)=>i===fxDelayRow2?[14,0,0,0]:row)})).toThrow(/delay/);expect(()=>validateFx({...f,values:f.values.map((row,i)=>i===fxDelayRow2?[0,2,0,0]:row)})).toThrow(/delay/);
+  expect(fxRow(fxDelay)).toBe(14);expect(effectDescription(fxDelay,0,0)).toBe('10 ms');expect(effectDescription(fxDelay,0,65535)).toBe('3.00 s');expect(effectDescription(fxDelay,1,65535)).toBe('97%');
+  expect(effectDescription(fxDelay,3,0)).toBe('Dark · 500 Hz');expect(effectDescription(fxDelay,3,65535)).toBe('Thin · 2.00 kHz');expect(delayTimeWord(.3)).toBe(delayDefaults()[0]);
+  // A quarter note at 120 BPM is half a second; a bar at 40 BPM halves to fit three seconds.
+  expect(delaySyncSeconds(9,120)).toBe(.5);expect(delaySyncSeconds(8,90)).toBe(.5);expect(delaySyncSeconds(13,40)).toBe(3);expect(delaySyncSeconds(13,240)).toBe(1);
+ });
  it('adds the Bitcrusher with its three knobs and clears its routes when it leaves',()=>{
   const f=fxRoutePatch({...defaultFx(),order:[8,2]},36,7,20000),html=renderToStaticMarkup(<FxRackEditor rack={f} onChange={()=>{}}/>);
   for(const label of ['Bitcrusher','Bit depth','Sample rate','8.0 bits','11.0 kHz'])expect(html).toContain(label);
@@ -83,7 +96,7 @@ describe('FX filter and global routing',()=>{
  it('charges shared routes once, includes them in DSP admission and source hover',()=>{let p=physicalPresetFromUnknown(initialPreset);p.routes.fill(0);p.effects={...p.effects,order:[5]};const base=physicalCost(p);p={...p,effects:fxRoutePatch(p.effects,20,8,1234)};expect(physicalCost(p).us-base.us).toBe(3);expect(dspSourceContribution(p,8)).toBe(3);for(let i=0;i<32;++i)p=routePatch(p,i,1,1);const played=Array.from({length:32},(_,i)=>i).filter(i=>!idleControl(p,i)).length;expect(played).toBe(18);expect(physicalCost(p).connections).toBe(played+1);expect(physicalCost(p).fits).toBe(true);});
  it('returns removed FX routing capacity without changing other cards',()=>{const f=fxRoutePatch(fxRoutePatch({...defaultFx(),order:[5,2]},20,8,30000),4,3,10000);const next=removeFx(f,5);expect(next.order).toEqual([2]);expect(fxRouteDepth(next,20,8)).toBe(0);expect(fxRouteDepth(next,4,3)).toBe(10000);});
  it('preserves imported graphs with more than 32 voice and FX connections',()=>{let p=physicalPresetFromUnknown(initialPreset);p.routes.fill(0);for(const id of [0,1,2,3,4,5,6,9,10,11,12,13,14,15,16,17])for(const source of [0,1])p=routePatch(p,id,source,1);p.effects=fxRoutePatch({...p.effects,order:[5]},20,8,1);expect(physicalPresetFromUnknown(p).effects.routes).toEqual(p.effects.routes);});
- it('round-trips filter, body, steps and all FX routes through the extended wire layout',()=>{const f=fxRoutePatch({...defaultFx(),order:[5,2]},20,8,-65536);const bytes=[roomFxSchema,...f.order,...Array(8-f.order.length).fill(0),...f.values.flat().flatMap(encodeU21),...f.steps.flatMap(encodeU21),...f.routes!.flatMap(v=>encodeU21(v+65536))];expect(bytes.length).toBe(645);expect(()=>decodeFx([20,...bytes.slice(1)])).toThrow(/Update Advanced firmware/);expect(decodeFx(bytes)).toEqual(f);});
+ it('round-trips filter, body, steps and all FX routes through the extended wire layout',()=>{const f=fxRoutePatch({...defaultFx(),order:[5,2]},20,8,-65536);const bytes=[roomFxSchema,...f.order,...Array(8-f.order.length).fill(0),...f.values.flat().flatMap(encodeU21),...f.steps.flatMap(encodeU21),...f.routes!.flatMap(v=>encodeU21(v+65536))];expect(bytes.length).toBe(669);expect(()=>decodeFx([20,...bytes.slice(1)])).toThrow(/Update Advanced firmware/);expect(decodeFx(bytes)).toEqual(f);});
  it.each([
   ['Physical Strings',undefined,{tool:'value',source:-1,values:[],finish:()=>{}}],
   ['Wavetable',undefined,undefined],
@@ -106,7 +119,7 @@ describe('FX filter and global routing',()=>{
   const f=fxRoutePatch(fxRoutePatch({...defaultFx(),order:[7,8]},36,8,-4000),32,3,9000);
   const old={...f,values:f.values.slice(0,12).map((row,i)=>i===9?[1000,2000,3000,0]:row),routes:narrow(f.routes!,20)};
   const next=validateFx(old);expect(next.routes).toEqual(f.routes);expect(next.routes).toHaveLength(140);expect(next.values[9]).toEqual([1000,2000,3000,0]);
-  expect(next.values.slice(12)).toEqual([eqDefaults4(),springRowDefaults()]);expect(fxRouteDepth(next,36,8)).toBe(-4000);expect(fxRouteDepth(next,32,3)).toBe(9000);expect(fxRouteDepth(next,36,9)).toBe(0);});
+  expect(next.values.slice(12)).toEqual([eqDefaults4(),springRowDefaults(),delayDefaults(),delayDefaults2()]);expect(fxRouteDepth(next,36,8)).toBe(-4000);expect(fxRouteDepth(next,32,3)).toBe(9000);expect(fxRouteDepth(next,36,9)).toBe(0);});
  it('routes LFO 2 as the seventh rack source and brings schema 21 racks forward',()=>{
   const f=fxRoutePatch(fxRoutePatch({...defaultFx(),order:[5]},20,11,-12000),20,9,3000);expect(f.routes![11*fxSourceCount+6]).toBe(-12000);expect(fxRouteDepth(f,20,11)).toBe(-12000);
   expect(f.routes!.filter(Boolean).length).toBe(2);
@@ -116,7 +129,7 @@ describe('FX filter and global routing',()=>{
  it('routes Mod Spring as the sixth rack source and counts it',()=>{const f=fxRoutePatch({...defaultFx(),order:[5]},20,9,30000);expect(f.routes![11*fxSourceCount+5]).toBe(30000);expect(fxRouteDepth(f,20,9)).toBe(30000);expect(f.routes!.filter(Boolean).length).toBe(1);expect(validateFx(f).routes).toEqual(f.routes);});
  it('bypasses effects one bit each and shows a switch that reads on or off',()=>{
   let f:FxRackType={...defaultFx(),order:[5,7]};expect(fxBypassed(f,5)).toBe(false);f=fxBypassPatch(f,7,true);expect(fxBypassed(f,7)).toBe(true);expect(fxBypassed(f,5)).toBe(false);expect(f.values[12][2]).toBe(64);
-  expect(validateFx(f).values[12][2]).toBe(64);expect(()=>validateFx({...f,values:f.values.map((row,i)=>i===12?[row[0],row[1],256,row[3]]:row)})).toThrow(/bypass/);
+  expect(validateFx(f).values[12][2]).toBe(64);expect(()=>validateFx({...f,values:f.values.map((row,i)=>i===12?[row[0],row[1],512,row[3]]:row)})).toThrow(/bypass/);
   const html=renderToStaticMarkup(<FxRackEditor rack={f} onChange={()=>{}}/>);
   expect(html).toContain('role="switch" aria-checked="false" aria-label="EQ on"');expect(html).toContain('role="switch" aria-checked="true" aria-label="Filter on"');expect(html).toContain('data-bypassed="true"');
   expect(fxBypassed(fxBypassPatch(f,7,false),7)).toBe(false);});
