@@ -152,6 +152,8 @@
 .fx-card[data-drop=after]::after {bottom:-6px;}
 .fx-controls {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 2px;margin-top:4px;}
 .fx-controls[hidden] {display:none;}
+.fx-rack .fx-delay-sync .fx-switch-wrap {display:flex;align-items:center;justify-content:center;height:48px;}
+.physical-editor .fx-delay-sync .fx-power {margin-right:0;}
 /* EQ: the response with a handle per band, and the larger window. */
 .eq-editor {display:grid;gap:4px;margin-top:5px;}
 .eq-plot {display:block;width:100%;height:auto;border-radius:6px;background:var(--synth-scope,var(--surface));touch-action:none;user-select:none;-webkit-user-select:none;}

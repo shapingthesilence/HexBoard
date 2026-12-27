@@ -3,7 +3,7 @@ import {initialPreset,physicalPresetFromUnknown,prunePhysicalMatrix,effectivePar
 import {physicalCost} from './dspBudget.ts';
 import {curveWordsOf,matrixCurvePresets} from './wavetableSchema.ts';
 import {parameterPatch,routePatch} from './physicalRoutes.ts';
-import {connectionScale,writeModifier,moveCell,routeCurve,matrixModifiers,cellOf,rackStart,coarseStart} from './physicalMatrixData.ts';
+import {connectionScale,writeModifier,moveCell,routeCurve,matrixModifiers,cellOf,rackStart,coarseStart,moreRackStart,rackCell,rackIndex,rackCellAt} from './physicalMatrixData.ts';
 const cell=cellOf(23,5);
 const base=[...Array(96).fill(0),...matrixCurvePresets.flatMap(c=>curveWordsOf(c.nodes))];
 base[0]=cell+(3<<10);
@@ -30,10 +30,23 @@ it('prices and previews a shaped route with a modifier',()=>{
 it('rejects corrupt curves, duplicate assignments and per-note sources on shared effects',()=>{
   const perNote=writeModifier(base,0,{route:rackStart,source:1,curve:0,depth:2000});
   expect(()=>physicalPresetFromUnknown({...initialPreset,matrix:perNote})).toThrow(/matrix/);
-  for(const [i,v] of [[96,9],[1,base[0]],[48,coarseStart+282],[50,32768],[49,15]]){
+  // The cell after the last one: the Delay's rack cells now follow the string's.
+  for(const [i,v] of [[96,9],[1,base[0]],[48,moreRackStart+29],[50,32768],[49,15]]){
     const bad=[...words];bad[i]=v;
     expect(()=>physicalPresetFromUnknown({...initialPreset,matrix:bad})).toThrow(/matrix/);
   }
+});
+
+it('keeps the cells released sounds address and puts the rack targets added since after everything else',()=>{
+  // As physical_matrix.h has them: the first twenty targets from 408, Coarse at 548, the Delay's four from 829.
+  expect([rackStart,coarseStart,moreRackStart]).toEqual([408,548,829]);
+  expect(rackCellAt(0)).toBe(408);expect(rackCellAt(139)).toBe(547);expect(rackCellAt(140)).toBe(829);expect(rackCellAt(167)).toBe(856);
+  for(let i=0;i<168;i++){expect(rackCell(rackCellAt(i))).toBe(true);expect(rackIndex(rackCellAt(i))).toBe(i);}
+  for(const cell of [407,548,828,857])expect(rackCell(cell)).toBe(false);
+  // A modifier on a Delay connection is a rack modifier like the others: global sources only.
+  const onDelay=writeModifier(base,0,{route:rackCellAt(140),source:3,curve:0,depth:2000});
+  expect(physicalPresetFromUnknown({...initialPreset,matrix:onDelay}).matrix).toEqual(onDelay);
+  expect(()=>physicalPresetFromUnknown({...initialPreset,matrix:writeModifier(base,0,{route:rackCellAt(140),source:1,curve:0,depth:2000})})).toThrow(/matrix/);
 });
 
 it('keeps Coarse curves and modifiers across save and bypass for every source',()=>{

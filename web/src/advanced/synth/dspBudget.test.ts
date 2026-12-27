@@ -1,7 +1,8 @@
 import {describe,it,expect} from 'vitest';
 import {dspAccepts,dspAllows,dspLimitUs,dspRouteAllows,physicalCost,rackCost,wavetableCost,filterOpen} from './dspBudget.ts';
 import {parameterPatch,routePatch} from './physicalRoutes.ts';
-import {defaultFx,effectiveParameters,factoryPhysicalPresets,initialPreset,physicalPresetFromUnknown} from './schema.ts';
+import {extensionWord,pairAM,pairFeed,pairWidth,pitchWords,regeneration} from "./modSpring.ts";
+import {exciterValues,defaultFx,effectiveParameters,factoryPhysicalPresets,initialPreset,physicalPresetFromUnknown} from './schema.ts';
 import {factoryWavetablePresets} from './assets/factorySounds.ts';
 import {fxRoutePatch} from './fxRouting.ts';
 import {P,S,Warp,initialWavetable,optionValue,validWavetable,withRoute} from './wavetableSchema.ts';
@@ -39,8 +40,30 @@ describe('DSP estimate',()=>{
  it('counts the FX rack as its own stage',()=>{const wet=wavetableCost({...initialWavetable(),effects:{...defaultFx(),order:[2,7]}});expect(wet.stages.fx).toBe(290);expect(wet.us-us(initialWavetable())).toBe(290);});
 });
 describe('Physical Strings admission',()=>{
+ // Same controls as bow_budget_setup.mjs --skybow, measured December 25.
+ it('covers ten-voice replacement peaks while leaving room for the measured combinations',()=>{
+  const p=structuredClone(initialPreset),m=p.modulation.settings;
+  const covers=(peak:number)=>{
+    const estimate=physicalCost(p);
+    expect(estimate.us).toBeGreaterThanOrEqual(peak);
+    expect(estimate.fits).toBe(true);
+  };
+  p.parameters[0]=65535;p.parameters[3]=65100;
+  covers(1815);
+  p.parameters[30]=32500;m[pitchWords.partner]=289;covers(2125);
+  m[extensionWord(pairAM)]=53000;covers(2217);
+  m[extensionWord(pairFeed)]=41000;covers(2254);
+  m[extensionWord(regeneration)]=60000;m[extensionWord(pairWidth)]=65535;covers(2401);
+  p.effects.order=[2];covers(2518);
+  m[extensionWord(regeneration)]=m[extensionWord(pairWidth)]=0;
+  p.parameters[21]=exciterValues.ebow;
+  expect(physicalCost(p).fits).toBe(false);
+  p.effects.order=[];covers(2805);
+  m[extensionWord(pairFeed)]=0;
+  expect(physicalCost(routePatch(p,pairFeed,1,16000)).us).toBeGreaterThan(physicalCost(p).us+200);
+ });
  it('counts a shared eight-voice pool for samples, the rack and feedback features',()=>{
-  const p=plain();expect(physicalCost(p).us).toBe(1250);p.sample.enabled=true;p.sample.frames=[0,1000,-1000,0];p.effects.order=[1,2,3,4];
+  const p=plain();expect(physicalCost(p).us).toBe(1820);p.sample.enabled=true;p.sample.frames=[0,1000,-1000,0];p.effects.order=[1,2,3,4];
   p.parameters[26]=65535;expect(physicalCost(p).fits).toBe(true);const both=parameterPatch(p,29,65535);both.modulation.settings=[...both.modulation.settings];both.modulation.settings[174]=2;expect(physicalCost(both).fits).toBe(false);expect(dspAllows(p,both)).toBe(false);expect(dspAllows(both,p)).toBe(true);
  });
  it('charges a control once however many sources move it',()=>{

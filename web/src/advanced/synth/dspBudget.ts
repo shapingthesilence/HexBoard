@@ -1,9 +1,9 @@
 import {driveModel} from './stringDrive.ts';
-import {exciterValues,fxBypassed,fxRouteCount,fxSourceCount,fxSourceIds,type FxRack,type PhysicalPreset} from './schema.ts';
+import {exciterValues,fxBypassed,fxDelay,fxDelayRow,fxRouteCount,fxSourceCount,fxSourceIds,fxTargetIds,type FxRack,type PhysicalPreset} from './schema.ts';
 import {pitchWords,coarseTarget,pitchTarget} from './modSpring.ts';
 import {monoEnabled} from './mono.ts';
 import {idleControl,physicalSourceCount,physicalTargetCount,playingDepth,routeDepth,routePatch} from './physicalRoutes.ts';
-import {voiceTarget,rackStart,coarseStart} from './physicalMatrixData.ts';
+import {voiceTarget,rackCell} from './physicalMatrixData.ts';
 import {attackEncoding,AttackEncoding} from './wavetableAttack.ts';
 import {P,Warp,openResonance,option,rackConnection,routeActive,sourceCount,unusedModifier,type WavetablePatch} from './wavetableSchema.ts';
 // What a sound costs to play: microseconds of an audio block's 2,902 µs, at the
@@ -15,9 +15,12 @@ export const dspLimitUs=2873;
 /** Whether an edit fits, or at least makes an over-budget sound no dearer. */
 export const dspAccepts=(before:number,after:number)=>after<=dspLimitUs||after<=before;
 
-// Distortion, Reverb, Delay, Chorus, Filter, Ensemble, EQ, Crusher.
-const effectUs=[0,60,220,40,200,200,86,70,60],rackConnectionUs=3;
-export const rackCost=(rack:FxRack)=>rack.order.reduce((us,id)=>us+(id&&fxBypassed(rack,id)?0:effectUs[id]),0)+rackConnectionUs*(rack.routes??[]).filter(Boolean).length;
+// Distortion, Reverb, Volume Steps, Chorus, Filter, Ensemble, EQ, Crusher, Delay.
+const effectUs=[0,60,220,40,200,200,86,70,60,170],rackConnectionUs=3;
+// A source on the Delay's Time keeps the repeats gliding, and a gliding block fetches up to half as much again.
+const delayMovingUs=45,delayTimeRoutes=fxTargetIds.indexOf(fxDelayRow*4)*fxSourceCount;
+const delayMoving=(rack:FxRack)=>rack.order.includes(fxDelay)&&!fxBypassed(rack,fxDelay)&&(rack.routes??[]).slice(delayTimeRoutes,delayTimeRoutes+fxSourceCount).some(Boolean);
+export const rackCost=(rack:FxRack)=>rack.order.reduce((us,id)=>us+(id&&fxBypassed(rack,id)?0:effectUs[id]),0)+rackConnectionUs*(rack.routes??[]).filter(Boolean).length+(delayMoving(rack)?delayMovingUs:0);
 
 export type WavetableStage='oscillator'|'osc2'|'warp'|'unison'|'layers'|'sub'|'resonator'|'drive'|'filter'|'amp'|'fx'|'output';
 export interface WavetableCost {us:number;stages:Record<WavetableStage,number>;fits:boolean}
@@ -62,31 +65,52 @@ import {pairPitch,pairAM,pairFeed,pairWidth,regeneration,extensionWord} from "./
 export function physicalCost(p:PhysicalPreset){
   const mono=monoEnabled(p),price=(poly:number,one:number)=>mono?one:poly,v=p.parameters,bow=v[21]>32767;
   const moves=Array.from({length:physicalTargetCount},(_,id)=>Array.from({length:physicalSourceCount},(_,s)=>playingDepth(p,id,s)).filter(Boolean).length);
-  const plays=(cell:number)=>(cell>=rackStart&&cell<coarseStart)||!idleControl(p,voiceTarget(cell));
+  const plays=(cell:number)=>rackCell(cell)||!idleControl(p,voiceTarget(cell));
   const on=(id:number)=>v[id]>0||moves[id]>0;
-  let us=price(1250,650)+(p.effects.values[4][0]?145:0);  // The shared Body.
-  if(bow)us+=v[21]>=exciterValues.reed&&v[21]<=exciterValues.ebow?price(600,150):price(350,100);
+  // Tail replacement and sustained movement peak at different times.
+  // Keep the larger estimate, with shared work added once, as on main.
+  const burst=!mono&&(bow||!(p.sample.enabled&&p.sample.frames.length));
+  let running=price(1250,650),starting=1820;
+  const peaks=(run:number,start:number)=>{running+=run;starting+=start;};
+  const motion=(run:number)=>peaks(run,3);
+  let us=p.effects.values[4][0]?145:0;
+  if(bow){
+    if(v[21]>=exciterValues.reed&&v[21]<=exciterValues.ebow)peaks(price(600,150),360);
+    else peaks(price(350,100),v[21]===exciterValues.brush?150:350);
+  }
   else if(p.sample.enabled&&p.sample.frames.length)us+=price(770,200);
   else if(v[21]===exciterValues.double)us+=price(200,55);
   else if(v[21]===exciterValues.scrape)us+=price(60,20);
   if(on(26))us+=driveModel(v[27])>=3?price(350,90):price(150,40);          // Drive.
   if(on(29))us+=price(110,30);
-  if(p.modulation.settings[pitchWords.partner])us+=price(310,80);
+  if(p.modulation.settings[pitchWords.partner])peaks(price(310,80),300);
   if(moves[38]||p.modulation.settings[pitchWords.surface])us+=price(145,40);
   if(p.modulation.settings[pitchWords.pickup])us+=price(135,40);
   if(on(28))us+=price(60,20);           // Irregularity.
   if(v[8])us+=price(70,25);             // Contact mode.
   // Each control something moves, and each connection to it; Pitch retunes the string.
   const enabled=(id:number)=>moves[id]||(!idleControl(p,id)&&p.modulation.settings[extensionWord(id)]);
-  if(enabled(pairAM))us+=price(65,20);
-  if(enabled(pairFeed))us+=price(180,55);
+  if(enabled(pairAM))peaks(price(65,20),50);
+  if(enabled(pairFeed)){
+    const pulse=burst&&!bow&&!v[8]&&v[21]===exciterValues.strike;
+    peaks(price(pulse?110:180,55),pulse?45:v[21]===exciterValues.brush?90:bow?280:180);
+  }
   if(enabled(pairWidth))us+=price(80,25);
-  if(enabled(regeneration))us+=price(135,40);
+  if(enabled(regeneration))peaks(price(135,40),95);
   moves.forEach((n,id)=>{
     if(!n)return;
-    if(id===43){us+=price(120,40)+price(3,1)*n;return;}
-    if(id>=39&&id<43){us+=3*n+(id===39?(p.effects.values[4][0]?0:145):30);return;}
-    us+=(id===35||(id===pairPitch&&!moves[35])?price(90,25):id===pitchTarget||(id===coarseTarget&&!moves[pitchTarget])?price(200,65):price(16,5))+price(3,1)*n;});
+    if(id>=39&&id<43){
+      us+=3*n;
+      if(id!==39)motion(30);
+      else if(!p.effects.values[4][0])us+=145;
+      return;
+    }
+    us+=price(3,1)*n;
+    if(id===43)motion(price(120,40));
+    else if(id>=35)motion(id===35||(id===pairPitch&&!moves[35])?price(90,25):price(16,5));
+    else us+=id===pitchTarget||(id===coarseTarget&&!moves[pitchTarget])?price(200,65):price(16,5);
+  });
+  us+=burst?Math.max(starting,running):running;
   if(p.matrix){
     for(let i=0;i<48;i++)if(p.matrix[i]&&plays(p.matrix[i]&1023))us+=price(5,2);
     for(let i=48;i<96;i+=3)if(p.matrix[i]&&p.matrix[i+2]&&plays(p.matrix[i]-1))us+=price(p.matrix[i+1]>>4?10:6,3);

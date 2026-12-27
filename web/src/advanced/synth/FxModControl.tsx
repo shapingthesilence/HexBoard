@@ -41,14 +41,14 @@ export function FxModControl({rack,id:card,param,label,shared=card===sharedFx,bu
   <strong>{label}</strong><div className="knob-wrap">
   <PreviewSelect fallback={effective} select={(sources,levels) => Math.max(0, Math.min(1, base/65535 + routes.reduce((sum, r) => sum + r.depth/65536 * fxReading(rack, destination, r.i, sources[targeting?.previewSource?.(r.i)??r.i] ?? 0, targeting?.lfoUnipolar, levels), 0)))}>{value => <Knob key={assigning?`route-${source}`:'value'} label={assigning&&modulatable?`${physicalSources[source]} to ${fullLabel}`:fullLabel} value={assigning&&modulatable?depth:base} min={assigning&&modulatable?-65536:0} max={assigning&&modulatable?65536:65535} baseValue={base} effectiveValue={value} routes={routes} neutral={assigning&&modulatable?undefined:fxNeutral(id,param)} disabled={busy||blocked} onSourceMenu={!assigning&&fxTargetIds.includes(destination)?(x,y)=>{setMenu(undefined);setSourceMenu({x,y});}:undefined} onChange={value=>{
    if(assigning)setRouteDepth(source,Math.round(value));
-   else{const values=rack.values.map(row=>[...row]);values[row][param]=fxStoredValue(id,param,Math.round(value));onChange({...rack,values});}
+   else{const values=rack.values.map(row=>[...row]);values[row][param]=fxStoredValue(id,param,Math.round(value),rack);onChange({...rack,values});}
   }} onRelease={()=>{if(assigning){targeting?.finish();onPreview?.();}}}/>}</PreviewSelect>
   </div>
   <KnobValue label={assigning&&modulatable?`${physicalSources[source]} to ${fullLabel}`:fullLabel} disabled={busy||blocked}
-   text={assigning&&modulatable?depthPercent(depth):effectDescription(id,param,base)} parse={assigning&&modulatable?depthParser:readoutParser(v=>effectDescription(id,param,v))}
+   text={assigning&&modulatable?depthPercent(depth):effectDescription(id,param,base,rack)} parse={assigning&&modulatable?depthParser:readoutParser(v=>effectDescription(id,param,v,rack))}
    onCommit={value=>{
     if(assigning){setRouteDepth(source,value);targeting?.finish();onPreview?.();return;}
-    const values=rack.values.map(row=>[...row]);values[row][param]=fxStoredValue(id,param,value);onChange({...rack,values});
+    const values=rack.values.map(row=>[...row]);values[row][param]=fxStoredValue(id,param,value,rack);onChange({...rack,values});
    }}/>
   <KnobRoutes routes={shownRoutes.map(r=>({i:r.i,short:sourceShortNames[r.i],label:String(r.label),color:sourceColors[r.i],depth:r.depth,range:r.range,bypassed:!fxRouteDepth(rack,destination,r.i)}))} target={fullLabel} prefer={source}
     disabled={busy} onDepth={(i,d)=>{if(bypass.depth(destination,i))bypass.set(destination,i,d);else setRouteDepth(i,d);}} onMenu={(source,x,y)=>setMenu({source,x,y})}/>
