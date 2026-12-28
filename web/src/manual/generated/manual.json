@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "0e5d20f-dirty",
+ "firmware": "9b83f1d-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -794,6 +794,82 @@
        },
        "hint": "",
        "then": "Change the tempo and the repeats follow. Feedback sets how many repeats you hear, and Mode can bounce them from side to side. Switch Sync off and Time is a time again."
+      }
+     ]
+    },
+    {
+     "id": "delay-width",
+     "title": "Spread the repeats wide",
+     "start": "hold; push synth; flick down; flick right; push fx",
+     "begin": "Open FX in the sound editor.",
+     "more": "",
+     "text": "The Delay's two sides need not repeat together. **Offset** makes one side a little late, which spreads the repeats wide. **Skew** makes one side's repeats take longer than the other's.",
+     "steps": [
+      {
+       "do": "Flick down to Delay, the last effect in the list, and click to add it.",
+       "show": "flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; click",
+       "until": {
+        "editor": "FX",
+        "label": "Delay"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right to open its controls, then down to Offset. It is off in the middle.",
+       "show": "flick right; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down",
+       "until": {
+        "editor": "Delay",
+        "label": "Offset",
+        "value": "Off"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right to hold Offset, then flick up a few times. The right side's repeats are now late, so they seem to come from the left. Flicking down past the middle delays the left side.",
+       "show": "flick right; flick up; flick up; flick up",
+       "until": {
+        "editor": "Delay",
+        "label": "Offset",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick left to let go, then down to Skew.",
+       "show": "flick left; flick down",
+       "until": {
+        "editor": "Delay",
+        "label": "Skew",
+        "value": "Same"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right to hold it, then flick up ten times. The right side's repeats now take 312 ms against the left's 300, so each one is later than the last.",
+       "show": "flick right; flick up; flick up; flick up; flick up; flick up; flick up; flick up; flick up; flick up; flick up",
+       "until": {
+        "editor": "Delay",
+        "label": "Skew",
+        "value": "R 312ms",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick left to let go.",
+       "show": "flick left",
+       "until": {
+        "editor": "Delay",
+        "label": "Skew",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": "With Sync on, each flick of Skew gives that side the next note length, such as a quarter against Time's dotted eighth. Mode's Ping-pong L and Ping-pong R bounce the repeats from side to side, starting on the left or the right."
       }
      ]
     },
@@ -3023,7 +3099,9 @@
     "Feedback": "How much of each repeat comes back as the next. At zero you hear one repeat.",
     "Mix": "How much of the repeats you hear against the dry sound.",
     "Tone": "In the middle, each repeat sounds like the last. Below it they get darker each time, above it thinner.",
-    "Mode": "Stereo repeats each side on its own side. Ping-pong bounces the repeats from left to right."
+    "Mode": "Stereo repeats each side on its own side. Ping-pong L bounces the repeats from side to side, starting on the left; Ping-pong R starts on the right.",
+    "Offset": "Makes one side's repeats late, so they spread wide. Off in the middle. Up delays the right side and down the left, by up to 30 ms. Every repeat is that late.",
+    "Skew": "Makes one side's repeats take longer than the other's. Same in the middle. Up lengthens the right side and down the left, and it reads that side's time. A little makes each repeat later than the last; a lot gives the two sides different rhythms, up to twice as long. With Sync on, each flick gives that side the next note length after Time's."
    },
    "more": ""
   },
@@ -4133,7 +4211,7 @@
     },
     {
      "label": "Firmware",
-     "value": "1.0.8",
+     "value": "1.0.9",
      "kind": "switch"
     },
     {
@@ -4868,6 +4946,16 @@
     {
      "label": "Mode",
      "value": "Stereo",
+     "kind": "value"
+    },
+    {
+     "label": "Offset",
+     "value": "Off",
+     "kind": "value"
+    },
+    {
+     "label": "Skew",
+     "value": "Same",
      "kind": "value"
     }
    ],

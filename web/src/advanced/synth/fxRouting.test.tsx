@@ -1,5 +1,5 @@
 import {springRowDefaults} from './modSpring.ts';
-import {fxSourceCount,roomFxSchema,eqDefaults4,eqShelfQ,fxBypassed,fxBypassPatch,fxDelay,fxDelayRow2,delayDefaults,delayDefaults2,delaySyncSeconds,delayTimeWord,delayDivision,delayDivisionWord,fxStoredValue,fxTargetIds,type FxRack as FxRackType} from './schema.ts';
+import {fxSourceCount,roomFxSchema,eqDefaults4,eqShelfQ,fxBypassed,fxBypassPatch,fxDelay,fxDelayRow2,delayKnob,delaySkewStep,delaySkewStepWord,delayDefaults,delayDefaults2,delaySyncSeconds,delayTimeWord,delayDivision,delayDivisionWord,fxStoredValue,fxTargetIds,type FxRack as FxRackType} from './schema.ts';
 import {EqEditor} from './EqEditor.tsx';
 import {describe,it,expect} from 'vitest';import {renderToStaticMarkup} from 'react-dom/server';
 import {ModSourceEditor} from './ModSourceEditor.tsx';
@@ -75,6 +75,22 @@ describe('FX filter and global routing',()=>{
   const f:FxRackType={...defaultFx(),order:[9]},html=renderToStaticMarkup(<FxRackEditor rack={f} onChange={()=>{}}/>);
   for(const label of ['Delay','Time','Feedback','Mix','Tone','300 ms','38%','25%','Flat','role="switch" aria-checked="false" aria-label="Delay sync"','Delay mode','Ping-pong'])expect(html).toContain(label);
   expect(html).not.toContain('Dotted 1/8');expect(html).not.toContain('type="checkbox"');
+  // Ping-pong starts on either side. Offset and Skew are centred knobs on the card: off and the same until turned.
+  for(const label of ['Ping-pong L','Ping-pong R','Offset','Skew','aria-label="Delay offset"','aria-label="Delay skew"','>Off<','>Same<'])expect(html).toContain(label);
+  expect(html).not.toContain('<option value="2" disabled');expect(html).not.toContain('More');
+  // Right of centre the right side is late, left of centre the left. Stored about the middle, so zero is none.
+  const sided=(offset:number,skew:number,sync=0)=>renderToStaticMarkup(<FxRackEditor rack={{...f,values:f.values.map((row,i)=>i===fxDelayRow2?[sync,0,delayKnob(offset),delayKnob(skew)]:row)}} onChange={()=>{}}/>);
+  expect(delayKnob(32768)).toBe(0);expect(delayKnob(0)).toBe(32768);
+  expect(sided(32768+13107,32768)).toContain('R 12.0 ms');expect(sided(32768-13107,32768)).toContain('L 12.0 ms');expect(sided(65535,32768)).toContain('R 30.0 ms');expect(sided(0,32768)).toContain('L 30.0 ms');
+  // Skew, free: the longer side and its time (Time is 300 ms; a fifth of the way is 4% longer). Fully turned, twice as long.
+  expect(sided(32768,32768+6553)).toContain('R 312 ms');expect(sided(32768,32768-6553)).toContain('L 312 ms');expect(sided(32768,65535)).toContain('R 600 ms');
+  // Skew, synced: Time is a dotted eighth, and each step is the next note length for that side.
+  expect(sided(32768,32768,1)).toContain('>Same<');
+  for(const [step,text] of [[0,'L Dotted 1/4'],[1,'L 1/2 triplet'],[2,'L 1/4'],[4,'R 1/4'],[5,'R 1/2 triplet'],[6,'R Dotted 1/4']] as const)expect(sided(32768,delayKnob(delaySkewStepWord(step)),1)).toContain(text);
+  expect(delaySkewStepWord(3)).toBe(0);for(let step=0;step<7;step++)expect(delaySkewStep(delaySkewStepWord(step))).toBe(step);
+  // On a board with firmware 1.0.8 the new mode and the two knobs wait for the update.
+  const old=renderToStaticMarkup(<FxRackEditor rack={f} delaySides={false} onChange={()=>{}}/>);
+  expect(old).toContain('<option value="2" disabled="">Ping-pong R</option>');expect(old).toContain('Update Advanced firmware for Ping-pong R, Offset and Skew');
   // Time and the Sync switch share the first row; Feedback, Mix and Tone the next.
   {const row=html.slice(html.indexOf('fx-delay-time')),next=row.indexOf('class="fx-controls"');expect(row.indexOf('Delay sync')).toBeGreaterThan(0);expect(row.indexOf('Delay sync')).toBeLessThan(next);expect(row.indexOf('<strong>Feedback</strong>')).toBeGreaterThan(next);expect(row.indexOf('<strong>Tone</strong>')).toBeGreaterThan(row.indexOf('<strong>Mix</strong>'));}
   // The same Time word reads as a note length once Sync is on: 300 ms sits in the dotted eighth's share.
@@ -92,7 +108,9 @@ describe('FX filter and global routing',()=>{
   expect(effectDescription(fxDelay,0,delayDivisionWord(9),synced)).toBe('1/4');expect(effectDescription(fxDelay,0,65535,synced)).toBe('1 bar');
   // A rack saved before the Delay gains its two rows; a Sync that is neither off nor on, or a mode past the last, is refused.
   expect(validateFx({...f,order:[2],values:f.values.slice(0,14)}).values.slice(14)).toEqual([delayDefaults(),delayDefaults2()]);
-  expect(()=>validateFx({...f,values:f.values.map((row,i)=>i===fxDelayRow2?[2,0,0,0]:row)})).toThrow(/delay/);expect(()=>validateFx({...f,values:f.values.map((row,i)=>i===fxDelayRow2?[0,2,0,0]:row)})).toThrow(/delay/);
+  expect(()=>validateFx({...f,values:f.values.map((row,i)=>i===fxDelayRow2?[2,0,0,0]:row)})).toThrow(/delay/);expect(()=>validateFx({...f,values:f.values.map((row,i)=>i===fxDelayRow2?[0,3,0,0]:row)})).toThrow(/delay/);
+  // Ping-pong from either side; Offset and Skew take any word.
+  for(const row of [[0,2,0,0],[1,2,65535,4],[0,0,30000,65535]])expect(validateFx({...f,values:f.values.map((r,i)=>i===fxDelayRow2?row:r)}).values[fxDelayRow2]).toEqual(row);
   expect(fxRow(fxDelay)).toBe(14);expect(effectDescription(fxDelay,0,0)).toBe('10 ms');expect(effectDescription(fxDelay,0,65535)).toBe('3.00 s');expect(effectDescription(fxDelay,1,65535)).toBe('97%');
   expect(effectDescription(fxDelay,3,0)).toBe('Dark · 500 Hz');expect(effectDescription(fxDelay,3,65535)).toBe('Thin · 2.00 kHz');expect(delayTimeWord(.3)).toBe(delayDefaults()[0]);
   // A quarter note at 120 BPM is half a second; a bar at 40 BPM halves to fit three seconds.
