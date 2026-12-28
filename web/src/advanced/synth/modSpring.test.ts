@@ -23,7 +23,7 @@ describe('Mod Spring',()=>{
   expect(()=>validateModulation({...initialPreset.modulation,settings:s.map((v,i)=>i===pitchWords.spring+8?40000:v)})).toThrow();
   expect(validateModulation({...initialPreset.modulation,settings:s.map((v,i)=>i===pitchWords.spring+2?40000:v)}).settings[pitchWords.spring+2]).toBe(40000);});
  it('counts Pitch and spring routes in the same budget and supports more than four sources',()=>{let p=structuredClone(initialPreset);const before=physicalCost(p);
-  p=routePatch(p,pitchTarget,8,32768);expect(Math.abs(routeDepth(p,pitchTarget,8)-32768)).toBeLessThanOrEqual(2);expect(physicalCost(p).connections).toBe(before.connections+1);expect(physicalCost(p).us).toBeGreaterThan(before.us+190);
+  p=routePatch(p,pitchTarget,8,32768);expect(Math.abs(routeDepth(p,pitchTarget,8)-32768)).toBeLessThanOrEqual(2);expect(physicalCost(p).connections).toBe(before.connections+1);expect(physicalCost(p).us).toBe(before.us+42);
   for(const s of [3,4,6])p=routePatch(p,pitchTarget,s,32768);expect(canAssignTarget(p,pitchTarget,springSource)).toBe(true);expect(dspAllows(p,routePatch(p,pitchTarget,springSource,32768))).toBe(true);p=routePatch(p,pitchTarget,8,0);expect(routeDepth(p,pitchTarget,8)).toBe(0);
   // The Pitch knob alone, and the spring's own response, cost nothing.
   expect(physicalCost(parameterPatch(structuredClone(initialPreset),pitchTarget,50000)).us).toBe(before.us);

@@ -16,9 +16,10 @@ export const dspLimitUs=2873;
 export const dspAccepts=(before:number,after:number)=>after<=dspLimitUs||after<=before;
 
 // Distortion, Reverb, Volume Steps, Chorus, Filter, Ensemble, EQ, Crusher, Delay.
-const effectUs=[0,60,220,40,200,200,86,70,60,170],rackConnectionUs=3;
-// A source on the Delay's Time keeps the repeats gliding, and a gliding block fetches up to half as much again.
-const delayMovingUs=45,delayTimeRoutes=fxTargetIds.indexOf(fxDelayRow*4)*fxSourceCount;
+const effectUs=[0,60,220,40,200,200,86,70,60,120],rackConnectionUs=3;
+// Steady lines are read ahead in the background. A source on the Delay's Time keeps the repeats gliding, and a gliding
+// block waits for its reads, of up to half as much again.
+const delayMovingUs=95,delayTimeRoutes=fxTargetIds.indexOf(fxDelayRow*4)*fxSourceCount;
 const delayMoving=(rack:FxRack)=>rack.order.includes(fxDelay)&&!fxBypassed(rack,fxDelay)&&(rack.routes??[]).slice(delayTimeRoutes,delayTimeRoutes+fxSourceCount).some(Boolean);
 // An Offset reads the late side's line once more each block, and that read glides too while a source moves Time.
 const delayOffsetUs=40,delayOffsetMovingUs=15,delayLate=(rack:FxRack)=>rack.order.includes(fxDelay)&&!fxBypassed(rack,fxDelay)&&delayHeardLate(rack);
@@ -69,50 +70,55 @@ export function physicalCost(p:PhysicalPreset){
   const moves=Array.from({length:physicalTargetCount},(_,id)=>Array.from({length:physicalSourceCount},(_,s)=>playingDepth(p,id,s)).filter(Boolean).length);
   const plays=(cell:number)=>rackCell(cell)||!idleControl(p,voiceTarget(cell));
   const on=(id:number)=>v[id]>0||moves[id]>0;
-  // Tail replacement and sustained movement peak at different times.
-  // Keep the larger estimate, with shared work added once, as on main.
-  const burst=!mono&&(bow||!(p.sample.enabled&&p.sample.frames.length));
-  let running=price(1250,650),starting=1820;
-  const peaks=(run:number,start:number)=>{running+=run;starting+=start;};
-  const motion=(run:number)=>peaks(run,3);
-  let us=p.effects.values[4][0]?145:0;
+  // A polyphonic string is priced from its own measured peaks, December 28:
+  // what each part adds to a string alone, and to one with its Partner. The
+  // total is the peak plus 170 us, so the limit falls where the output begins
+  // to run dry. Mono sounds and recorded exciters keep the earlier prices.
+  const string=!mono&&(bow||!(p.sample.enabled&&p.sample.frames.length)),pair=!!p.modulation.settings[pitchWords.partner],mode=v[21];
+  const now=(alone:number,paired:number,poly:number,one:number)=>string?pair?paired:alone:price(poly,one),body=now(85,140,145,145);
+  let us=string?1625:price(1250,650);
+  if(p.effects.values[4][0])us+=body;
   if(bow){
-    if(v[21]>=exciterValues.reed&&v[21]<=exciterValues.ebow)peaks(price(600,150),360);
-    else peaks(price(350,100),v[21]===exciterValues.brush?150:350);
+    if(mode===exciterValues.reed)us+=now(305,505,600,150);
+    else if(mode===exciterValues.jet)us+=now(390,465,600,150);
+    else if(mode===exciterValues.ebow)us+=now(330,530,600,150);
+    else if(mode===exciterValues.brush)us+=now(40,230,350,100);
+    else us+=now(25,340,350,100);
   }
   else if(p.sample.enabled&&p.sample.frames.length)us+=price(770,200);
-  else if(v[21]===exciterValues.double)us+=price(200,55);
-  else if(v[21]===exciterValues.scrape)us+=price(60,20);
-  if(on(26))us+=driveModel(v[27])>=3?price(350,90):price(150,40);          // Drive.
-  if(on(29))us+=price(110,30);
-  if(p.modulation.settings[pitchWords.partner])peaks(price(310,80),300);
-  if(moves[38]||p.modulation.settings[pitchWords.surface])us+=price(145,40);
-  if(p.modulation.settings[pitchWords.pickup])us+=price(135,40);
-  if(on(28))us+=price(60,20);           // Irregularity.
-  if(v[8])us+=price(70,25);             // Contact mode.
+  else if(mode===exciterValues.double)us+=price(200,55);
+  else if(mode===exciterValues.scrape)us+=price(60,20);
+  if(on(26))us+=driveModel(v[27])>=3?now(180,200,350,90):now(150,150,150,40);          // Drive.
+  if(on(29))us+=now(70,200,110,30);
+  if(pair)us+=now(0,250,310,80);
+  if(moves[38]||p.modulation.settings[pitchWords.surface])us+=now(30,30,145,40);
+  if(p.modulation.settings[pitchWords.pickup])us+=now(240,150,135,40);
+  if(on(28))us+=now(20,20,60,20);           // Irregularity.
+  // Contact. Bounce and Marbles cost most on a string that is always driven.
+  const contact=Math.round(v[8]*4/65535);
+  if(contact===1)us+=bow?now(585,540,70,25):now(225,380,70,25);
+  else if(contact===2)us+=now(205,290,70,25);
+  else if(contact===3)us+=now(185,220,70,25);
+  else if(contact===4)us+=bow?now(550,390,70,25):now(340,415,70,25);
   // Each control something moves, and each connection to it; Pitch retunes the string.
   const enabled=(id:number)=>moves[id]||(!idleControl(p,id)&&p.modulation.settings[extensionWord(id)]);
-  if(enabled(pairAM))peaks(price(65,20),50);
-  if(enabled(pairFeed)){
-    const pulse=burst&&!bow&&!v[8]&&v[21]===exciterValues.strike;
-    peaks(price(pulse?110:180,55),pulse?45:v[21]===exciterValues.brush?90:bow?280:180);
-  }
-  if(enabled(pairWidth))us+=price(80,25);
-  if(enabled(regeneration))peaks(price(135,40),95);
+  if(enabled(pairAM))us+=now(0,105,65,20);
+  if(enabled(pairFeed))us+=now(0,mode===exciterValues.brush?75:185,180,55);
+  if(enabled(pairWidth))us+=now(0,80,80,25);
+  if(enabled(regeneration))us+=now(65,65,135,40);
   moves.forEach((n,id)=>{
     if(!n)return;
     if(id>=39&&id<43){
       us+=3*n;
-      if(id!==39)motion(30);
-      else if(!p.effects.values[4][0])us+=145;
+      if(id!==39)us+=now(10,10,30,30);
+      else if(!p.effects.values[4][0])us+=body;
       return;
     }
-    us+=price(3,1)*n;
-    if(id===43)motion(price(120,40));
-    else if(id>=35)motion(id===35||(id===pairPitch&&!moves[35])?price(90,25):price(16,5));
-    else us+=id===pitchTarget||(id===coarseTarget&&!moves[pitchTarget])?price(200,65):price(16,5);
+    if(id===43)us+=now(60,60,120,40)+price(3,1)*n;
+    else if(id>=35)us+=(id===35||(id===pairPitch&&!moves[35])?now(40,40,90,25):now(5,5,16,5))+price(3,1)*n;
+    else if(id===pitchTarget||(id===coarseTarget&&!moves[pitchTarget]))us+=now(40,40,200,65)+now(2,2,3,1)*n;
+    else us+=(id===coarseTarget?price(16,5):now(5,5,16,5))+now(2,2,3,1)*n;
   });
-  us+=burst?Math.max(starting,running):running;
   if(p.matrix){
     for(let i=0;i<48;i++)if(p.matrix[i]&&plays(p.matrix[i]&1023))us+=price(5,2);
     for(let i=48;i<96;i+=3)if(p.matrix[i]&&p.matrix[i+2]&&plays(p.matrix[i]-1))us+=price(p.matrix[i+1]>>4?10:6,3);

@@ -30,6 +30,7 @@ import {ModulationBudget,useBudgetNoticeExpiry} from './ModulationBudget.tsx';
 import {physicalCost,dspAllows,dspRouteAllows,dspSourceContribution,dspLimitUs} from "./dspBudget.ts";
 import {useEditHistory} from "./useEditHistory.ts";
 import {samePhysicalSound} from "./physicalHistory.ts";
+import {overBudget,silentText,useSilentSound} from "./overBudget.ts";
 import {usePerformance,usePerformanceTempo,S as PerformanceSetting} from './performanceSchema.ts';
 import {ControllerControls} from "./ControllerControls.tsx";
 import {fractionPosition,detailBase,detailValue,physicalTargetCount,exciterEdits,exciterPatch,sendRoute,idleControl,parameterPatch,playingDepth,routeDepth,routePatch,routeRange} from "./physicalRoutes.ts";
@@ -143,7 +144,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     // effects again, and a closed client must never be reused after reconnect.
     const client = transport ? new PhysicalSynthClient(transport,value=>{if(!disposed){progressRef.current=value;setProgress(value);if(value)setFailed(false);}},advanced) : undefined;
     setClient(client);progressRef.current=undefined;setProgress(undefined);
-    alive.current = true; setReady(false); visual.setExpression(); visual.setController(); edits.current.clear(); flushing.current = false;
+    alive.current = true; setReady(false); silent.set(false); visual.setExpression(); visual.setController(); edits.current.clear(); flushing.current = false;
     if (!client) return () => { alive.current = false; };
     setSemitones(true);
     const readTuning=async()=>{
@@ -153,7 +154,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     };
     void client.read().then(state => {
       if (disposed) return;
-      lastState = state.state; setDevice(state); if (!retainedDraft.current)resetPreset({...state.preset,name});
+      lastState = state.state; setDevice(state); if(retainedDraft.current&&state.state==="stopped"&&overBudget(preset))silent.set(true); if (!retainedDraft.current)resetPreset({...state.preset,name});
       setReady(true); setFailed(false);
       setMessage(retainedDraft.current ? "Draft retained. Preview draft to hear it, or load Pressure Sweep for the new pressure mapping." : "Connected. Play a key to see pressure move the pickup.");
     }).then(readTuning).catch(error => { if (!disposed) fail(error); }).finally(() => { statusPolling = false; });
@@ -185,16 +186,24 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     }, 100);
     return () => { disposed = true; alive.current = false; clearInterval(poll); clearInterval(expression); clearInterval(flush); edits.current.clear(); client.close(); };
   }, [transport, connectionAttempt]);
-  const queue = (key: string, update: () => Promise<PhysicalState>) => { if (client && ready) edits.current.set(key, update); };
+  const queue = (key: string, update: () => Promise<PhysicalState>) => { if (client && ready && !silent.now.current) edits.current.set(key, update); };
   const operation = async (run: () => Promise<PhysicalState>,label="Updating synth…") => {
     setOperationLabel(label);setFailed(false);setLoading(true);
     try { const state = await run(); if (alive.current) { setDevice(state); setFailed(false); setMessage(state.state === "loading" ? "Preparing the instrument…" : "Sound updated in instrument RAM."); } return true; }
     catch (error) { fail(error); return false; } finally { if (alive.current) setLoading(false); }
   };
+  // Silent: the board cannot play this sound yet, so nothing is sent to it.
+  const silence=()=>operation(async()=>{await client!.stopAndWait();return client!.status();},"Opening the sound…");
+  const open=async(value:PhysicalPreset)=>{
+    retainedDraft.current=true;edits.current.clear();clearTimeout(fxTimer.current);setFxWaiting(false);setRouteMenu(undefined);
+    while(flushing.current&&alive.current)await new Promise(r=>setTimeout(r,10));
+    if(!await silence())throw Error('The HexBoard could not stop its synth.');
+    silent.set(true);resetPreset(storedPreset(value) as PhysicalPreset);
+  };
   const apply = async (value: PhysicalPreset) => {
     retainedDraft.current = true; edits.current.clear(); clearTimeout(fxTimer.current);setFxWaiting(false); setRouteMenu(undefined);
     while(flushing.current&&alive.current)await new Promise(r=>setTimeout(r,10));
-    if(client&&ready&&!(await operation(()=>client.load(value,false))))throw Error('The HexBoard could not load this sound.');
+    if(client&&ready&&!silent.now.current&&!(await operation(()=>client.load(value,false))))throw Error('The HexBoard could not load this sound.');
     resetPreset(storedPreset(value) as PhysicalPreset);
   };
   const restoreHistory=(direction:"undo"|"redo")=>{
@@ -202,6 +211,8 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     const next=direction==="undo"?undo():redo();if(!next)return;
     retainedDraft.current=true;edits.current.clear();clearTimeout(fxTimer.current);setFxWaiting(false);
     setTool("value");setLocked(false);setRouteMenu(undefined);setSourceEditor(undefined);setBlockedTip(undefined);
+    if(silent.now.current)return;
+    if(client&&ready&&overBudget(next)){void silence().then(ok=>{if(ok)silent.set(true);});return;}
     if(client&&ready)void operation(async()=>{
       // Let an already-issued edit finish before restoring the entire RAM draft.
       while(flushing.current&&alive.current)await new Promise(resolve=>setTimeout(resolve,20));
@@ -220,7 +231,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
   useBoardGlide(client,!!advanced&&ready&&device?.instrument===2,mono=>{if(!edits.current.size&&!flushing.current)setPreset(p=>JSON.stringify(p.mono??{flags:0,glideMs:0})===JSON.stringify(mono)?p:{...p,mono});});
   const setMono=(mono:MonoConfig)=>{
     const next={...preset,mono};if(!admit(next))return;
-    if((mono.flags&3)!==((preset.mono?.flags??0)&3)){void apply(next).catch(fail);return;}
+    if((mono.flags&3)!==((preset.mono?.flags??0)&3)&&!silent.now.current){void apply(next).catch(fail);return;}
     retainedDraft.current=true;setPreset(p=>({...p,mono}));queue('mono',()=>client!.monoSettings(mono).then(()=>client!.status()));
   };
   const setEffects=(effects:FxRack)=>{
@@ -241,7 +252,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     if(!admit(next))throw Error("DSP budget full. Reduce the rack or string processing before loading this sample.");
     retainedDraft.current=true;edits.current.delete("p21");setOperationLabel("Loading sample…");setFailed(false);setLoading(true);
     setPreset(p=>exciterPatch(p,0,{...sample,direct:p.parameters[32]}));
-    try{if(client&&ready){if(preview){for(const [key,send] of exciterEdits(preset,next))if(key!=="sample")await send(client);await client.setSample(sample);await client.previewSample();}else{edits.current.clear();clearTimeout(fxTimer.current);setFxWaiting(false);await client.load(next);}setDevice(await client.read());setFailed(false);}else if(preview)throw Error("Connect Advanced to preview through the string.");}
+    try{if(client&&ready&&!silent.now.current){if(preview){for(const [key,send] of exciterEdits(preset,next))if(key!=="sample")await send(client);await client.setSample(sample);await client.previewSample();}else{edits.current.clear();clearTimeout(fxTimer.current);setFxWaiting(false);await client.load(next);}setDevice(await client.read());setFailed(false);}else if(preview)throw Error(silent.now.current?"Bring the sound within the DSP budget to preview through the string.":"Connect Advanced to preview through the string.");}
     catch(error){fail(error);throw error;}finally{setLoading(false);}
   };
   const chooseExciter=(mode:ExciterMode)=>{
@@ -411,6 +422,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     </div>;
   };
   const budget=physicalCost(preset);
+  const silent=useSilentSound(preset,budget.fits,busy||!client||!ready,()=>operation(async()=>{await client!.load({...preset,name},false);return client!.start();},"Starting synth…"));
   useBudgetNoticeExpiry(message,budget.us,budgetAlerts,()=>{setMessage('');setFailed(false);});
   const previewTarget=budgetTarget??budgetFocus;
   const budgetProjection=fxPreview?physicalCost({...preset,effects:fxPreview}):budgetSource===undefined&&previewTarget!==undefined?physicalCost(tool==="modulate"?routePatch(preset,previewTarget,source,2):parameterPatch(preset,previewTarget,preset.parameters[previewTarget]||65535)):undefined;
@@ -677,7 +689,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
       if(!e.metaKey&&!e.ctrlKey&&!e.altKey)beginEdit();
     }}>
 
-    <PresetLibrary preset={namedPreset} onUnsaved={setUnsaved} onSaved={()=>{if(preset.bypassed)setPreset(x=>withBypassed(x,()=>({})));}} client={ready?client:undefined} disabled={busy} onRename={value=>replacePreset(p=>({...p,name:value}))} onBusy={v=>{if(v){edits.current.clear();clearTimeout(fxTimer.current);setFxWaiting(false);}setLoading(v);}} onLoad={async p=>{if(!isPhysicalPreset(p))throw Error('Select the matching engine.');await apply(p);}} onDeviceLoad={async(engine,name)=>{edits.current.clear();clearTimeout(fxTimer.current);retainedDraft.current=true;const value=await client!.readSound(name);if(engine!==2&&engine!==3){writeStoredText(localStorage, presetDraftKey(engine),JSON.stringify(value));onDeviceEngineLoaded?.(engine as 7);return;}if(!isPhysicalPreset(value))return;setDevice(await client!.status());resetPreset(value);}}/>
+    <PresetLibrary preset={namedPreset} onUnsaved={setUnsaved} onSaved={()=>{if(preset.bypassed)setPreset(x=>withBypassed(x,()=>({})));}} client={ready?client:undefined} disabled={busy} onRename={value=>replacePreset(p=>({...p,name:value}))} onBusy={v=>{if(v){edits.current.clear();clearTimeout(fxTimer.current);setFxWaiting(false);}setLoading(v);}} onLoad={async(p,quiet)=>{if(!isPhysicalPreset(p))throw Error('Select the matching engine.');await (quiet?open:apply)(p);}} onDeviceLoad={async(engine,name)=>{edits.current.clear();clearTimeout(fxTimer.current);retainedDraft.current=true;silent.set(false);const value=await client!.readSound(name);if(engine!==2&&engine!==3){writeStoredText(localStorage, presetDraftKey(engine),JSON.stringify(value));onDeviceEngineLoaded?.(engine as 7);return;}if(!isPhysicalPreset(value))return;setDevice(await client!.status());resetPreset(value);}}/>
     <PerformanceRow transport={transport} disabled={busy} voiceControls={advanced?<MonoControls polyAvailable={dspAllows(preset,{...preset,mono:{...(preset.mono??{glideMs:0}),flags:(preset.mono?.flags??0)&~3}})} value={preset.mono} disabled={busy} onChange={setMono}/>:undefined}/><ControllerControls transport={transport} disabled={busy} onState={visual.setController}/>
 
     <ModulationToolbar tools={<MatrixButton open={matrixOpen} disabled={busy} onOpen={()=>{setRouteMenu(undefined);setSourceMenu(undefined);setMatrixOpen(true);}}/>} onFold={() => {
@@ -688,7 +700,7 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
         dragged={dragged} edit={setSourceEditor} count={i=>Array.from({length:physicalTargetCount},(_,id)=>id).reduce((n,id)=>n+(playingDepth(preset,id,i)?1:0),0)+rackRouteCount(preset.effects,i)}
         events={i=>({...dragBind(i),onPointerEnter:()=>{setBudgetTarget(undefined);setBudgetSource(i);},onPointerLeave:()=>setBudgetSource(undefined),onFocus:()=>{setBudgetSource(i);setBudgetFocus(undefined);},onBlur:()=>setBudgetSource(undefined)})}
         select={(id,lock)=>{setLocked(lock);if(id===undefined){setTool("value");setBlockedTip(undefined);return;}setSource(id);setTool("modulate");}}/>}      hint={tool === "modulate" ? `${physicalSources[source]}${locked?" locked":""} → drag knobs${source >= 3 && source<5 ? " · neutral uses the base value; negative depth reverses":""} · ${locked?"click it again or Esc to finish":"Shift-click to lock"}` : `Drag knobs · drag a source onto a knob · ⌥/Alt-drag adds ${sourceShortNames[source]} · drag a route ring or chip for depth`}
-      budget={<ModulationBudget flash={budgetAlerts} mono={!!((preset.mono?.flags??0)&3)} label="DSP budget" capacity={dspLimitUs} used={budget.us} connections={budget.connections} projected={budgetProjection?.us} contribution={budgetSource!==undefined?dspSourceContribution(preset,budgetSource):undefined}/>}>
+      budget={<ModulationBudget silent={silent.on} flash={budgetAlerts} mono={!!((preset.mono?.flags??0)&3)} label="DSP budget" capacity={dspLimitUs} used={budget.us} connections={budget.connections} projected={budgetProjection?.us} contribution={budgetSource!==undefined?dspSourceContribution(preset,budgetSource):undefined}/>}>
     {sourceEditor!==undefined && (sourceEditor<7||sourceEditor===springSource||secondEditor) && <ModSourceEditor
       source={secondEditor?sourceEditor-5:sourceEditor} title={sourceEditor===5||sourceEditor===10?`Envelope ${secondEditor?2:1}`:sourceEditor===6||sourceEditor===11?`LFO ${secondEditor?2:1}`:undefined}
       settings={sourceSettings} onChange={editSourceSetting}
@@ -717,11 +729,11 @@ export function PhysicalSynthEditor({ transport,advanced=false,onDeviceEngineLoa
     })()}
 
     {blockedTip && tool==="modulate"&&<div className="mod-limit-tooltip" role="tooltip" style={{left:Math.min(blockedTip.x,window.innerWidth-220),top:blockedTip.y}}>DSP budget full · reduce another feature</div>}
-    <SynthHeader flash={alerts} name={engineNames[2]} detail="Stereo" activity={activity} message={message} failed={failed}
-      away={away} busy={busy||!client} storage={advanced?<AssetStorageSelector client={client??undefined} disabled={busy}/>:undefined}
+    <SynthHeader flash={alerts} name={engineNames[2]} detail="Stereo" activity={activity} message={silent.on&&!failed?silentText(name,budget.us):message} failed={failed}
+      away={away} busy={busy||!client} silent={silent.on} storage={advanced?<AssetStorageSelector client={client??undefined} disabled={busy}/>:undefined}
       state={boardState({connected:!!transport,away,ready,deviceState:device?.state})}
       onStart={() => { edits.current.clear(); void operation(async () => { await client!.load({ ...preset, name },false); return client!.start(); },"Starting synth…"); }} onStop={() => void operation(() => client!.stop())}>
-      {client && <SoundSyncButtons unsaved={unsaved} disabled={!ready || busy} onSend={() => void apply({ ...preset, name }).catch(fail)}
+      {client && !silent.on && <SoundSyncButtons unsaved={unsaved} disabled={!ready || busy} onSend={() => void apply({ ...preset, name }).catch(fail)}
         onLoad={() => void operation(async () => { edits.current.clear(); const state = await client.read(); retainedDraft.current = true; setPreset({ ...state.preset, name }); return state; }, "Reading the HexBoard’s sound…")}/>}
       {transport && failed && <button onClick={() => setConnectionAttempt(value => value + 1)}>Retry synth connection</button>}
     </SynthHeader>

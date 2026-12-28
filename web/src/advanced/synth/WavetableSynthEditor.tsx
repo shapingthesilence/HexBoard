@@ -57,6 +57,7 @@ import {
   wavetableParameters, wavetablePreset, wavetableSourceColors, matrixBase, curveBase, modifierKey, rackConnectionOf, matrixCurvePresets, bakedWavetable, routeActive, routeInUse, withBypass, rackConnection, rackConnectionTarget, unusedModifier, type WavetableModifier, wavetableSourceShort, wavetableSourceIds, wavetableSources, withRoute, withSource, routeSwings, bipolarSource, pitchDepthSpan, sourceCount, type WavetablePreset,
   attackFadeText, attackGainText, attackGainWord,
 } from './wavetableSchema.ts';
+import {overBudget,silentText,useSilentSound} from './overBudget.ts';
 import {filterOpen, wavetableAmountActive, dspLimitUs, wavetableCost, wavetableSourceCost, type WavetableStage} from './dspBudget.ts';
 import {DriveScope, FilterCurve, ResonatorPartials, SignalFlow, TableTerrain, UnisonField, WarpScope, type FlowPower} from './WavetableVisuals.tsx';
 import {EffectPower} from './FxRackEditor.tsx';
@@ -137,7 +138,10 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
   const [routeFocus, setRouteFocus] = useState<Record<number, number>>({});
   const edits = useRef(new Map<string, () => Promise<unknown>>()), flushing = useRef(false), libraryBusy=useRef(false), alive = useRef(true), progressRef = useRef<Progress | undefined>(undefined), retainedDraft = useRef(!!incoming||stored(draftKey) !== null);
   const deviceRef = useRef<PhysicalState | undefined>(undefined); deviceRef.current = device;
-  const onDevice = ready && device?.instrument === wavetableEngine;
+  const cost = useMemo(() => wavetableCost(preset), [preset]);
+  // Silent: the board cannot play this sound yet, so nothing is sent to it.
+  const silent = useSilentSound(preset, cost.fits, loading || !!progress || !client || !ready, async () => await loadOnDevice(preset, true) !== false);
+  const onDevice = ready && !silent.on && device?.instrument === wavetableEngine;
   // Pitch offsets in the unit that suits the board's tuning; other readouts as the schema describes them.
   const semitones = isTwelveEqual(tuning);
   const describeOf = (id: number) => id === P.AttackPitch ? (v: number) => pitchOffsetText(attackPitchCents(v), semitones)
@@ -156,13 +160,14 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
   useEffect(() => {
     let disposed = false, polling = false, statusPolling = true;
     const c = transport ? new PhysicalSynthClient(transport, value => { if (!disposed) { progressRef.current = value; setProgress(value); if (value) setFailed(false); } }, true) : undefined;
-    setClient(c); setReady(false); preview.setExpression(); preview.setController(); edits.current.clear(); flushing.current = false; alive.current = true;
+    setClient(c); setReady(false); silent.set(false); preview.setExpression(); preview.setController(); edits.current.clear(); flushing.current = false; alive.current = true;
     if (!c) { setMessage(''); return () => { alive.current = false; }; }
     void (async () => {
       try {
         const state = await c.status(); if (disposed) return;
         const grid=await c.readTuning();if(!disposed)setTuning(grid);
         setDevice(state); setReady(true); setFailed(false);
+        if (retainedDraft.current && state.state === 'stopped' && overBudget(preset)) silent.set(true);
         if (state.instrument === wavetableEngine && !retainedDraft.current) {
           const held = await c.readWavetable(), attack=await c.readWavetableAttack(held.patch), effects = await c.readEffects(), mono = await c.monoSettings();
           const crc = tableCrc(held.patch);
@@ -193,7 +198,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
   }, [endEdit]);
 
   // Live edits reach the board only while it holds the wavetable patch.
-  const queue = (key: string, update: () => Promise<unknown>) => { if (client && deviceRef.current?.instrument === wavetableEngine) edits.current.set(key, update); };
+  const queue = (key: string, update: () => Promise<unknown>) => { if (client && !silent.now.current && deviceRef.current?.instrument === wavetableEngine) edits.current.set(key, update); };
   const operation = async (run: () => Promise<PhysicalState>, label: string) => {
     setOperationLabel(label); setFailed(false); setLoading(true);
     try { const state = await run(); if (alive.current) { setDevice(state); setMessage(state.state === 'playing' ? 'Sound updated · play the keys.' : 'LunaWave patch loaded.'); } return true; }
@@ -202,6 +207,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
   const settle = async () => { edits.current.clear(); while (flushing.current && alive.current) await new Promise(r => setTimeout(r, 15)); };
   /** `attack` words the progress for a load whose reason is a new attack sample. */
   const loadOnDevice = (next: WavetablePreset, start: boolean, attack = false) => client && ready ? operation(async () => {
+    if (overBudget(next)) throw Error('DSP budget full. Reduce modulation or another stage first.');
     await settle(); const state = await client.status();
     let tableChanged=state.instrument!==wavetableEngine,attackChanged=Boolean(next.attack),attackRestart=false;
     if(!tableChanged){const held=await client.readWavetable();tableChanged=tableCrc(held.patch)!==tableCrc(next);attackChanged=[P.AttackFrames,P.AttackCrcLow,P.AttackCrcHigh].some(id=>held.patch.parameters[id]!==next.parameters[id]);}
@@ -225,12 +231,14 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
     await client.effects(next.effects);
     return (start||restart||attackRestart||(tableChanged&&state.state==='playing')) && (await client.status()).state !== 'playing' ? client.start(wavetableEngine, undefined, attack ? 'Starting the synth with the new attack…' : undefined) : client.status();
   }, attack ? 'Loading the attack sample…' : start ? 'Starting wavetable…' : 'Loading sound…') : Promise.resolve();
-  const apply = async (next: WavetablePreset) => {
-    if(onDevice&&await loadOnDevice(next,false)===false)throw Error('The HexBoard could not load this sound.');
+  const silence = () => operation(async () => { await settle(); await client!.stopAndWait(); return client!.status(); }, 'Opening the sound…');
+  const apply = async (next: WavetablePreset, quiet = false) => {
+    if(quiet&&!silent.now.current){if(!await silence())throw Error('The HexBoard could not stop its synth.');silent.set(true);}
+    else if(onDevice&&await loadOnDevice(next,false)===false)throw Error('The HexBoard could not load this sound.');
     retainedDraft.current=true;resetPreset(next);setTool('value');setLocked(false);setRouteMenu(undefined);
     setTables(await listTables().catch(()=>[]));
   };
-  const restore = (direction: 'undo' | 'redo') => { setRouteMenu(undefined); const next = direction === 'undo' ? undo() : redo(); if (next && onDevice) void loadOnDevice(next, false); };
+  const restore = (direction: 'undo' | 'redo') => { setRouteMenu(undefined); const next = direction === 'undo' ? undo() : redo(); if (!next || !onDevice) return; if (overBudget(next)) void silence().then(ok => { if (ok) silent.set(true); }); else void loadOnDevice(next, false); };
 
   const chooseTable=(asset?:TableAsset)=>{const crc=asset?.crc??0,parameters=[...preset.parameters];parameters[P.TableLow]=crc&65535;parameters[P.TableHigh]=crc>>>16;const next={...preset,parameters,table:asset?{id:asset.id,name:asset.name}:undefined};retainedDraft.current=true;setSelectedTable(asset);setPreset(next);setTool('value');setLocked(false);setRouteMenu(undefined);return onDevice?loadOnDevice(next,false):Promise.resolve(true);};
   // The importer stays open, showing progress, until the board has the table.
@@ -480,7 +488,6 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
 
   /** A typed value is one undo step of its own, even when the click that applied it starts another gesture. */
   const typedStep = (apply: () => void) => { endEdit(); apply(); beginEdit(); };
-  const cost = useMemo(() => wavetableCost(preset), [preset]);
   useBudgetNoticeExpiry(message,cost.us,budgetAlerts,()=>{setMessage('');setFailed(false);});
   const hoverCost = hoverTarget !== undefined && tool === 'modulate' ? wavetableCost(withRoute(preset, hoverTarget, source, 1)?.patch ?? preset).us : undefined;
   const busy = loading || Boolean(progress) || (!failed && device?.state === 'loading');
@@ -615,9 +622,9 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
         retainedDraft.current=true;setPreset(baked);edits.current.clear();queue('whole-patch',()=>client!.applyWavetable(baked));
       }}
       onRename={name=>replacePreset(p=>({...p,name}))} onBusy={async busy=>{libraryBusy.current=busy;setLoading(busy);if(busy)await settle();}} onImportAsset={importPresetAsset}
-      onLoad={async p=>{if(!isWavetablePreset(p))throw Error('Select the matching engine.');await apply(p);}}
+      onLoad={async(p,quiet)=>{if(!isWavetablePreset(p))throw Error('Select the matching engine.');await apply(p,quiet);}}
       onDeviceLoad={async(engine,name)=>{
-        await settle();const value=await client!.readSound(name);
+        await settle();silent.set(false);const value=await client!.readSound(name);
         if(engine!==wavetableEngine){store(presetDraftKey(engine),value);onDeviceEngineLoaded?.(2);return;}
         if(!isWavetablePreset(value))return;
         retainedDraft.current=true;resetPreset(value);setDevice(await client!.status());
@@ -634,7 +641,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
         select={(id,lock)=>{setLocked(lock);if(id===undefined){setTool("value");return;}setSource(id);setTool("modulate");}}/>}      tools={<MatrixButton open={matrixOpen} disabled={busy} onOpen={()=>setMatrixOpen(true)}/>}
       hint={hint}
       budget={<><ModulationBudget label="DSP budget" capacity={dspLimitUs} used={cost.us} connections={routesUsed(preset)} projected={hoverCost}
-        contribution={budgetSource !== undefined ? wavetableSourceCost(preset, budgetSource) : undefined} blocked={!cost.fits ? 'Over budget · may drop audio' : undefined} flash={budgetAlerts}/>
+        contribution={budgetSource !== undefined ? wavetableSourceCost(preset, budgetSource) : undefined} silent={silent.on} flash={budgetAlerts}/>
         <small title="Fitted to measured 8-voice workloads. The board refuses changes that exceed the budget.">8 voices + 2 tails · estimated</small></>}>
       {sourceEditor !== undefined && <ModSourceEditor source={sourceEditor === S.Pressure || sourceEditor === S.TiltX || sourceEditor === S.TiltY ? sourceEditor : sourceEditor === S.Env1 || sourceEditor === S.Env2 ? 5 : 6} title={wavetableSources[sourceEditor].replace('Env ', 'Envelope ')} settings={preset.mod[editorBank]}
         spring={sourceEditor === S.Spring ? {settings: springSettings(preset.effects), live: S.Spring, onChange: (setting, value) => setEffects(springPatch(preset.effects, setting, value))} : undefined}
@@ -644,8 +651,8 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
         renderControl={(id, label) => <div className="mod-source-control"><span>{label}</span><Knob label={label} value={preset.mod[editorBank][id]} disabled={busy} onChange={v => setModSetting(editorBank, id, Math.round(v))}/><KnobValue label={label} text={modText(id, preset.mod[editorBank][id], Math.round(preset.mod[editorBank][9] / 13107) === 5)} disabled={busy} parse={readoutParser(v => modText(id, v))} onCommit={v => typedStep(() => setModSetting(editorBank, id, v))}/></div>}/>}
     </ModulationToolbar>
 
-    <SynthHeader flash={alerts} name={engineNames[wavetableEngine]} detail={`Stereo · ${preset.table?.name??(tableCrc(preset)?'Custom':'Basic Shapes')} table`} activity={activity} message={message} failed={failed}
-      away={away} busy={busy} storage={<AssetStorageSelector client={client??undefined} disabled={busy}/>}
+    <SynthHeader flash={alerts} name={engineNames[wavetableEngine]} detail={`Stereo · ${preset.table?.name??(tableCrc(preset)?'Custom':'Basic Shapes')} table`} activity={activity} message={silent.on&&!failed?silentText(preset.name,cost.us):message} failed={failed}
+      away={away} busy={busy} silent={silent.on} storage={<AssetStorageSelector client={client??undefined} disabled={busy}/>}
       state={boardState({connected: !!transport, away, ready, deviceState: device?.state, playingThis: playing})}
       hint={playing ? 'Edits apply on the next audio block.' : undefined}
       onStart={() => void loadOnDevice(preset, true)} onStop={() => void operation(() => client!.stop(), 'Stopping…')}>
