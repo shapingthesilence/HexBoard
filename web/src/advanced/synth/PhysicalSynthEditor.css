@@ -154,13 +154,7 @@
 .fx-controls[hidden] {display:none;}
 .fx-rack .fx-delay-sync .fx-switch-wrap {display:flex;align-items:center;justify-content:center;height:48px;}
 .physical-editor .fx-delay-sync .fx-power {margin-right:0;}
-.physical-editor .fx-delay-mode {display:flex;align-items:center;gap:6px;}
-.physical-editor .fx-delay-mode .fx-character {flex:1;min-width:0;}
-.physical-editor .fx-delay-mode .fx-delay-more {flex:none;font-size:10px;padding:2px 8px;min-height:0;}
-.physical-editor .fx-delay-mode .fx-delay-more[data-active] {border-color:var(--brand);color:var(--brand);}
-.physical-editor .synth-popover.fx-delay-popover {width:min(420px,100%);}
-.fx-delay-popover .fx-delay-sides {display:flex;flex-wrap:wrap;gap:16px;align-items:flex-start;}
-.fx-delay-popover .fx-switch-wrap {display:flex;align-items:center;justify-content:center;height:48px;}
+.physical-editor .fx-rack .fx-delay-sides {margin-top:4px;}
 /* EQ: the response with a handle per band, and the larger window. */
 .eq-editor {display:grid;gap:4px;margin-top:5px;}
 .eq-plot {display:block;width:100%;height:auto;border-radius:6px;background:var(--synth-scope,var(--surface));touch-action:none;user-select:none;-webkit-user-select:none;}

@@ -419,7 +419,7 @@ export class PhysicalSynthClient {
       // Firmware 1.0.8 takes the same layout under its own number, and refuses a mode it does not know.
       const sides=this.supportsDelaySides;let values=f.values;
       if(!sides&&delayUsesSides(f)){
-        if(f.order.includes(fxDelay))throw Error("Update Advanced firmware for the Delay's Ping-pong R, Offset and Right side.");
+        if(f.order.includes(fxDelay))throw Error("Update Advanced firmware for the Delay's Ping-pong R, Offset and Skew.");
         values=f.values.map((row,i)=>i===fxDelayRow2?row.map((v,j)=>j===delayMode?Math.min(v,1):v):row);
       }
       return this.request<FxRack>(11,[...f.order,...Array(fxSlotCount-f.order.length).fill(0),...packWords16([...values.flat(),...f.steps]),...f.routes!.flatMap(v=>encodeU21(v+65536)),sides?roomFxSchema:delayFxSchema]);

@@ -185,9 +185,9 @@ describe("Advanced physical editor", () => {
       const result=await d.effects(delayed);expect(result.preset.effects).toEqual(delayed);expect(d.supportsDelay).toBe(true);expect(d.supportsDelaySides).toBe(false);
       expect(board.sent.map(bytes=>decodePresetSyncFrame(bytes).payload).filter(p=>p[1]===11).map(p=>[p.length,p[p.length-1]])).toEqual([[698,roomFxSchema],[698,23]]);
       const sided=(row:number[])=>({...delayed,values:delayed.values.map((r,i)=>i===15?row:r)});
-      for(const row of [[0,2,0,0],[0,0,9000,0],[0,0,0,3]])await expect(d.effects(sided(row))).rejects.toThrow("Update Advanced firmware for the Delay's Ping-pong R, Offset and Right side.");
-      // Offset builds alone changes nothing without an Offset, and a rack without the Delay is written with a mode that board knows.
-      await d.effects(sided([0,1,0,8]));
+      for(const row of [[0,2,0,0],[0,0,9000,0],[0,0,0,3]])await expect(d.effects(sided(row))).rejects.toThrow("Update Advanced firmware for the Delay's Ping-pong R, Offset and Skew.");
+      // Ping-pong from the left is the mode that board has, and a rack without the Delay is written with a mode it knows.
+      await d.effects(sided([0,1,0,0]));
       board.sent=[];await d.effects({...sided([0,2,9000,3]),order:[2]});
       const wire=decodePresetSyncFrame(board.sent[0]).payload;expect(wire[wire.length-1]).toBe(23);expect(unpackWords16(wire.slice(10,10+183),80).slice(60,64)).toEqual([0,1,9000,3]);
       d.close();}

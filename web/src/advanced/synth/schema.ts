@@ -125,24 +125,34 @@ export const sharedFxDefaults=()=>[fxInputUnity,65535,0,0];
 // 300 ms, 38%, a quarter wet and flat. Row 15: Sync (0 or 1) and the mode
 // (0 stereo, 1 ping-pong from the left, 2 from the right). With Sync on, Time
 // picks a note length instead: its travel is shared equally among the
-// thirteen. Row 15 also holds the right side's Offset (0 to 30 ms late) and,
-// in its last word, the right side's time as a ratio of the left's (the low
-// three bits) and whether Offset builds (bit 3): one that does not build is
-// heard that late on every repeat, one that builds makes each repeat later.
+// thirteen. Row 15 also holds two centred knobs, each stored about its middle
+// (0 is the middle: the knob is the word with its top bit flipped). Offset:
+// right of centre the right side is heard late, left of centre the left, by
+// up to 30 ms. Skew: right of centre the right side's repeats take longer
+// than the left's, left of centre the left's; Time is the shorter side's.
+// Free, Skew moves smoothly up to twice as long; with Sync on it steps the
+// longer side through the next three note lengths after Time's.
 export const delayDefaults=()=>[39079,26000,16384,32768];
 export const delayDefaults2=()=>[0,0,0,0];
-export const delaySync=0,delayMode=1,delayOffset=2,delayRight=3,delayMaxFeedback=.97;
-export const delayRatios=["Same","2/3","3/4","4/3","3/2"] as const;
-export const delayRatioMask=7,delayBuilds=8,delayOffsetLongestMs=30;
-export const delayOffsetMs=(word:number)=>delayOffsetLongestMs*Math.max(0,Math.min(65535,word))/65535;
-export const delayOffsetText=(word:number)=>word?`${delayOffsetMs(word).toFixed(1)} ms`:"Off";
+export const delaySync=0,delayMode=1,delayOffset=2,delaySkew=3,delayMaxFeedback=.97;
 type DelayRack={values:number[][]};
-export const delayRatioOf=(rack:DelayRack)=>(rack.values[fxDelayRow2]?.[delayRight]??0)&delayRatioMask;
-export const delayBuilding=(rack:DelayRack)=>((rack.values[fxDelayRow2]?.[delayRight]??0)&delayBuilds)>0;
-/** An Offset that does not build is heard from further back than the right line feeds itself: one more read each block. */
-export const delayHeardLate=(rack:DelayRack)=>(rack.values[fxDelayRow2]?.[delayOffset]??0)>0&&!delayBuilding(rack);
-/** Whether a rack uses what firmware 1.0.8's Delay lacks: Ping-pong R, Offset or a ratio. */
-export const delayUsesSides=(rack:DelayRack)=>(rack.values[fxDelayRow2]?.[delayMode]??0)>1||(rack.values[fxDelayRow2]?.[delayOffset]??0)>0||delayRatioOf(rack)>0;
+const delayCell=(rack:DelayRack,column:number)=>rack.values[fxDelayRow2]?.[column]??0;
+/** A centred knob's position (0 to 65535, 32768 in the middle) from its stored word, and back. */
+export const delayKnob=(word:number)=>(word^0x8000)&0xffff;
+/** A centred knob's turn: -1 fully left, 0 at the middle, 1 fully right. */
+export const delayTurn=(word:number)=>{const turn=delayKnob(word)-32768;return turn<=-32767?-1:turn/32767;};
+export const delayOffsetLongestMs=30;
+/** How late the right side (positive) or the left (negative) is heard, in ms. */
+export const delayOffsetMs=(word:number)=>delayOffsetLongestMs*delayTurn(word);
+export const delayOffsetText=(word:number)=>{const ms=delayOffsetMs(word);return ms?`${ms>0?"R":"L"} ${Math.abs(ms).toFixed(1)} ms`:"Off";};
+export const delaySkewSteps=7,delaySkewNone=3;
+/** The step (0 to 6; 3 is none) a Skew word picks with Sync on, and the word at the middle of a step's share of the knob. */
+export const delaySkewStep=(word:number)=>Math.floor(delayKnob(word)*delaySkewSteps/65536);
+export const delaySkewStepWord=(step:number)=>delayKnob(Math.floor((2*step+1)*65536/(2*delaySkewSteps)));
+/** An Offset is heard from further back than the late side's line feeds itself: one more read each block. */
+export const delayHeardLate=(rack:DelayRack)=>delayCell(rack,delayOffset)!==0;
+/** Whether a rack uses what firmware 1.0.8's Delay lacks: Ping-pong R, Offset or Skew. */
+export const delayUsesSides=(rack:DelayRack)=>delayCell(rack,delayMode)>1||delayCell(rack,delayOffset)!==0||delayCell(rack,delaySkew)!==0;
 export const delayDivisions=["1/32","1/16 triplet","1/16","1/8 triplet","Dotted 1/16","1/8","1/4 triplet","Dotted 1/8","1/4","1/2 triplet","Dotted 1/4","1/2","1 bar"] as const;
 /** The note length (1 to 13) a Time word picks with Sync on, and the word at the middle of a length's share of the knob. */
 export const delayDivision=(word:number)=>1+Math.floor(Math.max(0,Math.min(65535,word))*delayDivisions.length/65536);
@@ -157,6 +167,17 @@ export const delayTimeWord=(seconds:number)=>Math.round(65535*Math.max(0,Math.mi
 export function delaySyncSeconds(division:number,bpm:number){let seconds=delayBeats24[division-1]*2.5/Math.max(40,Math.min(240,bpm));while(seconds>3)seconds/=2;return seconds;}
 export const delayLowHz=(word:number)=>word>=32768?20000:20000*2**(-10.643856*(.5-word/65535));
 export const delayHighHz=(word:number)=>word<=32768?20:20*2**(13.287712*(word/65535-.5));
+/** Skew's longer side: the note length that many places after Time's with Sync on, or Time up to twice over, never past three seconds. */
+export const delaySkewDivision=(division:number,word:number)=>Math.min(delayDivisions.length,division+Math.abs(delaySkewStep(word)-delaySkewNone));
+export const delaySkewSeconds=(seconds:number,word:number)=>Math.min(3,seconds*(1+delayTurn(word)**2));
+/** What Skew reads: the side whose repeats take longer and its time, a note length with Sync on. */
+export function delaySkewText(rack:DelayRack,word=delayCell(rack,delaySkew)){
+  const synced=delaySynced(rack),time=rack.values[fxDelayRow]?.[0]??0;
+  if(synced?delaySkewStep(word)===delaySkewNone:word===0)return "Same";
+  const side=(synced?delaySkewStep(word)>delaySkewNone:delayKnob(word)>32768)?"R":"L";
+  if(synced)return `${side} ${delayDivisions[delaySkewDivision(delayDivision(time),word)-1]}`;
+  const seconds=delaySkewSeconds(delaySeconds(time),word);return `${side} ${seconds<1?`${Math.round(seconds*1000)} ms`:`${seconds.toFixed(2)} s`}`;
+}
 export const defaultFx = (): FxRack => ({room:true,order:[],routes:Array(fxRouteCount).fill(0),steps:Array.from({length:16},(_,i)=>i%2?0:65535),values:[[20000,16000,0,0],[24000,48589,35535,65535],[26214,35000,6000,47],[18000,22000,18000,0],[0,32768,32768,18000],[65535,fxFilterDefaultResonance,65535,0],ensembleDefaults(),eqDefaults(),sharedFxDefaults(),crusherDefaults(),eqDefaults2(),eqDefaults3(),eqDefaults4(),springRowDefaults(),delayDefaults(),delayDefaults2()]});
 // Mix 50%, width, voices (0: Duo, 1: Quad) and rate ×1.
 export const ensembleDefaults=()=>[32768,52000,0,32768];
@@ -255,7 +276,7 @@ export function validateFx(value: unknown): FxRack {
   }
   // Racks from before the Delay take its defaults.
   if(values.length<fxRowCount)values.push(delayDefaults(),delayDefaults2());
-  if(values[fxDelayRow2][delaySync]>1||values[fxDelayRow2][delayMode]>=delayModes.length||(values[fxDelayRow2][delayRight]&delayRatioMask)>=delayRatios.length||values[fxDelayRow2][delayRight]>=2*delayBuilds)throw Error("Invalid delay settings.");
+  if(values[fxDelayRow2][delaySync]>1||values[fxDelayRow2][delayMode]>=delayModes.length)throw Error("Invalid delay settings.");
   if(values[fxSharedRow][fxShared.tiltX]>3||values[fxSharedRow][fxShared.tiltY]>3)throw Error("Invalid tilt polarity.");
   if(values[fxBypassCell[0]][fxBypassCell[1]]>=1<<fxEffectCount)throw Error("Invalid effect bypass.");
   if(values[13][0]>2||values[12][3]>2)throw Error("Invalid Mod Spring settings.");

@@ -2,7 +2,7 @@ import {FilterResponse} from './FilterResponse.tsx';
 import {moveFx,removeFx} from './fxRouting.ts';
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import {fxBypassed,fxBypassPatch} from './schema.ts';
-import {effectTypes,ensembleVoices,fxEq,fxDelay,fxDelayRow2,delaySync,delayMode,delayModes,delaySynced,delayOffset,delayRight,delayRatios,delayRatioMask,delayBuilds,delayRatioOf,delayBuilding,delayOffsetText,fxOutputCell,fxShared,gainText,sharedFx,fxInputUnity,type FxRack} from './schema.ts';
+import {effectTypes,ensembleVoices,fxEq,fxDelay,fxDelayRow2,delaySync,delayMode,delayModes,delaySynced,delayOffset,delaySkew,delayKnob,delayOffsetText,delaySkewText,delaySkewStep,delaySkewStepWord,fxOutputCell,fxShared,gainText,sharedFx,fxInputUnity,type FxRack} from './schema.ts';
 import {EqEditor} from './EqEditor.tsx';
 import {Knob,KnobValue} from './SynthControls.tsx';
 import {readoutParser} from './valueEntry.ts';
@@ -26,7 +26,7 @@ export function FxRackEditor({rack,busy=false,waiting=false,onChange,before,outp
  const [localSource,setLocalSource]=useState(-1);
  const editTarget=targeting??{tool:localSource<0?'value' as const:'modulate' as const,source:localSource,values:[],finish:()=>setLocalSource(-1)};
  const choices=effectTypes.filter(f=>available.includes(f.id)),unused=choices.filter(f=>!rack.order.includes(f.id));
- const [addingFx,setAddingFx]=useState(false),[filterOpen,setFilterOpen]=useState(false),[delayOpen,setDelayOpen]=useState(false),[drag,setDrag]=useState<FxDrag>(),[stepEditor,setStepEditor]=useState(false);
+ const [addingFx,setAddingFx]=useState(false),[filterOpen,setFilterOpen]=useState(false),[drag,setDrag]=useState<FxDrag>(),[stepEditor,setStepEditor]=useState(false);
  const chain=useRef<HTMLOListElement>(null);
  const setEffects=(rack:FxRack)=>onChange(rack,true),setRackControls=(rack:FxRack)=>onChange(rack);
  const moveTo=(id:number,slot:number)=>{const order=moveFx(rack.order,id,slot);if(order.some((v,i)=>v!==rack.order[i]))setEffects({...rack,order});};
@@ -53,22 +53,23 @@ export function FxRackEditor({rack,busy=false,waiting=false,onChange,before,outp
  // The delay's Sync and Mode. With Sync on, Time picks a note length and the tempo gives its time.
  const setDelay=(column:number,value:number)=>{const values=rack.values.map(row=>[...row]);values[fxDelayRow2][column]=value;setRackControls({...rack,values});};
  const delaySync_=<div className="physical-control fx-delay-sync" title="Keep the repeats in time with the tempo: Time then picks a note length"><strong>Sync</strong><div className="fx-switch-wrap"><button type="button" className="fx-power" role="switch" aria-checked={delaySynced(rack)} aria-label="Delay sync" disabled={busy} onClick={()=>setDelay(delaySync,delaySynced(rack)?0:1)}/></div></div>;
- // Ping-pong R and the right side's settings need firmware after 1.0.8.
- const sidesNote=delaySides?undefined:"Update Advanced firmware for Ping-pong R, Offset and Right side";
- const delaySide=rack.values[fxDelayRow2],delayOffsetWord=delaySide[delayOffset],delaySidesUsed=delayOffsetWord>0||delayRatioOf(rack)>0;
- const delayMode_=<div className="fx-delay-mode"><label className="fx-character">Mode<select aria-label="Delay mode" value={delaySide[delayMode]} disabled={busy} onChange={e=>setDelay(delayMode,Number(e.target.value))}>{delayModes.map((name,i)=><option key={name} value={i} disabled={i>1&&!delaySides}>{name}</option>)}</select></label>
-   <button type="button" className="fx-delay-more" data-active={delaySidesUsed||undefined} disabled={busy||!delaySides} title={sidesNote??"The right side: a small Offset for width, and its own time"} onClick={()=>setDelayOpen(true)}>More</button></div>;
- const delayMore=<SynthPopover title="Delay" className="fx-delay-popover" onClose={()=>setDelayOpen(false)}>
-   <div className="fx-controls fx-delay-sides">
-     <div className="physical-control" title="How late the right side's repeats are, for width: up to 30 ms"><strong>Offset</strong><div className="knob-wrap">
-       <Knob label="Delay offset" value={delayOffsetWord} neutral={0} disabled={busy} valueText={delayOffsetText(delayOffsetWord)} onChange={v=>setDelay(delayOffset,Math.round(v))}/></div>
-       <KnobValue label="Delay offset" text={delayOffsetText(delayOffsetWord)} disabled={busy} parse={readoutParser(delayOffsetText)} onCommit={v=>setDelay(delayOffset,v)}/>
-     </div>
-     <div className="physical-control fx-delay-sync" title="Off: every repeat is equally late. On: each repeat is later than the last"><strong>Offset builds</strong><div className="fx-switch-wrap"><button type="button" className="fx-power" role="switch" aria-checked={delayBuilding(rack)} aria-label="Delay offset builds" disabled={busy} onClick={()=>setDelay(delayRight,delaySide[delayRight]^delayBuilds)}/></div></div>
-     <div className="physical-control fx-delay-ratio" title="The right side's time as a ratio of Time"><strong>Right side</strong><div className="fx-switch-wrap"><select aria-label="Delay right side" value={delayRatioOf(rack)} disabled={busy} onChange={e=>setDelay(delayRight,(delaySide[delayRight]&~delayRatioMask)|Number(e.target.value))}>{delayRatios.map((name,i)=><option key={name} value={i}>{name}</option>)}</select></div></div>
+ // Ping-pong R, Offset and Skew need firmware after 1.0.8.
+ const sidesNote=delaySides?undefined:"Update Advanced firmware for Ping-pong R, Offset and Skew";
+ const delaySide=rack.values[fxDelayRow2],offsetKnob=delayKnob(delaySide[delayOffset]),skewKnob=delayKnob(delaySide[delaySkew]);
+ const offsetText=(knob:number)=>delayOffsetText(delayKnob(knob)),skewText=(knob:number)=>delaySkewText(rack,delayKnob(knob));
+ // With Sync on, Skew steps through note lengths: a turn lands on the middle of a step.
+ const setSkew=(knob:number)=>setDelay(delaySkew,delaySynced(rack)?delaySkewStepWord(delaySkewStep(delayKnob(Math.round(knob)))):delayKnob(Math.round(knob)));
+ const delayMode_=<label className="fx-character">Mode<select aria-label="Delay mode" value={delaySide[delayMode]} disabled={busy} onChange={e=>setDelay(delayMode,Number(e.target.value))}>{delayModes.map((name,i)=><option key={name} value={i} disabled={i>1&&!delaySides}>{name}</option>)}</select></label>;
+ const delaySides_=<div className="fx-controls fx-delay-sides">
+   <div className="physical-control" data-unavailable={!delaySides||undefined} title={sidesNote??"Makes one side's repeats late, for width: right of centre the right side, left of centre the left, up to 30 ms"}><strong>Offset</strong><div className="knob-wrap">
+     <Knob label="Delay offset" value={offsetKnob} neutral={32768} disabled={busy||!delaySides} valueText={offsetText(offsetKnob)} onChange={v=>setDelay(delayOffset,delayKnob(Math.round(v)))}/></div>
+     <KnobValue label="Delay offset" text={offsetText(offsetKnob)} disabled={busy||!delaySides} parse={readoutParser(offsetText)} onCommit={v=>setDelay(delayOffset,delayKnob(v))}/>
    </div>
-   <p className="panel-note">Offset makes the right side late, so the repeats spread wide. Right side gives it its own time: with Sync on, 3/2 of an eighth is a dotted eighth and 2/3 a triplet. A right side longer than three seconds plays at half its time.</p>
- </SynthPopover>;
+   <div className="physical-control" data-unavailable={!delaySides||undefined} title={sidesNote??"Makes one side's repeats take longer than the other's: right of centre the right side, left of centre the left. With Sync on it picks that side's note length"}><strong>Skew</strong><div className="knob-wrap">
+     <Knob label="Delay skew" value={skewKnob} neutral={32768} disabled={busy||!delaySides} valueText={skewText(skewKnob)} onChange={setSkew}/></div>
+     <KnobValue label="Delay skew" text={skewText(skewKnob)} disabled={busy||!delaySides} parse={readoutParser(skewText)} onCommit={setSkew}/>
+   </div>
+ </div>;
  const outputGain=rack.values[fxOutputCell[0]][fxOutputCell[1]],assigning=editTarget.tool==='modulate';
  const setOutputGain=(value:number)=>{const values=rack.values.map(row=>[...row]);values[fxOutputCell[0]][fxOutputCell[1]]=value;setRackControls({...rack,values});};
  return <><div className="fx-column">
@@ -89,7 +90,7 @@ export function FxRackEditor({rack,busy=false,waiting=false,onChange,before,outp
           <button aria-label={`Move ${f.name} up`} disabled={busy||index===0} onClick={()=>moveTo(id,index-1)}>↑</button>
           <button aria-label={`Move ${f.name} down`} disabled={busy||index===rack.order.length-1} onClick={()=>moveTo(id,index+1)}>↓</button>
           <button className="fx-remove" aria-label={`Remove ${f.name}`} disabled={busy} onClick={()=>setEffects(removeFx(rack,id))}>×</button>
-        </header>{id===5&&<FilterResponse rack={rack} sources={targeting?.values} previewSource={targeting?.previewSource} lfoUnipolar={targeting?.lfoUnipolar} disabled={busy||assigning} onChange={setRackControls} onExpand={()=>setFilterOpen(true)}/>}{id===fxEq&&<EqEditor rack={rack} busy={busy} onChange={setRackControls}/>}{id===fxDelay&&<div className="fx-controls fx-delay-time"><FxModControl label={f.controls[0]} rack={rack} id={id} param={0} busy={busy} onChange={setRackControls} targeting={editTarget} bypass={bypass} canApply={canApply} onPreview={onPreview}/>{delaySync_}</div>}<div className={`fx-controls${id===5?" fx-filter-controls":""}`} hidden={!f.controls.length&&id!==5}>{f.controls.map((label,i)=>id===fxDelay&&i===0?null:<FxModControl key={label} label={label} rack={rack} id={id} param={f.params?.[i]??i} shared={f.shared?.includes(i)} busy={busy} onChange={setRackControls} targeting={editTarget} bypass={bypass} canApply={canApply} onPreview={onPreview}/>)}{id===5&&filterMode}</div>{id===fxDelay&&delayMode_}{id===1&&<label className="fx-character">Character<select aria-label="Distortion character" value={rack.values[0][2]} disabled={busy} onChange={e=>{const values=rack.values.map(row=>[...row]);values[0][2]=Number(e.target.value);setRackControls({...rack,values});}}>{["Warm","Clip","Fold","Diode","Crush"].map((name,i)=><option key={name} value={i}>{name}</option>)}</select></label>}{id===6&&<label className="fx-character">Voices<select aria-label="Ensemble voices" value={rack.values[6][2]} disabled={busy} onChange={e=>{const values=rack.values.map(row=>[...row]);values[6][2]=Number(e.target.value);setRackControls({...rack,values});}}>{ensembleVoices.map((name,i)=><option key={name} value={i}>{name}</option>)}</select></label>}{id===3&&<button type="button" className="step-open" disabled={busy} onClick={()=>setStepEditor(true)} aria-label="Edit volume sequence"><span className="step-mini" aria-hidden="true">{rack.steps.slice(0,1+(rack.values[2][3]&15)).map((v,i)=><i key={i} style={{height:`${Math.max(5,v/65535*100)}%`}}/>)}</span><span>Edit sequence…</span></button>}
+        </header>{id===5&&<FilterResponse rack={rack} sources={targeting?.values} previewSource={targeting?.previewSource} lfoUnipolar={targeting?.lfoUnipolar} disabled={busy||assigning} onChange={setRackControls} onExpand={()=>setFilterOpen(true)}/>}{id===fxEq&&<EqEditor rack={rack} busy={busy} onChange={setRackControls}/>}{id===fxDelay&&<div className="fx-controls fx-delay-time"><FxModControl label={f.controls[0]} rack={rack} id={id} param={0} busy={busy} onChange={setRackControls} targeting={editTarget} bypass={bypass} canApply={canApply} onPreview={onPreview}/>{delaySync_}</div>}<div className={`fx-controls${id===5?" fx-filter-controls":""}`} hidden={!f.controls.length&&id!==5}>{f.controls.map((label,i)=>id===fxDelay&&i===0?null:<FxModControl key={label} label={label} rack={rack} id={id} param={f.params?.[i]??i} shared={f.shared?.includes(i)} busy={busy} onChange={setRackControls} targeting={editTarget} bypass={bypass} canApply={canApply} onPreview={onPreview}/>)}{id===5&&filterMode}</div>{id===fxDelay&&delaySides_}{id===fxDelay&&delayMode_}{id===1&&<label className="fx-character">Character<select aria-label="Distortion character" value={rack.values[0][2]} disabled={busy} onChange={e=>{const values=rack.values.map(row=>[...row]);values[0][2]=Number(e.target.value);setRackControls({...rack,values});}}>{["Warm","Clip","Fold","Diode","Crush"].map((name,i)=><option key={name} value={i}>{name}</option>)}</select></label>}{id===6&&<label className="fx-character">Voices<select aria-label="Ensemble voices" value={rack.values[6][2]} disabled={busy} onChange={e=>{const values=rack.values.map(row=>[...row]);values[6][2]=Number(e.target.value);setRackControls({...rack,values});}}>{ensembleVoices.map((name,i)=><option key={name} value={i}>{name}</option>)}</select></label>}{id===3&&<button type="button" className="step-open" disabled={busy} onClick={()=>setStepEditor(true)} aria-label="Edit volume sequence"><span className="step-mini" aria-hidden="true">{rack.steps.slice(0,1+(rack.values[2][3]&15)).map((v,i)=><i key={i} style={{height:`${Math.max(5,v/65535*100)}%`}}/>)}</span><span>Edit sequence…</span></button>}
       </li>;})}
       </ol>
     </aside>
@@ -100,7 +101,6 @@ export function FxRackEditor({rack,busy=false,waiting=false,onChange,before,outp
       </div>
     </section>
    </div>{stepEditor&&<VolumeStepEditor rack={rack} onChange={setRackControls} onClose={()=>setStepEditor(false)}/>}
-    {delayOpen&&rack.order.includes(fxDelay)&&delayMore}
     {filterOpen&&rack.order.includes(5)&&<SynthPopover title="Filter" className="fx-filter-popover" onClose={()=>setFilterOpen(false)}>
       <FilterResponse rack={rack} sources={targeting?.values} previewSource={targeting?.previewSource} lfoUnipolar={targeting?.lfoUnipolar} width={640} height={240} disabled={busy||assigning} onChange={setRackControls}/>
       <div className="fx-controls fx-filter-controls">{effectTypes[4].controls.map((label,i)=><FxModControl key={label} label={label} rack={rack} id={5} param={i}  busy={busy} onChange={setRackControls} targeting={editTarget} bypass={bypass} canApply={canApply} onPreview={onPreview}/>)}{filterMode}</div>

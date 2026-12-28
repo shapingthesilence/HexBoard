@@ -20,8 +20,8 @@ const effectUs=[0,60,220,40,200,200,86,70,60,170],rackConnectionUs=3;
 // A source on the Delay's Time keeps the repeats gliding, and a gliding block fetches up to half as much again.
 const delayMovingUs=45,delayTimeRoutes=fxTargetIds.indexOf(fxDelayRow*4)*fxSourceCount;
 const delayMoving=(rack:FxRack)=>rack.order.includes(fxDelay)&&!fxBypassed(rack,fxDelay)&&(rack.routes??[]).slice(delayTimeRoutes,delayTimeRoutes+fxSourceCount).some(Boolean);
-// An Offset that does not build reads the right line once more each block, and that read glides too while a source moves Time.
-const delayOffsetUs=30,delayOffsetMovingUs=15,delayLate=(rack:FxRack)=>rack.order.includes(fxDelay)&&!fxBypassed(rack,fxDelay)&&delayHeardLate(rack);
+// An Offset reads the late side's line once more each block, and that read glides too while a source moves Time.
+const delayOffsetUs=40,delayOffsetMovingUs=15,delayLate=(rack:FxRack)=>rack.order.includes(fxDelay)&&!fxBypassed(rack,fxDelay)&&delayHeardLate(rack);
 export const rackCost=(rack:FxRack)=>rack.order.reduce((us,id)=>us+(id&&fxBypassed(rack,id)?0:effectUs[id]),0)+rackConnectionUs*(rack.routes??[]).filter(Boolean).length+(delayMoving(rack)?delayMovingUs:0)+(delayLate(rack)?delayOffsetUs+(delayMoving(rack)?delayOffsetMovingUs:0):0);
 
 export type WavetableStage='oscillator'|'osc2'|'warp'|'unison'|'layers'|'sub'|'resonator'|'drive'|'filter'|'amp'|'fx'|'output';
