@@ -18,6 +18,7 @@ export function openSoundFont(
 export function directSoundFont(
   bank: BasicSoundBank,
   id: number,
+  options?: { mix?: boolean },
 ): { patch: Patch; complex: boolean; bakeRequired: boolean; report: string[] };
 export function convertSoundFont(
   bank: BasicSoundBank,
@@ -29,7 +30,7 @@ export function bakeSoundFont(
   bank: BasicSoundBank,
   id: number,
   progress?: (p: { label: string }) => void,
-  options?: { layers?: number; seconds?: number },
+  options?: { layers?: number; seconds?: number; direct?: ReturnType<typeof directSoundFont> },
 ): Promise<ImportedPatch>;
 export function normalizePath(path: string): string;
 export function sfzNote(value: string): number;

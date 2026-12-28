@@ -1,5 +1,6 @@
 import { reverbImpulse } from "./reverb.mjs";
 import { boardCurve, fitStage } from "./soundFontEnvelope.mjs";
+import { mixLayers } from "./soundFontLayers.mjs";
 import sf3Fixture from "./fixtures/synthetic-sf3.json";
 import { describe, it, expect } from "vitest";
 import {
@@ -58,6 +59,39 @@ function fixture(layered = false) {
   bank.addPresets(p);
   return bank;
 }
+/** A preset of one instrument whose regions are the given parts, each with its own sample. */
+function layers(
+  parts: {
+    data: Float32Array;
+    rate?: number;
+    root?: number;
+    keys?: [number, number];
+    velocities?: [number, number];
+    loop?: [number, number];
+    set?: [number, number][];
+  }[],
+) {
+  const bank = new BasicSoundBank(),
+    inst = new BasicInstrument();
+  inst.name = "Layers";
+  parts.forEach((part, i) => {
+    const sample = new BasicSample(`Part ${i + 1}`, part.rate ?? 44100, part.root ?? 60, 0, 1, part.loop?.[0] ?? 0, part.loop?.[1] ?? 0);
+    sample.setAudioData(part.data, part.rate ?? 44100);
+    const z = inst.createZone(sample);
+    if (part.keys) [z.keyRange.min, z.keyRange.max] = part.keys;
+    if (part.velocities) [z.velRange.min, z.velRange.max] = part.velocities;
+    if (part.loop) z.setGenerator(G.sampleModes, 1);
+    for (const [generator, value] of part.set ?? []) z.setGenerator(generator as Parameters<typeof z.setGenerator>[0], value);
+    bank.addSamples(sample);
+  });
+  const p = new BasicPreset(bank);
+  p.name = "Layers";
+  p.createZone(inst);
+  bank.addInstruments(inst);
+  bank.addPresets(p);
+  return bank;
+}
+const tone = (length: number, period: number, level = 0.4) => Float32Array.from({ length }, (_, i) => level * Math.sin((i * 2 * Math.PI) / period));
 function wave() {
   const b = new ArrayBuffer(44 + 128 * 2),
     v = new DataView(b),
@@ -145,6 +179,8 @@ describe("Sampler source conversion", () => {
   });
   it("reports simultaneous layers and renders an audible adapted patch", async () => {
     const b = fixture(true);
+    // The second layer swells in more slowly: two envelopes, which one voice cannot play.
+    b.presets[0].zones[1].setGenerator(G.attackVolEnv, 1200);
     expect(directSoundFont(b, 0).complex).toBe(true);
     const p = await bakeSoundFont(b, 0, () => {}, { layers: 1, seconds: 0.1 });
     expect(p.report.join(" ")).toContain("layers");
@@ -155,6 +191,101 @@ describe("Sampler source conversion", () => {
       p.assets.some((a) => a.channels[0].some((x) => Math.abs(x) > 0.0001)),
     ).toBe(true);
   }, 30000);
+  it("mixes layers one voice can play into a single recording, each at its own level and position", () => {
+    const a = tone(300, 25), b = tone(200, 40, 0.3);
+    // The board's own positions: a side is lowered only as a region moves away from it.
+    const bank = layers([{ data: a, set: [[G.pan, -250]] }, { data: b, set: [[G.pan, 500], [G.initialAttenuation, 100]] }]);
+    const r = directSoundFont(bank, 0), z = r.patch.zones![0], mixed = r.patch.assets[z.asset];
+    expect(r.complex).toBe(false);
+    expect(r.report.join(" ")).toContain("mixed into one recording");
+    expect(r.patch.zones).toHaveLength(1); expect(r.patch.assets).toHaveLength(1);
+    expect(z).toMatchObject({ lowMidi: -0.5, highMidi: 127.5, velocityLow: 1, velocityHigh: 127, pan: 0 });
+    expect(mixed.channels).toHaveLength(2); expect(mixed.channels[0]).toHaveLength(300);
+    expect(z.gain).toBeLessThan(2);
+    const quieter = 10 ** (-0.4 * 100 / 200);
+    for (let n = 0; n < 300; n++) {
+      expect(z.gain! * mixed.channels[0][n]).toBeCloseTo(a[n], 5);
+      expect(z.gain! * mixed.channels[1][n]).toBeCloseTo(0.5 * a[n] + quieter * (b[n] ?? 0), 5);
+    }
+    // One sound placed hard left and hard right is the same on both sides: one channel, in the middle.
+    const sides = directSoundFont(layers([{ data: a, set: [[G.pan, -500]] }, { data: a, set: [[G.pan, 500]] }]), 0);
+    expect(sides.patch.assets[0].channels).toHaveLength(1);
+    expect(sides.patch.assets[0].channels[0]).toEqual(a);
+    expect(sides.patch.zones![0]).toMatchObject({ gain: 1, pan: 0 });
+    // Two centred layers stay one channel, and the same layer twice is its sample at twice the level.
+    const twice = directSoundFont(fixture(true), 0), both = twice.patch.zones![0];
+    expect(twice.complex).toBe(false); expect(twice.patch.zones).toHaveLength(1);
+    expect(twice.patch.assets[both.asset]).toMatchObject({ mode: 3, loopStart: 3, loopEnd: 103 });
+    expect(twice.patch.assets[both.asset].channels).toHaveLength(1);
+    expect(both.gain! * twice.patch.assets[both.asset].channels[0][10]).toBeCloseTo(0.8 * Math.sin((10 * 2 * Math.PI) / 25), 5);
+    expect(both).toMatchObject({ lowMidi: 59.5, highMidi: 64.5, velocityLow: 20, velocityHigh: 100, keyTrack: 0.5 });
+  });
+  it("cuts partly overlapping layers into regions and joins the pieces that play the same", () => {
+    const a = tone(300, 25), b = tone(300, 40);
+    const r = directSoundFont(layers([{ data: a, keys: [40, 60] }, { data: b, keys: [55, 70] }]), 0), zones = r.patch.zones!;
+    expect(r.complex).toBe(false);
+    expect(zones.map((z) => [z.lowMidi, z.highMidi])).toEqual([[39.5, 54.5], [54.5, 60.5], [60.5, 70.5]]);
+    expect(r.patch.assets).toHaveLength(3);
+    expect(r.patch.assets[zones[0].asset].channels[0]).toEqual(a);
+    expect(r.patch.assets[zones[2].asset].channels[0]).toEqual(b);
+    expect(zones[1].gain! * r.patch.assets[zones[1].asset].channels[0][7]).toBeCloseTo(a[7] + b[7], 5);
+    // A layer for hard strikes on one octave: the rest of the keyboard stays one region either side,
+    // and the soft half under the layer is the lower recording alone.
+    const split = directSoundFont(layers([{ data: a }, { data: b, keys: [60, 72], velocities: [64, 127] }]), 0);
+    expect(split.patch.zones!.map((z) => [z.lowMidi, z.highMidi, z.velocityLow, z.velocityHigh])).toEqual([[-0.5, 59.5, 1, 127], [59.5, 72.5, 1, 63], [59.5, 72.5, 64, 127], [72.5, 127.5, 1, 127]]);
+    expect(split.patch.assets).toHaveLength(2);
+    expect(new Set(split.patch.zones!.filter((z) => z.velocityLow === 1).map((z) => z.asset)).size).toBe(1);
+  });
+  it("leaves layers to be rendered when one voice cannot play them together", () => {
+    const a = tone(300, 25), b = tone(300, 40);
+    // Two envelopes.
+    const envelopes = directSoundFont(layers([{ data: a }, { data: b, set: [[G.releaseVolEnv, 1200]] }]), 0);
+    expect(envelopes.bakeRequired).toBe(true);
+    expect(envelopes.patch.zones).toHaveLength(2);
+    expect(envelopes.report.join(" ")).toContain("Simultaneous source layers");
+    expect(envelopes.report.join(" ")).not.toContain("mixed into one recording");
+    // Two filters.
+    expect(directSoundFont(layers([{ data: a }, { data: b, set: [[G.initialFilterFc, 9000]] }]), 0).bakeRequired).toBe(true);
+    // Loops that turn at different frames drift against each other.
+    expect(directSoundFont(layers([{ data: a, loop: [50, 250] }, { data: b, loop: [40, 280] }]), 0).bakeRequired).toBe(true);
+    expect(directSoundFont(layers([{ data: a, loop: [50, 250] }, { data: b }]), 0).bakeRequired).toBe(true);
+    // The same loop: one recording, still looped, the shorter part silent past its end.
+    const looped = directSoundFont(layers([{ data: a, loop: [50, 250] }, { data: b.subarray(0, 260), loop: [50, 250] }]), 0);
+    expect(looped.complex).toBe(false);
+    expect(looped.patch.assets[0]).toMatchObject({ mode: 1, loopStart: 50, loopEnd: 250 });
+    expect(looped.patch.assets[0].channels[0]).toHaveLength(300);
+    // A sum that needs a region louder than the board allows, and a map too large for a sound.
+    const full = Float32Array.from({ length: 64 }, () => 1), pair = layers([{ data: full }, { data: full }]);
+    expect(directSoundFont(pair, 0).bakeRequired).toBe(true);
+    const two = directSoundFont(layers([{ data: a, keys: [40, 60] }, { data: b, keys: [70, 80] }]), 0).patch;
+    const stacked = [{ ...two.zones![0], asset: 0 }, { ...two.zones![0], asset: 1 }];
+    expect(mixLayers(two.assets, stacked).mixed).toBe(1);
+    expect(mixLayers(two.assets, stacked, { recordings: 0, zones: 8 })).toMatchObject({ mixed: 0, zones: stacked, blocked: expect.stringContaining("recordings") });
+    expect(mixLayers(two.assets, stacked, { recordings: 8, zones: 0 })).toMatchObject({ mixed: 0, zones: stacked });
+  });
+  it("brings unlooped layers of different pitch and rate into step before mixing them", () => {
+    // Smooth bursts, so the layers have nothing above half of either rate.
+    const burst = (length: number, cycles: number) => (x: number) => (x < 0 || x > length ? 0 : 0.4 * Math.sin((x * 2 * Math.PI * cycles) / length) * Math.sin((x * Math.PI) / length) ** 2);
+    const high = burst(4000, 160), low = burst(2500, 90);
+    const bank = layers([{ data: Float32Array.from({ length: 2500 }, (_, i) => low(i)), rate: 32000, root: 57 }, { data: Float32Array.from({ length: 4000 }, (_, i) => high(i)), rate: 44100, root: 60 }]);
+    const r = directSoundFont(bank, 0), z = r.patch.zones![0], mixed = r.patch.assets[z.asset];
+    expect(r.complex).toBe(false);
+    expect(r.patch.zones).toHaveLength(1);
+    // The faster recording sets the pace, so the slower one is not thinned out.
+    expect(mixed).toMatchObject({ rate: 44100, rootMidi: 60, mode: 0 });
+    // Played at E4, each source runs at its own step; the mix runs at the pace-setter's.
+    const step = (a: { rate: number; rootMidi: number }, note: number) => 2 ** (((note - a.rootMidi) * z.keyTrack!) / 12) * (a.rate / 44100);
+    const mine = step(mixed, 64), slow = step({ rate: 32000, rootMidi: 57 }, 64), fast = step({ rate: 44100, rootMidi: 60 }, 64);
+    expect(mixed.channels[0].length).toBeGreaterThanOrEqual(Math.ceil((2500 / slow) * mine));
+    let cross = 0, mixedPower = 0, directPower = 0, worst = 0;
+    for (let n = 0; n < mixed.channels[0].length; n++) {
+      const time = n / mine, direct = low(time * slow) + high(time * fast), heard = z.gain! * mixed.channels[0][n];
+      cross += direct * heard; mixedPower += heard * heard; directPower += direct * direct;
+      worst = Math.max(worst, Math.abs(direct - heard));
+    }
+    expect(cross / Math.sqrt(mixedPower * directPower)).toBeGreaterThan(0.99999);
+    expect(worst).toBeLessThan(0.002);
+  });
   it("lets an adapted layer's loudness follow the strike instead of stepping", async () => {
     const p = await bakeSoundFont(fixture(true), 0, () => {}, { seconds: 0.1 });
     const zones = p.zones!.filter((z) => z.lowMidi === 59.5).sort((a, b) => a.velocityLow! - b.velocityLow!);

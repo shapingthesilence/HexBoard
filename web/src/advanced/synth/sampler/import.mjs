@@ -1,5 +1,6 @@
 import { pagedLimits } from "./limits.mjs";
 import { fitEnvelopes } from "./soundFontEnvelope.mjs";
+import { mixLayers } from "./soundFontLayers.mjs";
 import {motionSettings} from "./motion.mjs";
 import {
   BasicSoundBank,
@@ -78,7 +79,9 @@ const over = (a, b) =>
   b.lowMidi < a.highMidi &&
   a.velocityLow <= b.velocityHigh &&
   b.velocityLow <= a.velocityHigh;
-export function directSoundFont(bank, id) {
+const mixedLayers = "Layers that share an envelope and filter are mixed into one recording per key range, keeping the source samples.",
+  renderedLayers = "Simultaneous source layers are combined into one recording per key/velocity region.";
+export function directSoundFont(bank, id, { mix = true } = {}) {
   const preset = bank.presets[id];
   if (!preset) throw Error("Preset no longer exists.");
   const input = preset.toFlattenedInstrument().zones,
@@ -287,13 +290,23 @@ export function directSoundFont(bank, id) {
   for (const z of zones) z.asset = used.indexOf(z.asset);
   assets.splice(0, assets.length, ...compact);
   if (!zones.length) throw Error("This preset has no playable regions.");
+  // How many regions the source has and the keys they cover, before any are mixed or cut.
+  const sourceRegions = zones.length,
+    sourceKeys = zones.reduce((n, z) => n + Math.max(1, z.highMidi - z.lowMidi), 0);
+  // Layers one voice can play as they are keep their samples. A preset that is rendered anyway is left alone.
+  if (mix && !bakeRequired) {
+    const layers = mixLayers(assets, zones);
+    if (layers.mixed) {
+      assets.splice(0, assets.length, ...layers.assets);
+      zones.splice(0, zones.length, ...layers.zones);
+      report.add(mixedLayers);
+    }
+  }
   // Stereo SoundFonts often contain independent left/right zones. Baking these
   // together also preserves stacked orchestral layers without spending readers.
   if (zones.some((z, i) => zones.slice(0, i).some((other) => over(z, other)))) {
     complex = bakeRequired = true;
-    report.add(
-      "Simultaneous source layers are combined into one recording per key/velocity region.",
-    );
+    report.add(renderedLayers);
   }
   if (assets.length > pagedLimits.recordings || zones.length > pagedLimits.zones) {
     complex = bakeRequired = true;
@@ -307,8 +320,8 @@ export function directSoundFont(bank, id) {
   let velocityCutoff = 0;
   if (velocityCutoffs.length) {
     const weight = velocityCutoffs.reduce((n, v) => n + v.weight, 0);
-    velocityCutoff = Math.min(4800, Math.round(velocityCutoffs.reduce((n, v) => n + v.cents * v.weight, 0) / Math.max(weight, zones.reduce((n, z) => n + Math.max(1, z.highMidi - z.lowMidi), 0))));
-    if (new Set(velocityCutoffs.map(v => v.cents)).size > 1 || velocityCutoffs.length < zones.length)
+    velocityCutoff = Math.min(4800, Math.round(velocityCutoffs.reduce((n, v) => n + v.cents * v.weight, 0) / Math.max(weight, sourceKeys)));
+    if (new Set(velocityCutoffs.map(v => v.cents)).size > 1 || velocityCutoffs.length < sourceRegions)
       report.add("Regions open their filters with velocity by different amounts; the sound uses one amount for all of them.");
   }
   return {
@@ -332,7 +345,8 @@ export async function bakeSoundFont(
   progress = () => {},
   options = {},
 ) {
-  const direct = directSoundFont(bank, id),
+  // Rendering reads the source's ranges and loops only, so nothing is mixed for it.
+  const direct = options.direct ?? directSoundFont(bank, id, { mix: false }),
     all = direct.patch.zones,
     lo = Math.max(0, Math.ceil(Math.min(...all.map((z) => z.lowMidi)) + 0.5)),
     hi = Math.min(
@@ -480,7 +494,8 @@ export async function bakeSoundFont(
     assets,
     zones,
     report: [
-      ...direct.report,
+      // A rendered sound's layers are in its rendered recordings, not in mixed source samples.
+      ...direct.report.map((line) => (line === mixedLayers ? renderedLayers : line)),
       `Adapted by rendering up to ${seconds} seconds per recording, ${layers} velocity layers and ${spacing}-semitone spacing. Each layer holds the tone of one strike, and its loudness follows the velocity as the source does. Sustained recordings use a crossfaded final two-second loop; long evolving tails and continuous modulation are approximated.`,
       "Stereo source layers are preserved for browser audition and Advanced SD export.",
     ],
@@ -497,7 +512,7 @@ export async function convertSoundFont(
     result.complex &&
     (options.adaptation !== "compact" || result.bakeRequired)
   )
-    return bakeSoundFont(bank, id, progress);
+    return bakeSoundFont(bank, id, progress, { direct: result });
   return {
     ...result.patch,
     report: [
