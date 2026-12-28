@@ -65,6 +65,8 @@ export interface Settings {
   ensemble?:number;
   drive?:number;
   velocityCutoff?:number;
+  /** How strongly loudness follows velocity: 1 plays the regions' own curves. */
+  velocitySensitivity?:number;
   fastRelease?: number;
   releaseResponse?: number;
   releaseCurve?: number;
