@@ -72,6 +72,7 @@ import { FxRackEditor } from "./FxRackEditor.tsx";
 import { samplerEffects } from "./sampler/rackRecord.mjs";
 import { fitVoices, soundBudget } from "./sampler/budget.mjs";
 import { hasOwnEffects, ownEffectsToRack, roomOfRack } from "./sampler/ownEffects.ts";
+import { fadesAway, looksLikeKit, soundNameFor } from "./sampler/newSound.ts";
 import { fxBypassed, fxBypassPatch } from "./schema.ts";
 import { Knob, KnobValue } from "./SynthControls.tsx";
 import { centsText, quantityParser } from "./valueEntry.ts";
@@ -223,6 +224,8 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
   const guide = useWorkflowGuide();
   // The sound as it was last saved to the SD card, where it went, and the card itself while this page stays open.
   const [carded, setCarded] = useState<{sound: Patch; folder: string; name: string}>(), [cardNote, setCardNote] = useState("");
+  // Which step is at work, so its progress shows beside the button that was pressed; and whether the last files added became a kit.
+  const [busyStep, setBusyStep] = useState<"card" | "play">(), [madeKit, setMadeKit] = useState(false);
   const card = useRef<CardDirectory | undefined>(undefined), [cardFigure, setCardFigure] = useState(false);
   // Bytes a second the last send achieved on this computer and board, for the next estimate.
   const [sendRate, setSendRate] = useState<number | undefined>(() => { try { return Number(localStorage.getItem(sendRateKey)) || undefined; } catch { return undefined; } });
@@ -412,6 +415,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
     edit(p);
     if (!classic) recallPlaying(playingOf(p));
     setReport(p.report ?? []);
+    setCarded(undefined); setSent(undefined); setCardNote(""); setMadeKit(false);
     setSelected(0);
     setZoneIndex(0);
     setTemplate(
@@ -424,7 +428,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
     preview.current!.clear();
     edit(classic ? empty() : withPlaying(empty(), row));
     setTemplate("instrument"); setSelected(0); setZoneIndex(0); setSelectedKey(0);
-    setReport([]); setWorkspaceView("sample"); setError("");
+    setReport([]); setWorkspaceView("sample"); setError(""); setCarded(undefined); setSent(undefined); setCardNote(""); setMadeKit(false);
   };
   const removeRecording = (index: number) => {
     preview.current!.clear();
@@ -598,8 +602,12 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
           ),
         }),
         assets = [...patch.assets, ...recordings];
-      const nextZones = template === "instrument" ? appendSamplerRecordings(patch,recordings).zones??[] : mappedZones(assignSequentially(assets.length),assets.length);
-      edit({...patch,assets,zones:nextZones});
+      // Several recordings with no pitch to find are hits, not notes of one instrument: each gets its own key.
+      const fresh = !patch.assets.length, drums = !classic && fresh && template === "instrument" && looksLikeKit(recordings);
+      const nextZones = template === "instrument" && !drums ? appendSamplerRecordings(patch,recordings).zones??[] : mappedZones(assignSequentially(assets.length),assets.length);
+      edit({...patch,name:fresh && patch.name === empty().name ? soundNameFor(recordings, drums) ?? patch.name : patch.name,assets,zones:nextZones});
+      if (drums) { setTemplate("kit"); setWorkspaceView("mapping"); }
+      setMadeKit(drums);
       setSelected(patch.assets.length);
       setZoneIndex(nextZones.findIndex(z => z.asset === patch.assets.length));
       setLoopSuggestions(undefined);
@@ -617,7 +625,8 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
       const result = await run<(LoopCandidate | null)[]>({operation: "suggestLoops", assets: sourcePatch.assets});
       if (patchRef.current !== sourcePatch) throw Error("The sound changed during analysis. Try again.");
       setLoopAuditionError("");
-      setLoopSelection(result.map(Boolean));
+      // A pluck or a hit is found a loop too, but is left unticked: looped, it would never die away.
+      setLoopSelection(result.map((found, i) => !!found && !fadesAway(sourcePatch.assets[i])));
       setLoopSuggestions(result);
     } catch (e) { setError(told(e)); } finally { setBusy(""); }
   }
@@ -652,7 +661,8 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
               ),
         );
       }
-      setLibrary((l) => [...l, ...converted]);
+      // The same preset brought in again takes the place of its earlier copy.
+      setLibrary((l) => [...l.filter(old => !converted.some(c => c.name === old.name)), ...converted]);
       restore(converted[0]);
       source.current!.off();
       setBank(undefined);
@@ -748,7 +758,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
       // Chosen first, while the click still counts as the player's permission.
       card.current ??= await picker({ mode: "readwrite", id: "hexboard-card" });
     } catch { return; /* The chooser was closed. */ }
-    setBusy("Preparing sound…");
+    setBusy("Preparing sound…"); setBusyStep("card");
     try {
       const result = prepared ?? (await run<Prepared>({ operation: "prepare", patch, target }));
       if (patchRef.current !== saving) throw Error("The sound changed while it was prepared. Save it again.");
@@ -765,14 +775,14 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
       card.current = undefined;
       setError(`The sound was not saved to the card. ${told(e)}`);
     } finally {
-      setBusy("");
+      setBusy(""); setBusyStep(undefined);
     }
   }
   /** One step from the editor to the board: prepare, send to the working slot, switch the board to it. */
   async function playOnBoard() {
     const board = client.current, sending = patch;
     if (!board || !patch.assets.length) return;
-    setBusy("Preparing sound…");
+    setBusy("Preparing sound…"); setBusyStep("play");
     setError("");
     try {
       const result = prepared ?? (await run<Prepared>({ operation: "prepare", patch, target }));
@@ -795,7 +805,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
     } catch (e) {
       setError(`The sound did not reach the HexBoard. ${told(e)}`);
     } finally {
-      setBusy("");
+      setBusy(""); setBusyStep(undefined);
     }
   }
   function download(data: Uint8Array, name: string) {
@@ -896,6 +906,13 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
   const editingControls = (<>
       <div className="sampler-studio" inert={!!busy}>
         <aside className="sampler-browser">
+          {library.length > 1 && <div className="sampler-imported">
+            <h3>Imported sounds<small> · {library.length}</small></h3>
+            <p className="panel-note">Each is its own sound. Open one to shape and save it.</p>
+            {library.map((p, i) => (
+              <button key={i} aria-pressed={p.name === patch.name} onClick={() => restore(p)}>{p.name}</button>
+            ))}
+          </div>}
           <h3>Recordings{patch.assets.length > 0 && <small> · {patch.assets.length}</small>}</h3>
           {patch.assets.length > 8 && <input
             aria-label="Find recording"
@@ -903,7 +920,9 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
             value={search}
             onChange={(e) => setSearch(e.target.value)}
           />}
-          {pitchMatters && patch.assets.some(a => a.pitchSource === "fallback") && <p role="status" className="sampler-error">Some pitches couldn’t be detected. Check the marked recordings.</p>}
+          {pitchMatters && patch.assets.some(a => a.pitchSource === "fallback") && <p role="status" className="sampler-error">Some pitches couldn’t be found. Set the note of each marked recording{patch.assets.length > 1 && !classic ? ", or give every recording its own key if these are drums or effects" : ""}.
+            {patch.assets.length > 1 && !classic && <> <button onClick={() => { setTemplate("kit"); editMap(assignSequentially(patch.assets.length)); setWorkspaceView("mapping"); }}>Make a kit</button></>}</p>}
+          {madeKit && template === "kit" && <p role="status" className="sampler-hint">No pitch was found in these recordings, so each has its own key: a kit. <button onClick={() => { setTemplate("instrument"); edit({...patch,zones:automatic(patch.assets)}); setMadeKit(false); }}>Use as one instrument</button></p>}
           <div className="sampler-recordings">
             {patch.assets.map(
               (a, i) =>
@@ -956,16 +975,6 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
               <button disabled={!loopSelection.some(Boolean)} onClick={applyCompactLoops}>Apply selected loops</button>
               <button onClick={() => { loopAudition.current?.stop(); setLoopSuggestions(undefined); }}>Cancel</button></LoopReviewDialog>}
           </div>}
-          {library.length > 0 && (
-            <>
-              <h3>Imported sounds</h3>
-              {library.map((p, i) => (
-                <button key={i} onClick={() => restore(p)}>
-                  {p.name}
-                </button>
-              ))}
-            </>
-          )}
         </aside>
         <main className="sampler-canvas"><SamplerWorkspace target={target} view={workspaceView} onViewChange={setWorkspaceView} recording={sample} onChange={changeSample} targets={tuningTargets} preparedBytes={prepared?.bytes.length} stopSignal={tuningStop} design={sustainDesign} cycles={loopCycles} onDesign={setSustainDesign} onCycles={setLoopCycles} level={zone?.gain??1} onLevel={gain=>changeZone({gain})} onRemove={sample?()=>removeRecording(selected):undefined} pitchMatters={pitchMatters} mapping={<>
       {!classic && <>
@@ -1349,6 +1358,39 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
 
   </>);
   const panic=()=>{preview.current!.clear();source.current!.off();loopAudition.current?.stop();setTuningStop(n=>n+1);};
+  // What an import changed, listed where the sound is shaped and again where it is saved.
+  const reportNotes = (open: boolean) => report.length > 0 && (
+    <details className="sampler-report" open={open}>
+          <summary>
+            Conversion notes · {report.length}
+          </summary>
+          <ul>
+            {report.map((line, i) => (
+              <li key={i}>{line}{patch.assets.map((a,index)=>a.name&&line.includes(a.name)&&<button key={index} aria-label={`Review ${a.name}`} onClick={()=>{setSelected(index);setZoneIndex(zones.findIndex(z=>z.asset===index));setWorkspaceView("sample");setExportOpen(undefined);}}>Review</button>)}</li>
+            ))}
+          </ul>
+          <button
+            onClick={() =>
+              download(
+                new TextEncoder().encode(
+                  JSON.stringify(
+                    {
+                      instrument: patch.name,
+                      source: patch.provenance,
+                      changes: report,
+                    },
+                    null,
+                    2,
+                  ),
+                ),
+                `${patch.name} - conversion report.json`,
+              )
+            }
+          >
+            Download report
+          </button>
+        </details>
+  );
   const auditionControls = <SamplerAudition preview={preview.current!} patch={classic ? patch : { ...patch, settings: { ...patch.settings, ...roomOfRack(patch.rack) } }} selected={selected} zoneIndex={zone?zones.indexOf(zone):-1} transport={transport} prepared={prepared} classic={classic} onPanic={panic}/>;
   return (
     <section
@@ -1399,13 +1441,14 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
         {size && <span className="sampler-size" data-state={size.state} title={size.detail} tabIndex={0} role="note" aria-label={`Size on the HexBoard: ${size.label}. ${size.detail}`}>{size.label}</span>}
         {classic && <button className="sampler-toolbar-end" disabled={!!busy} onClick={()=>setExportOpen("export")}>Save / export…</button>}
         {!classic && !guide.shown && <span className="sampler-toolbar-end sampler-toolbar-group">
-          {patch.assets.length > 0 && <span className="sampler-board-state" role="status" data-state={nextStep.state}>{nextStep.note}</span>}
+          {patch.assets.length > 0 && <span className="sampler-board-state" role="status" data-state={busy && busyStep ? "busy" : nextStep.state}>{busy && busyStep ? busy : nextStep.note}</span>}
           {cardButton}{playButton}{saveButton}
           <button type="button" className="sampler-guide-button" title="Show the steps from recordings to your HexBoard" onClick={guide.show}>How it works</button>
         </span>}
       </div>
-      {!classic && guide.shown && <WorkflowSteps steps={steps} more={saveButton} onHide={guide.hide}
+      {!classic && guide.shown && <WorkflowSteps steps={steps} more={saveButton} onHide={guide.hide} busy={busy && busyStep ? { step: busyStep, text: busy } : undefined}
         controls={{ add: addChooser, card: cardButton }} extras={{ card: whereButton, play: playButton }}/>}
+      {!classic && !exportOpen && reportNotes(false)}
       {cardNote && <p className="sampler-guide-note" role="status">{cardNote} {!guide.shown && whereButton}</p>}
       {cardFigure && <WorkspaceDialog title="Where the SD card is" onClose={() => setCardFigure(false)}>
         <p className="panel-note">The microSD card is in the left edge of the HexBoard, below the Pedal jack.</p>
@@ -1493,7 +1536,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
           </div>
           {!transport&&<p className="panel-note">Connect your HexBoard in Sync to send over USB.</p>}
           <p className="panel-note">
-            {prepared ? `${bytes(prepared.bytes.length)} prepared. ` : ""}USB supports large SD sounds with a bounded transfer buffer. A card reader is another option for large files. Each folder holds up to 32 sounds.
+            {prepared ? `${bytes(prepared.bytes.length)} prepared. ` : ""}Large sounds are best saved to the card in a card reader; USB suits ones that send in a minute or two. Each folder holds up to 32 sounds.
           </p>
         </fieldset>}
         {!classic && <fieldset>
@@ -1555,38 +1598,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
           </div>
         </fieldset>}
       </div>
-      {report.length > 0 && (
-        <details className="sampler-report" open>
-          <summary>
-            Conversion notes · {report.length}
-          </summary>
-          <ul>
-            {report.map((line, i) => (
-              <li key={i}>{line}{patch.assets.map((a,index)=>a.name&&line.includes(a.name)&&<button key={index} aria-label={`Review ${a.name}`} onClick={()=>{setSelected(index);setZoneIndex(zones.findIndex(z=>z.asset===index));setWorkspaceView("sample");setExportOpen(undefined);}}>Review</button>)}</li>
-            ))}
-          </ul>
-          <button
-            onClick={() =>
-              download(
-                new TextEncoder().encode(
-                  JSON.stringify(
-                    {
-                      instrument: patch.name,
-                      source: patch.provenance,
-                      changes: report,
-                    },
-                    null,
-                    2,
-                  ),
-                ),
-                `${patch.name} - conversion report.json`,
-              )
-            }
-          >
-            Download report
-          </button>
-        </details>
-      )}
+      {reportNotes(true)}
       </WorkspaceDialog>}
 
       {bank && (
@@ -1621,23 +1633,32 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
               value={chooserSearch}
               onChange={(e) => setChooserSearch(e.target.value)}
             />
-            {number("Source audition MIDI", sourceNote, setSourceNote, 0, 127)}
-            {!classic && <label>
-              Complex preset adaptation
+            <div className="sampler-fields">
+            <label>
+              Note to hear
+              <select aria-label="Note to hear" value={sourceNote} onChange={(e) => setSourceNote(Number(e.target.value))}>
+                {Array.from({ length: 9 }, (_, octave) => 12 + 12 * octave).map(n => <option key={n} value={n}>{noteName(n)}</option>)}
+                {sourceNote % 12 !== 0 && <option value={sourceNote}>{noteName(sourceNote)}</option>}
+              </select>
+            </label>
+            {!classic && <label title="Some presets layer several samples or move while they sound. They can be recorded note by note as the SoundFont plays them, or brought in as their bare samples.">
+              Layered and moving presets
               <select
+                aria-label="Layered and moving presets"
                 value={adaptation}
                 onChange={(e) =>
                   setAdaptation(e.target.value as "faithful" | "compact")
                 }
               >
                 <option value="faithful">
-                  Capture source motion · closer match
+                  Sound like the original · larger
                 </option>
                 <option value="compact">
-                  Keep source samples · compact, simpler modulation
+                  Keep the samples small · simpler sound
                 </option>
               </select>
             </label>}
+            </div>
             <div className="sampler-preset-list">
               {bank.presets
                 .filter((p) =>
@@ -1691,16 +1712,14 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
                         }}
                         onKeyUp={() => source.current!.off()}
                       >
-                        Hold to hear original
+                        Hold to hear
                       </button>
                     )}
                   </div>
                 ))}
             </div>
             <p className="panel-note">
-              Layered or modulated presets are adapted with a change report.
-              Source audition preserves the original SoundFont. You can compare
-              the imported result before exporting.
+              Each preset you tick becomes its own sound. What changed on the way in is listed afterwards, under Conversion notes.
             </p>
             <footer>
               <span>{bank.selected.length} selected</span>
@@ -1708,7 +1727,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
                 disabled={!bank.selected.length || !!busy}
                 onClick={() => void importChosen()}
               >
-                Import selected presets
+                {bank.selected.length > 1 ? `Import ${bank.selected.length} sounds` : "Import"}
               </button>
             </footer>
             {busy && <p role="status">{busy}</p>}
