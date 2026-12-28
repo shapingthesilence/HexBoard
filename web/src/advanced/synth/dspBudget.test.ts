@@ -2,7 +2,7 @@ import {describe,it,expect} from 'vitest';
 import {dspAccepts,dspAllows,dspLimitUs,dspRouteAllows,physicalCost,rackCost,wavetableCost,filterOpen} from './dspBudget.ts';
 import {parameterPatch,routePatch} from './physicalRoutes.ts';
 import {extensionWord,pairAM,pairFeed,pairWidth,pitchWords,regeneration} from "./modSpring.ts";
-import {exciterValues,defaultFx,effectiveParameters,factoryPhysicalPresets,initialPreset,physicalPresetFromUnknown} from './schema.ts';
+import {type PhysicalPreset,exciterValues,defaultFx,effectiveParameters,factoryPhysicalPresets,initialPreset,physicalPresetFromUnknown} from './schema.ts';
 import {factoryWavetablePresets} from './assets/factorySounds.ts';
 import {fxRoutePatch} from './fxRouting.ts';
 import {P,S,Warp,initialWavetable,optionValue,validWavetable,withRoute} from './wavetableSchema.ts';
@@ -40,30 +40,60 @@ describe('DSP estimate',()=>{
  it('counts the FX rack as its own stage',()=>{const wet=wavetableCost({...initialWavetable(),effects:{...defaultFx(),order:[2,7]}});expect(wet.stages.fx).toBe(290);expect(wet.us-us(initialWavetable())).toBe(290);});
 });
 describe('Physical Strings admission',()=>{
- // Same controls as bow_budget_setup.mjs --skybow, measured December 25.
- it('covers ten-voice replacement peaks while leaving room for the measured combinations',()=>{
-  const p=structuredClone(initialPreset),m=p.modulation.settings;
-  const covers=(peak:number)=>{
-    const estimate=physicalCost(p);
-    expect(estimate.us).toBeGreaterThanOrEqual(peak);
-    expect(estimate.fits).toBe(true);
-  };
-  p.parameters[0]=65535;p.parameters[3]=65100;
-  covers(1815);
-  p.parameters[30]=32500;m[pitchWords.partner]=289;covers(2125);
-  m[extensionWord(pairAM)]=53000;covers(2217);
-  m[extensionWord(pairFeed)]=41000;covers(2254);
-  m[extensionWord(regeneration)]=60000;m[extensionWord(pairWidth)]=65535;covers(2401);
-  p.effects.order=[2];covers(2518);
-  m[extensionWord(regeneration)]=m[extensionWord(pairWidth)]=0;
-  p.parameters[21]=exciterValues.ebow;
-  expect(physicalCost(p).fits).toBe(false);
-  p.effects.order=[];covers(2805);
-  m[extensionWord(pairFeed)]=0;
-  expect(physicalCost(routePatch(p,pairFeed,1,16000)).us).toBeGreaterThan(physicalCost(p).us+200);
+ // Worst peaks on the board, December 28: ten voices with chords replacing ringing notes.
+ const word=(id:number,value:number)=>(p:PhysicalPreset)=>{p.modulation.settings[id]=value;},knob=(id:number,value:number)=>(p:PhysicalPreset)=>{p.parameters[id]=value;};
+ const parts={
+  partner:(p:PhysicalPreset)=>{knob(30,32500)(p);word(pitchWords.partner,289)(p);},am:word(extensionWord(pairAM),53000),feed:word(extensionWord(pairFeed),41000),
+  hold:word(extensionWord(regeneration),60000),width:word(extensionWord(pairWidth),65535),pickup:word(pitchWords.pickup,2),surface:word(pitchWords.surface,60),
+  drive:(p:PhysicalPreset)=>{knob(26,30000)(p);knob(27,0)(p);},fold:(p:PhysicalPreset)=>{knob(26,30000)(p);knob(27,54532)(p);},pin:knob(29,30000),irregularity:knob(28,30000),
+  bounce:knob(8,16384),rattle:knob(8,32768),mute:knob(8,49151),marbles:(p:PhysicalPreset)=>{knob(8,65535)(p);knob(17,60000)(p);},body:(p:PhysicalPreset)=>{p.effects.values[4]=[65535,32767,0,18000];},reverb:(p:PhysicalPreset)=>{p.effects.order=[2];}};
+ type Part=keyof typeof parts;
+ const ringing=(exciter:keyof typeof exciterValues,...on:Part[])=>{const p=structuredClone(initialPreset);p.parameters[0]=65535;p.parameters[3]=65100;p.parameters[21]=exciterValues[exciter];p.effects.order=[];p.effects.values[4][0]=0;on.forEach(k=>parts[k](p));return p;};
+ it.each<[number,keyof typeof exciterValues,...Part[]]>([
+  [2701,'jet','am','feed','partner','reverb'],[2696,'brush','bounce','fold','partner'],
+  [2681,'jet','body','fold','hold','mute','pin','reverb'],[2679,'strike','body','bounce','feed','fold','hold','partner'],
+  [2675,'reed','body','fold','mute','pickup','reverb'],[2662,'jet','am','body','feed','partner'],
+  [2659,'strike','body','fold','marbles','partner','reverb'],[2627,'pluck','body','fold','hold','marbles','pickup','reverb','surface'],
+  [2617,'natural','am','body','fold','hold','partner','width'],[2610,'clean','am','body','feed','hold','partner','width'],
+  [2607,'strike','am','feed','fold','hold','mute','partner','width'],[2606,'natural','fold','mute','partner','width'],
+  [2605,'natural','am','feed','mute','partner'],[2602,'reed','fold','mute','partner'],
+  [2591,'jet','body','fold','marbles'],[2585,'brush','fold','marbles','partner'],
+  [2583,'reed','marbles','partner'],[2583,'ebow','fold','mute','pickup','reverb'],
+  [2574,'ebow','am','feed','partner'],[2553,'reed','am','feed','partner'],
+  [2539,'natural','bounce','fold','reverb'],[2507,'strike','am','body','feed','fold','partner','reverb'],
+  [2500,'jet','fold','hold','partner'],[2499,'scrape','body','fold','mute','partner','reverb'],
+  [2477,'strike','fold','hold','partner','pickup','rattle'],[2472,'reed','bounce','hold','reverb'],
+  [2472,'reed','drive','partner','pickup'],[2444,'reed','body','partner','reverb'],
+  [2441,'natural','fold','marbles','pickup'],[2433,'ebow','am','partner','pickup'],
+  [2428,'ebow','mute','partner'],[2423,'reed','drive','hold','rattle','reverb','surface'],
+  [2412,'reed','body','fold','irregularity','mute','pin','reverb'],[2412,'tremolo','body','fold','mute','pickup','reverb'],
+  [2404,'clean','fold','marbles','pickup'],[2398,'strike','body','fold','partner','pickup','pin','surface'],
+  [2380,'natural','am','feed','partner'],[2362,'clean','body','fold','hold','partner'],
+  [2355,'double','body','bounce','fold','reverb','surface'],[2347,'strike','body','fold','marbles','pin','reverb'],
+  [2327,'reed','marbles'],[1857,'ebow'],
+  [1795,'reed'],[1781,'jet'],
+  [1557,'strike'],[1455,'natural'],
+  [1429,'brush'],[1368,'clean'],
+ ])('fits a sound that played cleanly, above its %i µs peak: %s %s %s %s %s %s %s %s',(peak,exciter,...on)=>{
+  const {us,fits}=physicalCost(ringing(exciter,...on));expect(us).toBeGreaterThan(peak);expect(fits).toBe(true);
+ });
+ it.each<[number,keyof typeof exciterValues,...Part[]]>([
+  [3042,'pluck','am','feed','fold','hold','marbles','partner','pin','width'],[2953,'jet','bounce','fold','pickup','reverb','surface'],
+  [2906,'brush','body','bounce','fold','pickup','pin','reverb','surface'],[2904,'reed','body','fold','marbles','pin','reverb'],
+  [2899,'ebow','body','bounce','fold','pin','reverb'],[2830,'ebow','body','fold','hold','irregularity','mute','pickup','reverb'],
+  [2769,'ebow','am','feed','mute','partner'],[2719,'ebow','am','fold','hold','partner','width'],
+  [2719,'brush','am','feed','fold','hold','mute','partner','width'],
+ ])('refuses a sound that ran dry at %i µs: %s %s %s %s %s %s %s %s %s',(_peak,exciter,...on)=>expect(physicalCost(ringing(exciter,...on)).fits).toBe(false));
+ it('charges a route onto Feed like the knob',()=>{
+  const still=ringing('ebow','partner','am');expect(physicalCost(routePatch(still,pairFeed,1,16000)).us).toBeGreaterThan(physicalCost(still).us+180);
+ });
+ it('leaves mono sounds and recorded exciters at their own prices',()=>{
+  const sampled=(...on:Part[])=>{const p=ringing('strike',...on);p.sample.enabled=true;p.sample.frames=[0,1000];return physicalCost(p).us;};
+  expect(sampled()).toBeGreaterThanOrEqual(2005);expect(sampled('fold','pin','mute')).toBeGreaterThanOrEqual(2421);expect(sampled('pin')-sampled()).toBe(110);
+  const mono=ringing('strike','fold');mono.mono={...mono.mono!,flags:1};const plainMono=ringing('strike');plainMono.mono={...plainMono.mono!,flags:1};expect(physicalCost(mono).us-physicalCost(plainMono).us).toBe(90);
  });
  it('counts a shared eight-voice pool for samples, the rack and feedback features',()=>{
-  const p=plain();expect(physicalCost(p).us).toBe(1820);p.sample.enabled=true;p.sample.frames=[0,1000,-1000,0];p.effects.order=[1,2,3,4];
+  const p=plain();expect(physicalCost(p).us).toBe(1625);p.sample.enabled=true;p.sample.frames=[0,1000,-1000,0];p.effects.order=[1,2,3,4];
   p.parameters[26]=65535;expect(physicalCost(p).fits).toBe(true);const both=parameterPatch(p,29,65535);both.modulation.settings=[...both.modulation.settings];both.modulation.settings[174]=2;expect(physicalCost(both).fits).toBe(false);expect(dspAllows(p,both)).toBe(false);expect(dspAllows(both,p)).toBe(true);
  });
  it('charges a control once however many sources move it',()=>{

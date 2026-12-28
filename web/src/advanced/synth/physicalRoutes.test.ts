@@ -9,6 +9,7 @@ import {curveWordsOf,matrixCurvePresets} from './wavetableSchema.ts';
 const plain=()=>{const p=physicalPresetFromUnknown(initialPreset);p.routes.fill(0);return p;};
 const sample={...initialPreset.sample,enabled:true,frames:[0,1000,-1000,0]};
 const waiting=(p:PhysicalPreset)=>Array.from({length:35},(_,id)=>id).filter(id=>idleControl(p,id));
+import {pitchWords} from "./modSpring.ts";
 const contact=(mode:number)=>Math.round(mode*65535/4);
 
 describe('controls out of use',()=>{
@@ -25,7 +26,7 @@ describe('controls out of use',()=>{
     expect(physicalCost(routed)).toEqual(physicalCost(p));
     expect(effectiveParameters(routed,Array(12).fill(1))).toEqual(effectiveParameters(p,Array(12).fill(1)));
     const rattle=parameterPatch(routed,8,contact(2));
-    expect(physicalCost(rattle).us-physicalCost(parameterPatch(p,8,contact(2))).us).toBe(19);
+    expect(physicalCost(rattle).us-physicalCost(parameterPatch(p,8,contact(2))).us).toBe(7);
     expect(playingDepth(rattle,9,7)).toBe(20000);expect(playingDepth(rattle,17,11)).toBe(0);expect(routeDepth(rattle,17,11)).toBeCloseTo(20000,-1);
   });
 });
@@ -75,10 +76,14 @@ describe('changing exciter',()=>{
     };
     let full=strike();for(const pad of [2,12])for(let s=0;s<physicalSourceCount;++s)full=routePatch(full,pad,s,5000+s);
     // Filled until the reed just fits.
-    let heavy:PhysicalPreset={...full,effects:{...full.effects,order:[2,5,6,1]}};
-    for(const id of [0,1,3,4,5,6,14,15])for(let s=0;s<physicalSourceCount&&dspLimitUs-physicalCost(exciterPatch(heavy,exciterValues.reed)).us>=19;++s)heavy=routePatch(heavy,id,s,9000);
-    const reed=exciterPatch(heavy,exciterValues.reed);expect(dspLimitUs-physicalCost(reed).us).toBeGreaterThanOrEqual(0);expect(dspLimitUs-physicalCost(reed).us).toBeLessThan(19);
-    for(const [from,to] of [[strike(),exciterPatch(strike(),65535)],[heavy,reed],[reed,exciterPatch(reed,0)],[strike(),exciterPatch(strike(),0,sample)]]){
+    let heavy:PhysicalPreset=parameterPatch({...full,effects:{...full.effects,order:[2,5,6,1]}},29,30000);
+    for(const id of [0,1,3,4,5,6,14,15])for(let s=0;s<physicalSourceCount&&dspLimitUs-physicalCost(exciterPatch(heavy,exciterValues.reed)).us>=7;++s)heavy=routePatch(heavy,id,s,9000);
+    const reed=exciterPatch(heavy,exciterValues.reed);expect(dspLimitUs-physicalCost(reed).us).toBeGreaterThanOrEqual(0);expect(dspLimitUs-physicalCost(reed).us).toBeLessThan(7);
+    // Bounce and Marbles, alone and with the Partner, cost more on a bow than on a strike.
+    const touched=[1,4].flatMap(mode=>[0,289].map(partner=>{const p=parameterPatch(strike(),8,contact(mode));return {...p,modulation:{...p.modulation,settings:p.modulation.settings.map((v,i)=>i===pitchWords.partner?partner:v)}};}))
+      .flatMap(p=>[exciterValues.reed,exciterValues.ebow,65535].flatMap(e=>[[p,exciterPatch(p,e)],[exciterPatch(p,e),exciterPatch(exciterPatch(p,e),0)]]))
+      .filter(([from,to])=>dspAccepts(physicalCost(from).us,physicalCost(to).us));expect(touched.length).toBeGreaterThan(16);
+    for(const [from,to] of [...touched,[strike(),exciterPatch(strike(),65535)],[heavy,reed],[reed,exciterPatch(reed,0)],[strike(),exciterPatch(strike(),0,sample)]]){
       const b=board(from);for(const [,send] of exciterEdits(from,to))await send(b);
       expect(b.refused).toBe(0);expect({...b.sound,bypassed:undefined}).toEqual({...to,bypassed:undefined});
     }
