@@ -10,7 +10,10 @@ import {offeredVelocityEngine} from './schema.ts';
 import {publishPerformanceState,validatePerformance} from './performanceSchema.ts';
 import {publishJi} from './dynamicJi.ts';
 import {storedJi} from './jiSettings.mjs';
-import {isPhysicalPreset,isWavetablePreset,type SoundPreset} from './presetLibrary.ts';
+import {isPhysicalPreset,isWavetablePreset,presetEngine,type SoundPreset} from './presetLibrary.ts';
+import {overBudget} from './overBudget.ts';
+import {samePhysicalSound} from './physicalHistory.ts';
+import {sameWavetable} from './wavetableSchema.ts';
 import './AdvancedSynthEditor.css';
 import './SynthIdentity.css';
 
@@ -30,11 +33,23 @@ async function rememberPerformance(client:PhysicalSynthClient, engine:Engine) {
   }));}catch{/* Browser storage can be disabled. */}
 }
 
+/** A sound stored on the board plays whatever its price, so an over-budget draft may be the one it plays now. */
+async function boardPlays(client:PhysicalSynthClient, sound:SoundPreset) {
+  const state=await client.status();
+  if(state.state!=='playing'||state.instrument!==presetEngine(sound))return false;
+  const held=await client.readSound(sound.name);
+  if(isWavetablePreset(sound)&&isWavetablePreset(held))return sameWavetable({...sound,bypassed:undefined},{...held,table:sound.table,attack:sound.attack});
+  return isPhysicalPreset(sound)&&isPhysicalPreset(held)&&samePhysicalSound({...sound,bypassed:undefined,velocityEngine:held.velocityEngine},held);
+}
+
 async function playDraft(client:PhysicalSynthClient, engine:Engine) {
+  const sound=engine===6?undefined:draft(engine),heavy=!!sound&&overBudget(sound);
+  if(heavy&&await boardPlays(client,sound!))return;
   await client.stopAndWait();
-  if (engine!==6) {
-    const sound=draft(engine);
-    if(isWavetablePreset(sound)) await client.loadWavetableSound(sound);
+  if (engine!==6&&sound) {
+    // Past the DSP budget the draft opens with the synth silent, and the editor loads it once it fits.
+    if(heavy){/* Only its performance settings below. */}
+    else if(isWavetablePreset(sound)) await client.loadWavetableSound(sound);
     else if(isPhysicalPreset(sound)) await client.load(sound,false);
     let saved:Pick<SoundPreset,'performance'|'velocityEngine'|'dynamicJi'>|undefined;
     try{
@@ -43,7 +58,7 @@ async function playDraft(client:PhysicalSynthClient, engine:Engine) {
     }catch{/* An old or inaccessible draft falls back to the preset settings. */}
     await client.recallPerformance({...sound,...saved});
   }
-  await client.start(engine);
+  if(!heavy)await client.start(engine);
 }
 
 export function AdvancedSynthEditor({transport, engines=false, sampler=false}: {transport?:MidiTransport;engines?:boolean;sampler?:boolean}) {

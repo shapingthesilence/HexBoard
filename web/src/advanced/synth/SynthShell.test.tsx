@@ -15,6 +15,12 @@ describe('engine header', () => {
     // The description is a hover hint, not a second line of text.
     expect(html).not.toContain('>Stereo · Basic Shapes table<');
   });
+  it('offers no start for a sound past the DSP budget, and still stops one', () => {
+    const start = (props: object) => header(props).match(/<button[^>]*>(?=St(?:art|op) synth)/)![0];
+    expect(start({})).toContain('data-waiting');expect(start({})).not.toContain('disabled');
+    expect(start({silent: true})).toContain('disabled');expect(start({silent: true})).not.toContain('data-waiting');
+    expect(start({silent: true, state: 'playing'})).not.toContain('disabled');
+  });
   it('words the state itself when the editor has nothing to say, and shows progress in place of the status', () => {
     expect(header({state: 'offline'})).toContain('Connect Advanced to play · edits stay in this browser');
     expect(header({state: 'playing'})).toContain('LunaWave running');

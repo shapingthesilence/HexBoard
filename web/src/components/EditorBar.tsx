@@ -108,6 +108,27 @@ export function LeaveSoundDialog({ name, onLeave, onCancel }: { name: string; on
   );
 }
 
+/** Asks before opening a sound the HexBoard cannot play. */
+export function OverBudgetDialog({ name, percent, onOpen, onCancel }: { name: string; percent: number; onOpen: () => void; onCancel: () => void }) {
+  return (
+    <div className="modalOverlay" role="presentation" onMouseDown={onCancel}>
+      <div aria-labelledby="overBudgetTitle" aria-modal="true" className="modalPanel stack overwriteDialog" role="alertdialog" onMouseDown={(event) => event.stopPropagation()}
+        onKeyDown={(event) => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); onCancel(); } }}>
+        <div>
+          <h3 id="overBudgetTitle">Your HexBoard cannot play “{name}”</h3>
+          <p className="muted">
+            It needs {percent}% of the DSP budget. Open it anyway to turn down effects, Drive or modulation. The synth stays silent until the sound fits, then plays it.
+          </p>
+        </div>
+        <div className="row overwriteDialogActions">
+          <button autoFocus type="button" onClick={onCancel}>Cancel</button>
+          <button className="primary" type="button" onClick={onOpen}>Open anyway</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 /** Star toggle for the item being edited. */
 export function EditorBarFavorite({ on, disabled, onToggle }: { on: boolean; disabled?: boolean; onToggle: () => void }) {
   return (
