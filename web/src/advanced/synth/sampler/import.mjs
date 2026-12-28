@@ -736,6 +736,8 @@ export async function bakeSoundFont(
     most = Math.max(...layerCounts);
   return {
     ...direct.patch,
+    // Each recording already holds what velocity did to its filter: the board must not close it again.
+    settings: { ...direct.patch.settings, velocityCutoff: 0 },
     assets,
     zones,
     report: [

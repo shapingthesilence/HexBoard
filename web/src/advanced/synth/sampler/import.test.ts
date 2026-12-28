@@ -346,6 +346,15 @@ describe("Sampler source conversion", () => {
     const rest = directSoundFont(wheel, 0);
     expect(rest.complex).toBe(false); expect(rest.report.join(" ")).toMatch(/controller modulation is omitted/);
   });
+  it("leaves velocity's work on the filter to the recordings of a rendered sound", async () => {
+    const bank = fixture(true), zone = bank.instruments[0].globalZone, m = new Modulator();
+    Object.assign(m.primarySource, { index: 2, isCC: false, isNegative: true, isBipolar: false });
+    m.destination = G.initialFilterFc; m.transformAmount = -2400; zone.modulators.push(m);
+    zone.setGenerator(G.attackVolEnv, -1200);        // Layers that differ, so the preset is rendered.
+    expect(directSoundFont(bank, 0, { mix: false }).patch.settings!.velocityCutoff).toBe(2400);
+    const rendered = await bakeSoundFont(bank, 0, () => {}, { seconds: 0.5 });
+    expect(rendered.settings!.velocityCutoff).toBe(0);
+  }, 30000);
   it("does not loop a rendered note that died before its recording ended", async () => {
     const bank = fixture(true), zone = bank.instruments[0].globalZone;
     // The hardest strike fades out between five and six seconds.
