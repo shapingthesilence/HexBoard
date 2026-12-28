@@ -107,6 +107,8 @@ export interface Patch {
   performance?: Performance;
   /** How Dynamic JI moves the sound's notes; absent at the defaults. */
   dynamicJi?: import("../jiSettings.mjs").JiSettings;
+  /** The sound's effects rack. Stored only when it changes the sound; a sound with one needs firmware that hosts the rack in EmberTape. */
+  rack?: import("../schema.ts").FxRack;
   storage?: "auto" | "resident" | "streaming";
   pitchQuality?: "balanced" | "clean" | "character";
   provenance?: string;

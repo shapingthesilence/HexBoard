@@ -6,6 +6,7 @@ import {playbackLimits} from './playback.mjs';
 import {maximumSensitivity, storedCurve} from './velocity.mjs';
 import { crc32, resample, downsample, rate } from "./prepare.mjs";
 import { decodeJi, encodeJi, storedJi } from "../jiSettings.mjs";
+import { rackRecord, rackRecordBytes, rackUsed } from "./rackRecord.mjs";
 const align = (n, q = 512) => Math.ceil(n / q) * q;
 const pitch = (n) => Math.round((Math.log2(440) + (n - 69) / 12) * 2 ** 24);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -649,7 +650,10 @@ export async function preparePatch(input, onProgress = () => {}) {
   if (pages > 65535)
     throw Error("This sound exceeds the 256 MiB SD bank limit.");
   const base = 128 + encoded.length * 48 + count * 16 + zones.length * 48,
-    metadata = align(base + pages * 4 + records+(hasMotion?(zones.length+1)*64:0), quantum),
+    // A rack that changes nothing is left out, and the file then plays on firmware that knows no rack.
+    rack = rackUsed(input.rack) ? rackRecord(input.rack) : undefined,
+    rackAt = base + pages * 4 + records+(hasMotion?(zones.length+1)*64:0),
+    metadata = align(rackAt + (rack ? rackRecordBytes : 0), quantum),
     total =
       metadata +
       encoded.reduce(
@@ -668,7 +672,7 @@ export async function preparePatch(input, onProgress = () => {}) {
   u16(12, encoded.length);
   u16(14, count);
   u16(16, zones.length);
-  u16(18, 2 | +streaming | (hasMotion?4:0) | (ji?8:0));
+  u16(18, 2 | +streaming | (hasMotion?4:0) | (ji?8:0) | (rack?16:0));
   u32(20, total);
   u32(24, metadata);
   u32(40, pages);
@@ -836,6 +840,8 @@ export async function preparePatch(input, onProgress = () => {}) {
   bytes.set(perf, base + pages * 4);
   if (ji) bytes.set(jiRecord(ji), base + pages * 4 + 184);
   if(hasMotion){let at=base+pages*4+records;bytes.set(encodeMotion(globalMotion),at);for(const z of zones){at+=64;bytes.set(encodeMotion(z.motion),at);}}
+
+  if (rack) bytes.set(rack, rackAt);
 
   u32(28, crc32(bytes.subarray(128, metadata)));
   u32(32, crc32(bytes.subarray(metadata)));
