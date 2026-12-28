@@ -7,6 +7,7 @@ import {
   BasicSample,
   BasicInstrument,
   BasicPreset,
+  Modulator,
   GeneratorTypes as G,
 } from "spessasynth_core";
 import {
@@ -191,6 +192,28 @@ describe("Sampler source conversion", () => {
     expect(Math.abs(20 * Math.log10(1 - boardCurve(600 / z.release!, s.releaseShape!)) + 30)).toBeLessThan(4);
     // Four tenths of the written attenuation, as SoundFont players apply it.
     expect(20 * Math.log10(z.gain!)).toBeCloseTo(-4);
+  });
+  it("plays a file's velocity modulators with the board's own controls instead of rendering", () => {
+    const from = (index: number, isCC = false, isNegative = true) => { const m = new Modulator(); Object.assign(m.primarySource, { index, isCC, isNegative, isBipolar: false }); return m; };
+    const add = (bank: ReturnType<typeof fixture>, m: Modulator, destination: number, amount: number) => { m.destination = destination as typeof m.destination; m.transformAmount = amount; bank.instruments[0].globalZone.modulators.push(m); };
+    const bank = fixture();
+    add(bank, from(2), G.initialAttenuation, 480);   // Half the default: velocity to the first power.
+    add(bank, from(2), G.initialFilterFc, -2400);    // Two octaves closed at the softest strike.
+    add(bank, from(2), G.initialFilterFc, 0);        // A default switched off.
+    add(bank, from(91, true, false), G.reverbEffectsSend, 200);
+    const kept = directSoundFont(bank, 0);
+    expect(kept.complex).toBe(false);
+    expect(kept.patch.zones![0].velocityCurve).toBe(53);          // Power 1.00.
+    expect(kept.patch.settings!.velocityCutoff).toBe(2400);
+    const flat = fixture(); add(flat, from(2), G.initialAttenuation, 0);
+    expect(directSoundFont(flat, 0).patch.zones![0].velocityCurve).toBe(2);   // One level however it is struck.
+    // A modulator the board has no control for is still rendered.
+    const other = fixture(); add(other, from(2), G.attackVolEnv, -1200);
+    expect(directSoundFont(other, 0).complex).toBe(true);
+    // A controller at rest adds nothing; the report says it is left out.
+    const wheel = fixture(); add(wheel, from(1, true, false), G.initialFilterFc, 1200);
+    const rest = directSoundFont(wheel, 0);
+    expect(rest.complex).toBe(false); expect(rest.report.join(" ")).toMatch(/controller modulation is omitted/);
   });
   it("does not loop a rendered note that died before its recording ended", async () => {
     const bank = fixture(true), zone = bank.instruments[0].globalZone;

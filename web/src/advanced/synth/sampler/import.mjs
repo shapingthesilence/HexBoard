@@ -86,7 +86,8 @@ export function directSoundFont(bank, id) {
     zones = [],
     report = new Set(),
     cache = new Map(),
-    sampleForAsset = [];
+    sampleForAsset = [],
+    velocityCutoffs = [];
   let complex = false,
     bakeRequired = false;
   const g = (z, k, d = 0) => z.getGenerator(G[k], d);
@@ -201,7 +202,27 @@ export function directSoundFont(bank, id) {
     if (zone.gain >= 2 || track < 0 || track > 2)
       complex = bakeRequired = true;
     if(g(z,"modEnvToPitch")||g(z,"modEnvToFilterFc"))report.add("Source modulation envelope curves and times are fitted to the bounded linear DAHDSR model.");
-    if(z.modulators.length){complex=true;report.add("Custom SoundFont MIDI modulators require adaptation; supported envelope and LFO generators remain live.");}
+    // What the file's own modulators ask for: played by the board where it has the control, rendered where it has not.
+    for (const m of z.modulators) {
+      const from = m.primarySource, scaled = m.secondarySource, velocity = !from.isCC && from.index === 2, plain = !scaled.isCC && scaled.index === 0;
+      // Velocity to attenuation at zero: the region plays at one level however it is struck.
+      if (velocity && plain && m.destination === G.initialAttenuation && !m.transformAmount) { zone.velocityCurve = 2; continue; }
+      // Any other amount of zero switches a default off and does nothing more; the sends have no bus to go to.
+      if (!m.transformAmount || m.destination === G.reverbEffectsSend || m.destination === G.chorusEffectsSend) continue;
+      if (velocity && plain && !m.transformType && !from.isBipolar && from.isNegative && m.destination === G.initialAttenuation && m.transformAmount > 0 && m.transformAmount <= 960) {
+        // The default of 960 is velocity squared; a smaller amount is a smaller power.
+        const power = 2 * m.transformAmount / 960;
+        zone.velocityCurve = power === 2 ? 1 : 3 + Math.round(50 * power);
+      } else if (velocity && plain && !m.transformType && !from.isBipolar && from.isNegative && m.destination === G.initialFilterFc && m.transformAmount < 0) {
+        // Cents the filter closes at the softest strike: the sound's Velocity to cutoff.
+        velocityCutoffs.push({ cents: -m.transformAmount, weight: Math.max(1, keys.high - keys.low + 1) });
+      } else if (from.isCC && !from.isNegative && !from.isBipolar && plain) {
+        // A controller at rest adds nothing, and the board has no such controller to move.
+        report.add("Source controller modulation is omitted: the sound plays as it does with the controller at rest.");
+      } else {
+        complex = true; report.add("Custom SoundFont MIDI modulators require adaptation; supported envelope and LFO generators remain live.");
+      }
+    }
     if (g(z, "chorusEffectsSend") || g(z, "reverbEffectsSend"))
       report.add(
         "Source chorus/reverb sends are omitted. Add effects on the sound.",
@@ -282,12 +303,20 @@ export function directSoundFont(bank, id) {
   }
   // The SoundFont's times stand for a fall of 100 dB along a straight line in decibels.
   const shapes = fitEnvelopes(zones);
+  // One Velocity to cutoff for the sound: the regions' own amounts, weighed by the keys they cover.
+  let velocityCutoff = 0;
+  if (velocityCutoffs.length) {
+    const weight = velocityCutoffs.reduce((n, v) => n + v.weight, 0);
+    velocityCutoff = Math.min(4800, Math.round(velocityCutoffs.reduce((n, v) => n + v.cents * v.weight, 0) / Math.max(weight, zones.reduce((n, z) => n + Math.max(1, z.highMidi - z.lowMidi), 0))));
+    if (new Set(velocityCutoffs.map(v => v.cents)).size > 1 || velocityCutoffs.length < zones.length)
+      report.add("Regions open their filters with velocity by different amounts; the sound uses one amount for all of them.");
+  }
   return {
     patch: {
       name: preset.name,
       assets,
       zones,
-      settings: { ...defaults, releaseResponse: 0, ...shapes },
+      settings: { ...defaults, releaseResponse: 0, ...shapes, velocityCutoff },
       velocityEngine: 0,
       performance: defaultPerformance(),
       provenance: `SoundFont preset ${preset.bankMSB}:${preset.bankLSB}:${preset.program} — ${preset.name}`,
