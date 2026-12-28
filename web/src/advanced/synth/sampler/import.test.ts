@@ -145,6 +145,45 @@ describe("Sampler source conversion", () => {
       p.assets.some((a) => a.channels[0].some((x) => Math.abs(x) > 0.0001)),
     ).toBe(true);
   }, 30000);
+  it("lets an adapted layer's loudness follow the strike instead of stepping", async () => {
+    const p = await bakeSoundFont(fixture(true), 0, () => {}, { seconds: 0.1 });
+    const zones = p.zones!.filter((z) => z.lowMidi === 59.5).sort((a, b) => a.velocityLow! - b.velocityLow!);
+    // The source plays velocities 20-100, and so does every part of the adapted map.
+    expect(zones.map((z) => [z.velocityLow, z.velocityHigh])).toEqual([[20, 31], [32, 63], [64, 95], [96, 100]]);
+    const level = (z: (typeof zones)[number], velocity: number) => {
+      const curve = z.velocityCurve!;
+      expect(curve).toBeGreaterThanOrEqual(3);
+      expect(curve).toBeLessThanOrEqual(103);
+      const data = p.assets[z.asset].channels[0];
+      return 20 * Math.log10(Math.hypot(...data) / Math.sqrt(data.length) * (velocity / 127) ** ((curve - 3) * 0.02));
+    };
+    // Neighbouring layers meet: no jump where one recording hands over to the next.
+    for (let i = 1; i < zones.length; i++)
+      expect(Math.abs(level(zones[i], zones[i].velocityLow!) - level(zones[i - 1], zones[i - 1].velocityHigh!))).toBeLessThan(1.5);
+    // A SoundFont's level follows velocity squared unless it says otherwise.
+    expect(level(zones[3], 100) - level(zones[0], 20)).toBeCloseTo(40 * Math.log10(100 / 20), 0);
+    expect(level(zones[0], 31) - level(zones[0], 20)).toBeCloseTo(40 * Math.log10(31 / 20), 0);
+  }, 30000);
+  it("does not loop a rendered note that died before its recording ended", async () => {
+    const bank = fixture(true), zone = bank.instruments[0].globalZone;
+    // The hardest strike fades out between five and six seconds.
+    zone.setGenerator(G.decayVolEnv, 3250);
+    zone.setGenerator(G.sustainVolEnv, 1440);
+    const p = await bakeSoundFont(bank, 0, () => {});
+    const lengths = p.assets.map((a) => a.channels[0].length / 44100);
+    expect(lengths.some((seconds) => seconds > 5 && seconds < 6)).toBe(true);
+    for (const a of p.assets) expect(a.mode ? a.loopEnd : 0).toBeLessThanOrEqual(a.channels[0].length);
+  }, 30000);
+  it("renders a region that starts partway through its loop", () => {
+    const bank = fixture();
+    bank.instruments[0].zones[0].setGenerator(G.startAddrsOffset, 50);
+    const result = directSoundFont(bank, 0);
+    expect(result.bakeRequired).toBe(true);
+    expect(result.report.join(" ")).toContain("partway through its loop");
+    expect(result.patch.assets[0]).toMatchObject({ loopStart: 0, loopEnd: 53 });
+    bank.instruments[0].zones[0].setGenerator(G.endloopAddrsOffset, 20);
+    expect(() => directSoundFont(bank, 0)).toThrow(/loop exceeds/);
+  });
   it("parses SFZ section inheritance and note spellings", () => {
     expect(sfzNote("Db4")).toBe(61);
     expect(

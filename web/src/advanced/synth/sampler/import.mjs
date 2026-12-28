@@ -50,8 +50,10 @@ export function validateRIFF(buffer) {
 }
 export async function openSoundFont(buffer) {
   validateRIFF(buffer);
+  // The compressed-sample decoder starts with the page. A bank read before it
+  // is ready decodes to silence, and a bank has no promise of its own.
+  await BasicSoundBank.ready;
   const bank = SoundBankLoader.fromArrayBuffer(buffer);
-  await bank.ready;
   if (!bank.presets.length) throw Error("This SoundFont has no presets.");
   return {
     bank,
@@ -119,8 +121,16 @@ export function directSoundFont(bank, id) {
       throw Error(`Invalid sample bounds in ${s.name ?? s.sampleName}.`);
     const mode = g(z, "sampleModes") & 3,
       loop = mode === 1 || mode === 3;
-    if (loop && (ls < start || le > end || le - ls < 4))
+    // A start offset may sit inside the loop or after its start: the note
+    // begins there and still returns to the loop's start. A recording begins
+    // at its first frame, so such a region is rendered instead.
+    const entersLoop = loop && ls < start && ls >= 0 && le <= end && le - ls >= 4 && le - start >= 4;
+    if (loop && !entersLoop && (ls < start || le > end || le - ls < 4))
       throw Error("SoundFont loop exceeds the sample.");
+    if (entersLoop) {
+      complex = bakeRequired = true;
+      report.add("A region that starts partway through its loop is rendered to keep the source's start.");
+    }
     const root = g(z, "overridingRootKey", s.originalKey);
     if (root < 0 || root > 127)
       throw Error("SoundFont sample has no usable root pitch.");
@@ -155,7 +165,7 @@ export function directSoundFont(bank, id) {
         rate: sampleRate,
         rootMidi: root,
         mode: loop ? mode : 0,
-        loopStart: loop ? ls - start : 0,
+        loopStart: loop ? Math.max(0, ls - start) : 0,
         loopEnd: loop ? le - start : 0,
       });
     }
@@ -308,36 +318,53 @@ export async function bakeSoundFont(
   // The processor owns and destroys its banks. Keep the source chooser and
   // subsequent conversions independent of that lifetime.
   const renderBank = SoundBankLoader.fromArrayBuffer(bank.writeSF2());
-  await renderBank.ready;
   const selected = renderBank.presets[id];
   await synth.soundBankManager.addSoundBank(renderBank, "import");
   synth.midiChannels[0].preset = selected;
   const assets = [],
     zones = [];
+  const render = (root, velocity, frames) => {
+    synth.stopAll(true);
+    synth.noteOn(0, root, velocity);
+    const left = new Float32Array(frames),
+      right = new Float32Array(frames);
+    for (let at = 0; at < frames; at += 128)
+      synth.process(left, right, at, Math.min(128, frames - at));
+    return [left, right];
+  };
+  const loudness = ([left, right], frames) => {
+    let sum = 0;
+    for (let i = 0; i < frames; i++)
+      sum += left[i] * left[i] + right[i] * right[i];
+    return Math.sqrt(sum / (2 * frames || 1));
+  };
   try {
     for (let root = lo; root <= hi; root += spacing)
       for (let layer = 0; layer < layers; layer++) {
-        const vlow = Math.floor((layer * 127) / layers) + 1,
-          vhigh = Math.floor(((layer + 1) * 127) / layers),
-          velocity = Math.round((vlow + vhigh) / 2),
-          keyHigh = Math.min(hi + 0.5, root + spacing - 0.5);
-        if (
-          !all.some(
+        const layerLow = Math.floor((layer * 127) / layers) + 1,
+          layerHigh = Math.floor(((layer + 1) * 127) / layers),
+          keyHigh = Math.min(hi + 0.5, root + spacing - 0.5),
+          source = all.filter(
             (z) =>
               root >= z.lowMidi &&
               root < z.highMidi &&
-              velocity >= z.velocityLow &&
-              velocity <= z.velocityHigh,
-          )
-        )
-          continue;
-        synth.stopAll(true);
-        synth.noteOn(0, root, velocity);
+              z.velocityLow <= layerHigh &&
+              z.velocityHigh >= layerLow,
+          );
+        if (!source.length) continue;
+        // The layer covers what the source plays, so a source that starts
+        // above velocity 1 is not silent up to the next layer.
+        const vlow = Math.max(layerLow, Math.min(...source.map((z) => z.velocityLow))),
+          vhigh = Math.min(layerHigh, Math.max(...source.map((z) => z.velocityHigh))),
+          plays = (v) => source.some((z) => v >= z.velocityLow && v <= z.velocityHigh),
+          middle = Math.round((layerLow + layerHigh) / 2),
+          velocity = plays(middle)
+            ? middle
+            : source
+                .flatMap((z) => [clamp(z.velocityLow, vlow, vhigh), clamp(z.velocityHigh, vlow, vhigh)])
+                .reduce((best, v) => (Math.abs(v - middle) < Math.abs(best - middle) ? v : best));
         const frames = Math.round(rate * seconds),
-          left = new Float32Array(frames),
-          right = new Float32Array(frames);
-        for (let at = 0; at < frames; at += 128)
-          synth.process(left, right, at, Math.min(128, frames - at));
+          [left, right] = render(root, velocity, frames);
         let tail = frames;
         while (
           tail > rate * 0.25 &&
@@ -345,13 +372,39 @@ export async function bakeSoundFont(
         )
           tail--;
         tail = Math.min(frames, tail + 256);
+        // One recording holds the layer's tone. Its loudness follows the
+        // strike the way the source does: measure the source either side of
+        // the recorded velocity and fit the sampler's power curve to it.
+        let loudest = 0;
+        for (let i = 1; i < tail; i++)
+          if (Math.abs(left[i]) + Math.abs(right[i]) > Math.abs(left[loudest]) + Math.abs(right[loudest])) loudest = i;
+        const measured = Math.min(tail, loudest + Math.round(rate * 0.25)),
+          recorded = loudness([left, right], measured);
+        let weight = 0,
+          slope = 0;
+        for (const v of new Set([Math.max(vlow, Math.ceil(velocity / 2)), vhigh])) {
+          if (v === velocity || !plays(v)) continue;
+          const other = loudness(render(root, v, measured), measured);
+          if (recorded < 1e-7 || other < 1e-7) continue;
+          const x = Math.log(v / velocity);
+          weight += x * x;
+          slope += x * Math.log(other / recorded);
+        }
+        // Without a measurement, the SoundFont default: level follows velocity squared.
+        const velocityCurve = 3 + Math.round(50 * (weight ? clamp(slope / weight, 0, 2) : 2)),
+          full = (127 / velocity) ** ((velocityCurve - 3) * 0.02);
+        for (let i = 0; i < tail; i++) {
+          left[i] *= full;
+          right[i] *= full;
+        }
         const sustained = all.some(
             (z) =>
               root >= z.lowMidi &&
               root < z.highMidi &&
               [1, 3].includes(direct.patch.assets[z.asset].mode),
           ),
-          looped = sustained && tail > rate * 5;
+          // A note that died before the recording ended has nothing left to loop.
+          looped = sustained && tail === frames && frames > rate * 5;
         assets.push({
           name: `${noteName(root)} · velocity ${vlow}–${vhigh}`,
           channels: [left.subarray(0, tail), right.subarray(0, tail)],
@@ -377,7 +430,7 @@ export async function bakeSoundFont(
               .filter((z) => root >= z.lowMidi && root < z.highMidi)
               .map((z) => z.release),
           ),
-          velocityCurve: 2,
+          velocityCurve,
         });
         progress({
           label: `Rendering ${bank.presets[id].name} · ${noteName(root)} · layer ${layer + 1}/${layers}`,
@@ -395,7 +448,7 @@ export async function bakeSoundFont(
     zones,
     report: [
       ...direct.report,
-      `Adapted by rendering up to ${seconds} seconds per recording, ${layers} velocity layers and ${spacing}-semitone spacing. Sustained recordings use a crossfaded final two-second loop; long evolving tails and continuous modulation are approximated.`,
+      `Adapted by rendering up to ${seconds} seconds per recording, ${layers} velocity layers and ${spacing}-semitone spacing. Each layer holds the tone of one strike, and its loudness follows the velocity as the source does. Sustained recordings use a crossfaded final two-second loop; long evolving tails and continuous modulation are approximated.`,
       "Stereo source layers are preserved for browser audition and Advanced SD export.",
     ],
   };
