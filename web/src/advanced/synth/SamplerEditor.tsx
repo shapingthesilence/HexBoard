@@ -33,7 +33,9 @@ import {
   type SamplerInstrument,
 } from "./client.ts";
 import {LiveSamplerPanel} from "./sampler/LiveSamplerPanel.tsx";
-import {boardAction, boardCopy, boardNote} from './sampler/boardCopy.ts';
+import {boardCopy, workflow} from './sampler/boardCopy.ts';
+import {WorkflowSteps} from './sampler/WorkflowSteps.tsx';
+import {sizeNote, soundSize} from './sampler/size.mjs';
 import {PianoMixPanel} from "./sampler/PianoMixPanel.tsx";
 import { samplerDrafts, draftWorthSaving } from "./sampler/draftStorage.ts";
 import type {
@@ -289,6 +291,25 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
   const performance = usePerformance(), velocityEngine = usePerformanceVelocity(), dynamicJi = useJi().sound;
   const row = useMemo<PlayingSettings>(() => ({ performance, velocityEngine, dynamicJi }), [performance, velocityEngine, dynamicJi]);
   const differs = useMemo(() => !classic && !samePlaying(playingOf(patch), row), [classic, patch.performance, patch.velocityEngine, patch.dynamicJi, row]);
+  // Known as the player edits, before anything is prepared: how big the sound will be on the board.
+  const size = useMemo(() => {
+    if (classic || !patch.assets.length) return undefined;
+    try { return sizeNote(soundSize(patch)); } catch { return undefined; }
+  }, [classic, patch.assets, patch.zones, patch.motion, patch.dynamicJi]);
+  const addChooser = <label className={`sampler-file${patch.assets.length && !classic ? "" : " primary"}`} title="WAV recordings, SF2/SF3 SoundFonts, SFZ or saved sampler sounds">
+          Add recordings or sound file
+          <input
+            aria-label="Add recordings or sound file"
+            type="file"
+            multiple
+            accept={classic ? `.sf2,.sf3,.sfz,.wav,.hbs,.hbc,${HEXSOUND_EXTENSION}` : ".sf2,.sf3,.sfz,.wav,.hbs"}
+            disabled={!!busy}
+            onChange={(e) => {
+              void importFiles(e.target.files);
+              e.target.value = "";
+            }}
+          />
+        </label>;
   const onBoard = boardCopy({ connected: !!transport && !classic, sound: patch, sent, playing: activeSource, working: client.current?.workingSampler ?? 0 });
   const keepPlaying = (playing: PlayingSettings) => { setPatch(p => withPlaying(p, playing)); setPrepared(undefined); };
   // A sound without recordings yet has nothing of its own to lose.
@@ -1269,20 +1290,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
           onChange={(e) => edit({ ...patch, name: e.target.value }, false)}
         />
         <button disabled={!!busy || (!patch.assets.length && patch.name === "New sound")} title="Start an empty sampler sound (Undo brings this one back)" onClick={newInstrument}>{classic?"New":"Initialize patch"}</button>
-        <label className={`sampler-file${patch.assets.length && !classic ? "" : " primary"}`} title="WAV recordings, SF2/SF3 SoundFonts, SFZ or saved sampler sounds">
-          Add recordings or sound file
-          <input
-            aria-label="Add recordings or sound file"
-            type="file"
-            multiple
-            accept={classic ? `.sf2,.sf3,.sfz,.wav,.hbs,.hbc,${HEXSOUND_EXTENSION}` : ".sf2,.sf3,.sfz,.wav,.hbs"}
-            disabled={!!busy}
-            onChange={(e) => {
-              void importFiles(e.target.files);
-              e.target.value = "";
-            }}
-          />
-        </label>
+        {classic && addChooser}
         <label className="sampler-file" title="Choose a folder containing an SFZ file and its samples">
           SFZ folder…
           <input
@@ -1298,15 +1306,16 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
           />
         </label>
         <InstrumentResources patch={patch} classic={classic} disabled={!!busy} onSetup={()=>setSetupOpen(true)}/>
-        <span className="sampler-toolbar-end sampler-toolbar-group">
-        {!classic && <button className={`sampler-board-send${onBoard === "current" ? " sent" : patch.assets.length ? " primary" : ""}`}
-          disabled={!transport || !patch.assets.length || !!busy}
-          title={!patch.assets.length ? "Add a recording first" : boardNote[onBoard]}
-          onClick={() => void playOnBoard()}>{boardAction[onBoard]}{onBoard === "current" && <span aria-hidden="true"> ✓</span>}</button>}
-        <button disabled={!!busy} onClick={()=>setExportOpen("export")}>Save / export…</button>
-        </span>
+        {size && <span className="sampler-size" data-state={size.state} title={size.detail} tabIndex={0} role="note" aria-label={`Size on the HexBoard: ${size.label}. ${size.detail}`}>{size.label}</span>}
+        {classic && <button className="sampler-toolbar-end" disabled={!!busy} onClick={()=>setExportOpen("export")}>Save / export…</button>}
       </div>
-      {!classic && patch.assets.length > 0 && !busy && <p className="sampler-board-note" role="status" data-state={onBoard}>{boardNote[onBoard]}</p>}
+      {!classic && <WorkflowSteps steps={workflow(onBoard, patch.assets.length)} controls={{
+        add: addChooser,
+        play: <button className={`sampler-board-send${onBoard === "current" ? " sent" : patch.assets.length ? " primary" : ""}`}
+          disabled={!transport || !patch.assets.length || !!busy} onClick={() => void playOnBoard()}>{workflow(onBoard, patch.assets.length)[2].title}</button>,
+        save: <button disabled={!!busy || !patch.assets.length} onClick={()=>setExportOpen("export")}>Save / export…</button>,
+      }}/>}
+      {size?.state === "crowded" && <p className="sampler-board-note" role="status" data-state="edited">{size.detail}</p>}
       {!classic && <><PerformanceRow transport={transport} disabled={!!busy} lfo={false} browserAudition onEdit={change => keepPlaying({ ...row, ...change })} onClear={() => preview.current!.clear()}/>
         {differs && patch.assets.length > 0 && <p className="sampler-playing-note" role="status">The HexBoard has other performance settings than “{patch.name || "this sound"}”.
           <button type="button" disabled={!!busy} onClick={() => recallPlaying(playingOf(patch))}>Use the sound’s</button>

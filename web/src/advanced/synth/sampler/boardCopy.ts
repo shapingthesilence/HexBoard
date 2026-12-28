@@ -29,9 +29,30 @@ export const boardAction: Record<BoardCopy, string> = {
   edited: 'Update HexBoard',
 };
 
+/** What step three says under its button. */
 export const boardNote: Record<BoardCopy, string> = {
-  offline: 'This sound is in Sync only. Connect your HexBoard to play it there; the keys below play it through this computer.',
-  unsent: 'Not on your HexBoard yet. Play on HexBoard sends this sound and switches the board to it.',
-  current: 'Your HexBoard is playing this sound, listed there as Saved sampler patch until you send another. Save / export… keeps a named copy.',
-  edited: 'Changed since it was sent. Update HexBoard to hear the changes on the board.',
+  offline: 'Connect your HexBoard in Sync first',
+  unsent: 'Not on your HexBoard yet',
+  current: 'Your HexBoard is playing it, as Saved sampler patch',
+  edited: 'Changed since it was sent',
 };
+
+export type StepState = 'done' | 'next' | 'open' | 'idle';
+export interface Step {id: 'add' | 'shape' | 'play' | 'save'; title: string; note: string; state: StepState}
+
+/** Why the sampler has steps at all, where the synths have none. */
+export const workflowLead = 'An EmberTape sound is built here, then sent. Your HexBoard plays the sound you last sent, not each edit.';
+
+/**
+ * The way from recordings to a sound on the board, and where the player is on it. `next` is the one
+ * step to take now; `open` is work that goes on as long as the player likes.
+ */
+export function workflow(copy: BoardCopy, recordings: number): Step[] {
+  const started = recordings > 0, sendable = started && (copy === 'unsent' || copy === 'edited');
+  return [
+    {id: 'add', title: 'Add recordings or sound file', note: 'WAV recordings, a SoundFont or SFZ', state: started ? 'done' : 'next'},
+    {id: 'shape', title: 'Shape it', note: 'Sample, Map and Sound below. The keys at the bottom play it through this computer.', state: started ? 'open' : 'idle'},
+    {id: 'play', title: boardAction[copy], note: started ? boardNote[copy] : 'Sends the sound and switches the board to it', state: sendable ? 'next' : started && copy === 'current' ? 'done' : 'idle'},
+    {id: 'save', title: 'Save / export…', note: 'A named copy in the board’s library, or a file', state: 'idle'},
+  ];
+}
