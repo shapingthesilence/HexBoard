@@ -905,7 +905,12 @@
 .sampler-board-note { margin:-6px 0 14px; font-size:12px; color:var(--danger); }
 /* The way to the board: four numbered steps, the one to take now lit. */
 .sampler-steps { margin:0 0 14px; }
-.sampler-steps-lead { margin:0 0 8px; font-size:12px; color:var(--text-soft); }
+.sampler-steps-lead { margin:0 0 8px; font-size:12px; color:var(--text-soft); display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.sampler-editor .sampler-steps-lead button,.sampler-editor .sampler-guide-button { font-size:11px; padding:4px 8px; color:var(--text-soft); background:transparent; }
+.sampler-board-state { font-size:11px; color:var(--text-soft); align-self:center; white-space:nowrap; }
+.sampler-board-state[data-state=next] { color:var(--text); }
+.sampler-board-state[data-state=next]::before { content:"●"; color:var(--sample-accent); margin-right:6px; font-size:9px; vertical-align:1px; }
+.sampler-guide-note { margin:-6px 0 14px; font-size:12px; color:var(--text-soft); }
 .sampler-steps ol { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
 .sampler-steps li { display:flex; gap:9px; align-items:flex-start; padding:9px 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface-muted); min-width:0; }
 .sampler-steps li[data-state=next] { border-color:var(--sample-accent); }
@@ -922,3 +927,7 @@
 .sampler-editor .sampler-size { font-size:11px; color:var(--text-soft); white-space:nowrap; cursor:help; padding:4px 2px; border-bottom:1px dotted var(--border-strong); }
 .sampler-editor .sampler-size[data-state=card] { color:var(--text); }
 .sampler-editor .sampler-size[data-state=crowded] { color:var(--danger); }
+.sampler-steps-lead > span { display:flex; gap:6px; flex:none; }
+.sampler-step-controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.sampler-editor .sampler-link { border:0; background:transparent; padding:2px 0; font-size:11px; color:var(--sample-accent); text-decoration:underline; cursor:pointer; }
+.sampler-card-figure { display:block; width:min(100%,640px); margin:8px auto 0; background:#f4f4f6; border-radius:8px; }

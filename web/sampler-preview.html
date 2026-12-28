@@ -13,6 +13,7 @@
     ?board=mock       a pretend HexBoard Advanced: sounds "send" in a few seconds and then "play"
     ?busy=6           with the pretend board: it refuses playing-settings reads for this many seconds, as while loading a sound
     ?fail=1           with the pretend board: a send stops partway
+    ?card=mock        a pretend SD card: Save to SD card writes to memory, and the console lists what it holds
     ?tone=1           starts with a one-second test recording, as if a WAV had been dropped in
 -->
 <script type="module">
@@ -60,6 +61,15 @@ if (query.get('board') === 'mock') {
     boardProgress() {},
   });
   transport = {subscribe: () => () => {}, send: () => {}};
+}
+
+if (query.get('card') === 'mock') {
+  const folder = name => ({name, folders: new Map(), files: new Map(),
+    async getDirectoryHandle(child, options) { if (!this.folders.has(child)) { if (!options?.create) throw Error('NotFound'); this.folders.set(child, folder(child)); } return this.folders.get(child); },
+    async getFileHandle(child, options) { if (!this.files.has(child) && !options?.create) throw Error('NotFound'); const files = this.files; return {createWritable: async () => ({write: async data => { files.set(child, data); console.log('card: wrote', child, data.length, 'bytes'); }, close: async () => {}})}; },
+    async *keys() { yield* this.folders.keys(); yield* this.files.keys(); }});
+  const card = folder('HEXBOARD');
+  window.showDirectoryPicker = async () => card;
 }
 
 createRoot(document.getElementById('root')).render(React.createElement(SamplerEditor, {

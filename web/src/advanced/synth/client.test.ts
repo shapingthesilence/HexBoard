@@ -28,12 +28,16 @@ class Transport implements MidiTransport {
   /** Firmware 1.0.9 and 1.0.10: the same layout under tag 24, with Ping-pong off or full. */
   sidesFx=false;
   instrument=2;samplerSource=encodeU14(0);samplerSession?:number;
+  /** Requests during which a sampler start stays pending: the board says "loading" and refuses progress reads (firmware 1.0.12). */
+  pendingStart=0;refusedReads=0;
   async send(bytes: ArrayLike<number>) {
     this.sent.push(Array.from(bytes));
     const frame = decodePresetSyncFrame(bytes);
     if(frame.payload[1]===76||frame.payload[1]===77){if(frame.payload[1]===76){if(this.tableAudioActive)throw Error('Audio is still rendering');this.tableCandidate=false;}else{this.tableAudioActive=false;if(this.tableCandidate)throw Error('An incomplete table is still staged');}const reply=frame.payload[1]===77?[17,...frame.payload.slice(2)]:[17,0,0,0,0,0];queueMicrotask(()=>this.listeners.forEach(l=>l(Uint8Array.from(encodeDefaultPresetSyncFrame(0x4d,frame.transactionId,reply)))));return;}
 
-    if(frame.payload[1]===1){this.state=1;this.instrument=frame.payload[2];if(frame.payload.length===5)this.samplerSource=frame.payload.slice(3);}
+    if(frame.payload[1]===1){this.state=this.pendingStart?2:1;this.instrument=frame.payload[2];if(frame.payload.length===5)this.samplerSource=frame.payload.slice(3);}
+    else if(this.state===2&&frame.payload[1]===0&&--this.pendingStart<=0)this.state=1;
+    if(frame.payload[1]===63&&this.state===2){++this.refusedReads;queueMicrotask(()=>this.listeners.forEach(l=>l(Uint8Array.from(encodeDefaultPresetSyncFrame(7,frame.transactionId,[0x34,8])))));return;}
     if(frame.payload[1]===2)this.state=0;
     if(frame.payload[1]===63){const reply=[17,2,16,0,1,0,1,0,0,0,0,1,0,0,0,0,1,0,...(frame.payload[2]?this.samplerSource:[]),...(frame.payload[2]===2&&this.samplerSession!==undefined?encodeU21(this.samplerSession):[])];queueMicrotask(()=>this.listeners.forEach(l=>l(Uint8Array.from(encodeDefaultPresetSyncFrame(0x47,frame.transactionId,reply)))));return;}
     if(frame.payload[1]===64){const reply=[17,...frame.payload.slice(2,4),4,...Array(288).fill(0)];queueMicrotask(()=>this.listeners.forEach(l=>l(Uint8Array.from(encodeDefaultPresetSyncFrame(0x48,frame.transactionId,reply)))));return;}
@@ -99,6 +103,18 @@ describe("Advanced physical editor", () => {
   });
   it('refreshes SD names without stopping the active synth',async()=>{const t=new Transport(),c=new PhysicalSynthClient(t);try{expect(await c.samplerLibrary(true,32)).toEqual([]);const frames=t.sent.map(decodePresetSyncFrame);expect(frames).toHaveLength(8);expect(frames.every(f=>f.payload[1]===64&&f.payload[4]===1)).toBe(true);expect(t.state).toBe(1);}finally{c.close();}});
   it('reads and writes a settings header while stopping only the music lease',async()=>{const t=new Transport(),c=new PhysicalSynthClient(t);try{const header=await c.samplerSettings();expect(header).toHaveLength(128);header[62]=135;const readback=await c.samplerSettings(header);expect(readback[62]).toBe(135);expect(t.sent.map(decodePresetSyncFrame).filter(f=>f.payload[1]===69).map(f=>f.payload[2])).toEqual([0,1]);expect(t.sent.map(decodePresetSyncFrame).some(f=>f.payload[1]===2)).toBe(true);}finally{c.close();}});
+  it('plays a sound from the working slot on a board that answers each block with its state and starts slowly',async()=>{
+    const t=new Transport(),c=new PhysicalSynthClient(t),bytes=new Uint8Array(2048).fill(129);t.pendingStart=3;
+    try{
+      let reported=0;const state=await c.playSampler(bytes,done=>{reported=done;});
+      expect(state.state).toBe('playing');expect(reported).toBe(2048);
+      const ops=t.sent.map(decodePresetSyncFrame).map(f=>f.payload[1]);
+      expect(ops.filter(op=>op===48)).toHaveLength(8); // 256 bytes a block.
+      expect(ops.indexOf(49)).toBeLessThan(ops.lastIndexOf(1));
+      expect(t.refusedReads).toBeGreaterThan(0); // Refused while pending, and not taken for a failed load.
+      expect(decodePresetSyncFrame(t.sent.filter(f=>decodePresetSyncFrame(f).payload[1]===1).at(-1)!).payload.slice(2)).toEqual([6,0,0]);
+    }finally{c.close();}
+  });
   it('sends paged sampler banks to internal flash',async()=>{
     const t=new Transport(),c=new PhysicalSynthClient(t),bytes=new Uint8Array(8192);
     new DataView(bytes.buffer).setUint16(18,1,true);

@@ -33,8 +33,11 @@ import {
   type SamplerInstrument,
 } from "./client.ts";
 import {LiveSamplerPanel} from "./sampler/LiveSamplerPanel.tsx";
-import {boardCopy, workflow} from './sampler/boardCopy.ts';
-import {WorkflowSteps} from './sampler/WorkflowSteps.tsx';
+import {boardAction, boardCopy, cardCopy, sendTime, usbSuits, workflow} from './sampler/boardCopy.ts';
+import {boardMenuPath, cardPicker, saveToCard, type CardDirectory} from './sampler/cardSave.ts';
+import portsFigure from '../../manual/generated/figures/ports.svg?url';
+import {writeStoredText} from '../../editor/autosave.ts';
+import {WorkflowSteps, useWorkflowGuide} from './sampler/WorkflowSteps.tsx';
 import {sizeNote, soundSize} from './sampler/size.mjs';
 import {PianoMixPanel} from "./sampler/PianoMixPanel.tsx";
 import { samplerDrafts, draftWorthSaving } from "./sampler/draftStorage.ts";
@@ -130,6 +133,7 @@ export function samplerFilename(name: string) {
     .replace(/[. ]+$/, "");
   return `${base || "Sound"}.hbs`;
 }
+const sendRateKey = "hexboard.advanced.sampler-send-rate";
 /** A failure in the player's words: no “Error:” in front. */
 const told = (e: unknown) => e instanceof Error ? e.message : String(e);
 const bytes = (n: number) =>
@@ -209,6 +213,13 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
     [activeSource, setActiveSource] = useState<number>();
   // The sound as it last went to the HexBoard's working slot.
   const [sent, setSent] = useState<Patch>();
+  // The numbered steps: there until a sound has reached the board once, then out of the way.
+  const guide = useWorkflowGuide();
+  // The sound as it was last saved to the SD card, where it went, and the card itself while this page stays open.
+  const [carded, setCarded] = useState<{sound: Patch; folder: string; name: string}>(), [cardNote, setCardNote] = useState("");
+  const card = useRef<CardDirectory | undefined>(undefined), [cardFigure, setCardFigure] = useState(false);
+  // Bytes a second the last send achieved on this computer and board, for the next estimate.
+  const [sendRate, setSendRate] = useState<number | undefined>(() => { try { return Number(localStorage.getItem(sendRateKey)) || undefined; } catch { return undefined; } });
   const tuningTargets = useTuningTargets();
   const [tuningStop, setTuningStop] = useState(0);
   const gesture = useRef(false);
@@ -294,7 +305,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
   // Known as the player edits, before anything is prepared: how big the sound will be on the board.
   const size = useMemo(() => {
     if (classic || !patch.assets.length) return undefined;
-    try { return sizeNote(soundSize(patch)); } catch { return undefined; }
+    try { const measured = soundSize(patch); return {...sizeNote(measured), bytes: measured.bytes}; } catch { return undefined; }
   }, [classic, patch.assets, patch.zones, patch.motion, patch.dynamicJi]);
   const addChooser = <label className={`sampler-file${patch.assets.length && !classic ? "" : " primary"}`} title="WAV recordings, SF2/SF3 SoundFonts, SFZ or saved sampler sounds">
           Add recordings or sound file
@@ -311,6 +322,17 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
           />
         </label>;
   const onBoard = boardCopy({ connected: !!transport && !classic, sound: patch, sent, playing: activeSource, working: client.current?.workingSampler ?? 0 });
+  const steps = workflow({ recordings: patch.assets.length, card: cardCopy(patch, carded?.sound), folder: carded?.folder ?? (exportFolder.trim() || "My sounds"),
+    name: carded?.name ?? samplerFilename(patch.name ?? "Sound").replace(/\.hbs$/i, ""), usb: onBoard, bytes: size?.bytes, rate: sendRate });
+  // USB is for a quick try of a small sound; anything larger goes by card.
+  const quick = !!size && usbSuits(size.bytes, sendRate);
+  const cardButton = <button className={`sampler-board-send${steps[2].state === "done" ? " sent" : patch.assets.length ? " primary" : ""}`}
+      disabled={!patch.assets.length || !!busy} title="Writes the sound into the sampler folder of your HexBoard’s SD card" onClick={() => void saveToSdCard()}>Save to SD card…</button>,
+    whereButton = <button type="button" className="sampler-link" onClick={() => setCardFigure(true)}>Where is the card?</button>,
+    playButton = quick ? <button className={`sampler-board-send${onBoard === "current" ? " sent" : ""}`} disabled={!transport || !patch.assets.length || !!busy}
+      title={`Sends the sound over USB and plays it, as Saved sampler patch: ${sendTime(size!.bytes, sendRate)}`} onClick={() => void playOnBoard()}>{boardAction[onBoard]}</button> : undefined,
+    saveButton = <button disabled={!!busy} onClick={() => setExportOpen("export")}>Save / export…</button>;
+  const nextStep = steps.find(step => step.state === "next" && step.id !== "add") ?? steps[2];
   const keepPlaying = (playing: PlayingSettings) => { setPatch(p => withPlaying(p, playing)); setPrepared(undefined); };
   // A sound without recordings yet has nothing of its own to lose.
   useEffect(() => { if (differs && !patch.assets.length) keepPlaying(row); }, [differs, patch.assets.length, row]);
@@ -324,6 +346,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
     setLoopSuggestions(undefined);
     setDraftNotice("");
     setError("");
+    setCardNote("");
     setPatch({ ...next, preparedSource: undefined });
     setPrepared(undefined);
   };
@@ -681,6 +704,41 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
       setBusy("");
     }
   }
+  /** The main way to the board: the prepared sound, written into the card's sampler folder. */
+  async function saveToSdCard() {
+    if (!patch.assets.length) return;
+    const picker = cardPicker(), saving = patch, folder = exportFolder.trim() || "My sounds", file = samplerFilename(patch.name ?? "Sound"), name = file.replace(/\.hbs$/i, "");
+    setError(""); setCardNote("");
+    if (!picker) {
+      // No folder access in this browser: hand over the file and say where it goes.
+      await exportPatch();
+      setCardNote(`Copy ${file} to the card’s sampler/instruments/${folder} folder (make the folders if they are missing). Then put the card in your HexBoard and choose ${boardMenuPath(folder)}.`);
+      return;
+    }
+    try {
+      // Chosen first, while the click still counts as the player's permission.
+      card.current ??= await picker({ mode: "readwrite", id: "hexboard-card" });
+    } catch { return; /* The chooser was closed. */ }
+    setBusy("Preparing sound…");
+    try {
+      const result = prepared ?? (await run<Prepared>({ operation: "prepare", patch, target }));
+      if (patchRef.current !== saving) throw Error("The sound changed while it was prepared. Save it again.");
+      setPrepared(result);
+      setReport((r) => [...new Set([...r, ...result.warnings])]);
+      setBusy(`Saving ${bytes(result.bytes.length)} to the card…`);
+      const written = await saveToCard(card.current, folder, file, result.bytes, existing => window.confirm(`“${existing}” is already in ${folder} on the card. Replace it?`));
+      if (!written) return;
+      setCarded({ sound: saving, folder, name });
+      setCardNote(`Saved to ${card.current.name}/${written.path}. Eject the card, put it in your HexBoard, then choose ${boardMenuPath(folder)}.`);
+      guide.learned();
+    } catch (e) {
+      // A card that has been taken out leaves its handle dead: the next press asks for it again.
+      card.current = undefined;
+      setError(`The sound was not saved to the card. ${told(e)}`);
+    } finally {
+      setBusy("");
+    }
+  }
   /** One step from the editor to the board: prepare, send to the working slot, switch the board to it. */
   async function playOnBoard() {
     const board = client.current, sending = patch;
@@ -693,9 +751,18 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
       setPrepared(result);
       setReport((r) => [...new Set([...r, ...result.warnings])]);
       setBusy(`Sending ${bytes(result.bytes.length)} to HexBoard…`);
-      await board.playSampler(result.bytes, (n, total) => setBusy(`Sending to HexBoard · ${Math.round((n / total) * 100)}%`));
+      let began = 0, ended = 0, first = 0;
+      await board.playSampler(result.bytes, (n, total) => {
+        ended = Date.now(); if (!began) { began = ended; first = n; }
+        setBusy(`Sending to HexBoard · ${Math.round((n / total) * 100)}%`);
+      });
+      if (ended - began > 2000) {
+        const rate = Math.round((result.bytes.length - first) / ((ended - began) / 1000));
+        setSendRate(rate); try { writeStoredText(localStorage, sendRateKey, String(rate)); } catch { /* This visit only. */ }
+      }
       setSent(sending);
       setActiveSource(board.workingSampler);
+      guide.learned();
     } catch (e) {
       setError(`The sound did not reach the HexBoard. ${told(e)}`);
     } finally {
@@ -1290,7 +1357,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
           onChange={(e) => edit({ ...patch, name: e.target.value }, false)}
         />
         <button disabled={!!busy || (!patch.assets.length && patch.name === "New sound")} title="Start an empty sampler sound (Undo brings this one back)" onClick={newInstrument}>{classic?"New":"Initialize patch"}</button>
-        {classic && addChooser}
+        {(classic || !guide.shown) && addChooser}
         <label className="sampler-file" title="Choose a folder containing an SFZ file and its samples">
           SFZ folder…
           <input
@@ -1308,13 +1375,19 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
         <InstrumentResources patch={patch} classic={classic} disabled={!!busy} onSetup={()=>setSetupOpen(true)}/>
         {size && <span className="sampler-size" data-state={size.state} title={size.detail} tabIndex={0} role="note" aria-label={`Size on the HexBoard: ${size.label}. ${size.detail}`}>{size.label}</span>}
         {classic && <button className="sampler-toolbar-end" disabled={!!busy} onClick={()=>setExportOpen("export")}>Save / export…</button>}
+        {!classic && !guide.shown && <span className="sampler-toolbar-end sampler-toolbar-group">
+          {patch.assets.length > 0 && <span className="sampler-board-state" role="status" data-state={nextStep.state}>{nextStep.note}</span>}
+          {cardButton}{playButton}{saveButton}
+          <button type="button" className="sampler-guide-button" title="Show the steps from recordings to your HexBoard" onClick={guide.show}>How it works</button>
+        </span>}
       </div>
-      {!classic && <WorkflowSteps steps={workflow(onBoard, patch.assets.length)} controls={{
-        add: addChooser,
-        play: <button className={`sampler-board-send${onBoard === "current" ? " sent" : patch.assets.length ? " primary" : ""}`}
-          disabled={!transport || !patch.assets.length || !!busy} onClick={() => void playOnBoard()}>{workflow(onBoard, patch.assets.length)[2].title}</button>,
-        save: <button disabled={!!busy || !patch.assets.length} onClick={()=>setExportOpen("export")}>Save / export…</button>,
-      }}/>}
+      {!classic && guide.shown && <WorkflowSteps steps={steps} more={saveButton} onHide={guide.hide}
+        controls={{ add: addChooser, card: cardButton }} extras={{ card: whereButton, play: playButton }}/>}
+      {cardNote && <p className="sampler-guide-note" role="status">{cardNote} {!guide.shown && whereButton}</p>}
+      {cardFigure && <WorkspaceDialog title="Where the SD card is" onClose={() => setCardFigure(false)}>
+        <p className="panel-note">The microSD card is in the left edge of the HexBoard, below the Pedal jack.</p>
+        <img className="sampler-card-figure" src={portsFigure} alt="The HexBoard Advanced from above. Down its left edge, from the top: Link 1, Link 2, MIDI Out, MIDI In, Pedal, then the microSD card slot, with Audio and Volume near the bottom."/>
+      </WorkspaceDialog>}
       {size?.state === "crowded" && <p className="sampler-board-note" role="status" data-state="edited">{size.detail}</p>}
       {!classic && <><PerformanceRow transport={transport} disabled={!!busy} lfo={false} browserAudition onEdit={change => keepPlaying({ ...row, ...change })} onClear={() => preview.current!.clear()}/>
         {differs && patch.assets.length > 0 && <p className="sampler-playing-note" role="status">The HexBoard has other performance settings than “{patch.name || "this sound"}”.
