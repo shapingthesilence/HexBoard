@@ -934,7 +934,22 @@
 .sampler-editor .sampler-link { border:0; background:transparent; padding:2px 0; font-size:11px; color:var(--sample-accent); text-decoration:underline; cursor:pointer; }
 .sampler-card-figure { display:block; width:min(100%,640px); margin:8px auto 0; background:#f4f4f6; border-radius:8px; }
 .sampler-editor .sampler-rack { grid-column:1/-1; min-width:0; }
-/* The synth editors pin this column beside their controls; here it is the page's own content. */
-.sampler-editor .sampler-rack .fx-column { position:static; }
-.sampler-budget { margin:0 0 8px; }
+/* The rack is the sampler's Effects page: effects side by side in playing order, as wide as
+   they are in the synth editors' side column, so three or four fit across. */
+.sampler-effects { display:grid; gap:8px; min-width:0; }
+.sampler-effects .sampler-budget, .sampler-effects > .panel-note { margin:0; }
+.sampler-editor .sampler-effects .fx-column { position:static; margin:0; grid-template-columns:1fr 1fr; gap:8px; }
+.sampler-effects .fx-rack { grid-column:1/-1; grid-row:2; }
+.sampler-effects .fx-gain { grid-row:1; }
+.fx-rack[data-layout=grid] .fx-chain { grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); align-items:start; padding:8px 0 2px; }
+.fx-rack[data-layout=grid] .fx-chain::before { display:none; }
+.fx-rack[data-layout=grid] .fx-index { position:static; flex:none; margin-right:2px; }
+.fx-rack[data-layout=grid] .fx-rack-head { justify-content:flex-start; }
+.fx-rack[data-layout=grid] .fx-rack-head h3 { flex:none; margin-right:auto; }
+.fx-rack[data-layout=grid] .fx-character { max-width:320px; }
+.fx-rack[data-layout=grid] .fx-add-menu { grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); }
+/* The drop line stands beside the card it will land next to. */
+.fx-rack[data-layout=grid] .fx-card[data-drop]::after { top:0; bottom:0; left:auto; right:auto; width:3px; height:auto; }
+.fx-rack[data-layout=grid] .fx-card[data-drop=before]::after { left:-6px; }
+.fx-rack[data-layout=grid] .fx-card[data-drop=after]::after { right:-6px; }
 .sampler-budget[data-full] { color:var(--danger); }

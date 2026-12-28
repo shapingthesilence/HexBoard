@@ -22,7 +22,7 @@ export function EffectPower({name, on, disabled, onToggle}: {name:string; on:boo
     aria-label={`${name} on`} title={on?`Bypass ${name}`:`Switch on ${name}`} disabled={disabled} onClick={onToggle}/>;
 }
 
-export function FxRackEditor({rack,busy=false,waiting=false,onChange,before,outputId,available=[1,2,3,4,5,6,7,8,9],delaySides=true,pingPongAmount=true,canApply=()=>true,onPreview,targeting,bypass}:{rack:FxRack;delaySides?:boolean;pingPongAmount?:boolean;busy?:boolean;waiting?:boolean;onChange:(rack:FxRack,reorder?:boolean)=>void;before?:ReactNode;outputId?:string;available?:number[];canApply?:(rack:FxRack)=>boolean;onPreview?:(rack?:FxRack)=>void;targeting?:FxTargeting;bypass?:BypassEdit}){
+export function FxRackEditor({rack,busy=false,waiting=false,onChange,before,outputId,available=[1,2,3,4,5,6,7,8,9],delaySides=true,pingPongAmount=true,canApply=()=>true,onPreview,targeting,bypass,layout='column'}:{rack:FxRack;layout?:'column'|'grid';delaySides?:boolean;pingPongAmount?:boolean;busy?:boolean;waiting?:boolean;onChange:(rack:FxRack,reorder?:boolean)=>void;before?:ReactNode;outputId?:string;available?:number[];canApply?:(rack:FxRack)=>boolean;onPreview?:(rack?:FxRack)=>void;targeting?:FxTargeting;bypass?:BypassEdit}){
  const [localSource,setLocalSource]=useState(-1);
  const editTarget=targeting??{tool:localSource<0?'value' as const:'modulate' as const,source:localSource,values:[],finish:()=>setLocalSource(-1)};
  const choices=effectTypes.filter(f=>available.includes(f.id)),unused=choices.filter(f=>!rack.order.includes(f.id));
@@ -30,8 +30,9 @@ export function FxRackEditor({rack,busy=false,waiting=false,onChange,before,outp
  const chain=useRef<HTMLOListElement>(null);
  const setEffects=(rack:FxRack)=>onChange(rack,true),setRackControls=(rack:FxRack)=>onChange(rack);
  const moveTo=(id:number,slot:number)=>{const order=moveFx(rack.order,id,slot);if(order.some((v,i)=>v!==rack.order[i]))setEffects({...rack,order});};
- // The slot counts the other cards whose middle sits above the pointer.
- const slotAt=(id:number,y:number)=>Array.from(chain.current?.querySelectorAll<HTMLElement>('[data-effect]')??[]).filter(card=>Number(card.dataset.effect)!==id).filter(card=>{const r=card.getBoundingClientRect();return r.top+r.height/2<y;}).length;
+ // The slot counts the other cards that come before the pointer: in a column those whose middle
+ // sits above it, in a grid those in a row above it or to its left in its own row.
+ const slotAt=(id:number,x:number,y:number)=>Array.from(chain.current?.querySelectorAll<HTMLElement>('[data-effect]')??[]).filter(card=>Number(card.dataset.effect)!==id).filter(card=>{const r=card.getBoundingClientRect();return layout==='grid'?r.bottom<y||(r.top<=y&&r.left+r.width/2<x):r.top+r.height/2<y;}).length;
  // Show the line only where a drop would change the order.
  const target=drag?.slot===undefined?undefined:moveFx(rack.order,drag.id,drag.slot);
  const changes=target?.some((v,i)=>v!==rack.order[i]);
@@ -42,7 +43,7 @@ export function FxRackEditor({rack,busy=false,waiting=false,onChange,before,outp
  const dragging=drag?.id;
  useEffect(()=>{
   if(dragging===undefined)return;
-  const move=(e:PointerEvent)=>{const slot=latest.current.slotAt(dragging,e.clientY);if(slot!==latest.current.drag?.slot)setDrag({id:dragging,slot});};
+  const move=(e:PointerEvent)=>{const slot=latest.current.slotAt(dragging,e.clientX,e.clientY);if(slot!==latest.current.drag?.slot)setDrag({id:dragging,slot});};
   const drop=()=>{const d=latest.current.drag;if(d?.slot!==undefined)latest.current.moveTo(d.id,d.slot);setDrag(undefined);};
   const cancel=(e:Event)=>{if(!(e instanceof KeyboardEvent)||e.key==='Escape')setDrag(undefined);};
   window.addEventListener('pointermove',move);window.addEventListener('pointerup',drop);window.addEventListener('pointercancel',cancel);window.addEventListener('keydown',cancel);
@@ -76,11 +77,11 @@ export function FxRackEditor({rack,busy=false,waiting=false,onChange,before,outp
  </div>;
  const outputGain=rack.values[fxOutputCell[0]][fxOutputCell[1]],assigning=editTarget.tool==='modulate';
  const setOutputGain=(value:number)=>{const values=rack.values.map(row=>[...row]);values[fxOutputCell[0]][fxOutputCell[1]]=value;setRackControls({...rack,values});};
- return <><div className="fx-column">
+ return <><div className="fx-column" data-layout={layout==='grid'?'grid':undefined}>
     <section className="fx-gain" aria-label="Input gain" title="Level into the first effect: how hard the rack is driven">
       <FxModControl label="Input gain" rack={rack} id={sharedFx} param={fxShared.inputGain} busy={busy} onChange={setRackControls} targeting={editTarget} bypass={bypass} canApply={canApply} onPreview={onPreview}/>
     </section>
-    <aside className="fx-rack" aria-label="Effect rack" data-dragging={drag?true:undefined}>
+    <aside className="fx-rack" aria-label="Effect rack" data-layout={layout==='grid'?'grid':undefined} data-dragging={drag?true:undefined}>
       <header className="fx-rack-head"><h3>FX rack</h3><span className="fx-count">{rack.order.length}/{choices.length}</span><button className="fx-add" aria-label="Add effect" aria-expanded={addingFx} disabled={busy||!unused.length} onClick={()=>setAddingFx(!addingFx)}>{addingFx?'Close':'＋ Add'}</button></header>
       {waiting&&<p className="fx-status">Applying after adjustments settle…</p>}
       {!targeting&&<label className="fx-character">Modulate<select aria-label="FX modulation source" value={localSource} onChange={e=>setLocalSource(Number(e.target.value))}><option value={-1}>None</option>{[[3,'X tilt'],[4,'Y tilt'],[7,'Joystick'],[8,'Expression'],[9,'Mod Spring']].map(([i,label])=><option key={i} value={i}>{label}</option>)}</select></label>}

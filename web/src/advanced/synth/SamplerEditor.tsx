@@ -71,6 +71,8 @@ import { defaultFx, type FxRack } from "./schema.ts";
 import { FxRackEditor } from "./FxRackEditor.tsx";
 import { samplerEffects } from "./sampler/rackRecord.mjs";
 import { fitVoices, soundBudget } from "./sampler/budget.mjs";
+import { hasOwnEffects, ownEffectsToRack, roomOfRack } from "./sampler/ownEffects.ts";
+import { fxBypassed, fxBypassPatch } from "./schema.ts";
 import { Knob, KnobValue } from "./SynthControls.tsx";
 import { centsText, quantityParser } from "./valueEntry.ts";
 import { SamplerKeyPreview } from "./SamplerKeyPreview.tsx";
@@ -345,6 +347,20 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
     if (!fitted) return;
     edit(fitted.patch);
     setRackNote(fitted.lowered ? `Held voices lowered to ${fitted.voices} to make room.` : "");
+  };
+  useEffect(() => {
+    if (classic || !hasOwnEffects(patch)) return;
+    setPatch(p => { const moved = ownEffectsToRack(p); return fitVoices(moved)?.patch ?? moved; }); setPrepared(undefined);
+  }, [classic, patch]);
+  // The piano page keeps its Room control: it is the rack's Reverb.
+  const reverbOn = !!patch.rack?.order.includes(2) && !fxBypassed(patch.rack, 2), reverbAmount = reverbOn ? patch.rack!.values[1][0] / 65535 : 0;
+  const setReverb = (amount: number) => {
+    const rack = patch.rack ?? defaultFx(), values = rack.values.map(row => [...row]); values[1][0] = Math.round(65535 * Math.max(0, Math.min(1, amount)));
+    changeRack(fxBypassPatch({ ...rack, values, order: rack.order.includes(2) ? rack.order : [2, ...rack.order] }, 2, false));
+  };
+  const toggleReverb = () => {
+    const rack = patch.rack ?? defaultFx();
+    if (!rack.order.includes(2)) setReverb(lastSpace.current); else changeRack(fxBypassPatch(rack, 2, reverbOn));
   };
   const keepPlaying = (playing: PlayingSettings) => { setPatch(p => withPlaying(p, playing)); setPrepared(undefined); };
   // A sound without recordings yet has nothing of its own to lose.
@@ -1313,41 +1329,27 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
               mix={settings}
               onChange={global}
               onRelease={() => { gesture.current = false; }}
-              room={{
-                amount: settings.space,
-                onChange: amount => global("space", amount),
-                onToggle: () => {
-                  if (settings.space > 0) lastSpace.current = settings.space;
-                  global("space", settings.space > 0 ? 0 : lastSpace.current);
-                  gesture.current = false;
-                },
-              }}
+              room={{ amount: reverbAmount, onChange: setReverb, onToggle: () => { toggleReverb(); gesture.current = false; } }}
             />
           </div>}
           <div className="sampler-sound-focus" hidden={soundPage!=='motion'}>{zone?<MotionEditor classic={classic} value={{...patch.motion,...zone?.motion}} onEnd={()=>{gesture.current=false;}} onChange={change=>{if(!zone)return;const m=motionSettings({...patch.motion,...zone.motion,...change});edit({...patch,zones:zones.map(z=>z===zone?{...z,motion:m}:z)},!gesture.current);gesture.current=true;}} onApplyAll={()=>{const m=motionSettings({...patch.motion,...zone?.motion});edit({...patch,motion:m,zones:zones.map(z=>({...z,motion:m}))});}}/>:<p className="panel-note">Select a recording with a mapped region to edit its motion.</p>}</div>
-          <div className="sampler-sound-focus" hidden={soundPage!=='room'}><fieldset><legend>Room</legend><button aria-pressed={settings.space>0} onClick={()=>{if(settings.space>0)lastSpace.current=settings.space;global('space',settings.space>0?0:lastSpace.current);gesture.current=false;}}>Room · {settings.space>0?'On':'Off'}</button>
+          {classic&&<div className="sampler-sound-focus" hidden={soundPage!=='room'}><fieldset><legend>Room</legend><button aria-pressed={settings.space>0} onClick={()=>{if(settings.space>0)lastSpace.current=settings.space;global('space',settings.space>0?0:lastSpace.current);gesture.current=false;}}>Room · {settings.space>0?'On':'Off'}</button>
             <p className="panel-note">{classic?'Heard in the browser only; Classic export omits reverb.':'One shared reverb for the whole sound.'}</p>
-            <div className="knob-bank">{([['space','Amount',0,1,''],['roomDecay','Decay',200,8000,'ms'],['roomTone','Tone',0,1,''],['roomWidth','Width',0,1,'']] as const).map(([k,label,min,max,unit])=><div className="sampler-knob" key={k}><span>{label}</span><Knob label={'Room '+label} min={min} max={max} value={settings[k]} onChange={v=>global(k,v)} onRelease={()=>{gesture.current=false;}}/><KnobValue label={'Room '+label} text={`${settings[k].toFixed(max>1?0:2)}${unit?` ${unit}`:''}`} parse={quantityParser(unit,min,max)} onCommit={v=>typedGlobal(k,v)}/></div>)}</div></fieldset>
-              {!classic&&<fieldset><legend>Output effects</legend><div className="knob-bank">
-                {([['ensemble','Ensemble'],['drive','Drive']] as const).map(([key,label])=><div className="sampler-knob" key={key}>
-                  <span>{label}</span><Knob label={label} min={0} max={1} value={settings[key]} onChange={value=>global(key,value)} onRelease={()=>{gesture.current=false;}}/><KnobValue label={label} text={settings[key].toFixed(2)} parse={quantityParser('',0,1)} onCommit={v=>typedGlobal(key,v)}/>
-                </div>)}
-              </div></fieldset>}
-              {!classic&&<fieldset className="sampler-rack"><legend>Effects rack</legend>
-                <p className="panel-note">The effects SkyBow and LunaWave use, after this sound’s own Room, Ensemble and Drive. They play on your HexBoard, with firmware that has them; the keys below play the sound without them.</p>
-                <p className="panel-note sampler-budget" role="status" data-full={!held.fits || undefined}>{held.fits
-                  ? `Effects and held voices share the board’s time. This sound has ${held.voices} held voices; with these effects it could have up to ${Math.min(held.most, 24)}.`
-                  : `These effects leave room for ${held.most} held voices, and the sound asks for ${held.voices}. Lower Held voices in Setup or remove an effect.`}
-                  {rackNote && <> {rackNote}</>}</p>
-                <FxRackEditor available={samplerEffects} rack={patch.rack ?? defaultFx()} busy={!!busy} onChange={changeRack} canApply={rack => !!fitVoices({ ...patch, rack })}/>
-              </fieldset>}
-            </div>
+            <div className="knob-bank">{([['space','Amount',0,1,''],['roomDecay','Decay',200,8000,'ms'],['roomTone','Tone',0,1,''],['roomWidth','Width',0,1,'']] as const).map(([k,label,min,max,unit])=><div className="sampler-knob" key={k}><span>{label}</span><Knob label={'Room '+label} min={min} max={max} value={settings[k]} onChange={v=>global(k,v)} onRelease={()=>{gesture.current=false;}}/><KnobValue label={'Room '+label} text={`${settings[k].toFixed(max>1?0:2)}${unit?` ${unit}`:''}`} parse={quantityParser(unit,min,max)} onCommit={v=>typedGlobal(k,v)}/></div>)}</div></fieldset></div>}
+          {!classic&&<div className="sampler-effects" hidden={soundPage!=='room'}>
+            <p className="panel-note sampler-budget" role="status" data-full={!held.fits || undefined}>{held.fits
+              ? `Effects and held voices share the board’s time. This sound has ${held.voices} held voices; with these effects it could have up to ${Math.min(held.most, 24)}.`
+              : `These effects leave room for ${held.most} held voices, and the sound asks for ${held.voices}. Lower Held voices in Setup or remove an effect.`}
+              {rackNote && <> {rackNote}</>}</p>
+            <FxRackEditor layout="grid" available={samplerEffects} rack={patch.rack ?? defaultFx()} busy={!!busy} onChange={changeRack} canApply={rack => !!fitVoices({ ...patch, rack })}/>
+            <p className="panel-note">Effects play on your HexBoard. The keys below play the sound with its Reverb and without the others.</p>
+          </div>}
       </>}/></main>
       </div>
 
   </>);
   const panic=()=>{preview.current!.clear();source.current!.off();loopAudition.current?.stop();setTuningStop(n=>n+1);};
-  const auditionControls = <SamplerAudition preview={preview.current!} patch={patch} selected={selected} zoneIndex={zone?zones.indexOf(zone):-1} transport={transport} prepared={prepared} classic={classic} onPanic={panic}/>;
+  const auditionControls = <SamplerAudition preview={preview.current!} patch={classic ? patch : { ...patch, settings: { ...patch.settings, ...roomOfRack(patch.rack) } }} selected={selected} zoneIndex={zone?zones.indexOf(zone):-1} transport={transport} prepared={prepared} classic={classic} onPanic={panic}/>;
   return (
     <section
       className="physical-editor card sampler-editor"
