@@ -33,6 +33,7 @@ import {
   type SamplerInstrument,
 } from "./client.ts";
 import {LiveSamplerPanel} from "./sampler/LiveSamplerPanel.tsx";
+import {boardAction, boardCopy, boardNote} from './sampler/boardCopy.ts';
 import {PianoMixPanel} from "./sampler/PianoMixPanel.tsx";
 import { samplerDrafts, draftWorthSaving } from "./sampler/draftStorage.ts";
 import type {
@@ -127,6 +128,8 @@ export function samplerFilename(name: string) {
     .replace(/[. ]+$/, "");
   return `${base || "Sound"}.hbs`;
 }
+/** A failure in the player's words: no “Error:” in front. */
+const told = (e: unknown) => e instanceof Error ? e.message : String(e);
 const bytes = (n: number) =>
   n >= 1048576
     ? `${(n / 1048576).toFixed(1)} MiB`
@@ -202,6 +205,8 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
     [folder, setFolder] = useState(0),
     [sdSource, setSdSource] = useState(0),
     [activeSource, setActiveSource] = useState<number>();
+  // The sound as it last went to the HexBoard's working slot.
+  const [sent, setSent] = useState<Patch>();
   const tuningTargets = useTuningTargets();
   const [tuningStop, setTuningStop] = useState(0);
   const gesture = useRef(false);
@@ -265,6 +270,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
   }, [patch, template, draftId, draftReady], e => setDraftError(e instanceof DOMException && e.name === "QuotaExceededError" ? "This sound is too large to autosave in the browser. Export it to keep it." : `Autosave failed: ${e instanceof Error ? e.message : e}`), 800);
   useEffect(() => {
     client.current = transport && !classic ? new PhysicalSynthClient(transport) : undefined;
+    setSent(undefined);
     return () => client.current?.close();
   }, [transport, classic]);
   useEffect(
@@ -283,6 +289,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
   const performance = usePerformance(), velocityEngine = usePerformanceVelocity(), dynamicJi = useJi().sound;
   const row = useMemo<PlayingSettings>(() => ({ performance, velocityEngine, dynamicJi }), [performance, velocityEngine, dynamicJi]);
   const differs = useMemo(() => !classic && !samePlaying(playingOf(patch), row), [classic, patch.performance, patch.velocityEngine, patch.dynamicJi, row]);
+  const onBoard = boardCopy({ connected: !!transport && !classic, sound: patch, sent, playing: activeSource, working: client.current?.workingSampler ?? 0 });
   const keepPlaying = (playing: PlayingSettings) => { setPatch(p => withPlaying(p, playing)); setPrepared(undefined); };
   // A sound without recordings yet has nothing of its own to lose.
   useEffect(() => { if (differs && !patch.assets.length) keepPlaying(row); }, [differs, patch.assets.length, row]);
@@ -295,6 +302,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
     loopAudition.current?.stop();
     setLoopSuggestions(undefined);
     setDraftNotice("");
+    setError("");
     setPatch({ ...next, preparedSource: undefined });
     setPrepared(undefined);
   };
@@ -524,7 +532,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
       setLoopSuggestions(undefined);
       setReport([]);
     } catch (e) {
-      setError(String(e));
+      setError(told(e));
     } finally {
       setBusy("");
     }
@@ -538,7 +546,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
       setLoopAuditionError("");
       setLoopSelection(result.map(Boolean));
       setLoopSuggestions(result);
-    } catch (e) { setError(String(e)); } finally { setBusy(""); }
+    } catch (e) { setError(told(e)); } finally { setBusy(""); }
   }
   function applyCompactLoops() {
     if (!loopSuggestions) return;
@@ -576,7 +584,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
       source.current!.off();
       setBank(undefined);
     } catch (e) {
-      setError(String(e));
+      setError(told(e));
     } finally {
       setBusy("");
     }
@@ -647,7 +655,28 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
       } else
         download(result.bytes, samplerFilename(patch.name ?? "Sound"));
     } catch (e) {
-      setError(String(e));
+      setError(told(e));
+    } finally {
+      setBusy("");
+    }
+  }
+  /** One step from the editor to the board: prepare, send to the working slot, switch the board to it. */
+  async function playOnBoard() {
+    const board = client.current, sending = patch;
+    if (!board || !patch.assets.length) return;
+    setBusy("Preparing sound…");
+    setError("");
+    try {
+      const result = prepared ?? (await run<Prepared>({ operation: "prepare", patch, target }));
+      if (patchRef.current !== sending) throw Error("The sound changed while it was prepared. Send it again.");
+      setPrepared(result);
+      setReport((r) => [...new Set([...r, ...result.warnings])]);
+      setBusy(`Sending ${bytes(result.bytes.length)} to HexBoard…`);
+      await board.playSampler(result.bytes, (n, total) => setBusy(`Sending to HexBoard · ${Math.round((n / total) * 100)}%`));
+      setSent(sending);
+      setActiveSource(board.workingSampler);
+    } catch (e) {
+      setError(`The sound did not reach the HexBoard. ${told(e)}`);
     } finally {
       setBusy("");
     }
@@ -669,7 +698,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
       setFolder(id);
       setInstruments(await client.current!.samplerLibrary(true, id));
     } catch (e) {
-      setError(String(e));
+      setError(told(e));
     } finally {
       setBusy("");
     }
@@ -680,7 +709,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
     try {
       await client.current!.start(6, source);
     } catch (error) {
-      setError(String(error));
+      setError(told(error));
     } finally {
       setBusy("");
     }
@@ -692,7 +721,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
     try {
       await client.current!.stopAndWait();
     } catch (error) {
-      setError(String(error));
+      setError(told(error));
     } finally {
       setBusy("");
     }
@@ -701,7 +730,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
   const on = (key: string, note: number, physical?: number) => {
       void preview
         .current!.on(key, note, velocity, physical)
-        .catch((e) => setError(String(e)));
+        .catch((e) => setError(told(e)));
     },
     off = (key: string) => preview.current!.off(key, lift);
   const number = (
@@ -743,7 +772,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
       edit({ ...patch, assets, zones: mappedZones(nextMap, assets.length, zones) });
       const firstKey = Object.entries(nextMap).find(([, a]) => a.asset === first)?.[0];
       setSelected(first); if (firstKey !== undefined) setSelectedKey(+firstKey);
-    } catch (e) { setError(String(e)); }
+    } catch (e) { setError(told(e)); }
   };
   const selectedAssignment = map[selectedKey],
     settings = { ...defaults, ...patch.settings };
@@ -1240,7 +1269,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
           onChange={(e) => edit({ ...patch, name: e.target.value }, false)}
         />
         <button disabled={!!busy || (!patch.assets.length && patch.name === "New sound")} title="Start an empty sampler sound (Undo brings this one back)" onClick={newInstrument}>{classic?"New":"Initialize patch"}</button>
-        <label className="sampler-file primary" title="WAV recordings, SF2/SF3 SoundFonts, SFZ or saved sampler sounds">
+        <label className={`sampler-file${patch.assets.length && !classic ? "" : " primary"}`} title="WAV recordings, SF2/SF3 SoundFonts, SFZ or saved sampler sounds">
           Add recordings or sound file
           <input
             aria-label="Add recordings or sound file"
@@ -1269,8 +1298,15 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
           />
         </label>
         <InstrumentResources patch={patch} classic={classic} disabled={!!busy} onSetup={()=>setSetupOpen(true)}/>
-        <button className="sampler-toolbar-end" disabled={!!busy} onClick={()=>setExportOpen("export")}>Save / export…</button>
+        <span className="sampler-toolbar-end sampler-toolbar-group">
+        {!classic && <button className={`sampler-board-send${onBoard === "current" ? " sent" : patch.assets.length ? " primary" : ""}`}
+          disabled={!transport || !patch.assets.length || !!busy}
+          title={!patch.assets.length ? "Add a recording first" : boardNote[onBoard]}
+          onClick={() => void playOnBoard()}>{boardAction[onBoard]}{onBoard === "current" && <span aria-hidden="true"> ✓</span>}</button>}
+        <button disabled={!!busy} onClick={()=>setExportOpen("export")}>Save / export…</button>
+        </span>
       </div>
+      {!classic && patch.assets.length > 0 && !busy && <p className="sampler-board-note" role="status" data-state={onBoard}>{boardNote[onBoard]}</p>}
       {!classic && <><PerformanceRow transport={transport} disabled={!!busy} lfo={false} browserAudition onEdit={change => keepPlaying({ ...row, ...change })} onClear={() => preview.current!.clear()}/>
         {differs && patch.assets.length > 0 && <p className="sampler-playing-note" role="status">The HexBoard has other performance settings than “{patch.name || "this sound"}”.
           <button type="button" disabled={!!busy} onClick={() => recallPlaying(playingOf(patch))}>Use the sound’s</button>
@@ -1298,7 +1334,8 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
             </div>}
         {presetStatus && <p role="status">{presetStatus}</p>}
       </section>}
-      {(error || preparationError) && <p className="sampler-error" role="alert">{error || preparationError}</p>}
+      {(error || preparationError) && <p className="sampler-error sampler-notice" role="alert">{error || preparationError}
+        {error && <button type="button" aria-label="Dismiss message" onClick={() => setError("")}>×</button>}</p>}
       {setupOpen&&<InstrumentSetup patch={patch} classic={classic} design={sustainDesign} cycles={loopCycles} mode={template} onClose={()=>setSetupOpen(false)} onApply={(next,design,cycles,mode)=>{preview.current!.clear();const zones=mode!==template?(mode==="instrument"?automatic(next.assets):mappedZones(assignSequentially(next.assets.length),next.assets.length)):next.zones;edit({...next,zones});setTemplate(mode);setSustainDesign(design);setLoopCycles(cycles);if(mode!==template)setWorkspaceView(mode==="instrument"?"sample":"mapping");}}/>}
       {editingControls}
       {auditionControls}
@@ -1375,7 +1412,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
                 void client.current
                   ?.samplerLibrary(true, id)
                   .then(setInstruments)
-                  .catch((e) => setError(String(e)))
+                  .catch((e) => setError(told(e)))
                   .finally(() => setBusy(""));
               }}
             >
@@ -1538,7 +1575,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
                           setAuditionChoice(p.id);
                           void source
                             .current!.on(p, sourceNote, velocity)
-                            .catch((e) => setError(String(e)));
+                            .catch((e) => setError(told(e)));
                         }}
                         onPointerUp={() => source.current!.off()}
                         onPointerCancel={() => source.current!.off()}

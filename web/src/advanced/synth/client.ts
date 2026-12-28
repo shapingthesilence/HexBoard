@@ -148,7 +148,7 @@ const jiPairs=(ji:Parameters<typeof encodeJi>[0])=>Array.from(encodeJi(ji)).flat
 const jiRefused='The HexBoard did not take that Dynamic JI change. Try again.';
 let nextTransaction = 1000;
 /** The board refuses to read its playing settings while it starts or loads a sound. */
-const boardBusy="The board is busy loading a sound. Try again in a moment.";
+export const boardBusy="The board is busy loading a sound. Try again in a moment.";
 export class PhysicalSynthClient {
   private tail: Promise<unknown> = Promise.resolve();
   private closed = false;
@@ -503,6 +503,13 @@ export class PhysicalSynthClient {
     await this.transferBlocks(66,bytes,progress);
     const received=await this.request<number>(67);if(received!==bytes.length)throw Error('Sampler transfer commit mismatch.');
     }catch(error){try{await this.request(50);}catch{/* A fresh transaction retries the temporary file. */}throw error;}
+  }
+  /** The board's working sound: sent without a name or folder to choose, replaced by the next one sent. */
+  get workingSampler(){return this.assetMedium==="flash"?8192:0;}
+  /** Sends a prepared sound to the working slot, then switches the board to it. */
+  async playSampler(bytes:Uint8Array,progress?:(received:number,total:number)=>void){
+    await this.uploadSampler(bytes,progress);
+    return this.start(6,this.workingSampler,"Loading sound…");
   }
   private currentTuning?:TuningGrid;
   async readTuning():Promise<TuningGrid>{
