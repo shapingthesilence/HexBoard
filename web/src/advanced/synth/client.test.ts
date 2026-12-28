@@ -155,6 +155,9 @@ describe("Advanced physical editor", () => {
     const packet=[17,1,1,...encodeU21(49151),...encodeU21(16384),...Array(66).fill(65536).flatMap(encodeU21),...encodeU21(65534)];
     expect(decodeMotion(packet).tiltX).toBeCloseTo(.5,3);expect(decodeMotion(packet).tiltY).toBeCloseTo(-.5,3);
     expect(decodeMotion(packet).rock).toBeCloseTo(1,3);
+    // Tilt may move Volume (7), and never a choice such as Contact (8).
+    const moved=(id:number)=>[...packet.slice(0,9+id*6),...encodeU21(65536+9000),...packet.slice(12+id*6)];
+    expect(decodeMotion(moved(7)).tiltRoutes[14]).toBe(9000);expect(()=>decodeMotion(moved(8))).toThrow("Invalid motion state.");
     expect(()=>decodeMotion(packet.slice(0,207))).toThrow();expect(()=>decodeMotion([...packet.slice(0,207),...encodeU21(65535)])).toThrow();
     expect(()=>decodeMotion([17,1,1,...encodeU21(65535),...packet.slice(6)])).toThrow();
     const routes=Array(66).fill(0);routes[14]=1;expect(physicalPresetFromUnknown({...initialPreset,tiltRoutes:routes}).tiltRoutes).toEqual(routes); // Volume takes tilt.
