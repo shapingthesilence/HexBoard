@@ -968,12 +968,22 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
           )}
           {patch.assets.length > 0 && <div className="sampler-loop-batch">
             <button disabled={!!busy} title="Find short sustain loops for every recording that doesn’t loop yet" onClick={() => void suggestCompactLoops()}>Suggest loops for all…</button>
-            {loopSuggestions && <LoopReviewDialog onClose={() => { loopAudition.current?.stop(); setLoopSuggestions(undefined); }}><h3 id="samplerLoopReviewTitle">Loop suggestions</h3><p>{loopSuggestions.filter(Boolean).length} found. Recordings that already loop are left alone. Listen, then apply the ones you like.</p>
-              {loopSuggestions.map((c, i) => c && <div className="sampler-loop-review-row" key={i}><label><input type="checkbox" checked={!!loopSelection[i]} onChange={event => setLoopSelection(current => current.map((v, n) => n === i ? event.target.checked : v))}/>{patch.assets[i].name}: {((c.end-c.start)/patch.assets[i].rate*1000).toFixed(1)} ms · {c.analysis.hz ? `${c.changeCents?.toFixed(1)} cents pitch change` : "pitch uncertain"}</label>
+            {loopSuggestions && <LoopReviewDialog onClose={() => { loopAudition.current?.stop(); setLoopSuggestions(undefined); }}>
+              <header className="sampler-loop-review-head"><h3 id="samplerLoopReviewTitle">Loop suggestions</h3>
+                <span><button onClick={() => setLoopSelection(loopSuggestions.map(Boolean))}>Tick all</button><button onClick={() => setLoopSelection(loopSuggestions.map(() => false))}>Untick all</button></span></header>
+              <p className="panel-note">{loopSuggestions.filter(Boolean).length} found. Tick the recordings to loop and listen to any you are unsure of. Recordings that already loop are not listed; ones that die away start unticked.</p>
+              <div className="sampler-loop-review-list">
+              {loopSuggestions.map((c, i) => c && <div className="sampler-loop-review-row" key={i} data-off={!loopSelection[i] || undefined}>
+                <label><input type="checkbox" checked={!!loopSelection[i]} onChange={event => setLoopSelection(current => current.map((v, n) => n === i ? event.target.checked : v))}/>
+                  <span><strong>{patch.assets[i].name}</strong>
+                    <small>{((c.end-c.start)/patch.assets[i].rate*1000).toFixed(0)} ms loop · {c.analysis.hz ? `pitch moves ${Math.abs(c.changeCents ?? 0).toFixed(1)} cents` : "pitch uncertain"}{fadesAway(patch.assets[i]) ? " · dies away by itself" : ""}</small></span></label>
                 <button aria-label={`Hear ${patch.assets[i].name} loop`} onClick={() => { const a = patch.assets[i]; loopAudition.current ??= new TuningAudition(); setLoopAuditionError(""); void loopAudition.current.play({...a, mode: 1, loopStart: c.start, loopEnd: c.end, crossfade: c.crossfade}, hzForMidi(a.rootMidi), "sample", true).catch(e => setLoopAuditionError(String(e))); }}>Listen</button></div>)}
+              </div>
               {loopAuditionError && <p role="alert">{loopAuditionError}</p>}
-              <button disabled={!loopSelection.some(Boolean)} onClick={applyCompactLoops}>Apply selected loops</button>
-              <button onClick={() => { loopAudition.current?.stop(); setLoopSuggestions(undefined); }}>Cancel</button></LoopReviewDialog>}
+              <footer className="sampler-loop-review-foot">
+                <button onClick={() => { loopAudition.current?.stop(); setLoopSuggestions(undefined); }}>Cancel</button>
+                <button className="primary" disabled={!loopSelection.some(Boolean)} onClick={applyCompactLoops}>{(n => n === 1 ? "Loop 1 recording" : `Loop ${n} recordings`)(loopSelection.filter(Boolean).length)}</button>
+              </footer></LoopReviewDialog>}
           </div>}
         </aside>
         <main className="sampler-canvas"><SamplerWorkspace target={target} view={workspaceView} onViewChange={setWorkspaceView} recording={sample} onChange={changeSample} targets={tuningTargets} preparedBytes={prepared?.bytes.length} stopSignal={tuningStop} design={sustainDesign} cycles={loopCycles} onDesign={setSustainDesign} onCycles={setLoopCycles} level={zone?.gain??1} onLevel={gain=>changeZone({gain})} onRemove={sample?()=>removeRecording(selected):undefined} pitchMatters={pitchMatters} mapping={<>
