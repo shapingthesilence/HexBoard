@@ -3,6 +3,7 @@ import {encodePianoMix, pianoMixDefaults} from "./pianoMix.mjs";
 import { pagedLimits, residentLimits } from "./limits.mjs";
 import {motionSettings,encodeMotion,pitchBound} from "./motion.mjs";
 import {playbackLimits} from './playback.mjs';
+import {maximumSensitivity, storedCurve} from './velocity.mjs';
 import { crc32, resample, downsample, rate } from "./prepare.mjs";
 import { decodeJi, encodeJi, storedJi } from "../jiSettings.mjs";
 const align = (n, q = 512) => Math.ceil(n / q) * q;
@@ -139,6 +140,8 @@ export const defaults = {
   pressureGain: 0,
   space: 0,
   roomDecay:1600,roomTone:.34090909,roomWidth:1,ensemble:0,drive:0,velocityCutoff:0,
+  // Scales every region's velocity curve; stored in the regions, not the header.
+  velocitySensitivity: 1,
   fastRelease: 110,
   releaseResponse: 0.9,
   releaseCurve: 1.5,
@@ -155,6 +158,7 @@ function settingsFor(input) {
   const s = { ...defaults, ...input };
   for (const [k, v] of Object.entries(s)) finite(v, k);
   if (
+    s.velocitySensitivity<0||s.velocitySensitivity>maximumSensitivity||
     ![0,1].includes(s.pianoDamper)||!validGlide(s.glide)||![0,1].includes(s.glideOff)||s.ensemble<0||s.ensemble>1||s.drive<0||s.drive>1||Math.abs(s.velocityCutoff)>4800||s.roomDecay<200||s.roomDecay>8000||s.roomTone<0||s.roomTone>1||s.roomWidth<0||s.roomWidth>1||
     s.attack < 0 ||
     s.attack > 10000 ||
@@ -738,7 +742,8 @@ export async function preparePatch(input, onProgress = () => {}) {
       attack = z.attack ?? settings.attack,
       release = z.release ?? settings.release,
       cutoff = z.cutoff ?? 20000,
-      curve = z.velocityCurve ?? 0;
+      authored = z.velocityCurve ?? 0,
+      curve = Number.isInteger(authored) && authored >= 0 && authored <= 103 ? storedCurve(authored, settings.velocitySensitivity) : authored;
     if (
       ![
         gain,

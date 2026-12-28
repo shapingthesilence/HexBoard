@@ -22,7 +22,7 @@ import type {SynthProgress} from './progress.ts';
 import type { MidiTransport } from "../../midi/types.ts";
 import { decodePresetSyncFrame, encodeDefaultPresetSyncFrame, encodeU14, encodeU21, decodeU14, decodeU21 } from "../../protocol/index.ts";
 import {extensions,keyRoutes,partnerAlone,partnerPan,panCentre,pitchWords} from "./modSpring.ts";
-import { delayFxSchema, delayUsesSides, fxDelayRow2, delayMode,
+import { delayFxSchema, sidesFxSchema, delayUsesSides, delayUsesPart, delayPingPongWhole, fxDelayRow2, delayPingPong,
   physicalPresetFromUnknown, contourWord, contourRoutes, singleModulationSettingCount, previousModulationSettingCount, coarseSettingCount, stringSettingCount, detailSettingCount, partnerSettingCount, tuningSettingCount, followSettingCount, panSettingCount, panRouteSettingCount, modulationSettingCount, defaultSample, defaultSampleLoop, validateSample, type SampleLoop, type SampleExciter, defaultModulation, validateModulation, type ModulationSources, defaultFx, validateFx, roomFxSchema, fxSlotCount, fxRowCount, fxRouteCount, type FxRack, type PhysicalPreset, type PhysicalVelocityEngine, encodeLogPitchHz } from "./schema.ts";
 
 /** missing: a recalled sound plays without its table (bit 0) or attack recording (bit 1), which the board does not hold. */
@@ -123,7 +123,7 @@ export function encodeLegacyFx(f:FxRack):number[]{
 }
 export function decodeFx(payload:number[]): FxRack {
   const legacy=payload.length===legacyFxBytes&&payload[0]===legacyFxSchema;
-  if(!legacy&&(payload.length!==fxBytes||(payload[0]!==roomFxSchema&&payload[0]!==delayFxSchema)))throw Error("Unsupported FX response. Update Advanced firmware.");
+  if(!legacy&&(payload.length!==fxBytes||(payload[0]!==roomFxSchema&&payload[0]!==sidesFxSchema&&payload[0]!==delayFxSchema)))throw Error("Unsupported FX response. Update Advanced firmware.");
   const padded=payload.slice(1,fxWordsAt), end=padded.indexOf(0);
   if(end>=0 && padded.slice(end).some(id=>id!==0))throw Error("Invalid effect order.");
   if(legacy)return validateFx({room:true,order:padded.filter(Boolean),steps:Array.from({length:16},(_,i)=>u21At(payload,legacyStepsAt+i*3)),
@@ -165,6 +165,8 @@ export class PhysicalSynthClient {
   get supportsDelay(){return this.fxSchema===undefined||this.fxSchema>legacyFxSchema;}
   /** Ping-pong R, Offset and Right side: firmware after 1.0.8. */
   get supportsDelaySides(){return this.fxSchema===undefined||this.fxSchema>delayFxSchema;}
+  /** Ping-pong part of the way: firmware after 1.0.10. */
+  get supportsPingPongAmount(){return this.fxSchema===undefined||this.fxSchema>sidesFxSchema;}
   get supportsCoarse(){return this.settingCount===undefined||this.settingCount>=coarseSettingCount;}
   get supportsStringModes(){return this.settingCount===undefined||this.settingCount>=stringSettingCount;}
   get supportsStringDetails(){return this.settingCount===undefined||this.settingCount>=detailSettingCount;}
@@ -416,20 +418,21 @@ export class PhysicalSynthClient {
   async effects(fx:FxRack) { const f=validateFx(fx);
     const write=()=>{
       if(!this.supportsDelay)return this.request<FxRack>(11,encodeLegacyFx(f));
-      // Firmware 1.0.8 takes the same layout under its own number, and refuses a mode it does not know.
-      const sides=this.supportsDelaySides;let values=f.values;
-      if(!sides&&delayUsesSides(f)){
-        if(f.order.includes(fxDelay))throw Error("Update Advanced firmware for the Delay's Ping-pong R, Offset and Skew.");
-        values=f.values.map((row,i)=>i===fxDelayRow2?row.map((v,j)=>j===delayMode?Math.min(v,1):v):row);
+      // Earlier firmware takes the same layout under its own number. 1.0.8 refuses a Ping-pong other than off or
+      // full from the left; 1.0.9 and 1.0.10 take full from either side.
+      const sides=this.supportsDelaySides,part=this.supportsPingPongAmount;let values=f.values;
+      if(sides?!part&&delayUsesPart(f):delayUsesSides(f)){
+        if(f.order.includes(fxDelay))throw Error(sides?"Update Advanced firmware to set the Delay's Ping-pong part of the way.":"Update Advanced firmware for the Delay's Ping-pong amount, Offset and Skew.");
+        values=f.values.map((row,i)=>i===fxDelayRow2?row.map((v,j)=>j===delayPingPong?delayPingPongWhole(v,sides):v):row);
       }
-      return this.request<FxRack>(11,[...f.order,...Array(fxSlotCount-f.order.length).fill(0),...packWords16([...values.flat(),...f.steps]),...f.routes!.flatMap(v=>encodeU21(v+65536)),sides?roomFxSchema:delayFxSchema]);
+      return this.request<FxRack>(11,[...f.order,...Array(fxSlotCount-f.order.length).fill(0),...packWords16([...values.flat(),...f.steps]),...f.routes!.flatMap(v=>encodeU21(v+65536)),part?roomFxSchema:sides?sidesFxSchema:delayFxSchema]);
     };
     try{await write();}
     catch(error){
       // A board whose rack format is not known yet may be on older firmware, which refuses today's write: ask, and write its own.
       if(this.fxSchema!==undefined)throw error;
       await this.readEffects();
-      if(this.supportsDelaySides)throw error;
+      if(this.supportsPingPongAmount)throw error;
       await write();
     }
     return this.request(0); }

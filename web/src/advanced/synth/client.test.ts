@@ -25,6 +25,8 @@ class Transport implements MidiTransport {
   legacyFx=false;
   /** Firmware 1.0.8: the Delay's layout under tag 23, and no mode past Ping-pong. */
   delayOnlyFx=false;
+  /** Firmware 1.0.9 and 1.0.10: the same layout under tag 24, with Ping-pong off or full. */
+  sidesFx=false;
   instrument=2;samplerSource=encodeU14(0);samplerSession?:number;
   async send(bytes: ArrayLike<number>) {
     this.sent.push(Array.from(bytes));
@@ -58,7 +60,8 @@ class Transport implements MidiTransport {
     if(frame.payload[1]>=20){const sample=[17,0,...encodeU21(32768),...encodeU21(this.sampleLoop?1600:0),0,0,0,0,0,0,...encodeU21(65535),...(this.sampleLoop??[0,...encodeU21(0),...encodeU21(0),...encodeU21(0)])];const reply=this.sampleReplyLength===undefined?sample:Array.from({length:this.sampleReplyLength},(_,i)=>sample[i]??0);queueMicrotask(()=>this.listeners.forEach(l=>l(Uint8Array.from(encodeDefaultPresetSyncFrame(0x3b,frame.transactionId,reply)))));return;}
     if(this.legacyFx&&frame.payload[1]===11&&(frame.payload.length!==647||frame.payload[frame.payload.length-1]!==22)){for(const listener of this.listeners)listener(Uint8Array.from(encodeDefaultPresetSyncFrame(7,frame.transactionId,[0x34,2,0,0,0,0])));return;}
     if(this.delayOnlyFx&&frame.payload[1]===11&&(frame.payload[frame.payload.length-1]!==23||unpackWords16(frame.payload.slice(10,10+183),80)[15*4+1]>1)){for(const listener of this.listeners)listener(Uint8Array.from(encodeDefaultPresetSyncFrame(7,frame.transactionId,[0x34,2,0,0,0,0])));return;}
-    const response=frame.payload[1]===11?[frame.payload[frame.payload.length-1],...frame.payload.slice(2,-1)]:this.delayOnlyFx?[23,0,0,0,0,0,0,0,0,...packWords16([...defaultFx().values.flat(),...defaultFx().steps]),...Array(fxRouteCount).fill(65536).flatMap(encodeU21)]:this.legacyFx?[22,0,0,0,0,0,0,0,0,...defaultFx().values.slice(0,14).flat().flatMap(encodeU21),...defaultFx().steps.flatMap(encodeU21),...Array(140).fill(65536).flatMap(encodeU21)]:[roomFxSchema,0,0,0,0,0,0,0,0,...packWords16([...defaultFx().values.flat(),...defaultFx().steps]),...Array(fxRouteCount).fill(65536).flatMap(encodeU21)];
+    if(this.sidesFx&&frame.payload[1]===11&&(frame.payload[frame.payload.length-1]!==24||unpackWords16(frame.payload.slice(10,10+183),80)[15*4+1]>2)){for(const listener of this.listeners)listener(Uint8Array.from(encodeDefaultPresetSyncFrame(7,frame.transactionId,[0x34,2,0,0,0,0])));return;}
+    const response=frame.payload[1]===11?[frame.payload[frame.payload.length-1],...frame.payload.slice(2,-1)]:this.delayOnlyFx?[23,0,0,0,0,0,0,0,0,...packWords16([...defaultFx().values.flat(),...defaultFx().steps]),...Array(fxRouteCount).fill(65536).flatMap(encodeU21)]:this.legacyFx?[22,0,0,0,0,0,0,0,0,...defaultFx().values.slice(0,14).flat().flatMap(encodeU21),...defaultFx().steps.flatMap(encodeU21),...Array(140).fill(65536).flatMap(encodeU21)]:[this.sidesFx?24:roomFxSchema,0,0,0,0,0,0,0,0,...packWords16([...defaultFx().values.flat(),...defaultFx().steps]),...Array(fxRouteCount).fill(65536).flatMap(encodeU21)];
     if (this.respond) for (const listener of this.listeners) listener(Uint8Array.from(encodeDefaultPresetSyncFrame(modulation?0x39:motion?0x38:fx?0x37:0x35, frame.transactionId, modulation?modResponse:motion?motionResponse:fx?response:[17,this.state,this.instrument,...payload().slice(3)])));
   }
   subscribe(listener: MidiMessageListener) { this.listeners.add(listener); return () => this.listeners.delete(listener); }
@@ -185,11 +188,22 @@ describe("Advanced physical editor", () => {
       const result=await d.effects(delayed);expect(result.preset.effects).toEqual(delayed);expect(d.supportsDelay).toBe(true);expect(d.supportsDelaySides).toBe(false);
       expect(board.sent.map(bytes=>decodePresetSyncFrame(bytes).payload).filter(p=>p[1]===11).map(p=>[p.length,p[p.length-1]])).toEqual([[698,roomFxSchema],[698,23]]);
       const sided=(row:number[])=>({...delayed,values:delayed.values.map((r,i)=>i===15?row:r)});
-      for(const row of [[0,2,0,0],[0,0,9000,0],[0,0,0,3]])await expect(d.effects(sided(row))).rejects.toThrow("Update Advanced firmware for the Delay's Ping-pong R, Offset and Skew.");
-      // Ping-pong from the left is the mode that board has, and a rack without the Delay is written with a mode it knows.
+      for(const row of [[0,2,0,0],[0,0,9000,0],[0,0,0,3]])await expect(d.effects(sided(row))).rejects.toThrow("Update Advanced firmware for the Delay's Ping-pong amount, Offset and Skew.");
+      // Full Ping-pong from the left is what that board has; a rack without the Delay is written with it off.
       await d.effects(sided([0,1,0,0]));
       board.sent=[];await d.effects({...sided([0,2,9000,3]),order:[2]});
-      const wire=decodePresetSyncFrame(board.sent[0]).payload;expect(wire[wire.length-1]).toBe(23);expect(unpackWords16(wire.slice(10,10+183),80).slice(60,64)).toEqual([0,1,9000,3]);
+      const wire=decodePresetSyncFrame(board.sent[0]).payload;expect(wire[wire.length-1]).toBe(23);expect(unpackWords16(wire.slice(10,10+183),80).slice(60,64)).toEqual([0,0,9000,3]);
+      d.close();}
+     // Firmware 1.0.9 and 1.0.10 have the sides, with Ping-pong off or full from either.
+     {const board=new Transport();board.sidesFx=true;const d=new PhysicalSynthClient(board);
+      const sided=(row:number[])=>({...fx,order:[2,9],values:fx.values.map((r,i)=>i===15?row:r)});
+      const result=await d.effects(sided([0,2,9000,3]));expect(result.preset.effects).toEqual(sided([0,2,9000,3]));
+      expect(d.supportsDelaySides).toBe(true);expect(d.supportsPingPongAmount).toBe(false);
+      expect(board.sent.map(bytes=>decodePresetSyncFrame(bytes).payload).filter(p=>p[1]===11).map(p=>p[p.length-1])).toEqual([roomFxSchema,24]);
+      await expect(d.effects(sided([0,49152,0,0]))).rejects.toThrow("Update Advanced firmware to set the Delay's Ping-pong part of the way.");
+      // Without the Delay in the rack nothing is heard of it: the nearest setting that board has goes in its place.
+      board.sent=[];await d.effects({...sided([0,20000,9000,3]),order:[2]});
+      const wire=decodePresetSyncFrame(board.sent[0]).payload;expect(wire[wire.length-1]).toBe(24);expect(unpackWords16(wire.slice(10,10+183),80).slice(60,64)).toEqual([0,2,9000,3]);
       d.close();}
      // Known to be an older board, it is written its own way at once.
      old.sent=[];await c.effects({...fx,order:[5]});expect(old.sent.map(bytes=>decodePresetSyncFrame(bytes).payload).filter(p=>p[1]===11).map(p=>p.length)).toEqual([647]);

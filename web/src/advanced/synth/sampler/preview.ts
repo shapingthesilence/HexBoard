@@ -5,6 +5,7 @@ import {playbackLimits} from './playback.mjs';
 import type { Patch, Recording, Zone, Settings } from "./prepare.mjs";
 import { defaults, trimRecording, crossfadeRecording, crossfadeFrames } from "./encode.mjs";
 import { reverbImpulse } from "./reverb.mjs";
+import { velocityLevel } from "./velocity.mjs";
 import { S } from "../performanceSchema.ts";
 // Reuse fitted audio while editing envelopes/gain. Sample edits and changes to
 // the recording map must finish a new conversion before converted audition.
@@ -342,15 +343,7 @@ export class PatchPreview {
           (((choice.fixed ? 0 : note - a.rootMidi) * (choice.keyTrack ?? 1) +
             this.bend+(choice.tuneCents??0)/100) /
             12),
-      curve = choice.velocityCurve ?? 0,
-      vel =
-        curve === 2
-          ? 1
-          : curve === 1
-            ? ((choice.fixedVelocity??velocity) / 127) ** 2
-            : curve >= 3
-              ? ((choice.fixedVelocity??velocity) / 127) ** ((curve - 3) * 0.02)
-              : (choice.fixedVelocity??velocity) / 127,
+      vel = velocityLevel(choice.velocityCurve ?? 0, choice.fixedVelocity ?? velocity, p.velocitySensitivity ?? 1),
       peak = vel * (choice.gain ?? 1) * 0.5,
       delay = (choice.delay ?? 0) / 1000,
       attack = (choice.attack ?? p.attack ?? 5) / 1000,

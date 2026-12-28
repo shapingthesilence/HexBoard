@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "f868685-dirty",
+ "firmware": "4ba197c-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -793,7 +793,60 @@
         "editing": "no"
        },
        "hint": "",
-       "then": "Change the tempo and the repeats follow. Feedback sets how many repeats you hear, and Mode can bounce them from side to side. Switch Sync off and Time is a time again."
+       "then": "Change the tempo and the repeats follow. Feedback sets how many repeats you hear, and Ping-pong bounces them from side to side. Switch Sync off and Time is a time again."
+      }
+     ]
+    },
+    {
+     "id": "delay-ping-pong",
+     "title": "Bounce the repeats",
+     "start": "hold; push synth; flick down; flick right; push fx",
+     "begin": "Open FX in the sound editor.",
+     "more": "",
+     "text": "**Ping-pong** sends the Delay's repeats from side to side. You choose how far they swing: a little sways them, all the way throws each one fully to its side. Headphones or two speakers show it best.",
+     "steps": [
+      {
+       "do": "Flick down to Delay, the last effect in the list, and click to add it.",
+       "show": "flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; click",
+       "until": {
+        "editor": "FX",
+        "label": "Delay"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right to open its controls, then down to Ping-pong. It is off in the middle.",
+       "show": "flick right; flick down; flick down; flick down; flick down; flick down; flick down; flick down",
+       "until": {
+        "editor": "Delay",
+        "label": "Ping-pong",
+        "value": "Off"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right to hold it, then hold the stick up for a moment and play a short note. The first repeat leans to the right, the next to the left.",
+       "show": "flick right; lean up 900",
+       "until": {
+        "editor": "Delay",
+        "label": "Ping-pong",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick left to let go.",
+       "show": "flick left",
+       "until": {
+        "editor": "Delay",
+        "label": "Ping-pong",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": "Below the middle the first repeat is on the left instead. Try 100% for a full bounce, and add Offset or Skew to loosen it."
       }
      ]
     },
@@ -869,7 +922,7 @@
         "editing": "no"
        },
        "hint": "",
-       "then": "With Sync on, each flick of Skew gives that side the next note length, such as a quarter against Time's dotted eighth. Mode's Ping-pong L and Ping-pong R bounce the repeats from side to side, starting on the left or the right."
+       "then": "With Sync on, each flick of Skew gives that side the next note length, such as a quarter against Time's dotted eighth."
       }
      ]
     },
@@ -3099,7 +3152,7 @@
     "Feedback": "How much of each repeat comes back as the next. At zero you hear one repeat.",
     "Mix": "How much of the repeats you hear against the dry sound.",
     "Tone": "In the middle, each repeat sounds like the last. Below it they get darker each time, above it thinner.",
-    "Mode": "Stereo repeats each side on its own side. Ping-pong L bounces the repeats from side to side, starting on the left; Ping-pong R starts on the right.",
+    "Ping-pong": "Bounces the repeats from side to side. Off in the middle, where each side repeats on its own. Up starts them on the right and down on the left, and the further you turn it the further they swing: at 50% each repeat leans to its side, at 100% it is all the way over.",
     "Offset": "Makes one side's repeats late, so they spread wide. Off in the middle. Up delays the right side and down the left, by up to 30 ms. Every repeat is that late.",
     "Skew": "Makes one side's repeats take longer than the other's. Same in the middle. Up lengthens the right side and down the left, and it reads that side's time. A little makes each repeat later than the last; a lot gives the two sides different rhythms, up to twice as long. With Sync on, each flick gives that side the next note length after Time's."
    },
@@ -4211,7 +4264,7 @@
     },
     {
      "label": "Firmware",
-     "value": "1.0.10",
+     "value": "1.0.11",
      "kind": "switch"
     },
     {
@@ -4944,8 +4997,8 @@
      "kind": "value"
     },
     {
-     "label": "Mode",
-     "value": "Stereo",
+     "label": "Ping-pong",
+     "value": "Off",
      "kind": "value"
     },
     {

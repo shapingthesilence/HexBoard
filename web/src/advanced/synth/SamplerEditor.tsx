@@ -1,5 +1,6 @@
 import {PolyGlideOptions} from './MonoControls.tsx';
 import {glideFromWord,glideToWord} from './sampler/glide.mjs';
+import {curveName} from './sampler/velocity.mjs';
 import {SoundHistory} from "./SynthShell.tsx";
 import {AssetStorageSelector} from "./AssetStorageSelector.tsx";
 import {MotionEditor} from "./sampler/MotionEditor.tsx";
@@ -1092,11 +1093,9 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
                     {!classic && number("Choke group", zone.choke ?? 0, (v) => changeZone({ choke: v }), 0, 16, 1, "0 = off")}
                     {!classic && <label>
                       Velocity curve
-                      <select value={zone.velocityCurve ?? 0} onChange={(e) => changeZone({ velocityCurve: +e.target.value })}>
-                        <option value={0}>Linear</option>
-                        <option value={1}>Squared</option>
-                        <option value={2}>Constant / pressure</option>
-                        <option value={103}>SFZ 100%</option>
+                      <select value={zone.velocityCurve === 103 ? 1 : zone.velocityCurve ?? 0} onChange={(e) => changeZone({ velocityCurve: +e.target.value })}>
+                        {/* An imported region keeps the power measured from its source; 103 is velocity squared too. */}
+                        {[...new Set([0, 1, 2, zone.velocityCurve === 103 ? 1 : zone.velocityCurve ?? 0])].map(code => <option key={code} value={code}>{curveName(code)}</option>)}
                       </select>
                     </label>}
                   </div>
@@ -1128,6 +1127,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
                 {
                   title: "Touch & tone",
                   controls: [
+                    ["velocitySensitivity", "Velocity sensitivity", 0, 2, ""],
                     ["cutoff", "Tone", 40, 20000, "Hz"],
                     ["velocityCutoff", "Velocity to cutoff", -4800, 4800, "cents"],
                     ["pressure", "Pressure → tone", 0, 1, ""],

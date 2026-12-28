@@ -89,7 +89,10 @@ export const fxRow=(id:number)=>id===sharedFx?fxSharedRow:id===fxDelay?fxDelayRo
 // 22: LFO 2 as the seventh source.
 // 24: the Delay's Ping-pong R, Offset and Right side, in row 15's spare words; the layout is 23's.
 // 23: the Delay, as the ninth effect, with two more value rows.
-export const roomFxSchema = 24;
+// 25: the Delay's mode word is Ping-pong, a centred knob whose middle and ends are the three modes it held.
+export const roomFxSchema = 25;
+/** Firmware 1.0.9 and 1.0.10: the Delay's sides, with Ping-pong off or full. */
+export const sidesFxSchema = 24;
 /** Firmware 1.0.8: the Delay, without its sides. */
 export const delayFxSchema = 23;
 export const fxInputUnity=41285;
@@ -122,11 +125,14 @@ export const eqDefaults4=()=>[eqShelfQDefault,eqShelfQDefault,0,0];
 export const crusherDefaults=()=>[30583,45254,65535,0];
 export const sharedFxDefaults=()=>[fxInputUnity,65535,0,0];
 // Delay (fx_rack.h). Row 14: Time (10 ms to 3 s), Feedback, Mix and Tone, at
-// 300 ms, 38%, a quarter wet and flat. Row 15: Sync (0 or 1) and the mode
-// (0 stereo, 1 ping-pong from the left, 2 from the right). With Sync on, Time
+// 300 ms, 38%, a quarter wet and flat. Row 15: Sync (0 or 1). With Sync on, Time
 // picks a note length instead: its travel is shared equally among the
-// thirteen. Row 15 also holds two centred knobs, each stored about its middle
-// (0 is the middle: the knob is the word with its top bit flipped). Offset:
+// thirteen. Row 15 also holds three centred knobs, each stored about its middle
+// (0 is the middle: the knob is the word with its top bit flipped). Ping-pong:
+// left of centre the repeats bounce between the sides starting on the left,
+// right of centre on the right, and the further it is turned the further they
+// swing. It was a choice of three up to firmware 1.0.10, and those words, 1
+// and 2, still mean fully left and fully right. Offset:
 // right of centre the right side is heard late, left of centre the left, by
 // up to 30 ms. Skew: right of centre the right side's repeats take longer
 // than the left's, left of centre the left's; Time is the shorter side's.
@@ -134,13 +140,21 @@ export const sharedFxDefaults=()=>[fxInputUnity,65535,0,0];
 // longer side through the next three note lengths after Time's.
 export const delayDefaults=()=>[39079,26000,16384,32768];
 export const delayDefaults2=()=>[0,0,0,0];
-export const delaySync=0,delayMode=1,delayOffset=2,delaySkew=3,delayMaxFeedback=.97;
+export const delaySync=0,delayPingPong=1,delayOffset=2,delaySkew=3,delayMaxFeedback=.97;
 type DelayRack={values:number[][]};
 const delayCell=(rack:DelayRack,column:number)=>rack.values[fxDelayRow2]?.[column]??0;
 /** A centred knob's position (0 to 65535, 32768 in the middle) from its stored word, and back. */
 export const delayKnob=(word:number)=>(word^0x8000)&0xffff;
 /** A centred knob's turn: -1 fully left, 0 at the middle, 1 fully right. */
 export const delayTurn=(word:number)=>{const turn=delayKnob(word)-32768;return turn<=-32767?-1:turn/32767;};
+/** Ping-pong's knob from its stored word, and back: the ends keep the words they had as modes, and the two steps those words would be read as the middle. */
+export const delayPingPongKnob=(word:number)=>word===1?0:word===2?65535:delayKnob(word);
+export const delayPingPongWord=(knob:number)=>{const word=delayKnob(knob);return knob<=0?1:knob>=65535?2:word<=2?0:word;};
+/** How far the repeats swing: -1 fully from the left, 0 not at all, 1 fully from the right. */
+export const delayPingPongTurn=(word:number)=>delayTurn(delayKnob(delayPingPongKnob(word)));
+export const delayPingPongText=(word:number)=>{const turn=delayPingPongTurn(word);return turn?`${turn>0?"R":"L"} ${Math.max(1,Math.round(100*Math.abs(turn)))}%`:"Off";};
+/** The nearest setting on firmware up to 1.0.10, which has it off or full (and up to 1.0.8 only from the left). */
+export const delayPingPongWhole=(word:number,right=true)=>{const turn=delayPingPongTurn(word);return Math.abs(turn)<.5?0:turn<0?1:right?2:0;};
 export const delayOffsetLongestMs=30;
 /** How late the right side (positive) or the left (negative) is heard, in ms. */
 export const delayOffsetMs=(word:number)=>delayOffsetLongestMs*delayTurn(word);
@@ -151,14 +165,15 @@ export const delaySkewStep=(word:number)=>Math.floor(delayKnob(word)*delaySkewSt
 export const delaySkewStepWord=(step:number)=>delayKnob(Math.floor((2*step+1)*65536/(2*delaySkewSteps)));
 /** An Offset is heard from further back than the late side's line feeds itself: one more read each block. */
 export const delayHeardLate=(rack:DelayRack)=>delayCell(rack,delayOffset)!==0;
-/** Whether a rack uses what firmware 1.0.8's Delay lacks: Ping-pong R, Offset or Skew. */
-export const delayUsesSides=(rack:DelayRack)=>delayCell(rack,delayMode)>1||delayCell(rack,delayOffset)!==0||delayCell(rack,delaySkew)!==0;
+/** Whether a rack uses what firmware 1.0.10's Delay lacks: Ping-pong part of the way. */
+export const delayUsesPart=(rack:DelayRack)=>delayCell(rack,delayPingPong)>2;
+/** Whether a rack uses what firmware 1.0.8's Delay lacks: Ping-pong from the right or part of the way, Offset or Skew. */
+export const delayUsesSides=(rack:DelayRack)=>delayCell(rack,delayPingPong)>1||delayCell(rack,delayOffset)!==0||delayCell(rack,delaySkew)!==0;
 export const delayDivisions=["1/32","1/16 triplet","1/16","1/8 triplet","Dotted 1/16","1/8","1/4 triplet","Dotted 1/8","1/4","1/2 triplet","Dotted 1/4","1/2","1 bar"] as const;
 /** The note length (1 to 13) a Time word picks with Sync on, and the word at the middle of a length's share of the knob. */
 export const delayDivision=(word:number)=>1+Math.floor(Math.max(0,Math.min(65535,word))*delayDivisions.length/65536);
 export const delayDivisionWord=(division:number)=>Math.floor((2*division-1)*65536/(2*delayDivisions.length));
 export const delaySynced=(rack:{values:number[][]})=>(rack.values[fxDelayRow2]?.[delaySync]??0)>0;
-export const delayModes=["Stereo","Ping-pong L","Ping-pong R"] as const;
 /** Each division's length in twenty-fourths of a beat. */
 export const delayBeats24=[3,4,6,8,9,12,16,18,24,32,36,48,96];
 export const delaySeconds=(word:number)=>.01*2**(8.228819*word/65535);
@@ -276,7 +291,7 @@ export function validateFx(value: unknown): FxRack {
   }
   // Racks from before the Delay take its defaults.
   if(values.length<fxRowCount)values.push(delayDefaults(),delayDefaults2());
-  if(values[fxDelayRow2][delaySync]>1||values[fxDelayRow2][delayMode]>=delayModes.length)throw Error("Invalid delay settings.");
+  if(values[fxDelayRow2][delaySync]>1)throw Error("Invalid delay settings.");
   if(values[fxSharedRow][fxShared.tiltX]>3||values[fxSharedRow][fxShared.tiltY]>3)throw Error("Invalid tilt polarity.");
   if(values[fxBypassCell[0]][fxBypassCell[1]]>=1<<fxEffectCount)throw Error("Invalid effect bypass.");
   if(values[13][0]>2||values[12][3]>2)throw Error("Invalid Mod Spring settings.");
