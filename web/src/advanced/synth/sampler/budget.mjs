@@ -1,23 +1,35 @@
 // What a sampler sound costs the HexBoard in each block of audio, and how many held notes fit
 // beside its effects. Voices and effects share one budget: a sound with more effects holds fewer
-// notes. The figures are peak render times in microseconds, measured on a HexBoard with the
-// bench build of the shared rack (the firmware's docs/sampler-qualification.md, 2026-12-28):
+// notes. The figures are peak render times in microseconds, measured on a HexBoard (the
+// firmware's docs/sampler-qualification.md, 2026-12-28):
 //   mono 16 + 4 from the card 1,984 to 2,002, stereo 8 + 4 1,959 to 1,960;
-//   24 + 4 mono 2,720 and 12 + 4 stereo 2,570, where voices began to drop out;
-//   one rack effect alone 133 to 265, of which about 90 is what any rack with an effect costs.
-// Sounds stay clean from the card up to about 2,300; the Salamander pianos, whose note starts
-// are all held in memory, stayed clean to 2,627 and underran at 2,736.
+//   24 + 4 mono 2,720 and 12 + 4 stereo 2,570: about 92 a mono voice and 152 a stereo one;
+//   one rack effect alone 133 to 265, of which about 90 is what any rack with an effect costs;
+//   several together cost less than their sum, because their peaks do not fall in one block:
+//   Reverb and EQ 310, with Filter 347, Reverb, Chorus and EQ 363, with Ensemble 411, all eight 556.
+// What gives out first depends on where the sound is. One that plays from the card drops voices
+// when rendering leaves too little time to read ahead: four effects beside 16 mono or 8 stereo
+// voices played clean (peaks 2,391 and 2,273) and a fifth dropped one to five voices in 30 seconds
+// (2,402 and 2,358); with a voice fewer, six and all eight played clean. One that fits the
+// board's memory is read whole in the background once it is chosen, has nothing left to read,
+// and runs until the block's deadline: all eight effects played clean beside 16 mono (2,536)
+// and 8 stereo (2,665), as did 22 mono and 12 stereo voices dry (2,673 and 2,623); 24 mono
+// underran once at 2,786. The Salamander pianos, whose note starts are all held in memory,
+// stayed clean to 2,627 and underran at 2,736.
 import { playbackLimits } from "./playback.mjs";
 import { samplerEffects } from "./rackRecord.mjs";
+import { soundSize } from "./size.mjs";
 
 export const budget = {
-  limit: 2300, pianoLimit: 2630,
+  // The reckoned cost a sound may reach: from the card by kind, in memory, and the pianos.
+  limit: { mono: 2450, stereo: 2400, memory: 2630, piano: 2630 },
   base: { mono: 170, stereo: 136 },
   voice: { mono: 92, stereo: 152 },
   piano: 280,                       // Dampers, resonance and accents.
   room: 190, ensemble: 55, drive: 30,
   rack: 90,                         // Any rack with an effect in it.
   effects: { 1: 72, 2: 175, 3: 50, 4: 90, 5: 43, 6: 58, 7: 88, 8: 53 },
+  together: 0.7,                    // What each effect after the dearest adds, of its price alone.
 };
 /** The fewest held notes a sound is cut to for its effects; below this an effect is refused instead. */
 export const fewestHeld = 4;
@@ -29,7 +41,9 @@ const playing = (rack) => (rack?.order ?? []).filter((id) => samplerEffects.incl
 export function effectsCost(patch) {
   const s = patch.settings ?? {}, rack = playing(patch.rack);
   const own = (s.space > 0 && !rack.includes(2) ? budget.room : 0) + (s.ensemble > 0 ? budget.ensemble : 0) + (s.drive > 0 ? budget.drive : 0);
-  return own + (rack.length ? budget.rack + rack.reduce((n, id) => n + budget.effects[id], 0) : 0);
+  if (!rack.length) return own;
+  const prices = rack.map((id) => budget.effects[id]).sort((a, b) => b - a);
+  return own + Math.round(budget.rack + prices[0] + budget.together * prices.slice(1).reduce((n, price) => n + price, 0));
 }
 
 /**
@@ -38,7 +52,8 @@ export function effectsCost(patch) {
  */
 export function soundBudget(patch) {
   const { voices, tails } = playbackLimits(patch), stereo = patch.assets.some((a) => a.channels.length === 2), kind = stereo ? "stereo" : "mono";
-  const piano = !!patch.settings?.pianoDamper, limit = piano ? budget.pianoLimit : budget.limit;
+  const piano = !!patch.settings?.pianoDamper;
+  const limit = budget.limit[piano ? "piano" : soundSize(patch).fit === "memory" ? "memory" : kind];
   const fixed = budget.base[kind] + (piano ? budget.piano : 0) + effectsCost(patch);
   const most = Math.floor((limit - fixed) / budget.voice[kind]) - tails;
   const cost = fixed + (voices + tails) * budget.voice[kind];

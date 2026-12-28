@@ -43,8 +43,10 @@ describe("a sampler sound's effects rack in its file", () => {
   });
   it("is not written for a sound that asks for more held voices than its effects leave", async () => {
     const heavy = defaultFx(); heavy.order = [1, 2, 3, 4, 5, 6, 7, 8];
-    await expect(preparePatch(sound(heavy))).rejects.toThrow(/leave room for 11 held voices, and the sound asks for 12/);
-    const fitted = { ...sound(heavy), playback: { voices: 11, tails: 4 } } as Patch;
+    // A short sound is held in memory, where all eight effects leave 16 held voices.
+    const asking = { ...sound(heavy), playback: { voices: 20, tails: 4 } } as Patch;
+    await expect(preparePatch(asking)).rejects.toThrow(/leave room for 16 held voices, and the sound asks for 20/);
+    const fitted = { ...sound(heavy), playback: { voices: 16, tails: 4 } } as Patch;
     expect(readBank((await preparePatch(fitted)).bytes).rack?.order).toEqual(heavy.order);
   });
   it("refuses what the sampler cannot play", () => {
