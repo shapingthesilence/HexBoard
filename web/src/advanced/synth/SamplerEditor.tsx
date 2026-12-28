@@ -1335,11 +1335,11 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
               </div></fieldset>}
               {!classic&&<fieldset className="sampler-rack"><legend>Effects rack</legend>
                 <p className="panel-note">The effects SkyBow and LunaWave use, after this sound’s own Room, Ensemble and Drive. They play on your HexBoard, with firmware that has them; the keys below play the sound without them.</p>
-                <FxRackEditor available={samplerEffects} rack={patch.rack ?? defaultFx()} busy={!!busy} onChange={changeRack} canApply={rack => !!fitVoices({ ...patch, rack })}/>
-                <p className="sampler-budget" role="status" data-full={!held.fits || undefined}>{held.fits
+                <p className="panel-note sampler-budget" role="status" data-full={!held.fits || undefined}>{held.fits
                   ? `Effects and held voices share the board’s time. This sound has ${held.voices} held voices; with these effects it could have up to ${Math.min(held.most, 24)}.`
                   : `These effects leave room for ${held.most} held voices, and the sound asks for ${held.voices}. Lower Held voices in Setup or remove an effect.`}
                   {rackNote && <> {rackNote}</>}</p>
+                <FxRackEditor available={samplerEffects} rack={patch.rack ?? defaultFx()} busy={!!busy} onChange={changeRack} canApply={rack => !!fitVoices({ ...patch, rack })}/>
               </fieldset>}
             </div>
       </>}/></main>
