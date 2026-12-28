@@ -16,9 +16,10 @@ export const dspLimitUs=2873;
 export const dspAccepts=(before:number,after:number)=>after<=dspLimitUs||after<=before;
 
 // Distortion, Reverb, Volume Steps, Chorus, Filter, Ensemble, EQ, Crusher, Delay.
-const effectUs=[0,60,220,40,200,200,86,70,60,170],rackConnectionUs=3;
-// A source on the Delay's Time keeps the repeats gliding, and a gliding block fetches up to half as much again.
-const delayMovingUs=45,delayTimeRoutes=fxTargetIds.indexOf(fxDelayRow*4)*fxSourceCount;
+const effectUs=[0,60,220,40,200,200,86,70,60,120],rackConnectionUs=3;
+// Steady lines are read ahead in the background. A source on the Delay's Time keeps the repeats gliding, and a gliding
+// block waits for its reads, of up to half as much again.
+const delayMovingUs=95,delayTimeRoutes=fxTargetIds.indexOf(fxDelayRow*4)*fxSourceCount;
 const delayMoving=(rack:FxRack)=>rack.order.includes(fxDelay)&&!fxBypassed(rack,fxDelay)&&(rack.routes??[]).slice(delayTimeRoutes,delayTimeRoutes+fxSourceCount).some(Boolean);
 // An Offset reads the late side's line once more each block, and that read glides too while a source moves Time.
 const delayOffsetUs=40,delayOffsetMovingUs=15,delayLate=(rack:FxRack)=>rack.order.includes(fxDelay)&&!fxBypassed(rack,fxDelay)&&delayHeardLate(rack);
