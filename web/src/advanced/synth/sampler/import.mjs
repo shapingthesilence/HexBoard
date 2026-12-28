@@ -526,6 +526,8 @@ function sourceLayers(source, shifting) {
   }
   return layers.map((l) => ({ ...l, scaled: false }));
 }
+/** The lowest key a rendered preset is recorded at when lower keys only stretch the same samples: A0. */
+const lowestRecorded = 21;
 export async function bakeSoundFont(
   bank,
   id,
@@ -540,11 +542,22 @@ export async function bakeSoundFont(
       127,
       Math.floor(Math.max(...all.map((z) => z.highMidi)) - 0.5),
     ),
-    // A recording every `spacing` keys fits the whole keyboard into `mostPitches`.
+    // Below a piano's lowest A nothing is heard as a note, and most presets only stretch their
+    // lowest samples down there. Where the same regions sound from the bottom up to that A, the
+    // keys below it are not recorded: they play the lowest recording, slowed, as the source
+    // slows its samples.
+    sounding = (key) => all.filter((z) => key >= z.lowMidi && key < z.highMidi),
+    bottom = sounding(lowestRecorded),
+    from = lo < lowestRecorded && hi > lowestRecorded && bottom.length > 0 &&
+      Array.from({ length: lowestRecorded - lo }, (_, i) => sounding(lo + i)).every((there) => there.length === bottom.length && there.every((z, i) => z === bottom[i]))
+      ? lowestRecorded : lo,
+    // A recording every `spacing` keys fits the whole keyboard into `mostPitches`. The keys left
+    // unrecorded are a saving, not room for closer recordings.
     spacing = Math.max(1, Math.ceil((hi - lo + 1) / mostPitches)),
     seconds = options.seconds ?? 6,
     modulators = sourceModulators(bank.presets[id]),
-    pitches = pitchPlan(all, direct.patch.assets, modulators, lo, hi, spacing, Math.ceil((hi - lo + 1) / spacing), seconds);
+    pitches = pitchPlan(all, direct.patch.assets, modulators, from, hi, spacing, Math.ceil((hi - from + 1) / spacing), seconds);
+  if (from > lo && pitches[0]?.runs[0]?.low === from) pitches[0].runs[0].low = lo;
   const synth = new SpessaSynthProcessor(rate, {
     effectsEnabled: false,
     eventsEnabled: false,

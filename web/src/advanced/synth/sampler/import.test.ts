@@ -420,23 +420,35 @@ describe("Sampler source conversion", () => {
       { data: a, keys: [0, 59] }, { data: b, keys: [0, 59], set: fading },
       { data: a, root: 72, keys: [60, 127] }, { data: b, root: 72, keys: [60, 127], set: fading },
     ]), 0, () => {}, { seconds: 0.05 });
-    expect(wide.assets).toHaveLength(32);
+    // Keys below a piano's lowest A are not recorded where they only stretch the same samples:
+    // the lowest recording plays them, slowed.
+    expect(wide.assets).toHaveLength(27);
+    const lowest = wide.zones!.find((z) => z.lowMidi === -0.5)!;
+    expect(wide.assets[lowest.asset].rootMidi).toBeGreaterThanOrEqual(21);
+    expect(wide.assets[lowest.asset].rootMidi).toBe(Math.min(...wide.assets.map((a) => a.rootMidi)));
     for (const z of wide.zones!) {
       const root = wide.assets[z.asset].rootMidi;
-      expect(root - (z.lowMidi! + 0.5)).toBeLessThanOrEqual(2);
+      if (z !== lowest) expect(root - (z.lowMidi! + 0.5)).toBeLessThanOrEqual(2);
       expect(z.highMidi! - 0.5 - root).toBeLessThanOrEqual(1);
       expect(z.lowMidi! < 59.5 && z.highMidi! > 59.5).toBe(false);
     }
     for (let key = 0; key < 128; key++) expect(wide.zones!.filter((z) => key >= z.lowMidi! && key < z.highMidi!)).toHaveLength(1);
-    // Three such ranges would take 33 recordings at four keys each, one more than a sound holds.
-    // Each recording plays five keys instead, and still none crosses into another range.
+    // Three such ranges, recorded from that A up, would take 28 recordings at four keys each, one
+    // more than their keys' share. Each recording plays five keys instead, and still none crosses
+    // into another range.
     const thirds = await bakeSoundFont(layers([[0, 41], [42, 84], [85, 127]].flatMap(([low, high]) => [{ data: a, root: low, keys: [low, high] as [number, number] }, { data: b, root: low, keys: [low, high] as [number, number], set: fading }])), 0, () => {}, { seconds: 0.05 });
-    expect(thirds.assets).toHaveLength(27);
+    expect(thirds.assets).toHaveLength(23);
     for (const z of thirds.zones!) {
       const root = thirds.assets[z.asset].rootMidi;
-      expect(Math.max(root - (z.lowMidi! + 0.5), z.highMidi! - 0.5 - root)).toBeLessThanOrEqual(3);
+      if (z.lowMidi !== -0.5) expect(Math.max(root - (z.lowMidi! + 0.5), z.highMidi! - 0.5 - root)).toBeLessThanOrEqual(3);
       for (const edge of [41.5, 84.5]) expect(z.lowMidi! < edge && z.highMidi! > edge).toBe(false);
     }
+    // Different samples below that A are recorded as they are: a kit's low keys are their own drums.
+    const low = await bakeSoundFont(layers([
+      { data: a, root: 12, keys: [0, 17] }, { data: b, root: 12, keys: [0, 17], set: fading },
+      { data: a, root: 60, keys: [18, 127] }, { data: b, root: 60, keys: [18, 127], set: fading },
+    ]), 0, () => {}, { seconds: 0.05 });
+    expect(Math.min(...low.assets.map((asset) => asset.rootMidi))).toBeLessThan(18);
     // Short sounds on single keys, as in a drum kit: every key keeps its own recording, however many.
     const single = (k: number, more: object) => [{ data: tone(200, 20 + k), root: 40 + k, keys: [40 + k, 40 + k] as [number, number], ...more }, { data: b, root: 40 + k, keys: [40 + k, 40 + k] as [number, number], set: fading }];
     const kit = await bakeSoundFont(layers(Array.from({ length: 40 }, (_, k) => single(k, {})).flat()), 0, () => {}, { seconds: 1 });
