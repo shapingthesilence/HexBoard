@@ -7,7 +7,7 @@ import { decodeRackRecord, rackConnectionLimit, rackRecord, rackRecordBytes, rac
 import type { Patch } from "./prepare.mjs";
 
 const tone = Float32Array.from({ length: 4410 }, (_, i) => 0.4 * Math.sin(i * 0.03));
-const sound = (rack?: ReturnType<typeof defaultFx>): Patch => ({ name: "Rack", assets: [{ name: "Tone", rate: 44100, rootMidi: 57, channels: [tone] }], zones: [{ asset: 0, lowMidi: 50, highMidi: 60 }], rack } as Patch);
+const sound = (rack?: ReturnType<typeof defaultFx>): Patch => ({ name: "Rack", assets: [{ name: "Tone", rate: 44100, rootMidi: 57, channels: [tone] }], zones: [{ asset: 0, lowMidi: 50, highMidi: 60 }], playback: { voices: 12, tails: 4 }, rack } as Patch);
 const reverbAndEq = () => { const rack = defaultFx(); rack.order = [7, 2]; rack.values[1][0] = 41000; rack.steps[3] = 1234; rack.routes![0] = 6000; rack.routes![fxRouteCount - 1] = -4000; return rack; };
 
 describe("a sampler sound's effects rack in its file", () => {
@@ -40,6 +40,12 @@ describe("a sampler sound's effects rack in its file", () => {
     expect(new DataView(made.bytes.buffer).getUint16(18, true) & 16).toBe(16);
     expect(readBank(made.bytes).rack).toEqual(reverbAndEq());
     expect(made.bytes.length).toBe(plain.bytes.length);          // The record sits in the page the file already had.
+  });
+  it("is not written for a sound that asks for more held voices than its effects leave", async () => {
+    const heavy = defaultFx(); heavy.order = [1, 2, 3, 4, 5, 6, 7, 8];
+    await expect(preparePatch(sound(heavy))).rejects.toThrow(/leave room for 11 held voices, and the sound asks for 12/);
+    const fitted = { ...sound(heavy), playback: { voices: 11, tails: 4 } } as Patch;
+    expect(readBank((await preparePatch(fitted)).bytes).rack?.order).toEqual(heavy.order);
   });
   it("refuses what the sampler cannot play", () => {
     const delay = defaultFx(); delay.order = [9];

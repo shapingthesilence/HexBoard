@@ -67,6 +67,10 @@ import { usePerformance, usePerformanceVelocity } from "./performanceSchema.ts";
 import { recallPlaying, samePlaying, useJi, type PlayingSettings } from "./dynamicJi.ts";
 import { defaultJi, storedJi } from "./jiSettings.mjs";
 import type { PhysicalVelocityEngine } from "./schema.ts";
+import { defaultFx, type FxRack } from "./schema.ts";
+import { FxRackEditor } from "./FxRackEditor.tsx";
+import { samplerEffects } from "./sampler/rackRecord.mjs";
+import { fitVoices, soundBudget } from "./sampler/budget.mjs";
 import { Knob, KnobValue } from "./SynthControls.tsx";
 import { centsText, quantityParser } from "./valueEntry.ts";
 import { SamplerKeyPreview } from "./SamplerKeyPreview.tsx";
@@ -333,6 +337,15 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
       title={`Sends the sound over USB and plays it, as Saved sampler patch: ${sendTime(size!.bytes, sendRate)}`} onClick={() => void playOnBoard()}>{boardAction[onBoard]}</button> : undefined,
     saveButton = <button disabled={!!busy} onClick={() => setExportOpen("export")}>Save / export…</button>;
   const nextStep = steps.find(step => step.state === "next" && step.id !== "add") ?? steps[2];
+  // Effects and held voices share one budget: adding an effect may take voices away, and says so.
+  const held = useMemo(() => classic || !patch.assets.length ? { fits: true, voices: 16, most: 24 } : soundBudget(patch), [classic, patch.assets, patch.rack, patch.settings, patch.playback]);
+  const [rackNote, setRackNote] = useState("");
+  const changeRack = (rack: FxRack) => {
+    const fitted = fitVoices({ ...patch, rack });
+    if (!fitted) return;
+    edit(fitted.patch);
+    setRackNote(fitted.lowered ? `Held voices lowered to ${fitted.voices} to make room.` : "");
+  };
   const keepPlaying = (playing: PlayingSettings) => { setPatch(p => withPlaying(p, playing)); setPrepared(undefined); };
   // A sound without recordings yet has nothing of its own to lose.
   useEffect(() => { if (differs && !patch.assets.length) keepPlaying(row); }, [differs, patch.assets.length, row]);
@@ -1320,6 +1333,14 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
                   <span>{label}</span><Knob label={label} min={0} max={1} value={settings[key]} onChange={value=>global(key,value)} onRelease={()=>{gesture.current=false;}}/><KnobValue label={label} text={settings[key].toFixed(2)} parse={quantityParser('',0,1)} onCommit={v=>typedGlobal(key,v)}/>
                 </div>)}
               </div></fieldset>}
+              {!classic&&<fieldset className="sampler-rack"><legend>Effects rack</legend>
+                <p className="panel-note">The effects SkyBow and LunaWave use, after this sound’s own Room, Ensemble and Drive. They play on your HexBoard, with firmware that has them; the keys below play the sound without them.</p>
+                <FxRackEditor available={samplerEffects} rack={patch.rack ?? defaultFx()} busy={!!busy} onChange={changeRack} canApply={rack => !!fitVoices({ ...patch, rack })}/>
+                <p className="sampler-budget" role="status" data-full={!held.fits || undefined}>{held.fits
+                  ? `Effects and held voices share the board’s time. This sound has ${held.voices} held voices; with these effects it could have up to ${Math.min(held.most, 24)}.`
+                  : `These effects leave room for ${held.most} held voices, and the sound asks for ${held.voices}. Lower Held voices in Setup or remove an effect.`}
+                  {rackNote && <> {rackNote}</>}</p>
+              </fieldset>}
             </div>
       </>}/></main>
       </div>

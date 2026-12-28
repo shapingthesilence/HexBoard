@@ -7,6 +7,7 @@ import {maximumSensitivity, storedCurve} from './velocity.mjs';
 import { crc32, resample, downsample, rate } from "./prepare.mjs";
 import { decodeJi, encodeJi, storedJi } from "../jiSettings.mjs";
 import { rackRecord, rackRecordBytes, rackUsed } from "./rackRecord.mjs";
+import { soundBudget } from "./budget.mjs";
 const align = (n, q = 512) => Math.ceil(n / q) * q;
 const pitch = (n) => Math.round((Math.log2(440) + (n - 69) / 12) * 2 ** 24);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -672,6 +673,11 @@ export async function preparePatch(input, onProgress = () => {}) {
   u16(12, encoded.length);
   u16(14, count);
   u16(16, zones.length);
+  // Effects and held voices share the board's time: a sound that asks for more than fits is not written.
+  if (rack) {
+    const held = soundBudget(input);
+    if (!held.fits) throw Error(`These effects leave room for ${held.most} held voices, and the sound asks for ${held.voices}. Lower Held voices in Setup or remove an effect.`);
+  }
   u16(18, 2 | +streaming | (hasMotion?4:0) | (ji?8:0) | (rack?16:0));
   u32(20, total);
   u32(24, metadata);
