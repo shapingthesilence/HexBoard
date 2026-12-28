@@ -287,7 +287,7 @@ describe("Sampler source conversion", () => {
     expect(worst).toBeLessThan(0.002);
   });
   it("lets an adapted layer's loudness follow the strike instead of stepping", async () => {
-    const p = await bakeSoundFont(fixture(true), 0, () => {}, { seconds: 0.1 });
+    const p = await bakeSoundFont(fixture(true), 0, () => {}, { seconds: 0.1, layers: 4 });
     const zones = p.zones!.filter((z) => z.lowMidi === 59.5).sort((a, b) => a.velocityLow! - b.velocityLow!);
     // The source plays velocities 20-100, and so does every part of the adapted map.
     expect(zones.map((z) => [z.velocityLow, z.velocityHigh])).toEqual([[20, 31], [32, 63], [64, 95], [96, 100]]);
@@ -355,6 +355,131 @@ describe("Sampler source conversion", () => {
     const lengths = p.assets.map((a) => a.channels[0].length / 44100);
     expect(lengths.some((seconds) => seconds > 5 && seconds < 6)).toBe(true);
     for (const a of p.assets) expect(a.mode ? a.loopEnd : 0).toBeLessThanOrEqual(a.channels[0].length);
+  }, 30000);
+  it("stores a rendered recording once when both sides are the same, at the level it had", async () => {
+    const a = tone(300, 25), b = tone(300, 40), slow: [number, number][] = [[G.releaseVolEnv, 1200]];
+    // Two envelopes on centred layers: rendered, and the same on both sides.
+    const centred = await bakeSoundFont(layers([{ data: a, keys: [60, 60] }, { data: b, keys: [60, 60], set: slow }]), 0, () => {}, { seconds: 0.1 });
+    expect(centred.assets).toHaveLength(1);
+    expect(centred.assets[0].channels).toHaveLength(1);
+    expect(Math.max(...centred.assets[0].channels[0].map(Math.abs))).toBeGreaterThan(0.1);
+    expect(centred.zones![0].pan ?? 0).toBe(0);
+    expect(centred.report.join(" ")).toContain("1 recording, all mono");
+    expect(centred.report.join(" ")).not.toContain("Stereo source layers");
+    // The board plays one channel on both sides as loud as it plays each side of two. So the
+    // prepared sound holds the audio, at the level, of either side of the same recording kept as two.
+    const twin = { ...centred, assets: centred.assets.map((r) => ({ ...r, channels: [r.channels[0], r.channels[0]] })) };
+    const mono = readBank((await preparePatch(centred)).bytes), stereo = readBank((await preparePatch(twin)).bytes);
+    expect(mono.assets[0].channels).toHaveLength(1); expect(stereo.assets[0].channels).toHaveLength(2);
+    expect(mono.zones![0]).toMatchObject({ gain: stereo.zones![0].gain, pan: 0 });
+    let apart = 0;
+    for (const side of stereo.assets[0].channels) side.forEach((x, n) => { apart = Math.max(apart, Math.abs(x - mono.assets[0].channels[0][n])); });
+    // Each is dithered by itself, a step of sixteen bits either way.
+    expect(apart).toBeLessThanOrEqual(2 / 32768);
+    // The whole sound placed halfway to the left is the same on both sides but softer on the
+    // right. It is one channel too, and its region leans left by as much: the board plays the
+    // left in full and the right at the share the source gave it.
+    const leaning = await bakeSoundFont(layers([{ data: a, keys: [60, 60], set: [[G.pan, -250]] }, { data: b, keys: [60, 60], set: [[G.pan, -250], ...slow] }]), 0, () => {}, { seconds: 0.1 });
+    expect(leaning.assets[0].channels).toHaveLength(1);
+    expect(1 + leaning.zones![0].pan!).toBeCloseTo(Math.tan(Math.PI / 8), 3);
+    const [whole, middle] = [leaning, centred].map((p) => Math.hypot(...p.assets[0].channels[0]));
+    expect(whole / middle).toBeCloseTo(Math.cos(Math.PI / 8) / Math.cos(Math.PI / 4), 3);
+    // One layer placed to the side makes left and right different sounds: both channels are kept.
+    const sided = await bakeSoundFont(layers([{ data: a, keys: [60, 60], set: [[G.pan, -250]] }, { data: b, keys: [60, 60], set: slow }]), 0, () => {}, { seconds: 0.1 });
+    expect(sided.assets[0].channels).toHaveLength(2);
+    expect(sided.assets[0].channels[0]).not.toEqual(sided.assets[0].channels[1]);
+    expect(sided.report.join(" ")).toContain("1 recording, all stereo");
+    expect(sided.report.join(" ")).toContain("Stereo source layers");
+  }, 30000);
+  it("renders one pitch for each range of keys the source plays alike, where it plays unstretched", async () => {
+    const a = tone(300, 25), b = tone(300, 40), slow: [number, number][] = [[G.releaseVolEnv, 1200]];
+    // Two samples an octave apart, each under a second layer. Only the samples change with the
+    // key, as a recording does when the board plays it lower.
+    const bank = layers([
+      { data: a, root: 47, keys: [36, 47] }, { data: b, root: 47, keys: [36, 47], set: slow },
+      { data: a, root: 59, keys: [48, 59] }, { data: b, root: 59, keys: [48, 59], set: slow },
+    ]);
+    const p = await bakeSoundFont(bank, 0, () => {}, { seconds: 0.1 });
+    expect(p.assets.map((r) => r.rootMidi)).toEqual([47, 59]);
+    expect(p.zones!.map((z) => [z.asset, z.lowMidi, z.highMidi])).toEqual([[0, 35.5, 47.5], [1, 47.5, 59.5]]);
+    expect(p.report.join(" ")).toContain("Adapted by rendering 2 pitches with 1 velocity layer each, up to 0.1 seconds per recording: 2 recordings, all mono.");
+    // A layer that fades by its envelope keeps its own time at every key, which a slowed
+    // recording would not. Its recordings stay close: on a full keyboard no key is more than two
+    // semitones below its recording or one above, and none plays across the source's change of samples.
+    const fading: [number, number][] = [[G.sustainVolEnv, 200], [G.decayVolEnv, 0]];
+    const wide = await bakeSoundFont(layers([
+      { data: a, keys: [0, 59] }, { data: b, keys: [0, 59], set: fading },
+      { data: a, root: 72, keys: [60, 127] }, { data: b, root: 72, keys: [60, 127], set: fading },
+    ]), 0, () => {}, { seconds: 0.05 });
+    expect(wide.assets).toHaveLength(32);
+    for (const z of wide.zones!) {
+      const root = wide.assets[z.asset].rootMidi;
+      expect(root - (z.lowMidi! + 0.5)).toBeLessThanOrEqual(2);
+      expect(z.highMidi! - 0.5 - root).toBeLessThanOrEqual(1);
+      expect(z.lowMidi! < 59.5 && z.highMidi! > 59.5).toBe(false);
+    }
+    for (let key = 0; key < 128; key++) expect(wide.zones!.filter((z) => key >= z.lowMidi! && key < z.highMidi!)).toHaveLength(1);
+    // Three such ranges would take 33 recordings at four keys each, one more than a sound holds.
+    // Each recording plays five keys instead, and still none crosses into another range.
+    const thirds = await bakeSoundFont(layers([[0, 41], [42, 84], [85, 127]].flatMap(([low, high]) => [{ data: a, root: low, keys: [low, high] as [number, number] }, { data: b, root: low, keys: [low, high] as [number, number], set: fading }])), 0, () => {}, { seconds: 0.05 });
+    expect(thirds.assets).toHaveLength(27);
+    for (const z of thirds.zones!) {
+      const root = thirds.assets[z.asset].rootMidi;
+      expect(Math.max(root - (z.lowMidi! + 0.5), z.highMidi! - 0.5 - root)).toBeLessThanOrEqual(3);
+      for (const edge of [41.5, 84.5]) expect(z.lowMidi! < edge && z.highMidi! > edge).toBe(false);
+    }
+    // Short sounds on single keys, as in a drum kit: every key keeps its own recording, however many.
+    const single = (k: number, more: object) => [{ data: tone(200, 20 + k), root: 40 + k, keys: [40 + k, 40 + k] as [number, number], ...more }, { data: b, root: 40 + k, keys: [40 + k, 40 + k] as [number, number], set: fading }];
+    const kit = await bakeSoundFont(layers(Array.from({ length: 40 }, (_, k) => single(k, {})).flat()), 0, () => {}, { seconds: 1 });
+    expect(kit.assets.map((r) => r.rootMidi)).toEqual(Array.from({ length: 40 }, (_, k) => 40 + k));
+    expect(kit.zones!.map((z) => z.highMidi! - z.lowMidi!)).toEqual(Array.from({ length: 40 }, () => 1));
+    // Sustained sounds on more keys than a sound has room for share recordings between neighbours.
+    const held = await bakeSoundFont(layers(Array.from({ length: 40 }, (_, k) => single(k, { loop: [20, 180] as [number, number] })).flat()), 0, () => {}, { seconds: 0.05 });
+    expect(held.assets).toHaveLength(20);
+    for (let key = 40; key < 80; key++) expect(held.zones!.filter((z) => key >= z.lowMidi! && key < z.highMidi!)).toHaveLength(1);
+  }, 30000);
+  it("renders one velocity layer where a strike changes only the loudness, and the source's layers where it has them", async () => {
+    const at = (p: Awaited<ReturnType<typeof bakeSoundFont>>, key: number) => p.zones!.filter((z) => key >= z.lowMidi! && key < z.highMidi!).sort((x, y) => x.velocityLow! - y.velocityLow!);
+    const level = (p: Awaited<ReturnType<typeof bakeSoundFont>>, velocity: number) => {
+      const z = at(p, 60).find((z) => velocity >= z.velocityLow! && velocity <= z.velocityHigh!)!, data = p.assets[z.asset].channels[0];
+      return 20 * Math.log10((Math.hypot(...data) / Math.sqrt(data.length)) * (velocity / 127) ** ((z.velocityCurve! - 3) * 0.02));
+    };
+    // Two layers that both follow velocity squared: one recording, played softer or louder.
+    const plain = await bakeSoundFont(fixture(true), 0, () => {}, { seconds: 0.1 });
+    expect(at(plain, 60).map((z) => [z.velocityLow, z.velocityHigh, z.velocityCurve])).toEqual([[20, 100, 103]]);
+    expect(plain.report.join(" ")).toContain("with 1 velocity layer each");
+    // It is as loud at every strike as four recorded layers are.
+    const four = await bakeSoundFont(fixture(true), 0, () => {}, { seconds: 0.1, layers: 4 });
+    expect(at(four, 60)).toHaveLength(4);
+    for (const velocity of [20, 31, 48, 80, 100]) expect(Math.abs(level(plain, velocity) - level(four, velocity))).toBeLessThan(0.5);
+    // A source with a soft and a hard recording keeps exactly those two layers.
+    const soft = tone(300, 25), hard = tone(300, 40);
+    const parts = () => layers([{ data: soft, keys: [60, 60], velocities: [1, 79] }, { data: hard, keys: [60, 60], velocities: [80, 127] }]);
+    const split = await bakeSoundFont(parts(), 0, () => {}, { seconds: 0.1 });
+    expect(at(split, 60).map((z) => [z.velocityLow, z.velocityHigh])).toEqual([[1, 79], [80, 127]]);
+    expect(split.report.join(" ")).toContain("with 2 velocity layers each");
+    // Velocity that also opens the filter changes the tone all the way up: four even layers.
+    const bright = parts(), opens = new Modulator();
+    Object.assign(opens.primarySource, { index: 2, isCC: false, isNegative: true, isBipolar: false });
+    opens.destination = G.initialFilterFc; opens.transformAmount = -2400;
+    bright.instruments[0].globalZone.modulators.push(opens);
+    const toned = await bakeSoundFont(bright, 0, () => {}, { seconds: 0.1 });
+    expect(at(toned, 60).map((z) => [z.velocityLow, z.velocityHigh])).toEqual([[1, 31], [32, 63], [64, 95], [96, 127]]);
+    // Velocity that sets the level along a curve of the file's own changes nothing else, but no
+    // single curve of the board's follows it: the source's two layers are kept and each halved.
+    const curved = parts(), lifts = new Modulator();
+    Object.assign(lifts.primarySource, { index: 2, isCC: false, isNegative: false, isBipolar: false, curveType: 1 });
+    lifts.destination = G.initialAttenuation; lifts.transformAmount = 100;
+    curved.instruments[0].globalZone.modulators.push(lifts);
+    expect(at(await bakeSoundFont(curved, 0, () => {}, { seconds: 0.1 }), 60).map((z) => [z.velocityLow, z.velocityHigh])).toEqual([[1, 39], [40, 79], [80, 103], [104, 127]]);
+    // Layers that follow velocity differently shift their balance with the strike: four layers
+    // too, the source's own two each halved.
+    const steady = { data: tone(300, 30), keys: [60, 60] as [number, number], set: [[G.velocity, 100]] as [number, number][] };
+    const uneven = await bakeSoundFont(layers([{ data: soft, keys: [60, 60], velocities: [1, 79] }, { data: hard, keys: [60, 60], velocities: [80, 127] }, steady]), 0, () => {}, { seconds: 0.1 });
+    expect(at(uneven, 60).map((z) => [z.velocityLow, z.velocityHigh])).toEqual([[1, 39], [40, 79], [80, 103], [104, 127]]);
+    // With no layers of the source's own, they are four equal ones.
+    const level4 = await bakeSoundFont(layers([{ data: soft, keys: [60, 60] }, steady]), 0, () => {}, { seconds: 0.1 });
+    expect(at(level4, 60).map((z) => [z.velocityLow, z.velocityHigh])).toEqual([[1, 31], [32, 63], [64, 95], [96, 127]]);
   }, 30000);
   it("renders a region that starts partway through its loop", () => {
     const bank = fixture();

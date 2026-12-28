@@ -1,7 +1,7 @@
 import { pagedLimits } from "./limits.mjs";
 import { fitEnvelopes } from "./soundFontEnvelope.mjs";
 import { mixLayers } from "./soundFontLayers.mjs";
-import {motionSettings} from "./motion.mjs";
+import {motionSettings, motionActive} from "./motion.mjs";
 import {
   BasicSoundBank,
   BasicSample,
@@ -339,6 +339,193 @@ export function directSoundFont(bank, id, { mix = true } = {}) {
     report: [...report],
   };
 }
+// Two signals are taken as one when what separates them stays under this share of the peak (-80 dB).
+const alike = 1e-4;
+// The reference synth rounds each source layer's level to a whole centibel (0.1 dB), so two
+// strikes that differ only in loudness may still differ by one such step in any layer.
+const levelStep = 10 ** (1 / 200) - 1;
+// The most pitches a rendered sound holds when every recording runs its full length.
+const mostPitches = 32;
+/**
+ * What the file's own modulators do in each source region. Velocity that sets the level along the
+ * usual curve is left out. `level` marks velocity setting the level in any other way, `tone`
+ * velocity reaching anything else, and `moves` any other modulation.
+ */
+function sourceModulators(preset) {
+  const struck = (source) => !source.isCC && source.index === 2;
+  return preset.toFlattenedInstrument().zones.map((z) => {
+    let level = false,
+      tone = false,
+      moves = false;
+    for (const m of z.modulators) {
+      const from = m.primarySource,
+        scaled = m.secondarySource,
+        plain = !scaled.isCC && scaled.index === 0;
+      // An amount of zero does nothing, and the sends have no bus to go to.
+      if (!m.transformAmount || m.destination === G.reverbEffectsSend || m.destination === G.chorusEffectsSend) continue;
+      // Velocity to attenuation along the concave curve is a power of the velocity.
+      if (struck(from) && plain && m.destination === G.initialAttenuation && !m.transformType && !from.isBipolar && from.isNegative && from.curveType === 1 && m.transformAmount > 0 && m.transformAmount <= 960) continue;
+      if (struck(from) && plain && m.destination === G.initialAttenuation) level = true;
+      else if (struck(from) || struck(scaled)) tone = true;
+      // A controller at rest adds nothing.
+      else if (!(from.isCC && !from.isNegative && !from.isBipolar && plain)) moves = true;
+    }
+    return { ...range(z.keyRange, 0, 127), level, tone, moves };
+  });
+}
+/**
+ * Whether a recording of this region, made at one pitch and played at another, is what the source
+ * plays there. The source moves only its sample with the key; its envelope, filter and wobble keep
+ * their own times and frequencies, so a region that uses any of them is recorded near every key.
+ */
+const still = (z) =>
+  z.keyTrack === 1 &&
+  z.fixedNote === undefined &&
+  z.delay <= 1 &&
+  z.attack <= 1 &&
+  z.sustain === 1 &&
+  z.cutoff >= 19900 &&
+  z.resonance === 1 &&
+  !!z.motion &&
+  !motionActive(z.motion);
+/**
+ * The pitches to record and the keys each recording plays. Keys that sound the same source regions
+ * are one range, and no recording plays keys of another range while the sound can be kept within
+ * the recording time of `most` recordings of full length.
+ *
+ * Within a range there is a recording for every `spacing` keys, made at the middle of the keys it
+ * plays so that none is far from it. When that asks for too much, recordings first play more keys,
+ * as long as none is further than `spacing - 1` semitones from its recording; only then do
+ * neighbouring ranges share recordings. Below a recording of regions that are `still` there is no
+ * limit: the board slows the recording just as the source slows its samples.
+ */
+function pitchPlan(zones, assets, modulators, lo, hi, spacing, most, seconds) {
+  const sounding = (key) => zones.filter((z) => key >= z.lowMidi && key < z.highMidi),
+    groups = [];
+  for (let key = lo; key <= hi; key++) {
+    const members = sounding(key),
+      last = groups.at(-1);
+    if (!members.length) continue;
+    if (last && last.high === key - 1 && last.members.length === members.length && last.members.every((z, i) => z === members[i])) {
+      last.high = key;
+      continue;
+    }
+    const recordings = members.map((z) => assets[z.asset]),
+      free = !modulators.some((m) => key >= m.low && key <= m.high && (m.level || m.tone || m.moves));
+    groups.push({
+      low: key,
+      high: key,
+      members,
+      still: free && members.every(still),
+      // The highest key at which no sample is read faster than it was recorded, so nothing of it is lost.
+      unstretched: Math.round(Math.min(...recordings.map((a) => a.rootMidi + 12 * Math.log2(rate / a.rate)))),
+      // How long a recording of the range can last: a sample that does not loop ends by itself.
+      seconds: recordings.some((a) => a.mode === 1 || a.mode === 3) ? seconds : Math.min(seconds, Math.max(0.25, ...recordings.map((a) => a.channels[0].length / a.rate))),
+    });
+  }
+  // `width` is how many keys one recording plays.
+  const parts = (g, width) => (g.still ? 1 + Math.ceil((g.high - clamp(g.unstretched, g.low, g.high)) / width) : Math.ceil((g.high - g.low + 1) / width)),
+    cost = (g, width) => (parts(g, width) * g.seconds) / seconds,
+    total = (width) => groups.reduce((n, g) => n + cost(g, width), 0),
+    joined = (a, b) => ({ low: a.low, high: b.high, still: false, seconds: Math.max(a.seconds, b.seconds) });
+  // As few keys to a recording as fit, and no more than keep every key within reach.
+  let width = spacing;
+  while (width < 2 * (spacing - 1) && total(width) > most) width++;
+  // Still too much to record: neighbouring ranges share recordings. The narrowest pair that saves
+  // a recording by it is joined first.
+  while (groups.length > 1 && total(width) > most) {
+    let at = -1,
+      saves = false;
+    for (let i = 0; i + 1 < groups.length; i++) {
+      const a = groups[i],
+        b = groups[i + 1],
+        saving = cost(a, width) + cost(b, width) - cost(joined(a, b), width) > 1e-9;
+      if (at < 0 || (saving && !saves) || (saving === saves && b.high - a.low < groups[at + 1].high - groups[at].low)) {
+        at = i;
+        saves = saving;
+      }
+    }
+    groups.splice(at, 2, joined(groups[at], groups[at + 1]));
+  }
+  const pitches = [],
+    add = (low, high, root) => {
+      // A recording is made where the source sounds, and plays only keys the source plays.
+      const keys = [];
+      for (let key = low; key <= high; key++) if (sounding(key).length) keys.push(key);
+      if (!keys.length) return;
+      const runs = [];
+      for (const key of keys) {
+        if (runs.at(-1)?.high === key - 1) runs.at(-1).high = key;
+        else runs.push({ low: key, high: key });
+      }
+      pitches.push({ root: keys.reduce((best, key) => (Math.abs(key - root) < Math.abs(best - root) ? key : best)), runs });
+    },
+    // Equal parts, each recorded at its middle, or just above it.
+    divide = (low, high) => {
+      const count = Math.ceil((high - low + 1) / width);
+      for (let i = 0; i < count; i++) {
+        const from = low + Math.round((i * (high - low + 1)) / count),
+          to = low + Math.round(((i + 1) * (high - low + 1)) / count) - 1;
+        add(from, to, from + ((to - from + 1) >> 1));
+      }
+    };
+  for (const g of groups) {
+    if (!g.still) {
+      divide(g.low, g.high);
+      continue;
+    }
+    const top = clamp(g.unstretched, g.low, g.high);
+    add(g.low, top, top);
+    if (top < g.high) divide(top + 1, g.high);
+  }
+  return pitches;
+}
+/** `count` velocity layers of equal width, each recorded at its middle. */
+const evenLayers = (count) =>
+  Array.from({ length: count }, (_, layer) => ({
+    low: Math.floor((layer * 127) / count) + 1,
+    high: Math.floor(((layer + 1) * 127) / count),
+    scaled: false,
+  }));
+/**
+ * The source's own velocity layers for the regions sounding at one key, so that no recording is
+ * played where the source changes samples. There are at most four; beyond that the narrowest join
+ * a neighbour.
+ *
+ * A `scaled` layer is one source layer in which a strike of any velocity is the same sound at
+ * another level, along one curve. With `shifting` levels, or where regions that sound together
+ * follow velocity differently so that their balance shifts with the strike, no layer is `scaled`,
+ * and the widest are halved until there are four, each standing for a narrow band of strikes.
+ */
+function sourceLayers(source, shifting) {
+  const edges = [...new Set(source.flatMap((z) => [z.velocityLow, z.velocityHigh + 1]))].sort((a, b) => a - b),
+    width = (l) => l.high - l.low,
+    layers = [];
+  for (let i = 0; i + 1 < edges.length; i++) {
+    const low = edges[i],
+      high = edges[i + 1] - 1,
+      playing = source.filter((z) => z.velocityLow <= low && z.velocityHigh >= high);
+    if (!playing.length) continue;
+    if (playing.some((z) => z.velocityCurve !== playing[0].velocityCurve || z.fixedVelocity !== playing[0].fixedVelocity)) shifting = true;
+    layers.push({ low, high, scaled: true });
+  }
+  while (layers.length > 4) {
+    let at = 0;
+    for (let i = 1; i < layers.length; i++) if (width(layers[i]) < width(layers[at])) at = i;
+    if (at === layers.length - 1 || (at > 0 && width(layers[at - 1]) <= width(layers[at + 1]))) at--;
+    layers.splice(at, 2, { low: layers[at].low, high: layers[at + 1].high, scaled: false });
+  }
+  if (!shifting) return layers;
+  while (layers.length < 4) {
+    let at = 0;
+    for (let i = 1; i < layers.length; i++) if (width(layers[i]) > width(layers[at])) at = i;
+    const { low, high } = layers[at],
+      middle = Math.ceil((low + high) / 2);
+    if (low === high) break;
+    layers.splice(at, 1, { low, high: middle - 1 }, { low: middle, high });
+  }
+  return layers.map((l) => ({ ...l, scaled: false }));
+}
 export async function bakeSoundFont(
   bank,
   id,
@@ -353,9 +540,11 @@ export async function bakeSoundFont(
       127,
       Math.floor(Math.max(...all.map((z) => z.highMidi)) - 0.5),
     ),
-    spacing = Math.max(1, Math.ceil((hi - lo + 1) / 32)),
-    layers = options.layers ?? 4,
-    seconds = options.seconds ?? 6;
+    // A recording every `spacing` keys fits the whole keyboard into `mostPitches`.
+    spacing = Math.max(1, Math.ceil((hi - lo + 1) / mostPitches)),
+    seconds = options.seconds ?? 6,
+    modulators = sourceModulators(bank.presets[id]),
+    pitches = pitchPlan(all, direct.patch.assets, modulators, lo, hi, spacing, Math.ceil((hi - lo + 1) / spacing), seconds);
   const synth = new SpessaSynthProcessor(rate, {
     effectsEnabled: false,
     eventsEnabled: false,
@@ -369,7 +558,9 @@ export async function bakeSoundFont(
   await synth.soundBankManager.addSoundBank(renderBank, "import");
   synth.midiChannels[0].preset = selected;
   const assets = [],
-    zones = [];
+    zones = [],
+    // How many layers were recorded at each pitch that sounded.
+    layerCounts = [];
   const render = (root, velocity, frames) => {
     synth.stopAll(true);
     synth.noteOn(0, root, velocity);
@@ -385,110 +576,164 @@ export async function bakeSoundFont(
       sum += left[i] * left[i] + right[i] * right[i];
     return Math.sqrt(sum / (2 * frames || 1));
   };
-  try {
-    for (let root = lo; root <= hi; root += spacing)
-      for (let layer = 0; layer < layers; layer++) {
-        const layerLow = Math.floor((layer * 127) / layers) + 1,
-          layerHigh = Math.floor(((layer + 1) * 127) / layers),
-          keyHigh = Math.min(hi + 0.5, root + spacing - 0.5),
-          source = all.filter(
-            (z) =>
-              root >= z.lowMidi &&
-              root < z.highMidi &&
-              z.velocityLow <= layerHigh &&
-              z.velocityHigh >= layerLow,
-          );
-        if (!source.length) continue;
-        // The layer covers what the source plays, so a source that starts
-        // above velocity 1 is not silent up to the next layer.
-        const vlow = Math.max(layerLow, Math.min(...source.map((z) => z.velocityLow))),
-          vhigh = Math.min(layerHigh, Math.max(...source.map((z) => z.velocityHigh))),
-          plays = (v) => source.some((z) => v >= z.velocityLow && v <= z.velocityHigh),
-          middle = Math.round((layerLow + layerHigh) / 2),
-          velocity = plays(middle)
-            ? middle
-            : source
-                .flatMap((z) => [clamp(z.velocityLow, vlow, vhigh), clamp(z.velocityHigh, vlow, vhigh)])
-                .reduce((best, v) => (Math.abs(v - middle) < Math.abs(best - middle) ? v : best));
-        const frames = Math.round(rate * seconds),
-          [left, right] = render(root, velocity, frames);
-        let tail = frames;
-        while (
-          tail > rate * 0.25 &&
-          Math.abs(left[tail - 1]) + Math.abs(right[tail - 1]) < 0.00003
-        )
-          tail--;
-        tail = Math.min(frames, tail + 256);
-        // One recording holds the layer's tone. Its loudness follows the
-        // strike the way the source does: measure the source either side of
-        // the recorded velocity and fit the sampler's power curve to it.
-        let loudest = 0;
-        for (let i = 1; i < tail; i++)
-          if (Math.abs(left[i]) + Math.abs(right[i]) > Math.abs(left[loudest]) + Math.abs(right[loudest])) loudest = i;
-        const measured = Math.min(tail, loudest + Math.round(rate * 0.25)),
-          recorded = loudness([left, right], measured);
-        let weight = 0,
-          slope = 0;
-        for (const v of new Set([Math.max(vlow, Math.ceil(velocity / 2)), vhigh])) {
-          if (v === velocity || !plays(v)) continue;
-          const other = loudness(render(root, v, measured), measured);
-          if (recorded < 1e-7 || other < 1e-7) continue;
-          const x = Math.log(v / velocity);
-          weight += x * x;
-          slope += x * Math.log(other / recorded);
-        }
-        // Without a measurement, the SoundFont default: level follows velocity squared.
-        const velocityCurve = 3 + Math.round(50 * (weight ? clamp(slope / weight, 0, 2) : 2)),
-          full = (127 / velocity) ** ((velocityCurve - 3) * 0.02);
-        for (let i = 0; i < tail; i++) {
-          left[i] *= full;
-          right[i] *= full;
-        }
-        const sustained = all.some(
-            (z) =>
-              root >= z.lowMidi &&
-              root < z.highMidi &&
-              [1, 3].includes(direct.patch.assets[z.asset].mode),
-          ),
-          // A note that died before the recording ended has nothing left to loop.
-          looped = sustained && tail === frames && frames > rate * 5;
-        assets.push({
-          name: `${noteName(root)} · velocity ${vlow}–${vhigh}`,
-          channels: [left.subarray(0, tail), right.subarray(0, tail)],
-          rate,
-          rootMidi: root,
-          mode: looped ? 1 : 0,
-          loopStart: looped ? frames - rate * 2 : 0,
-          loopEnd: looped ? frames : 0,
-          crossfade: looped ? 40 : 0,
-        });
-        zones.push({
-          asset: assets.length - 1,
-          lowMidi: root - 0.5,
-          highMidi: keyHigh,
-          velocityLow: vlow,
-          velocityHigh: vhigh,
-          attack: 0,
-          decay: 0,
-          sustain: 1,
-          release: Math.max(
-            60,
-            ...all
-              .filter((z) => root >= z.lowMidi && root < z.highMidi)
-              .map((z) => z.release),
-          ),
-          velocityCurve,
-        });
-        progress({
-          label: `Rendering ${bank.presets[id].name} · ${noteName(root)} · layer ${layer + 1}/${layers}`,
-        });
-        await tick();
+  // Whether one strike is the other at a different level and nothing more.
+  const scaledCopy = (other, recording, frames) => {
+    let cross = 0,
+      power = 0,
+      peak = 0,
+      apart = 0;
+    for (let c = 0; c < 2; c++)
+      for (let i = 0; i < frames; i++) {
+        cross += other[c][i] * recording[c][i];
+        power += recording[c][i] * recording[c][i];
       }
+    const level = cross / (power || 1);
+    for (let c = 0; c < 2; c++)
+      for (let i = 0; i < frames; i++) {
+        peak = Math.max(peak, Math.abs(other[c][i]));
+        apart = Math.max(apart, Math.abs(other[c][i] - level * recording[c][i]));
+      }
+    return peak > 0 && apart <= levelStep * peak;
+  };
+  /** One layer's recording and region settings, or nothing when a layer taken as `scaled` is not. */
+  const record = (root, source, layer) => {
+    const playing = source.filter((z) => z.velocityLow <= layer.high && z.velocityHigh >= layer.low);
+    if (!playing.length) return { silent: true };
+    // The layer covers what the source plays, so a source that starts
+    // above velocity 1 is not silent up to the next layer.
+    const vlow = Math.max(layer.low, Math.min(...playing.map((z) => z.velocityLow))),
+      vhigh = Math.min(layer.high, Math.max(...playing.map((z) => z.velocityHigh))),
+      plays = (v) => playing.some((z) => v >= z.velocityLow && v <= z.velocityHigh),
+      middle = Math.round((layer.low + layer.high) / 2),
+      // A layer that only grows louder is recorded at its hardest strike, where it is furthest
+      // above the floor; one whose tone changes, at its middle.
+      velocity = layer.scaled
+        ? vhigh
+        : plays(middle)
+          ? middle
+          : playing
+              .flatMap((z) => [clamp(z.velocityLow, vlow, vhigh), clamp(z.velocityHigh, vlow, vhigh)])
+              .reduce((best, v) => (Math.abs(v - middle) < Math.abs(best - middle) ? v : best));
+    const frames = Math.round(rate * seconds),
+      [left, right] = render(root, velocity, frames);
+    let tail = frames;
+    while (
+      tail > rate * 0.25 &&
+      Math.abs(left[tail - 1]) + Math.abs(right[tail - 1]) < 0.00003
+    )
+      tail--;
+    tail = Math.min(frames, tail + 256);
+    // One recording holds the layer's tone. Its loudness follows the
+    // strike the way the source does: measure the source at other
+    // velocities of the layer and fit the sampler's power curve to it.
+    let loudest = 0;
+    for (let i = 1; i < tail; i++)
+      if (Math.abs(left[i]) + Math.abs(right[i]) > Math.abs(left[loudest]) + Math.abs(right[loudest])) loudest = i;
+    const measured = Math.min(tail, loudest + Math.round(rate * 0.25)),
+      recorded = loudness([left, right], measured);
+    let weight = 0,
+      slope = 0;
+    for (const v of new Set(layer.scaled ? [Math.max(vlow, Math.ceil(vhigh / 2)), Math.max(vlow, Math.ceil(vhigh / 8))] : [Math.max(vlow, Math.ceil(velocity / 2)), vhigh])) {
+      if (v === velocity || !plays(v)) continue;
+      const softer = render(root, v, measured),
+        other = loudness(softer, measured);
+      if (layer.scaled && !scaledCopy(softer, [left, right], measured)) return undefined;
+      if (recorded < 1e-7 || other < 1e-7) continue;
+      const x = Math.log(v / velocity);
+      weight += x * x;
+      slope += x * Math.log(other / recorded);
+    }
+    // Without a measurement, the SoundFont default: level follows velocity squared.
+    const velocityCurve = 3 + Math.round(50 * (weight ? clamp(slope / weight, 0, 2) : 2)),
+      full = (127 / velocity) ** ((velocityCurve - 3) * 0.02);
+    let peak = 0,
+      cross = 0,
+      leftPower = 0,
+      rightPower = 0;
+    for (let i = 0; i < tail; i++) {
+      left[i] *= full;
+      right[i] *= full;
+      peak = Math.max(peak, Math.abs(left[i]), Math.abs(right[i]));
+      cross += left[i] * right[i];
+      leftPower += left[i] * left[i];
+      rightPower += right[i] * right[i];
+    }
+    // The same sound on both sides, or the same but softer on one, is one channel: the board plays
+    // a single channel in full on the side its region leans to and lowers only the other.
+    const [louder, quieter] = leftPower >= rightPower ? [left, right] : [right, left],
+      share = peak ? cross / Math.max(leftPower, rightPower) : 1;
+    let apart = 0;
+    for (let i = 0; i < tail; i++) apart = Math.max(apart, Math.abs(quieter[i] - share * louder[i]));
+    const mono = share >= 0 && apart <= alike * peak,
+      pan = mono ? (louder === left ? share - 1 : 1 - share) : 0;
+    const sustained = source.some((z) => [1, 3].includes(direct.patch.assets[z.asset].mode)),
+      // A note that died before the recording ended has nothing left to loop.
+      looped = sustained && tail === frames && frames > rate * 5;
+    return {
+      asset: {
+        name: `${noteName(root)} · velocity ${vlow}–${vhigh}`,
+        channels: mono ? [louder.subarray(0, tail)] : [left.subarray(0, tail), right.subarray(0, tail)],
+        rate,
+        rootMidi: root,
+        mode: looped ? 1 : 0,
+        loopStart: looped ? frames - rate * 2 : 0,
+        loopEnd: looped ? frames : 0,
+        crossfade: looped ? 40 : 0,
+      },
+      region: {
+        velocityLow: vlow,
+        velocityHigh: vhigh,
+        attack: 0,
+        decay: 0,
+        sustain: 1,
+        release: Math.max(60, ...source.map((z) => z.release)),
+        velocityCurve,
+        ...(pan ? { pan } : {}),
+      },
+    };
+  };
+  try {
+    for (const { root, runs } of pitches) {
+      const source = all.filter((z) => root >= z.lowMidi && root < z.highMidi);
+      // Where the file makes velocity change the tone all the way up, four even layers stand for
+      // it; a number of layers that is asked for is even too. Otherwise the source's own are recorded.
+      const here = modulators.filter((m) => root >= m.low && root <= m.high);
+      let layers = options.layers || here.some((m) => m.tone) ? evenLayers(options.layers ?? 4) : sourceLayers(source, here.some((m) => m.level)),
+        recorded;
+      for (;;) {
+        let differs = false;
+        recorded = [];
+        for (const [index, layer] of layers.entries()) {
+          const made = record(root, source, layer);
+          if (!made) {
+            differs = true;
+            break;
+          }
+          if (!made.silent) recorded.push(made);
+          progress({
+            label: `Rendering ${bank.presets[id].name} · ${noteName(root)} · layer ${index + 1}/${layers.length}`,
+          });
+          await tick();
+        }
+        if (!differs) break;
+        // The recordings showed velocity changing more than loudness here.
+        layers = evenLayers(4);
+      }
+      if (recorded.length) layerCounts.push(recorded.length);
+      for (const { asset, region } of recorded) {
+        assets.push(asset);
+        for (const run of runs) zones.push({ asset: assets.length - 1, lowMidi: run.low - 0.5, highMidi: run.high + 0.5, ...region });
+      }
+    }
   } finally {
     synth.destroy();
   }
   if (!assets.length)
     throw Error("The source preset rendered no playable notes.");
+  const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`,
+    stereo = assets.filter((a) => a.channels.length === 2).length,
+    fewest = Math.min(...layerCounts),
+    most = Math.max(...layerCounts);
   return {
     ...direct.patch,
     assets,
@@ -496,8 +741,9 @@ export async function bakeSoundFont(
     report: [
       // A rendered sound's layers are in its rendered recordings, not in mixed source samples.
       ...direct.report.map((line) => (line === mixedLayers ? renderedLayers : line)),
-      `Adapted by rendering up to ${seconds} seconds per recording, ${layers} velocity layers and ${spacing}-semitone spacing. Each layer holds the tone of one strike, and its loudness follows the velocity as the source does. Sustained recordings use a crossfaded final two-second loop; long evolving tails and continuous modulation are approximated.`,
-      "Stereo source layers are preserved for browser audition and Advanced SD export.",
+      `Adapted by rendering ${count(layerCounts.length, "pitch", "pitches")} with ${fewest === most ? count(most, "velocity layer") : `${fewest} to ${most} velocity layers`} each, up to ${seconds} seconds per recording: ${count(assets.length, "recording")}, ${stereo === 0 ? "all mono" : stereo === assets.length ? "all stereo" : `${assets.length - stereo} mono and ${stereo} stereo`}. Each layer holds the tone of one strike, and its loudness follows the velocity as the source does. Sustained recordings use a crossfaded final two-second loop; long evolving tails and continuous modulation are approximated.`,
+      ...(stereo < assets.length ? ["A recording that sounds the same on both sides, or the same but softer on one, is stored once and placed by its region."] : []),
+      ...(stereo ? ["Stereo source layers are preserved for browser audition and Advanced SD export."] : []),
     ],
   };
 }
@@ -844,7 +1090,7 @@ export async function importSFZ(path, files, progress = () => {}) {
       report: [
         ...patch.report,
         ...baked.report,
-        "Simultaneous SFZ layers are rendered into a bounded map. SFZ velocity behavior is approximated with four captured layers; round-robin variations use their first position during layer rendering.",
+        "Simultaneous SFZ layers are rendered into a bounded map. SFZ velocity behavior is approximated with captured layers; round-robin variations use their first position during layer rendering.",
       ],
     };
   }
