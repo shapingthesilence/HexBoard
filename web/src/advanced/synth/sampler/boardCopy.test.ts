@@ -33,7 +33,7 @@ describe('the editor’s sound against the HexBoard', () => {
     expect(states({card: 'saved'})).toEqual(['done', 'open', 'done', 'next']);     // Now play it on the board.
     expect(states({card: 'edited'})).toEqual(['done', 'open', 'next', 'idle']);    // Save it again.
     expect(workflow(now({card: 'saved'}))[2].note).toBe('Saved as My sounds/Tape');
-    expect(workflow(now({card: 'saved'}))[3].note).toBe('Card in the HexBoard, then Synth > Synth presets > EmberTape > My sounds');
+    expect(workflow(now({card: 'saved'}))[3].note).toBe('Card in the HexBoard, then Synth > Synth presets > My sounds');
     expect(workflow(now({card: 'edited'}))[2].note).toBe('Changed since it was saved as My sounds/Tape');
   });
   it('offers USB only for a sound that sends in about two minutes', () => {

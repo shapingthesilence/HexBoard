@@ -16,8 +16,8 @@ export interface CardDirectory {
 export const cardFolders = 32, cardSounds = 32;
 /** Where a sound goes on the card, for telling the player. */
 export const cardPath = (folder: string, filename: string) => `sampler/instruments/${folder}/${filename}`;
-/** Where the board lists it. */
-export const boardMenuPath = (folder: string) => `Synth > Synth presets > EmberTape > ${folder}`;
+/** Where the board lists it: the card's folders follow the synth folders in Synth presets (seen on a board with firmware 1.0.12). */
+export const boardMenuPath = (folder: string) => `Synth > Synth presets > ${folder}`;
 
 const plain = (text: string) => !!text.length && text.length <= 64 && !/[^\x20-\x7e]|[\\/:*?"<>|]/.test(text) && !text.startsWith('.') && !/[. ]$/.test(text);
 const exists = async (directory: CardDirectory, name: string, file = false) => {

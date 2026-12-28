@@ -76,8 +76,8 @@ export interface Progress {
 export function workflow(now: Progress): Step[] {
   const started = now.recordings > 0, where = `${now.folder}/${now.name}`;
   const small = now.bytes !== undefined && usbSuits(now.bytes, now.rate), time = now.bytes === undefined ? '' : sendTime(now.bytes, now.rate);
-  const menu = `Synth > Synth presets > EmberTape > ${now.folder}`;
-  const play = !started ? 'On the board, under Synth > Synth presets > EmberTape'
+  const menu = `Synth > Synth presets > ${now.folder}`;
+  const play = !started ? 'On the board, under Synth > Synth presets'
     : now.usb === 'current' ? 'Your HexBoard is playing it, as Saved sampler patch'
     : now.card === 'saved' ? `Card in the HexBoard, then ${menu}${now.usb === 'edited' ? '. The board still plays the version you sent earlier' : ''}`
     : now.usb === 'edited' ? 'Changed since you sent it'

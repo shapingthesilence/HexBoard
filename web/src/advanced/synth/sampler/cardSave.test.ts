@@ -23,7 +23,7 @@ describe('saving a sound to the SD card', () => {
     const card = new Folder('HEXBOARD');
     expect(await saveToCard(card, 'My sounds', 'Tape.hbs', sound, yes)).toEqual({path: 'sampler/instruments/My sounds/Tape.hbs', replaced: false});
     expect(card.at('sampler/instruments/My sounds').files.get('Tape.hbs')).toBe(sound);
-    expect(boardMenuPath('My sounds')).toBe('Synth > Synth presets > EmberTape > My sounds');
+    expect(boardMenuPath('My sounds')).toBe('Synth > Synth presets > My sounds');
   });
   it('lands in the same place when the sampler or instruments folder is picked instead of the card', async () => {
     const card = new Folder('HEXBOARD'), instruments = await instrumentsFolder(card);
