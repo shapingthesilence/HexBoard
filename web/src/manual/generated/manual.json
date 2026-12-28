@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "0e5d20f-dirty",
+ "firmware": "8d7e690-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -794,6 +794,82 @@
        },
        "hint": "",
        "then": "Change the tempo and the repeats follow. Feedback sets how many repeats you hear, and Mode can bounce them from side to side. Switch Sync off and Time is a time again."
+      }
+     ]
+    },
+    {
+     "id": "delay-width",
+     "title": "Spread the repeats wide",
+     "start": "hold; push synth; flick down; flick right; push fx",
+     "begin": "Open FX in the sound editor.",
+     "more": "",
+     "text": "The Delay's two sides need not repeat together. **Offset** makes the right side a little late, which spreads the repeats wide. **Right side** gives the right its own time, as a ratio of Time.",
+     "steps": [
+      {
+       "do": "Flick down to Delay, the last effect in the list, and click to add it.",
+       "show": "flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down; click",
+       "until": {
+        "editor": "FX",
+        "label": "Delay"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right to open its controls, then down to Offset.",
+       "show": "flick right; flick down; flick down; flick down; flick down; flick down; flick down; flick down; flick down",
+       "until": {
+        "editor": "Delay",
+        "label": "Offset",
+        "value": "Off"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right to hold Offset, then flick up a few times. Play a note: its repeats now lean to the left, where they arrive first.",
+       "show": "flick right; flick up; flick up; flick up",
+       "until": {
+        "editor": "Delay",
+        "label": "Offset",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick left to let go, then down twice to Right side.",
+       "show": "flick left; flick down; flick down",
+       "until": {
+        "editor": "Delay",
+        "label": "Right side",
+        "value": "Same"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick right to hold it, then flick up three times for 4/3: the right side now takes a third longer than the left.",
+       "show": "flick right; flick up; flick up; flick up",
+       "until": {
+        "editor": "Delay",
+        "label": "Right side",
+        "value": "4/3",
+        "editing": "yes"
+       },
+       "hint": "",
+       "then": ""
+      },
+      {
+       "do": "Flick left to let go.",
+       "show": "flick left",
+       "until": {
+        "editor": "Delay",
+        "label": "Right side",
+        "editing": "no"
+       },
+       "hint": "",
+       "then": "Offset builds, between the two, makes each repeat later than the last. Mode's Ping-pong L and Ping-pong R bounce the repeats from side to side, starting on the left or the right."
       }
      ]
     },
@@ -3023,7 +3099,10 @@
     "Feedback": "How much of each repeat comes back as the next. At zero you hear one repeat.",
     "Mix": "How much of the repeats you hear against the dry sound.",
     "Tone": "In the middle, each repeat sounds like the last. Below it they get darker each time, above it thinner.",
-    "Mode": "Stereo repeats each side on its own side. Ping-pong bounces the repeats from left to right."
+    "Mode": "Stereo repeats each side on its own side. Ping-pong L bounces the repeats from side to side, starting on the left; Ping-pong R starts on the right.",
+    "Offset": "Makes the right side's repeats late, by up to 30 ms, so they spread wide. Off at zero.",
+    "Offset builds": "Off, every repeat is equally late on the right. On, each repeat is later than the last, until the two sides sound like two hits.",
+    "Right side": "The right side's time as a ratio of Time: Same, 2/3, 3/4, 4/3 or 3/2. With Sync on, 3/2 of an eighth is a dotted eighth and 2/3 a triplet. A right side longer than three seconds plays at half its time."
    },
    "more": ""
   },
@@ -4868,6 +4947,21 @@
     {
      "label": "Mode",
      "value": "Stereo",
+     "kind": "value"
+    },
+    {
+     "label": "Offset",
+     "value": "Off",
+     "kind": "value"
+    },
+    {
+     "label": "Offset builds",
+     "value": "Off",
+     "kind": "switch"
+    },
+    {
+     "label": "Right side",
+     "value": "Same",
      "kind": "value"
     }
    ],

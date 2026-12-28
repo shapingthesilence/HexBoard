@@ -784,7 +784,7 @@ export function WavetableSynthEditor({ transport,onDeviceEngineLoaded,away,incom
       </div>
       <aside className="wt-side">
         <div id="wt-stage-fx" className="wt-stage-fx" data-focused={focused === 'fx' || focused === 'output' || undefined}>
-        <FxRackEditor available={client?.supportsDelay===false?[1,2,3,4,5,6,7,8]:undefined} bypass={bypassEdit} rack={preset.effects} busy={busy} onChange={setEffects} canApply={rack => { const next = wavetableCost({...preset, effects: rack}); return next.fits || next.us <= cost.us; }}
+        <FxRackEditor available={client?.supportsDelay===false?[1,2,3,4,5,6,7,8]:undefined} delaySides={client?.supportsDelaySides!==false} bypass={bypassEdit} rack={preset.effects} busy={busy} onChange={setEffects} canApply={rack => { const next = wavetableCost({...preset, effects: rack}); return next.fits || next.us <= cost.us; }}
           outputId="wt-stage-output"
           targeting={{tool,source:toRackSource(source),values:[],lfoUnipolar:[!!preset.mod[0][14],!!preset.mod[1][14]],highlight:highlight===undefined?undefined:toRackSource(highlight),
             drag:drag?{...drag,source:toRackSource(drag.source)}:undefined,

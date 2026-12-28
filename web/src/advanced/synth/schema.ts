@@ -87,8 +87,11 @@ export const fxRow=(id:number)=>id===sharedFx?fxSharedRow:id===fxDelay?fxDelayRo
 // 21: a bypass switch on every effect, Q on both EQ shelves (second order),
 // and Mod Spring as the sixth source with its settings.
 // 22: LFO 2 as the seventh source.
+// 24: the Delay's Ping-pong R, Offset and Right side, in row 15's spare words; the layout is 23's.
 // 23: the Delay, as the ninth effect, with two more value rows.
-export const roomFxSchema = 23;
+export const roomFxSchema = 24;
+/** Firmware 1.0.8: the Delay, without its sides. */
+export const delayFxSchema = 23;
 export const fxInputUnity=41285;
 /** Where each EQ setting and the output gain live: [row, column]. */
 export const eqCells={lowGain:[7,0],bell1Gain:[7,1],bell1Hz:[7,2],highGain:[7,3],lowHz:[10,0],highHz:[10,1],bell1Q:[10,2],bell2Gain:[10,3],bell2Hz:[11,0],bell2Q:[11,1],lowQ:[12,0],highQ:[12,1]} as const;
@@ -120,17 +123,32 @@ export const crusherDefaults=()=>[30583,45254,65535,0];
 export const sharedFxDefaults=()=>[fxInputUnity,65535,0,0];
 // Delay (fx_rack.h). Row 14: Time (10 ms to 3 s), Feedback, Mix and Tone, at
 // 300 ms, 38%, a quarter wet and flat. Row 15: Sync (0 or 1) and the mode
-// (0 stereo, 1 ping-pong). With Sync on, Time picks a note length instead:
-// its travel is shared equally among the thirteen.
+// (0 stereo, 1 ping-pong from the left, 2 from the right). With Sync on, Time
+// picks a note length instead: its travel is shared equally among the
+// thirteen. Row 15 also holds the right side's Offset (0 to 30 ms late) and,
+// in its last word, the right side's time as a ratio of the left's (the low
+// three bits) and whether Offset builds (bit 3): one that does not build is
+// heard that late on every repeat, one that builds makes each repeat later.
 export const delayDefaults=()=>[39079,26000,16384,32768];
 export const delayDefaults2=()=>[0,0,0,0];
-export const delaySync=0,delayMode=1,delayMaxFeedback=.97;
+export const delaySync=0,delayMode=1,delayOffset=2,delayRight=3,delayMaxFeedback=.97;
+export const delayRatios=["Same","2/3","3/4","4/3","3/2"] as const;
+export const delayRatioMask=7,delayBuilds=8,delayOffsetLongestMs=30;
+export const delayOffsetMs=(word:number)=>delayOffsetLongestMs*Math.max(0,Math.min(65535,word))/65535;
+export const delayOffsetText=(word:number)=>word?`${delayOffsetMs(word).toFixed(1)} ms`:"Off";
+type DelayRack={values:number[][]};
+export const delayRatioOf=(rack:DelayRack)=>(rack.values[fxDelayRow2]?.[delayRight]??0)&delayRatioMask;
+export const delayBuilding=(rack:DelayRack)=>((rack.values[fxDelayRow2]?.[delayRight]??0)&delayBuilds)>0;
+/** An Offset that does not build is heard from further back than the right line feeds itself: one more read each block. */
+export const delayHeardLate=(rack:DelayRack)=>(rack.values[fxDelayRow2]?.[delayOffset]??0)>0&&!delayBuilding(rack);
+/** Whether a rack uses what firmware 1.0.8's Delay lacks: Ping-pong R, Offset or a ratio. */
+export const delayUsesSides=(rack:DelayRack)=>(rack.values[fxDelayRow2]?.[delayMode]??0)>1||(rack.values[fxDelayRow2]?.[delayOffset]??0)>0||delayRatioOf(rack)>0;
 export const delayDivisions=["1/32","1/16 triplet","1/16","1/8 triplet","Dotted 1/16","1/8","1/4 triplet","Dotted 1/8","1/4","1/2 triplet","Dotted 1/4","1/2","1 bar"] as const;
 /** The note length (1 to 13) a Time word picks with Sync on, and the word at the middle of a length's share of the knob. */
 export const delayDivision=(word:number)=>1+Math.floor(Math.max(0,Math.min(65535,word))*delayDivisions.length/65536);
 export const delayDivisionWord=(division:number)=>Math.floor((2*division-1)*65536/(2*delayDivisions.length));
 export const delaySynced=(rack:{values:number[][]})=>(rack.values[fxDelayRow2]?.[delaySync]??0)>0;
-export const delayModes=["Stereo","Ping-pong"] as const;
+export const delayModes=["Stereo","Ping-pong L","Ping-pong R"] as const;
 /** Each division's length in twenty-fourths of a beat. */
 export const delayBeats24=[3,4,6,8,9,12,16,18,24,32,36,48,96];
 export const delaySeconds=(word:number)=>.01*2**(8.228819*word/65535);
@@ -237,7 +255,7 @@ export function validateFx(value: unknown): FxRack {
   }
   // Racks from before the Delay take its defaults.
   if(values.length<fxRowCount)values.push(delayDefaults(),delayDefaults2());
-  if(values[fxDelayRow2][delaySync]>1||values[fxDelayRow2][delayMode]>=delayModes.length)throw Error("Invalid delay settings.");
+  if(values[fxDelayRow2][delaySync]>1||values[fxDelayRow2][delayMode]>=delayModes.length||(values[fxDelayRow2][delayRight]&delayRatioMask)>=delayRatios.length||values[fxDelayRow2][delayRight]>=2*delayBuilds)throw Error("Invalid delay settings.");
   if(values[fxSharedRow][fxShared.tiltX]>3||values[fxSharedRow][fxShared.tiltY]>3)throw Error("Invalid tilt polarity.");
   if(values[fxBypassCell[0]][fxBypassCell[1]]>=1<<fxEffectCount)throw Error("Invalid effect bypass.");
   if(values[13][0]>2||values[12][3]>2)throw Error("Invalid Mod Spring settings.");

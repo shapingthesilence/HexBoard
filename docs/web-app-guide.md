@@ -363,7 +363,14 @@ with triplets and dotted notes, and its readout names it. The knob's travel is
 shared equally among the thirteen lengths, so the position it had as a time
 picks the length at the same place (300 ms becomes a dotted eighth). A length
 too long for three seconds at a slow tempo plays at half. **Mode** is Stereo, each side repeating on its own side,
-or Ping-pong, bouncing from left to right. Time and the Sync switch share the
+or Ping-pong L or Ping-pong R, bouncing from side to side and starting on the
+left or the right. **More**, beside Mode, opens the right side's settings:
+**Offset** makes its repeats up to 30 ms late, which spreads them wide;
+**Offset builds** chooses between the same lateness on every repeat (off) and
+each repeat later than the last (on); **Right side** gives it its own time as
+a ratio of Time (2/3, 3/4, 4/3 or 3/2). More is outlined when any of them is
+set. These, and Ping-pong R, need firmware after 1.0.8; on a 1.0.8 board they
+are greyed out and the rest of the Delay works as before. Time and the Sync switch share the
 card's first row, with Feedback, Mix and Tone on the next. All four knobs take
 modulation like the other effects'; a source on Time bends the repeats, or
 with Sync on steps through the note lengths. Filter **Resonance** now reads as Q and reaches down

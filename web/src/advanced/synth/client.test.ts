@@ -10,7 +10,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { encodeDefaultPresetSyncFrame, decodePresetSyncFrame, encodeU14, encodeU21 } from "../../protocol/index.ts";
 import type { MidiMessageListener, MidiTransport } from "../../midi/types.ts";
-import { PhysicalSynthClient, decodePhysicalState, decodePhysicalExpression, decodeMotion, decodeModulation, meterValue, packWords16 } from "./client.ts";
+import { PhysicalSynthClient, decodePhysicalState, decodePhysicalExpression, decodeMotion, decodeModulation, meterValue, packWords16, unpackWords16 } from "./client.ts";
 import { physicalSources, roomFxSchema, fxRouteCount, initialPreset, factoryPhysicalPresets, physicalPresetFromUnknown, encodeLogPitchHz, effectiveParameters, releaseSeconds, defaultModulation, validateModulation, defaultFx, validateFx, bowKind, exciterKind, exciterNames, exciterValues, physicalParameters } from "./schema.ts";
 import { PhysicalSynthEditor } from "./PhysicalSynthEditor.tsx";
 
@@ -23,6 +23,8 @@ class Transport implements MidiTransport {
   modulation=defaultModulation();
   // A board on firmware up to 1.0.7: the rack as schema 22 had it, and today's write refused.
   legacyFx=false;
+  /** Firmware 1.0.8: the Delay's layout under tag 23, and no mode past Ping-pong. */
+  delayOnlyFx=false;
   instrument=2;samplerSource=encodeU14(0);samplerSession?:number;
   async send(bytes: ArrayLike<number>) {
     this.sent.push(Array.from(bytes));
@@ -55,7 +57,8 @@ class Transport implements MidiTransport {
     if(frame.payload[1]===27)this.sampleLoop=frame.payload.slice(2);
     if(frame.payload[1]>=20){const sample=[17,0,...encodeU21(32768),...encodeU21(this.sampleLoop?1600:0),0,0,0,0,0,0,...encodeU21(65535),...(this.sampleLoop??[0,...encodeU21(0),...encodeU21(0),...encodeU21(0)])];const reply=this.sampleReplyLength===undefined?sample:Array.from({length:this.sampleReplyLength},(_,i)=>sample[i]??0);queueMicrotask(()=>this.listeners.forEach(l=>l(Uint8Array.from(encodeDefaultPresetSyncFrame(0x3b,frame.transactionId,reply)))));return;}
     if(this.legacyFx&&frame.payload[1]===11&&(frame.payload.length!==647||frame.payload[frame.payload.length-1]!==22)){for(const listener of this.listeners)listener(Uint8Array.from(encodeDefaultPresetSyncFrame(7,frame.transactionId,[0x34,2,0,0,0,0])));return;}
-    const response=frame.payload[1]===11?[frame.payload[frame.payload.length-1],...frame.payload.slice(2,-1)]:this.legacyFx?[22,0,0,0,0,0,0,0,0,...defaultFx().values.slice(0,14).flat().flatMap(encodeU21),...defaultFx().steps.flatMap(encodeU21),...Array(140).fill(65536).flatMap(encodeU21)]:[roomFxSchema,0,0,0,0,0,0,0,0,...packWords16([...defaultFx().values.flat(),...defaultFx().steps]),...Array(fxRouteCount).fill(65536).flatMap(encodeU21)];
+    if(this.delayOnlyFx&&frame.payload[1]===11&&(frame.payload[frame.payload.length-1]!==23||unpackWords16(frame.payload.slice(10,10+183),80)[15*4+1]>1)){for(const listener of this.listeners)listener(Uint8Array.from(encodeDefaultPresetSyncFrame(7,frame.transactionId,[0x34,2,0,0,0,0])));return;}
+    const response=frame.payload[1]===11?[frame.payload[frame.payload.length-1],...frame.payload.slice(2,-1)]:this.delayOnlyFx?[23,0,0,0,0,0,0,0,0,...packWords16([...defaultFx().values.flat(),...defaultFx().steps]),...Array(fxRouteCount).fill(65536).flatMap(encodeU21)]:this.legacyFx?[22,0,0,0,0,0,0,0,0,...defaultFx().values.slice(0,14).flat().flatMap(encodeU21),...defaultFx().steps.flatMap(encodeU21),...Array(140).fill(65536).flatMap(encodeU21)]:[roomFxSchema,0,0,0,0,0,0,0,0,...packWords16([...defaultFx().values.flat(),...defaultFx().steps]),...Array(fxRouteCount).fill(65536).flatMap(encodeU21)];
     if (this.respond) for (const listener of this.listeners) listener(Uint8Array.from(encodeDefaultPresetSyncFrame(modulation?0x39:motion?0x38:fx?0x37:0x35, frame.transactionId, modulation?modResponse:motion?motionResponse:fx?response:[17,this.state,this.instrument,...payload().slice(3)])));
   }
   subscribe(listener: MidiMessageListener) { this.listeners.add(listener); return () => this.listeners.delete(listener); }
@@ -176,6 +179,18 @@ describe("Advanced physical editor", () => {
      expect(writes.map(p=>[p.length,p[p.length-1]])).toEqual([[698,roomFxSchema],[647,22]]);
      const read=await c.readEffects();expect(read.values).toHaveLength(16);expect(read.routes).toHaveLength(fxRouteCount);expect(read.values[14]).toEqual(defaultFx().values[14]);
      await expect(c.effects({...fx,order:[2,9]})).rejects.toThrow("Update Advanced firmware for the Delay.");
+     // Firmware 1.0.8 has the Delay but not its sides: the same layout under tag 23.
+     {const board=new Transport();board.delayOnlyFx=true;const d=new PhysicalSynthClient(board);
+      const delayed={...fx,order:[2,9]};
+      const result=await d.effects(delayed);expect(result.preset.effects).toEqual(delayed);expect(d.supportsDelay).toBe(true);expect(d.supportsDelaySides).toBe(false);
+      expect(board.sent.map(bytes=>decodePresetSyncFrame(bytes).payload).filter(p=>p[1]===11).map(p=>[p.length,p[p.length-1]])).toEqual([[698,roomFxSchema],[698,23]]);
+      const sided=(row:number[])=>({...delayed,values:delayed.values.map((r,i)=>i===15?row:r)});
+      for(const row of [[0,2,0,0],[0,0,9000,0],[0,0,0,3]])await expect(d.effects(sided(row))).rejects.toThrow("Update Advanced firmware for the Delay's Ping-pong R, Offset and Right side.");
+      // Offset builds alone changes nothing without an Offset, and a rack without the Delay is written with a mode that board knows.
+      await d.effects(sided([0,1,0,8]));
+      board.sent=[];await d.effects({...sided([0,2,9000,3]),order:[2]});
+      const wire=decodePresetSyncFrame(board.sent[0]).payload;expect(wire[wire.length-1]).toBe(23);expect(unpackWords16(wire.slice(10,10+183),80).slice(60,64)).toEqual([0,1,9000,3]);
+      d.close();}
      // Known to be an older board, it is written its own way at once.
      old.sent=[];await c.effects({...fx,order:[5]});expect(old.sent.map(bytes=>decodePresetSyncFrame(bytes).payload).filter(p=>p[1]===11).map(p=>p.length)).toEqual([647]);
      c.close();}
