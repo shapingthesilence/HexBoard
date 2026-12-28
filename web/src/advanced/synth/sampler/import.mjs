@@ -1,4 +1,5 @@
 import { pagedLimits } from "./limits.mjs";
+import { fitEnvelopes } from "./soundFontEnvelope.mjs";
 import {motionSettings} from "./motion.mjs";
 import {
   BasicSoundBank,
@@ -175,7 +176,8 @@ export function directSoundFont(bank, id) {
       highMidi: keys.high + 0.5,
       velocityLow: Math.max(1, vel.low),
       velocityHigh: vel.high,
-      gain: 10 ** (-g(z, "initialAttenuation") / 200),
+      // Players of SoundFonts apply four tenths of the written attenuation, and the files are balanced for that.
+      gain: 10 ** (-0.4 * g(z, "initialAttenuation") / 200),
       pan: clamp(g(z, "pan") / 500, -1, 1),
       attack: tc(g(z, "attackVolEnv", -12000), 10000),
       decay: tc(g(z, "decayVolEnv", -12000), 20000),
@@ -278,12 +280,14 @@ export function directSoundFont(bank, id) {
       `The source map is consolidated to fit ${pagedLimits.recordings} recordings and ${pagedLimits.zones} regions.`,
     );
   }
+  // The SoundFont's times stand for a fall of 100 dB along a straight line in decibels.
+  const shapes = fitEnvelopes(zones);
   return {
     patch: {
       name: preset.name,
       assets,
       zones,
-      settings: { ...defaults, releaseResponse: 0 },
+      settings: { ...defaults, releaseResponse: 0, ...shapes },
       velocityEngine: 0,
       performance: defaultPerformance(),
       provenance: `SoundFont preset ${preset.bankMSB}:${preset.bankLSB}:${preset.program} — ${preset.name}`,

@@ -1,4 +1,5 @@
 import { reverbImpulse } from "./reverb.mjs";
+import { boardCurve, fitStage } from "./soundFontEnvelope.mjs";
 import sf3Fixture from "./fixtures/synthetic-sf3.json";
 import { describe, it, expect } from "vitest";
 import {
@@ -118,6 +119,14 @@ describe("Sampler source conversion", () => {
       result.patch.assets[0].channels[0].some((x) => Math.abs(x) > 0.1),
     ).toBe(true);
   });
+  it("fits a fall in decibels closely when it is shallow, and to within a few when it reaches silence", () => {
+    expect(fitStage(0)).toMatchObject({ scale: 1, bend: 0 });
+    expect(fitStage(6).scale).toBeCloseTo(0.06); expect(Math.sqrt(fitStage(6).error)).toBeLessThan(0.1);
+    expect(Math.sqrt(fitStage(20).error)).toBeLessThan(0.5);
+    expect(fitStage(100).scale).toBeLessThan(0.6); expect(Math.sqrt(fitStage(100).error)).toBeLessThan(3.5);
+    // A copied time with a straight stage, as imports were: far off.
+    expect(Math.sqrt(fitStage(100, 0).error)).toBeGreaterThan(Math.sqrt(fitStage(100).error) * 2);
+  });
   it("merges inherited generators, tuning, ranges and sustain-loop endpoints", () => {
     const r = directSoundFont(fixture(), 0);
     expect(r.complex).toBe(false);
@@ -164,6 +173,25 @@ describe("Sampler source conversion", () => {
     expect(level(zones[3], 100) - level(zones[0], 20)).toBeCloseTo(40 * Math.log10(100 / 20), 0);
     expect(level(zones[0], 31) - level(zones[0], 20)).toBeCloseTo(40 * Math.log10(31 / 20), 0);
   }, 30000);
+  it("gives a kept region the SoundFont's falls: straight in decibels, a decay that stops at the sustain", () => {
+    const bank = fixture(), zone = bank.instruments[0].globalZone;
+    zone.setGenerator(G.decayVolEnv, 2400);     // 4 s for a fall of 100 dB,
+    zone.setGenerator(G.sustainVolEnv, 200);    // stopped 20 dB down: 0.8 s.
+    zone.setGenerator(G.releaseVolEnv, 1200);   // 2 s for 100 dB from wherever the note is.
+    zone.setGenerator(G.initialAttenuation, 100);
+    const r = directSoundFont(bank, 0), z = r.patch.zones![0], s = r.patch.settings!;
+    expect(z.sustain).toBeCloseTo(0.1);
+    expect(z.decay).toBeGreaterThan(600); expect(z.decay).toBeLessThan(1000);
+    expect(z.release).toBeGreaterThan(800); expect(z.release).toBeLessThan(1300);
+    expect(s.decayShape).toBeLessThan(-0.1); expect(s.releaseShape).toBeLessThan(-0.5);
+    // Half way to the sustain in time, the SoundFont is 10 dB down; the fitted stage is within a decibel of it.
+    const level = 1 + (z.sustain! - 1) * boardCurve(400 / z.decay!, s.decayShape!);
+    expect(Math.abs(20 * Math.log10(level) + 10)).toBeLessThan(1);
+    // 0.6 s into the release it is 30 dB down.
+    expect(Math.abs(20 * Math.log10(1 - boardCurve(600 / z.release!, s.releaseShape!)) + 30)).toBeLessThan(4);
+    // Four tenths of the written attenuation, as SoundFont players apply it.
+    expect(20 * Math.log10(z.gain!)).toBeCloseTo(-4);
+  });
   it("does not loop a rendered note that died before its recording ended", async () => {
     const bank = fixture(true), zone = bank.instruments[0].globalZone;
     // The hardest strike fades out between five and six seconds.
