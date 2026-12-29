@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "9721c0a-dirty",
+ "firmware": "888c47e-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -245,7 +245,7 @@
         "editing": "no"
        },
        "hint": "",
-       "then": "Settings save themselves a few seconds after you stop changing them."
+       "then": "Settings save themselves a few seconds after you stop changing them. If you are playing just then, they save once you have paused for five seconds."
       }
      ]
     },
@@ -2394,7 +2394,7 @@
    "keys": [
     "Performance"
    ],
-   "text": "The page you play from. Look for **HexBoard** at the top. Below it are the sound, tuning and layout in use, each with its picture from the quick menu. The hexagon is one octave of your tuning, clockwise from C at the top: a dot for each step, in the colour of its key's light and dim where the scale leaves it out. The notes you hold light up on it and join into the chord's shape, so the same kind of chord keeps its shape and turns with its root. A white line joins two notes that are purely in tune with each other: a fifth or fourth, a third or sixth, or a natural seventh. In 12 EDO that is only the fifths and fourths; other tunings and Dynamic JI light up more. The key and scale you are playing in stand in the middle. They make way for the notes while you play and come back three seconds after the last key is up. Uneven tunings show their own spacing. Bohlen-Pierce has no octave, so its hexagon spans the wider interval it repeats at instead. The Carlos tunings repeat at a fifth, so theirs goes round two of them. Beside it, **Recording** and the tape under it show the last 20 seconds you played, with the length of the latest idea at the end. The dot fills while notes sound. The stick bends the pitch left and right (two semitones each way) and adds modulation up and down, unless you gave it other jobs in Setup, under Stick. A flick that changes the octave, step or profile shows the result at the bottom for a moment. Hold the stick button to open the quick menu, which grows out of the hexagon; double-click it to keep what you just played in the Sketchbook. The bottom row is a reminder of both. While you hold keys, and for three seconds after, their names take the top of the page: each note in the colour of its key's light, lowest first. In a tuning with twelve equal steps, the chord they make is named above them. **Note display** in Setup chooses how the notes read, or turns this off. While Dynamic JI is on, the chord you hold also shows its reading, the drift and a chart of how each note moves, with the names in the chart's colours.",
+   "text": "The page you play from. Look for **HexBoard** at the top. Below it are the sound, tuning and layout in use, each with its picture from the quick menu. The hexagon is one octave of your tuning, clockwise from C at the top: a dot for each step, in the colour of its key's light and dim where the scale leaves it out. The notes you hold light up on it and join into the chord's shape, so the same kind of chord keeps its shape and turns with its root. A white line joins two notes that are purely in tune with each other: a fifth or fourth, a third or sixth, or a natural seventh. In 12 EDO that is only the fifths and fourths; other tunings and Dynamic JI light up more. The key and scale you are playing in stand in the middle. They make way for the notes while you play and come back three seconds after the last key is up. Uneven tunings show their own spacing. Bohlen-Pierce has no octave, so its hexagon spans the wider interval it repeats at instead. The Carlos tunings repeat at a fifth, so theirs goes round two of them. Beside it, **Recording** and the tape under it show the last 20 seconds you played, with the length of the latest idea at the end. The dot fills while notes sound. The stick bends the pitch left and right (two semitones each way) and adds modulation up and down, unless you gave it other jobs in Setup, under Stick. A flick that changes the octave, step or profile shows the result at the bottom for a moment. Hold the stick button to open the quick menu, which grows out of the hexagon; double-click it to keep what you just played in the Sketchbook. The bottom row is a reminder of both. While you hold keys, and for three seconds after, their names take the top of the page: each note in the colour of its key's light, lowest first. In a tuning with twelve equal steps, the chord they make is named above them. **Note display** in Setup chooses how the notes read, or turns this off. While Dynamic JI is on, the chord you hold also shows its reading, the drift and a chart of how each note moves, with the names in the chart's colours. The page dims a few seconds after your last click of the stick, to protect the screen while you play. After two minutes the names and the hexagon leave too. The hexagon comes back while you hold notes and stays for eight seconds after the last one. A click brings back the whole page.",
    "rows": {},
    "more": "dynamic-ji"
   },
@@ -2419,7 +2419,7 @@
     "Arpeggiator": "Plays the keys you hold as a pattern.",
     "Glide": "Slides each note in from the one before, and chooses how many notes sound.",
     "Metronome": "A click to play along with.",
-    "Velocity": "How the keys read how hard you strike in this sound. Threshold measures how fast each key travels, so harder strikes play louder; Fixed plays every note at the same level and leaves the shaping to pressure. Each keeps its own depths and pressure, so switching back returns yours. Save the sound to keep its choice. If you chose one for every sound in Sync's Calibration, that one plays instead. Release the keys before changing it."
+    "Velocity": "How the keys read how hard you strike. Threshold measures how fast each key travels, so harder strikes play louder; Fixed plays every note at the same level and leaves the shaping to pressure. Choose one and every sound plays it, also after the board has been off. From sound lets each sound play the one saved with it. Each keeps its own depths and pressure, so switching back returns yours. It is the same choice as Velocity engine in Sync's Calibration. Release the keys before changing it."
    },
    "more": ""
   },
@@ -2521,7 +2521,7 @@
     "Note display": "What the screen shows for the notes you hold while you play: Label (note names with their octave), Number (scale step and octave), MIDI (note number) or Off.",
     "Split sketches": "How long you pause, with no key held, before the next note starts a new Sketchbook idea: 0.5 to 5 seconds.",
     "Calibrate keys": "Checks how the keys read, measures one key or all of them again, and restores an earlier calibration.",
-    "Save settings now": "Writes your settings at once, instead of a few seconds after the last change.",
+    "Save settings now": "Writes your settings at once, instead of a few seconds after the last change or your next pause in playing.",
     "Restore defaults": "Puts the settings back to how a new board has them. It asks first.",
     "Scanner diagnostics": "Timing of the key scanner, for checking the board.",
     "Firmware": "The version on the board. Choosing it gets the board ready for an update from your computer: it shows what to do, then restarts as a USB drive to copy the update file onto. Sync tells you when a newer version is out and guides you through installing it.",
@@ -4119,7 +4119,7 @@
     },
     {
      "label": "Velocity",
-     "value": "Threshold",
+     "value": "From sound",
      "kind": "value"
     }
    ],
@@ -4264,7 +4264,7 @@
     },
     {
      "label": "Firmware",
-     "value": "1.0.12",
+     "value": "1.0.13",
      "kind": "switch"
     },
     {
