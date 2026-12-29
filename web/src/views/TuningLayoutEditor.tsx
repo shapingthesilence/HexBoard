@@ -1,3 +1,4 @@
+import { DragField } from "../components/DragField.tsx";
 import {writeStoredText} from "../editor/autosave.ts";
 import { publishTuningTargets } from "../editor/tuningTargets.ts";
 import { tuningPitch } from "../learn/tuningPractice.ts";
@@ -4370,7 +4371,7 @@ function DeferredNumberInput({ integer = false, max, min, onBlur, onCommit, valu
     setDraft(String(displayedValue));
   }
 
-  return (
+  const field = (
     <input
       {...inputProps}
       max={max}
@@ -4417,7 +4418,28 @@ function DeferredNumberInput({ integer = false, max, min, onBlur, onCommit, valu
       }}
     />
   );
+  // A whole number is quick to find by dragging; one with decimals is a figure to type.
+  if (!integer) return field;
+  return (
+    <DragField
+      value={value}
+      min={min}
+      max={max}
+      // A range far wider than the values in use (a tuning's divisions) moves a step every few pixels.
+      per={min === undefined || max === undefined || max - min > 300 ? 0.25 : undefined}
+      disabled={inputProps.disabled}
+      onDrag={(next) => {
+        const committedValue = onCommit(next);
+        const displayedValue = typeof committedValue === "number" ? committedValue : next;
+        lastValidValueRef.current = displayedValue;
+        setDraft(String(displayedValue));
+      }}
+    >
+      {field}
+    </DragField>
+  );
 }
+
 
 interface ChordIntervalsInputProps {
   value: number[];
