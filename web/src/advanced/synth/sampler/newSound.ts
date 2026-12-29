@@ -28,3 +28,6 @@ export function fadesAway(recording: Recording) {
   for (let i = end - tail; i < end; i++) power += wave[i] * wave[i];
   return Math.sqrt(power / tail) < 0.05 * peak;
 }
+
+/** A hit on a kit's key plays to its end whatever the key does: One shot. One with a loop, or that never dies away, is left as it is. */
+export const kitHit = (recording: Recording): Recording => (recording.mode ?? 0) === 0 && fadesAway(recording) ? { ...recording, mode: 2 } : recording;

@@ -1,7 +1,7 @@
 import {describe,it,expect} from 'vitest';
-import {mappedZones,sliceRecording,assignSequentially,findHits,sliceAt,assignToFreeKeys,assignFromKey,keyZones,moveKey,samplerKeys} from './mapping.ts';
+import {mappedZones,sliceRecording,assignSequentially,findHits,sliceAt,assignToFreeKeys,assignFromKey,keyZones,moveKey,samplerKeys,keyMap,keySounds,sharing,soundsClash,splitByVelocity,takeTurns,addSounds,removeSound,soundEarlier,mostKeySounds} from './mapping.ts';
 import {preparePatch} from './prepare.mjs';
-import type {Recording} from './prepare.mjs';
+import type {Recording,Zone} from './prepare.mjs';
 describe('Sampler key editing and slices',()=>{
  it('preserves existing per-key sound settings when editing an assignment color',()=>{const old={asset:0,key:9,color:'#112233',release:780,attack:35,gain:.7,pan:-.3,choke:3};const zones=mappedZones({9:{asset:0,color:'#abcdef'},10:{asset:1,color:'#aabbcc'}},2,[old]);expect(zones[0]).toMatchObject({...old,color:'#abcdef'});expect(zones[1].release).toBeUndefined();expect(old.color).toBe('#112233');expect(mappedZones({9:{asset:1,color:'#abcdef'}},2,[old])[0].release).toBeUndefined();});
  it('slices retained audio and resets old trim/loop coordinates without touching PCM',async()=>{const data=Float32Array.from({length:1024},(_,i)=>i/2048);const a:Recording={id:'source',name:'Trimmed reed',rate:44100,rootMidi:69.0123,channels:[data,data],start:100,end:900,mode:1,loopStart:300,loopEnd:850,crossfade:3};const slices=sliceRecording(a,4);expect(slices).toHaveLength(4);expect(new Set(slices.map(s=>s.id)).size).toBe(4);expect(slices[0].channels[0]).toEqual(data.slice(100,300));for(const s of slices){expect(s).toMatchObject({start:0,end:200,rootMidi:69.0123,mode:2,crossfade:0});expect(s.loopStart).toBeUndefined();expect(s.loopEnd).toBeUndefined();}expect(a.channels[0]).toBe(data);await expect(preparePatch({assets:slices,zones:mappedZones(assignSequentially(slices.length),slices.length)})).resolves.toBeDefined();});
@@ -30,5 +30,47 @@ describe('Sampler key editing and slices',()=>{
   expect(moveKey(zones,4,30).map(z=>[z.key,z.asset,z.gain])).toEqual([[30,0,.6],[9,1,1.2]]);
   expect(moveKey(zones,4,9).map(z=>[z.key,z.asset,z.gain])).toEqual([[9,0,.6],[4,1,1.2]]);
   expect(moveKey(zones,4,4)).toBe(zones);expect(moveKey(zones,4,999)).toBe(zones);
+ });
+ it('lets several sounds share a key, by velocity or in turn, and writes a kit the board can read',async()=>{
+  const pad=(asset:number,key:number,more={}):Zone=>({asset,key,lowMidi:0,highMidi:127,fixed:true,color:'#112233',...more});
+  let zones:Zone[]=[pad(0,4,{choke:2,cutBy:1,gain:.8}),pad(1,9)];
+  // A second sound joins by velocity: the first keeps the soft strikes. It takes the key's color and groups.
+  zones=addSounds(zones,4,[2]);
+  expect(keySounds(zones,4).map(z=>[z.asset,z.velocityLow,z.velocityHigh,z.roundRobin,z.choke,z.cutBy,z.color])).toEqual([[0,1,63,undefined,2,1,'#112233'],[2,64,127,undefined,2,1,'#112233']]);
+  expect(sharing(keySounds(zones,4))).toBe('velocity');expect(sharing(keySounds(zones,9))).toBe('single');
+  expect(keySounds(zones,4)[0].gain).toBe(.8);expect(zones.map(z=>z.key)).toEqual([4,4,9]);   // In place, the other key untouched.
+  // A third splits the range in three; moving it earlier makes it the middle band.
+  zones=addSounds(zones,4,[3]);
+  expect(keySounds(zones,4).map(z=>[z.asset,z.velocityLow,z.velocityHigh])).toEqual([[0,1,42],[2,43,84],[3,85,127]]);
+  zones=soundEarlier(zones,keySounds(zones,4)[2]);
+  expect(keySounds(zones,4).map(z=>[z.asset,z.velocityLow,z.velocityHigh])).toEqual([[0,1,42],[3,43,84],[2,85,127]]);
+  // Taking turns: every sound answers every strike, in the order listed; a new one joins the round.
+  zones=takeTurns(zones,4);
+  expect(keySounds(zones,4).map(z=>[z.asset,z.velocityLow,z.roundRobin])).toEqual([[0,undefined,undefined],[3,undefined,1],[2,undefined,2]]);
+  expect(sharing(keySounds(zones,4))).toBe('turns');expect(soundsClash(keySounds(zones,4))).toBe(false);
+  zones=addSounds(zones,4,[1]);expect(keySounds(zones,4).map(z=>z.roundRobin??0)).toEqual([0,1,2,3]);
+  // The board's picture: the first sound, the color and how many share the key.
+  expect(keyMap(zones)).toEqual({4:{asset:0,color:'#112233',sounds:4},9:{asset:1,color:'#112233'}});
+  // Editing through the picture keeps a key's sounds; a new color reaches them all; another recording replaces them.
+  expect(keySounds(keyZones({...keyMap(zones),4:{asset:0,color:'#abcdef'}},4,zones),4).map(z=>[z.asset,z.color])).toEqual([[0,'#abcdef'],[3,'#abcdef'],[2,'#abcdef'],[1,'#abcdef']]);
+  expect(keySounds(keyZones({...keyMap(zones),4:{asset:3,color:'#112233'}},4,zones),4)).toEqual([pad(3,4,{choke:2,cutBy:1,gain:.8,velocityLow:undefined,velocityHigh:undefined,roundRobin:undefined})]);
+  expect(keySounds(moveKey(zones,4,20),20)).toHaveLength(4);
+  // Removing: those left share as before; the last one is a plain key again.
+  zones=removeSound(zones,keySounds(zones,4)[1]);expect(keySounds(zones,4).map(z=>[z.asset,z.roundRobin??0])).toEqual([[0,0],[2,1],[1,2]]);
+  const prepared=await preparePatch({name:'Layers',assets:[0,1,2,3].map(i=>({name:`Hit ${i}`,rate:44100,rootMidi:60,mode:2 as const,channels:[Float32Array.from({length:2000},(_,n)=>Math.sin(n*(i+1)*.05)*.4)]})),zones:splitByVelocity(zones,4)});
+  expect(prepared.bytes.length).toBeGreaterThan(0);
+  zones=removeSound(zones,keySounds(zones,4)[2]);zones=removeSound(zones,keySounds(zones,4)[1]);
+  expect(keySounds(zones,4)).toEqual([pad(0,4,{choke:2,cutBy:1,gain:.8,velocityLow:undefined,velocityHigh:undefined,roundRobin:undefined})]);
+  // By hand: bands that overlap with the same turn clash, and are named so before a file is written.
+  const clash=[pad(0,4,{velocityLow:1,velocityHigh:80}),pad(1,4,{velocityLow:60,velocityHigh:127})];
+  expect(sharing(clash)).toBe('custom');expect(soundsClash(clash)).toBe(true);
+  await expect(preparePatch({assets:[0,1].map(()=>({rate:44100,rootMidi:60,mode:2 as const,channels:[new Float32Array(2000).fill(.1)]})),zones:clash})).rejects.toThrow(/overlap/);
+  // A hand-made arrangement is left as it is; a sound added to it gets a turn of its own.
+  const made=[pad(0,4,{velocityLow:1,velocityHigh:60}),pad(1,4,{velocityLow:61,velocityHigh:127}),pad(2,4,{velocityLow:61,velocityHigh:127,roundRobin:1})];
+  expect(sharing(made)).toBe('custom');expect(soundsClash(made)).toBe(false);
+  const more=addSounds(made,4,[3]);expect(keySounds(more,4)[3].roundRobin).toBe(2);expect(soundsClash(keySounds(more,4))).toBe(false);
+  // Sixteen is the most; an empty key simply takes what it is given.
+  let many:Zone[]=[pad(0,4)];many=addSounds(many,4,Array.from({length:30},()=>1),'turns');expect(keySounds(many,4)).toHaveLength(mostKeySounds);expect(soundsClash(keySounds(many,4))).toBe(false);
+  expect(addSounds([],7,[2,3],'turns','#445566').map(z=>[z.key,z.asset,z.roundRobin??0,z.color])).toEqual([[7,2,0,'#445566'],[7,3,1,'#445566']]);
  });
 });

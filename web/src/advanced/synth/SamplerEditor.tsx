@@ -72,7 +72,7 @@ import { FxRackEditor } from "./FxRackEditor.tsx";
 import { samplerEffects } from "./sampler/rackRecord.mjs";
 import { fitVoices, soundBudget } from "./sampler/budget.mjs";
 import { hasOwnEffects, ownEffectsToRack, roomOfRack } from "./sampler/ownEffects.ts";
-import { fadesAway, looksLikeKit, soundNameFor } from "./sampler/newSound.ts";
+import { fadesAway, kitHit, looksLikeKit, soundNameFor } from "./sampler/newSound.ts";
 import { fxBypassed, fxBypassPatch } from "./schema.ts";
 import { Knob, KnobValue } from "./SynthControls.tsx";
 import { centsText, quantityParser } from "./valueEntry.ts";
@@ -87,6 +87,16 @@ import {
   assignToFreeKeys,
   assignFromKey,
   keyZones,
+  keyMap,
+  keySounds,
+  sharing,
+  soundsClash,
+  splitByVelocity,
+  takeTurns,
+  addSounds,
+  removeSound,
+  soundEarlier,
+  mostKeySounds,
   moveKey,
   sampleColors,
   type KeyMap,
@@ -194,7 +204,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
   // The selected key's settings, brought to hand after a sound is dropped on a key.
   const keyPanel=useRef<HTMLDivElement>(null),[keyFocus,setKeyFocus]=useState(0);
   // The list of recordings follows the one in hand, however long it is; it can show only those no key or region plays.
-  const recordingList=useRef<HTMLDivElement>(null),[onlyUnmapped,setOnlyUnmapped]=useState(false);
+  const recordingList=useRef<HTMLDivElement>(null),[onlyUnmapped,setOnlyUnmapped]=useState(false),[soundsOver,setSoundsOver]=useState(false);
   useEffect(()=>{recordingList.current?.querySelector('button[aria-pressed="true"]')?.scrollIntoView({block:"nearest"});},[selected]);
   useEffect(()=>{if(!keyFocus)return;const panel=keyPanel.current;panel?.scrollIntoView({block:"nearest"});panel?.querySelector<HTMLElement>("select,input,button")?.focus({preventScroll:true});},[keyFocus]);
   const [sliceMode,setSliceMode]=useState<"hits"|"equal">("hits");
@@ -453,18 +463,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
       : zones[zoneIndex]?.asset === selected
         ? zones[zoneIndex]
         : zones.find((z) => z.asset === selected),
-    map = useMemo<KeyMap>(
-      () =>
-        Object.fromEntries(
-          zones
-            .filter((z) => z.key !== undefined && z.key !== 65535)
-            .map((z) => [
-              z.key!,
-              { asset: z.asset, color: z.color ?? "#658eda" },
-            ]),
-        ),
-      [zones],
-    );
+    map = useMemo<KeyMap>(() => keyMap(zones), [zones]);
   const changeSample = (change: Partial<Recording>, remember = true) => {
     if (!sample) return;
     const assets = patch.assets.map((a, i) => i === selected ? { ...a, ...change, ...(change.rootMidi !== undefined ? {pitchSource: "manual" as const} : {}) } : a);
@@ -484,12 +483,18 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
   // A key keeps its own settings when its recording is replaced.
   const editMap = (next: KeyMap) =>
     edit({ ...patch, zones: keyZones(next, patch.assets.length, zones) });
-  // The selected key's region, whichever recording is selected in the list.
-  const keyZone = zones.find((z) => z.key === selectedKey);
+  // The selected key's sounds, and the one in hand: the recording selected in the list when the key plays it, or its first.
+  const sounds = keySounds(zones, selectedKey), keyZone = sounds.find((z) => z.asset === selected) ?? sounds[0], shared = sharing(sounds);
   const changeKey = (change: Partial<Zone>) => {
     if (keyZone) edit({ ...patch, zones: zones.map((z) => (z === keyZone ? { ...z, ...change } : z)) });
   };
+  /** What belongs to the key itself reaches all its sounds. */
+  const changeKeySounds = (change: Partial<Zone>) => edit({ ...patch, zones: zones.map((z) => (z.key === selectedKey ? { ...z, ...change } : z)) });
+  // The keys that play the recording in hand, for the board to mark.
+  const playing = useMemo(() => new Set(zones.filter((z) => z.asset === selected && z.key !== undefined && z.key !== 65535).map((z) => z.key!)), [zones, selected]);
   const clearKey = (key: number) => { const next = { ...map }; delete next[key]; editMap(next); };
+  /** Every recording on its own key, in the list's order; hits play to their end. */
+  const makeKit = () => { const assets = patch.assets.map(kitHit); edit({ ...patch, assets, zones: mappedZones(assignSequentially(assets.length), assets.length, zones) }); };
   // Recordings no region plays: in a big workspace they are found, placed or cleared out together.
   const unmapped = patch.assets.map((_, i) => i).filter((i) => !zones.some((z) => z.asset === i));
   const removeUnmapped = () => {
@@ -550,8 +555,11 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
       };
       w.postMessage({ ...request, target });
     });
-  /** `onKey`: the files were dropped on that key of the kit's board, which the first recording takes. */
-  async function importFiles(files: FileList | File[] | null, onKey?: number) {
+  /**
+   * `onKey`: the files were dropped on that key of the kit's board, which the first recording takes.
+   * `asSounds`: they were dropped among that key's sounds and all join them.
+   */
+  async function importFiles(files: FileList | File[] | null, onKey?: number, asSounds = false) {
     if (!files?.length) return;
     let keysRanOut = "";
     setError("");
@@ -621,7 +629,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
       const wavs = all.filter((f) => /\.wav$/i.test(f.name));
       if (!wavs.length)
         throw Error("Choose SF2, SF3, an SFZ folder, HBS, or WAV recordings.");
-      const recordings = await run<Recording[]>({
+      const imported = await run<Recording[]>({
           operation: "import",
           files: await Promise.all(
             wavs.map(async (f) => ({
@@ -629,16 +637,18 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
               bytes: await f.arrayBuffer(),
             })),
           ),
-        }),
-        assets = [...patch.assets, ...recordings];
+        });
       // Several recordings with no pitch to find are hits, not notes of one instrument: each gets its own key.
-      const fresh = !patch.assets.length, drums = !classic && fresh && template === "instrument" && looksLikeKit(recordings);
+      const fresh = !patch.assets.length, drums = !classic && fresh && template === "instrument" && looksLikeKit(imported);
       // A kit that has keys keeps them: new recordings take the key they were dropped on and the free keys after it,
       // or the first free keys when they were added from elsewhere.
       const first = patch.assets.length, keyed = onKey !== undefined || template !== "instrument" || drums;
+      // On a kit's key a hit plays to its end, whatever the key does.
+      const recordings = keyed && template !== "slices" ? imported.map(kitHit) : imported, assets = [...patch.assets, ...recordings];
       const nextMap = onKey !== undefined ? assignFromKey(map, onKey, first, recordings.length)
         : drums ? assignSequentially(assets.length) : assignToFreeKeys(map, first, recordings.length);
-      const nextZones = keyed ? keyZones(nextMap, assets.length, zones) : appendSamplerRecordings(patch,recordings).zones??[];
+      const nextZones = asSounds && onKey !== undefined ? addSounds(zones, onKey, recordings.map((_, i) => first + i), "velocity", sampleColors[first % sampleColors.length])
+        : keyed ? keyZones(nextMap, assets.length, zones) : appendSamplerRecordings(patch,recordings).zones??[];
       // One hit dropped on a key starts a kit, not a sound named after that hit.
       const named = onKey !== undefined && recordings.length === 1 ? "Drum kit" : soundNameFor(recordings, drums || onKey !== undefined);
       edit({...patch,name:fresh && patch.name === empty().name ? named ?? patch.name : patch.name,assets,zones:nextZones});
@@ -652,7 +662,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
       }
       setMadeKit(drums);
       const placed = new Set(nextZones.map((z) => z.asset)), left = recordings.filter((_, i) => !placed.has(first + i)).length;
-      keysRanOut = keyed && left > 0 ? `${left === 1 ? "1 recording" : `${left} recordings`} found no free key. ${left === 1 ? "It is" : "They are"} in the list as unmapped: drag one onto a key to swap it in.` : "";
+      keysRanOut = keyed && left > 0 ? `${left === 1 ? "1 recording" : `${left} recordings`} found no ${asSounds ? `room on that key, which holds ${mostKeySounds} sounds` : "free key"}. ${left === 1 ? "It is" : "They are"} in the list as unmapped: drag one onto a key to swap it in.` : "";
       setSelected(patch.assets.length);
       setZoneIndex(nextZones.findIndex(z => z.asset === patch.assets.length));
       setLoopSuggestions(undefined);
@@ -971,8 +981,8 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
             onChange={(e) => setSearch(e.target.value)}
           />}
           {pitchMatters && patch.assets.some(a => a.pitchSource === "fallback") && <p role="status" className="sampler-error">Some pitches couldn’t be found. Set the note of each marked recording{patch.assets.length > 1 && !classic ? ", or give every recording its own key if these are drums or effects" : ""}.
-            {patch.assets.length > 1 && !classic && <> <button onClick={() => { setTemplate("kit"); editMap(assignSequentially(patch.assets.length)); setWorkspaceView("mapping"); }}>Make a kit</button></>}</p>}
-          {madeKit && template === "kit" && <p role="status" className="sampler-hint">No pitch was found in these recordings, so each has its own key: a kit. <button onClick={() => { setTemplate("instrument"); edit({...patch,zones:automatic(patch.assets)}); setMadeKit(false); }}>Use as one instrument</button></p>}
+            {patch.assets.length > 1 && !classic && <> <button onClick={() => { setTemplate("kit"); makeKit(); setWorkspaceView("mapping"); }}>Make a kit</button></>}</p>}
+          {madeKit && template === "kit" && <p role="status" className="sampler-hint">No pitch was found in these recordings, so each has its own key and plays to its end: a kit. <button onClick={() => { setTemplate("instrument"); const assets = patch.assets.map((a) => (a.mode === 2 ? { ...a, mode: 0 as const } : a)); edit({...patch,assets,zones:automatic(assets)}); setMadeKit(false); }}>Use as one instrument</button></p>}
           <div className="sampler-recordings" ref={recordingList}>
             {patch.assets.map(
               (a, i) =>
@@ -996,6 +1006,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
                     <i
                       style={{ background: `hsl(${(i * 47) % 360} 45% 64%)` }}
                     />
+                    {template !== "instrument" && <b className="sampler-recording-number" title="Its number on the board's keys">{i + 1}</b>}
                     <span>
                       <strong>{a.name}</strong>
                       <small>
@@ -1046,6 +1057,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
             onClick={() => {
               setTemplate(mode);
               if (mode === "instrument" && template !== "instrument") edit({...patch,zones:automatic(patch.assets)});
+              else if (mode === "kit" && !Object.keys(map).length) makeKit();
               else if (mode !== "instrument" && !Object.keys(map).length) editMap(assignSequentially(patch.assets.length));
             }}
           >
@@ -1208,49 +1220,115 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
                   <header>
                     <i style={{ background: selectedAssignment?.color ?? "#39434e" }} />
                     <strong>Key {selectedKey + 1}</strong>
-                    <span>{selectedAssignment ? patch.assets[selectedAssignment.asset]?.name : "Empty"}</span>
+                    <span>{!selectedAssignment ? "Empty" : sounds.length > 1 ? `${sounds.length} sounds` : patch.assets[selectedAssignment.asset]?.name}</span>
                   </header>
-                  {!selectedAssignment && <p className="panel-note">Drop a sound file on this key, drag a recording onto it from the list, or choose one here.</p>}
-                  {!selectedAssignment && sample && unmapped.includes(selected) && <div className="sampler-fields">
-                    <button className="primary" onClick={() => { editMap({ ...map, [selectedKey]: { asset: selected, color: sampleColors[selected % sampleColors.length] } }); setKeyFocus((n) => n + 1); }}>Put “{sample.name}” here</button>
-                  </div>}
-                  <div className="sampler-fields">
-                    <label>
-                      Sound
-                      <select
-                        aria-label="Sound for selected key"
-                        value={selectedAssignment?.asset ?? ""}
-                        onChange={(e) => {
-                          const next = { ...map };
-                          if (e.target.value === "") delete next[selectedKey];
-                          else {
-                            next[selectedKey] = {
-                              asset: +e.target.value,
-                              color: next[selectedKey]?.color ?? sampleColors[+e.target.value % sampleColors.length],
-                            };
+                  {!selectedAssignment && <>
+                    <p className="panel-note">Drop a sound file on this key, drag a recording onto it from the list, or choose one here.</p>
+                    {sample && unmapped.includes(selected) && <div className="sampler-fields">
+                      <button className="primary" onClick={() => { editMap({ ...map, [selectedKey]: { asset: selected, color: sampleColors[selected % sampleColors.length] } }); setKeyFocus((n) => n + 1); }}>Put “{sample.name}” here</button>
+                    </div>}
+                    <div className="sampler-fields">
+                      <label>
+                        Sound
+                        <select
+                          aria-label="Sound for selected key"
+                          value=""
+                          onChange={(e) => {
+                            if (e.target.value === "") return;
+                            editMap({ ...map, [selectedKey]: { asset: +e.target.value, color: sampleColors[+e.target.value % sampleColors.length] } });
                             setSelected(+e.target.value);
-                          }
-                          editMap(next);
-                        }}
-                      >
-                        <option value="">Empty</option>
-                        {patch.assets.map((a, i) => (
-                          <option value={i} key={i}>
-                            {a.name}
-                          </option>
-                        ))}
-                      </select>
-                    </label>
-                    {selectedAssignment && sample && selectedAssignment.asset === selected && <label title="One shot plays the whole recording whatever the key does. Natural ending fades it out when the key lifts. This belongs to the recording, on every key that plays it.">
-                      Playback
-                      <select aria-label="Playback for selected key" value={sample.mode ?? 0} onChange={(e) => changeSample({ mode: +e.target.value as Recording["mode"] })}>
-                        <option value={2}>One shot</option>
-                        <option value={0}>Natural ending</option>
-                        {(sample.mode === 1 || sample.mode === 3) && <option value={sample.mode}>{sample.mode === 1 ? "Loop through release" : "Loop → recorded tail"}</option>}
-                      </select>
-                    </label>}
-                  </div>
+                          }}
+                        >
+                          <option value="">Empty</option>
+                          {patch.assets.map((a, i) => (
+                            <option value={i} key={i}>
+                              {i + 1}. {a.name}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+                  </>}
                   {selectedAssignment && keyZone && <>
+                    <div
+                      className="sampler-key-sounds"
+                      role="list"
+                      aria-label="Sounds on this key"
+                      data-over={soundsOver || undefined}
+                      onDragOver={(e) => { e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = "copy"; if (!soundsOver) setSoundsOver(true); }}
+                      onDragLeave={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setSoundsOver(false); }}
+                      onDrop={(e) => {
+                        e.preventDefault(); e.stopPropagation(); setSoundsOver(false);
+                        const files = Array.from(e.dataTransfer.files), recording = e.dataTransfer.getData(recordingDrag);
+                        if (files.length) void importFiles(files, selectedKey, true);
+                        else if (/^\d+$/.test(recording) && +recording < patch.assets.length) { edit({ ...patch, zones: addSounds(zones, selectedKey, [+recording]) }); setSelected(+recording); }
+                      }}
+                    >
+                      {sounds.map((sound, i) => (
+                        <div role="listitem" key={i} data-current={sound === keyZone || undefined}>
+                          <button className="sampler-key-sound-pick" aria-pressed={sound === keyZone} aria-label={`Set up sound ${i + 1}`} title="Set up this sound below" onClick={() => setSelected(sound.asset)}>{i + 1}</button>
+                          <select aria-label={`Recording of sound ${i + 1}`} value={sound.asset} onChange={(e) => { edit({ ...patch, zones: zones.map((z) => (z === sound ? { ...z, asset: +e.target.value } : z)) }); setSelected(+e.target.value); }}>
+                            {patch.assets.map((a, n) => <option value={n} key={n}>{n + 1}. {a.name}</option>)}
+                          </select>
+                          {sounds.length > 1 && (shared === "turns"
+                            ? <small>turn {i + 1}</small>
+                            : <span className="sampler-key-sound-band" title="The velocities this sound answers, 1 to 127">
+                                <input aria-label={`Sound ${i + 1} lowest velocity`} type="number" min={1} max={127} value={sound.velocityLow ?? 1}
+                                  onChange={(e) => { if (e.target.value !== "") edit({ ...patch, zones: zones.map((z) => (z === sound ? { ...z, velocityLow: Math.max(1, Math.min(z.velocityHigh ?? 127, Math.round(+e.target.value))) } : z)) }); }} />
+                                –
+                                <input aria-label={`Sound ${i + 1} highest velocity`} type="number" min={1} max={127} value={sound.velocityHigh ?? 127}
+                                  onChange={(e) => { if (e.target.value !== "") edit({ ...patch, zones: zones.map((z) => (z === sound ? { ...z, velocityHigh: Math.max(z.velocityLow ?? 1, Math.min(127, Math.round(+e.target.value))) } : z)) }); }} />
+                                {shared === "custom" && <label title="Sounds whose velocities overlap play in the order of their turns">turn
+                                  <input aria-label={`Sound ${i + 1} turn`} type="number" min={1} max={16} value={(sound.roundRobin ?? 0) + 1}
+                                    onChange={(e) => { if (e.target.value !== "") edit({ ...patch, zones: zones.map((z) => (z === sound ? { ...z, roundRobin: Math.max(0, Math.min(15, Math.round(+e.target.value) - 1)) || undefined } : z)) }); }} /></label>}
+                              </span>)}
+                          {sounds.length > 1 && <button aria-label={`Move sound ${i + 1} earlier`} title={shared === "turns" ? "Sooner in turn" : "Earlier: softer strikes"} disabled={i === 0 || shared === "custom"} onClick={() => edit({ ...patch, zones: soundEarlier(zones, sound) })}>↑</button>}
+                          {sounds.length > 1 && <button aria-label={`Take sound ${i + 1} off the key`} title="Take this sound off the key. Its recording stays in the list." onClick={() => { edit({ ...patch, zones: removeSound(zones, sound) }); if (sound === keyZone) setSelected(sounds[i ? 0 : 1].asset); }}>×</button>}
+                        </div>
+                      ))}
+                    </div>
+                    <div className="sampler-fields">
+                      <label>
+                        Add a sound
+                        <select aria-label="Add a sound to selected key" value="" disabled={sounds.length >= mostKeySounds}
+                          onChange={(e) => { if (e.target.value === "") return; edit({ ...patch, zones: addSounds(zones, selectedKey, [+e.target.value]) }); setSelected(+e.target.value); }}>
+                          <option value="">{sounds.length >= mostKeySounds ? `A key holds ${mostKeySounds}` : "Choose a recording…"}</option>
+                          {patch.assets.map((a, n) => <option value={n} key={n}>{n + 1}. {a.name}</option>)}
+                        </select>
+                      </label>
+                      {sounds.length > 1 && <div className="sampler-segmented" role="group" aria-label="How the sounds share the key">
+                        <button aria-pressed={shared === "velocity"} title="Each sound answers its own band of velocity: the first the softest strikes" onClick={() => edit({ ...patch, zones: splitByVelocity(zones, selectedKey) })}>By velocity</button>
+                        <button aria-pressed={shared === "turns"} title="Every strike plays the next sound in the list" onClick={() => edit({ ...patch, zones: takeTurns(zones, selectedKey) })}>Take turns</button>
+                      </div>}
+                    </div>
+                    <p className="panel-note">
+                      {sounds.length < 2 ? "Add a sound, or drop files here, to give this key soft and hard hits or takes that alternate."
+                        : shared === "velocity" ? "The first sound answers the softest strikes, the last the hardest. Change a band’s numbers to move where they meet."
+                        : shared === "turns" ? "Each strike plays the next sound in the list."
+                        : "Set by hand. Sounds whose velocities overlap need different turns."}
+                    </p>
+                    {soundsClash(sounds) && <p className="sampler-error" role="status">Two sounds here answer the same strike. Split them by velocity or let them take turns.</p>}
+                    <h4>{sounds.length > 1 ? `Sound ${sounds.indexOf(keyZone) + 1} · ${patch.assets[keyZone.asset]?.name}` : "This sound"}</h4>
+                    <div className="sampler-fields">
+                      {patch.assets[keyZone.asset] && <label title="One shot plays the whole recording whatever the key does. Natural ending fades it out when the key lifts. This belongs to the recording, wherever it is played.">
+                        Playback
+                        <select aria-label="Playback for selected key" value={patch.assets[keyZone.asset].mode ?? 0} onChange={(e) => { const mode = +e.target.value as Recording["mode"]; edit({ ...patch, assets: patch.assets.map((a, n) => (n === keyZone.asset ? { ...a, mode } : a)) }); }}>
+                          <option value={2}>One shot</option>
+                          <option value={0}>Natural ending</option>
+                          {(patch.assets[keyZone.asset].mode === 1 || patch.assets[keyZone.asset].mode === 3) && <option value={patch.assets[keyZone.asset].mode}>{patch.assets[keyZone.asset].mode === 1 ? "Loop through release" : "Loop → recorded tail"}</option>}
+                        </select>
+                      </label>}
+                      <label>
+                        Level · {Math.round((keyZone.gain ?? 1) * 100)}%
+                        <input aria-label="Key level" type="range" min={0} max={1.99} step={0.01} value={keyZone.gain ?? 1} onChange={(e) => changeKey({ gain: +e.target.value })} />
+                      </label>
+                      <label>
+                        Pan · {((p) => (Math.abs(p) < 0.005 ? "centre" : `${Math.round(Math.abs(p) * 100)}% ${p < 0 ? "left" : "right"}`))(keyZone.pan ?? 0)}
+                        <input aria-label="Key pan" type="range" min={-1} max={1} step={0.01} value={keyZone.pan ?? 0} onChange={(e) => changeKey({ pan: Math.abs(+e.target.value) < 0.03 ? 0 : +e.target.value })} />
+                      </label>
+                      {number("Tune (cents)", keyZone.tuneCents ?? 0, (v) => changeKey({ tuneCents: Math.round(v) || undefined }), -1200, 1200, 1, "100 = a semitone")}
+                    </div>
+                    <h4>The key</h4>
                     <div className="sampler-key-colors" role="group" aria-label="Key color">
                       {sampleColors.map((color) => (
                         <button key={color} type="button" aria-label={`Color ${color}`} aria-pressed={selectedAssignment.color.toLowerCase() === color} style={{ background: color }}
@@ -1266,25 +1344,14 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
                       </label>
                     </div>
                     <div className="sampler-fields">
-                      <label>
-                        Level · {Math.round((keyZone.gain ?? 1) * 100)}%
-                        <input aria-label="Key level" type="range" min={0} max={1.99} step={0.01} value={keyZone.gain ?? 1} onChange={(e) => changeKey({ gain: +e.target.value })} />
-                      </label>
-                      <label>
-                        Pan · {((p) => (Math.abs(p) < 0.005 ? "centre" : `${Math.round(Math.abs(p) * 100)}% ${p < 0 ? "left" : "right"}`))(keyZone.pan ?? 0)}
-                        <input aria-label="Key pan" type="range" min={-1} max={1} step={0.01} value={keyZone.pan ?? 0} onChange={(e) => changeKey({ pan: Math.abs(+e.target.value) < 0.03 ? 0 : +e.target.value })} />
-                      </label>
-                    </div>
-                    <div className="sampler-fields">
-                      {number("Tune (cents)", keyZone.tuneCents ?? 0, (v) => changeKey({ tuneCents: Math.round(v) || undefined }), -1200, 1200, 1, "100 = a semitone")}
-                      {number("Choke group", keyZone.choke ?? 0, (v) => changeKey({ choke: v }), 0, 255, 1, "0 = none")}
-                      {number("Cut by group", keyZone.cutBy ?? keyZone.choke ?? 0, (v) => changeKey({ cutBy: v === (keyZone.choke ?? 0) ? undefined : v }), 0, 255, 1, "0 = nothing cuts it")}
+                      {number("Choke group", keyZone.choke ?? 0, (v) => changeKeySounds({ choke: v }), 0, 255, 1, "0 = none")}
+                      {number("Cut by group", keyZone.cutBy ?? keyZone.choke ?? 0, (v) => changeKeySounds({ cutBy: v === (keyZone.choke ?? 0) ? undefined : v }), 0, 255, 1, "0 = nothing cuts it")}
                     </div>
                     <div className="sampler-fields">
                       <button
                         onPointerDown={(e) => {
                           e.currentTarget.setPointerCapture(e.pointerId);
-                          on("mapped", patch.assets[selectedAssignment.asset]?.rootMidi ?? 60, selectedKey);
+                          on("mapped", patch.assets[keyZone.asset]?.rootMidi ?? 60, selectedKey);
                         }}
                         onPointerUp={() => off("mapped")}
                         onPointerCancel={() => off("mapped")}
@@ -1292,9 +1359,9 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
                       >
                         Hold to hear
                       </button>
-                      <button title="Trim, fade or loop this key's recording" onClick={() => { setSelected(selectedAssignment.asset); setWorkspaceView("sample"); }}>Edit audio</button>
-                      <button title="This key's envelope, velocity curve and filter" onClick={() => { setSelected(selectedAssignment.asset); setSoundPage("voice"); setWorkspaceView("sound"); }}>Envelope & more</button>
-                      <button title="Take the sound off this key. The recording stays in the list." onClick={() => clearKey(selectedKey)}>Clear key</button>
+                      <button title="Trim, fade or loop this sound's recording" onClick={() => { setSelected(keyZone.asset); setWorkspaceView("sample"); }}>Edit audio</button>
+                      <button title="This sound's envelope, velocity curve and filter" onClick={() => { setSelected(keyZone.asset); setSoundPage("voice"); setWorkspaceView("sound"); }}>Envelope & more</button>
+                      <button title="Take every sound off this key. The recordings stay in the list." onClick={() => clearKey(selectedKey)}>Clear key</button>
                     </div>
                   </>}
                 </div>
@@ -1312,6 +1379,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
                 map={map}
                 names={patch.assets.map((a) => a.name ?? "Recording")}
                 selected={selectedKey}
+                marked={playing}
                 onSelect={(key) => {
                   setSelectedKey(key);
                   if (map[key]) setSelected(map[key].asset);

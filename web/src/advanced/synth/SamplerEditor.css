@@ -980,3 +980,20 @@
 .sampler-editor button.sampler-board-key[draggable="true"] { cursor:grab; }
 .sampler-editor .sampler-unmapped { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 8px; }
 .sampler-editor .sampler-unmapped button { min-height:0; padding:3px 9px; font-size:11px; }
+/* A key's sounds: what plays, and how they share the key. */
+.sampler-editor .sampler-key-sounds { display:grid; gap:5px; padding:6px; border:1px dashed transparent; border-radius:6px; margin:-6px; }
+.sampler-editor .sampler-key-sounds[data-over] { border-color:var(--sample-accent); background:rgb(255 255 255 / 4%); }
+.sampler-editor .sampler-key-sounds > div { display:flex; align-items:center; gap:6px; min-width:0; }
+.sampler-editor .sampler-key-sounds > div > select { flex:1 1 90px; min-width:0; max-width:190px; }
+.sampler-editor .sampler-key-sounds button { min-height:0; padding:3px 8px; }
+.sampler-editor .sampler-key-sounds .sampler-key-sound-pick { width:26px; padding:3px 0; font-variant-numeric:tabular-nums; }
+.sampler-editor .sampler-key-sounds [data-current] > select { border-color:var(--sample-accent); }
+.sampler-editor .sampler-key-sound-band { display:flex; align-items:center; gap:4px; color:var(--text-soft); font-size:11px; }
+.sampler-editor .sampler-key-sound-band input[type="number"] { width:52px; }
+.sampler-editor .sampler-key-sound-band label { display:flex; align-items:center; gap:4px; }
+.sampler-editor .sampler-key-sounds small { color:var(--text-soft); font-size:11px; white-space:nowrap; }
+.sampler-editor .sampler-key-panel h4 { margin:2px 0 -4px; font-size:11px; font-weight:600; color:var(--text-soft); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+/* The list's numbers are the ones on the board's keys. */
+.sampler-editor .sampler-recording-number { flex:none; min-width:22px; text-align:right; font-size:11px; font-weight:600; font-variant-numeric:tabular-nums; color:var(--text-soft); }
+.sampler-editor button.sampler-board-key small { font-size:7px; opacity:.85; margin-left:1px; }
+.sampler-editor button.sampler-board-key[data-plays]:not([aria-pressed="true"]) { box-shadow:inset 0 0 0 2px var(--sample-accent); }

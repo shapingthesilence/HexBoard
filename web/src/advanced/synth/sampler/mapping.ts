@@ -1,6 +1,7 @@
 import {hexBoardGeometry} from '../../../catalogs/hexBoardGeometry.ts';
 import type {Recording,Zone} from './prepare.mjs';
-export interface Assignment {asset:number;color:string}
+/** What a key plays: its first sound and color, and how many sounds share it when there are several. */
+export interface Assignment {asset:number;color:string;sounds?:number}
 export type KeyMap=Record<number,Assignment>;
 // Content geometry contains seven command keys. Advanced scanner IDs contain
 // only the 133 playing keys, in alternating rows of nine and ten.
@@ -26,11 +27,83 @@ export function assignFromKey(map:KeyMap,key:number,firstAsset:number,count:numb
   ...Object.fromEntries(free.map((k,i)=>[k.key,{asset:firstAsset+1+i,color:sampleColors[(firstAsset+1+i)%sampleColors.length]}]))};
 }
 /**
- * A kit's regions for `map`. A key keeps its own settings (level, pan, groups and the rest)
- * when its recording is replaced; `mappedZones` alone keeps them only for the same recording.
+ * A kit's regions for `map`. A key whose first sound is the one `map` names keeps all its
+ * sounds and their settings, in `map`'s color. A key given another recording plays that alone,
+ * with the settings its first sound had (level, pan, groups and the rest). `mappedZones` by
+ * itself keeps settings only for the same recording and knows one sound a key.
  */
 export function keyZones(map:KeyMap,count:number,previous:Zone[]=[]):Zone[]{
- return mappedZones(map,count,previous).map(z=>{const kept=previous.find(old=>old.key===z.key);return kept&&kept.asset!==z.asset?{...kept,...z}:z;});
+ return mappedZones(map,count,previous).flatMap(z=>{
+  const kept=previous.filter(old=>old.key===z.key);
+  if(!kept.length)return [z];
+  return kept[0].asset===z.asset?kept.map(old=>({...old,color:z.color})):[{...kept[0],...z,velocityLow:undefined,velocityHigh:undefined,roundRobin:undefined}];
+ });
+}
+/** What each key plays, for the board: its first sound, its color and how many sounds it has. */
+export function keyMap(zones:Zone[]):KeyMap{
+ const map:KeyMap={};
+ for(const z of zones){if(z.key===undefined||z.key===65535)continue;const had=map[z.key];if(had)had.sounds=(had.sounds??1)+1;else map[z.key]={asset:z.asset,color:z.color??'#658eda'};}
+ return map;
+}
+/** The most sounds one key holds: the board gives overlapping regions sixteen places to take turns in. */
+export const mostKeySounds=16;
+/** A key's sounds, in the order they are stored. */
+export const keySounds=(zones:Zone[],key:number)=>zones.filter(z=>z.key===key);
+/**
+ * How a key's sounds share it: `velocity` when each answers its own band of strikes, `turns`
+ * when they all answer every strike and play one after another, `single`, or `custom` for
+ * anything else that still plays (bands that each take turns, as an imported kit may have).
+ */
+export function sharing(sounds:Zone[]):'single'|'velocity'|'turns'|'custom'{
+ if(sounds.length<2)return 'single';
+ const full=sounds.every(z=>(z.velocityLow??1)===1&&(z.velocityHigh??127)===127),places=new Set(sounds.map(z=>z.roundRobin??0));
+ if(full&&places.size===sounds.length)return 'turns';
+ const bands=[...sounds].sort((a,b)=>(a.velocityLow??1)-(b.velocityLow??1));
+ if(places.size===1&&bands.every((z,i)=>(z.velocityLow??1)<=(z.velocityHigh??127)&&(!i||(z.velocityLow??1)>(bands[i-1].velocityHigh??127))))return 'velocity';
+ return 'custom';
+}
+/** Two of a key's sounds answer the same strike with the same turn: the board would have to choose, and Sync refuses to write that. */
+export const soundsClash=(sounds:Zone[])=>sounds.some((a,i)=>sounds.some((b,j)=>j<i&&(a.roundRobin??0)===(b.roundRobin??0)&&(a.velocityLow??1)<=(b.velocityHigh??127)&&(b.velocityLow??1)<=(a.velocityHigh??127)));
+const onKey=(zones:Zone[],key:number,change:(sounds:Zone[])=>Zone[]):Zone[]=>{
+ const sounds=keySounds(zones,key);if(!sounds.length)return zones;
+ const next=change(sounds),at=zones.indexOf(sounds[0]),rest=zones.filter(z=>z.key!==key);
+ return [...rest.slice(0,Math.min(at,rest.length)),...next,...rest.slice(Math.min(at,rest.length))];
+};
+/** Gives each of a key's sounds an even band of velocity, the first the softest strikes. */
+export function splitByVelocity(zones:Zone[],key:number):Zone[]{
+ return onKey(zones,key,sounds=>sounds.map((z,i)=>({...z,roundRobin:undefined,velocityLow:1+Math.floor(i*127/sounds.length),velocityHigh:Math.floor((i+1)*127/sounds.length)})));
+}
+/** Lets a key's sounds take turns: each answers every strike, in the order listed. */
+export function takeTurns(zones:Zone[],key:number):Zone[]{
+ return onKey(zones,key,sounds=>sounds.map((z,i)=>({...z,velocityLow:undefined,velocityHigh:undefined,roundRobin:i||undefined})));
+}
+// Sharing again after the sounds changed: bands or turns for the new count; a hand-made arrangement is left alone.
+const shareAs=(zones:Zone[],key:number,how:ReturnType<typeof sharing>):Zone[]=>how==='turns'?takeTurns(zones,key):how==='custom'?zones:splitByVelocity(zones,key);
+/**
+ * Adds recordings to a key as further sounds, up to sixteen. They share the key as its sounds
+ * already do; a key with one sound starts `as` asked (by velocity unless told otherwise). The
+ * new sounds take the key's color and groups. A key with nothing on it is given them outright.
+ */
+export function addSounds(zones:Zone[],key:number,assets:number[],as:'velocity'|'turns'='velocity',color='#658eda'):Zone[]{
+ const had=keySounds(zones,key),room=assets.slice(0,Math.max(0,mostKeySounds-had.length));if(!room.length)return zones;
+ const first=had[0],how=had.length>1?sharing(had):as;
+ const added=room.map(asset=>({asset,key,lowMidi:0,highMidi:127,fixed:true,color:first?.color??color,...(first?.choke?{choke:first.choke}:{}),...(first?.cutBy!==undefined?{cutBy:first.cutBy}:{})} as Zone));
+ const next=first?onKey(zones,key,sounds=>[...sounds,...added]):[...zones,...added];
+ // Past the first sound a hand-made arrangement gets a turn of its own, so nothing clashes.
+ return how==='custom'?onKey(next,key,sounds=>sounds.map((z,i)=>i<had.length?z:{...z,roundRobin:Math.min(15,Math.max(0,...had.map(h=>h.roundRobin??0))+1+i-had.length)})):shareAs(next,key,how);
+}
+/** Takes one sound off a key; those left share it as before. */
+export function removeSound(zones:Zone[],zone:Zone):Zone[]{
+ const key=zone.key;if(key===undefined||!zones.includes(zone))return zones;
+ const how=sharing(keySounds(zones,key)),next=zones.filter(z=>z!==zone),left=keySounds(next,key);
+ return left.length===1?onKey(next,key,sounds=>sounds.map(z=>({...z,velocityLow:undefined,velocityHigh:undefined,roundRobin:undefined}))):shareAs(next,key,how);
+}
+/** Moves one of a key's sounds a place earlier: softer, or sooner in turn. */
+export function soundEarlier(zones:Zone[],zone:Zone):Zone[]{
+ const key=zone.key;if(key===undefined)return zones;
+ const sounds=keySounds(zones,key),at=sounds.indexOf(zone);if(at<1)return zones;
+ const how=sharing(sounds);
+ return shareAs(onKey(zones,key,all=>{const next=[...all];[next[at-1],next[at]]=[next[at],next[at-1]];return next;}),key,how);
 }
 /** Moves the sound on key `from` to key `to`, with its settings; a sound already there takes `from`. */
 export function moveKey(zones:Zone[],from:number,to:number):Zone[]{
