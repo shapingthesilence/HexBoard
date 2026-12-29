@@ -13,6 +13,7 @@ import {
 } from "spessasynth_core";
 import { wav, rate } from "./prepare.mjs";
 import { defaults, defaultPerformance, trimRecording } from "./encode.mjs";
+import { steadyLoop } from "./steadyLoop.mjs";
 const tick = () => new Promise((r) => setTimeout(r, 0)),
   clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const noteName = (n) => {
@@ -574,6 +575,8 @@ export async function bakeSoundFont(
     zones = [],
     // How many layers were recorded at each pitch that sounded.
     layerCounts = [];
+  // Recordings that end early because the rest of the note only repeated.
+  let early = 0;
   const render = (root, velocity, frames) => {
     synth.stopAll(true);
     synth.noteOn(0, root, velocity);
@@ -681,17 +684,22 @@ export async function bakeSoundFont(
       pan = mono ? (louder === left ? share - 1 : 1 - share) : 0;
     const sustained = source.some((z) => [1, 3].includes(direct.patch.assets[z.asset].mode)),
       // A note that died before the recording ended has nothing left to loop.
-      looped = sustained && tail === frames && frames > rate * 5;
+      looped = sustained && tail === frames && frames > rate * 5,
+      kept = mono ? [louder] : [left, right],
+      // A note that settles into a pattern which only repeats ends after the pattern's first pass,
+      // and loops it: the pass meets its own start, so nothing is crossfaded.
+      steady = looped ? steadyLoop(kept, rate, { rest: rate * 2 }) : undefined;
     return {
+      early: !!steady,
       asset: {
         name: `${noteName(root)} · velocity ${vlow}–${vhigh}`,
-        channels: mono ? [louder.subarray(0, tail)] : [left.subarray(0, tail), right.subarray(0, tail)],
+        channels: steady ? steady.channels : kept.map((c) => c.subarray(0, tail)),
         rate,
         rootMidi: root,
         mode: looped ? 1 : 0,
-        loopStart: looped ? frames - rate * 2 : 0,
-        loopEnd: looped ? frames : 0,
-        crossfade: looped ? 40 : 0,
+        loopStart: steady ? steady.loopStart : looped ? frames - rate * 2 : 0,
+        loopEnd: steady ? steady.loopEnd : looped ? frames : 0,
+        crossfade: looped && !steady ? 40 : 0,
       },
       region: {
         velocityLow: vlow,
@@ -733,7 +741,8 @@ export async function bakeSoundFont(
         layers = evenLayers(4);
       }
       if (recorded.length) layerCounts.push(recorded.length);
-      for (const { asset, region } of recorded) {
+      for (const { asset, region, early: settled } of recorded) {
+        if (settled) early++;
         assets.push(asset);
         for (const run of runs) zones.push({ asset: assets.length - 1, lowMidi: run.low - 0.5, highMidi: run.high + 0.5, ...region });
       }
@@ -746,7 +755,13 @@ export async function bakeSoundFont(
   const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`,
     stereo = assets.filter((a) => a.channels.length === 2).length,
     fewest = Math.min(...layerCounts),
-    most = Math.max(...layerCounts);
+    most = Math.max(...layerCounts),
+    held = assets.filter((a) => a.mode === 1).length,
+    lastTwo = "a crossfaded final two-second loop; long evolving tails and continuous modulation are approximated.",
+    // What the report says about how held notes carry on.
+    loops = !early
+      ? `Sustained recordings use ${lastTwo}`
+      : `${early === held ? (held === 1 ? "The sustained recording settles" : `All ${held} sustained recordings settle`) : `${early} of the ${held} sustained recordings ${early === 1 ? "settles" : "settle"}`} into a pattern that only repeats: ${early === 1 ? "it ends" : "each ends"} after the first pass of its pattern and loops it, since the rest of the note was the same again.${early === held ? "" : ` The ${held - early === 1 ? "other uses" : "others use"} ${lastTwo}`}`;
   return {
     ...direct.patch,
     // Each recording already holds what velocity did to its filter: the board must not close it again.
@@ -756,7 +771,7 @@ export async function bakeSoundFont(
     report: [
       // A rendered sound's layers are in its rendered recordings, not in mixed source samples.
       ...direct.report.map((line) => (line === mixedLayers ? renderedLayers : line)),
-      `Adapted by rendering ${count(layerCounts.length, "pitch", "pitches")} with ${fewest === most ? count(most, "velocity layer") : `${fewest} to ${most} velocity layers`} each, up to ${seconds} seconds per recording: ${count(assets.length, "recording")}, ${stereo === 0 ? "all mono" : stereo === assets.length ? "all stereo" : `${assets.length - stereo} mono and ${stereo} stereo`}. Each layer holds the tone of one strike, and its loudness follows the velocity as the source does. Sustained recordings use a crossfaded final two-second loop; long evolving tails and continuous modulation are approximated.`,
+      `Adapted by rendering ${count(layerCounts.length, "pitch", "pitches")} with ${fewest === most ? count(most, "velocity layer") : `${fewest} to ${most} velocity layers`} each, up to ${seconds} seconds per recording: ${count(assets.length, "recording")}, ${stereo === 0 ? "all mono" : stereo === assets.length ? "all stereo" : `${assets.length - stereo} mono and ${stereo} stereo`}. Each layer holds the tone of one strike, and its loudness follows the velocity as the source does. ${loops}`,
       ...(stereo < assets.length ? ["A recording that sounds the same on both sides, or the same but softer on one, is stored once and placed by its region."] : []),
       ...(stereo ? ["Stereo source layers are preserved for browser audition and Advanced SD export."] : []),
     ],

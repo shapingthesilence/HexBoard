@@ -365,6 +365,44 @@ describe("Sampler source conversion", () => {
     expect(lengths.some((seconds) => seconds > 5 && seconds < 6)).toBe(true);
     for (const a of p.assets) expect(a.mode ? a.loopEnd : 0).toBeLessThanOrEqual(a.channels[0].length);
   }, 30000);
+  it("ends a rendered recording after the first pass of the pattern it settles into, and loops that", async () => {
+    // A held tone under a second layer that dies away inside a second. What is left is the tone's
+    // own loop, twelve turns of 25 frames, which only repeats.
+    const fading: [number, number][] = [[G.sustainVolEnv, 1440], [G.decayVolEnv, 0]];
+    const held = { data: tone(300, 25), keys: [60, 60] as [number, number], loop: [0, 300] as [number, number] };
+    const settled = await bakeSoundFont(layers([held, { data: tone(300, 40), keys: [60, 60], loop: [0, 280], set: fading }]), 0, () => {});
+    expect(settled.assets).toHaveLength(1);
+    const a = settled.assets[0], frames = a.channels[0].length;
+    // Six seconds were rendered; less than one and a half is kept.
+    expect(frames).toBeLessThan(1.5 * 44100);
+    expect(a).toMatchObject({ mode: 1, loopEnd: frames, crossfade: 0 });
+    expect((a.loopEnd! - a.loopStart!) % 25).toBe(0);
+    // The loop is the tone: a turn of it later is the same again, to within 60 dB.
+    const x = a.channels[0];
+    let apart = 0, peak = 0;
+    for (let t = a.loopStart!; t < frames - 25; t++) { apart = Math.max(apart, Math.abs(x[t] - x[t + 25])); peak = Math.max(peak, Math.abs(x[t])); }
+    expect(apart / peak).toBeLessThan(0.002);
+    expect(settled.report.join(" ")).toContain("up to 6 seconds per recording: 1 recording, all mono.");
+    expect(settled.report.join(" ")).toContain("The sustained recording settles into a pattern that only repeats: it ends after the first pass of its pattern and loops it, since the rest of the note was the same again.");
+    expect(settled.report.join(" ")).not.toContain("two-second loop");
+    // The prepared sound is as much smaller, and holds that recording and that loop as they are:
+    // the lowest keys' copy is the recording itself, a step of sixteen bits either way.
+    const prepared = (await preparePatch(settled)).bytes, stored = readBank(prepared).assets[0];
+    expect(prepared.length).toBeLessThan(200_000);
+    expect(stored).toMatchObject({ mode: 1, loopStart: a.loopStart, loopEnd: a.loopEnd });
+    expect(stored.channels[0]).toHaveLength(frames);
+    const gain = stored.channels[0][a.loopStart! + 6] / x[a.loopStart! + 6];
+    let off = 0;
+    for (let t = 0; t < frames; t++) off = Math.max(off, Math.abs(stored.channels[0][t] - gain * x[t]));
+    expect(off).toBeLessThanOrEqual(3 / 32768);
+    // Two held layers seven cents apart beat against each other and never come round together:
+    // the recording keeps all six seconds and the final two-second loop it has always had.
+    const beating = await bakeSoundFont(layers([held, { data: tone(331, 41.375), keys: [60, 60], loop: [0, 331], set: [[G.fineTune, 7], [G.releaseVolEnv, 1200]] }]), 0, () => {});
+    expect(beating.assets[0]).toMatchObject({ mode: 1, loopStart: 4 * 44100, loopEnd: 6 * 44100, crossfade: 40 });
+    expect(beating.assets[0].channels[0]).toHaveLength(6 * 44100);
+    expect(beating.report.join(" ")).toContain("Sustained recordings use a crossfaded final two-second loop; long evolving tails and continuous modulation are approximated.");
+    expect(beating.report.join(" ")).not.toContain("settle");
+  }, 30000);
   it("stores a rendered recording once when both sides are the same, at the level it had", async () => {
     const a = tone(300, 25), b = tone(300, 40), slow: [number, number][] = [[G.releaseVolEnv, 1200]];
     // Two envelopes on centred layers: rendered, and the same on both sides.
