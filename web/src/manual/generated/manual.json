@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "bf9bf7d-dirty",
+ "firmware": "d06cfff-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -1491,7 +1491,7 @@
         "chosen": "yes"
        },
        "hint": "",
-       "then": "Make your own tunings in Sync's Tunings & Layouts."
+       "then": "Make your own tunings in Sync's Tunings & Layouts. Undo there steps back through every change you make."
       }
      ]
     },
@@ -4264,7 +4264,7 @@
     },
     {
      "label": "Firmware",
-     "value": "1.0.13",
+     "value": "1.0.14",
      "kind": "switch"
     },
     {
