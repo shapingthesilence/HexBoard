@@ -396,10 +396,23 @@ describe("Sampler source conversion", () => {
     for (let t = 0; t < frames; t++) off = Math.max(off, Math.abs(stored.channels[0][t] - gain * x[t]));
     expect(off).toBeLessThanOrEqual(3 / 32768);
     // Two held layers seven cents apart beat against each other and never come round together:
-    // the recording keeps all six seconds and the final two-second loop it has always had.
+    // the recording keeps all six seconds and loops the last two, or up to 46 ms less: the loop
+    // starts where its end leads into it best, and the end is already blended into the start.
     const beating = await bakeSoundFont(layers([held, { data: tone(331, 41.375), keys: [60, 60], loop: [0, 331], set: [[G.fineTune, 7], [G.releaseVolEnv, 1200]] }]), 0, () => {});
-    expect(beating.assets[0]).toMatchObject({ mode: 1, loopStart: 4 * 44100, loopEnd: 6 * 44100, crossfade: 40 });
+    expect(beating.assets[0]).toMatchObject({ mode: 1, loopEnd: 6 * 44100, crossfade: 0 });
+    expect(beating.assets[0].loopStart).toBeGreaterThanOrEqual(4 * 44100);
+    expect(beating.assets[0].loopStart).toBeLessThan(4 * 44100 + 2048);
     expect(beating.assets[0].channels[0]).toHaveLength(6 * 44100);
+    {
+      // Where the loop turns there is no step, and the level holds through the blend.
+      const { channels: [y], loopStart, loopEnd } = beating.assets[0] as { channels: Float32Array[]; loopStart: number; loopEnd: number };
+      let peak = 0;
+      for (const v of y.subarray(loopStart, loopEnd)) peak = Math.max(peak, Math.abs(v));
+      expect(Math.abs(y[loopStart] - y[loopEnd - 1])).toBeLessThan(0.2 * peak);
+      const level = (from: number, n: number) => Math.sqrt(y.subarray(from, from + n).reduce((s, v) => s + v * v, 0) / n);
+      const blended = level(loopEnd - 1764, 1764), around = (level(loopEnd - 3 * 1764, 1764) + level(loopStart, 1764)) / 2;
+      expect(20 * Math.log10(blended / around)).toBeGreaterThan(-2);
+    }
     expect(beating.report.join(" ")).toContain("Sustained recordings use a crossfaded final two-second loop; long evolving tails and continuous modulation are approximated.");
     expect(beating.report.join(" ")).not.toContain("settle");
   }, 30000);

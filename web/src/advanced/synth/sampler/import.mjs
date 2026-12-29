@@ -529,6 +529,57 @@ function sourceLayers(source, shifting) {
 }
 /** The lowest key a rendered preset is recorded at when lower keys only stretch the same samples: A0. */
 const lowestRecorded = 21;
+/**
+ * A held recording made to loop its last `length` frames, or a little less, without a step where
+ * the loop turns: the `fade` frames before its end are blended into the `fade` frames before its
+ * start, so the end leads into the start as the recording itself did.
+ *
+ * The start is chosen, within 46 ms, where the two stretches are most alike: a tone blended with
+ * itself half a wave out of step would all but vanish. Where they are still unlike (noise, a
+ * chorus, layers beating), a plain blend of two would be up to 3 dB quieter in the middle, so the
+ * blend is raised by what it would lose there.
+ */
+export function loopSeam(channels, length, fade, search = 2048) {
+  const end = channels[0].length,
+    first = end - length;
+  if (first - fade < 0 || length < 2 * fade + search) return { channels, loopStart: Math.max(0, first), loopEnd: end };
+  let start = first,
+    least = Infinity;
+  for (let at = first; at < first + search; at++) {
+    let sum = 0;
+    // Every third frame says as much, since only the best place is wanted.
+    for (const c of channels) for (let i = 0; i < fade && sum < least; i += 3) sum += (c[at - fade + i] - c[end - fade + i]) ** 2;
+    if (sum < least) {
+      least = sum;
+      start = at;
+    }
+  }
+  return {
+    loopStart: start,
+    loopEnd: end,
+    channels: channels.map((c) => {
+      let both = 0,
+        one = 0,
+        other = 0;
+      for (let i = 0; i < fade; i++) {
+        const x = c[end - fade + i],
+          y = c[start - fade + i];
+        both += x * y;
+        one += x * x;
+        other += y * y;
+      }
+      // How alike the two stretches are: 1 when the same, 0 when they have nothing in common.
+      const alike = one > 0 && other > 0 ? Math.max(0, Math.min(1, both / Math.sqrt(one * other))) : 1,
+        out = c.slice();
+      for (let i = 0; i < fade; i++) {
+        const t = (i + 1) / (fade + 1),
+          power = t * t + (1 - t) * (1 - t) + 2 * t * (1 - t) * alike;
+        out[end - fade + i] = (c[end - fade + i] * (1 - t) + c[start - fade + i] * t) / Math.sqrt(power);
+      }
+      return out;
+    }),
+  };
+}
 export async function bakeSoundFont(
   bank,
   id,
@@ -688,18 +739,22 @@ export async function bakeSoundFont(
       kept = mono ? [louder] : [left, right],
       // A note that settles into a pattern which only repeats ends after the pattern's first pass,
       // and loops it: the pass meets its own start, so nothing is crossfaded.
-      steady = looped ? steadyLoop(kept, rate, { rest: rate * 2 }) : undefined;
+      steady = looped ? steadyLoop(kept, rate, { rest: rate * 2 }) : undefined,
+      // Otherwise it loops its last two seconds, blended over 40 ms where the loop turns.
+      seam = looped && !steady ? loopSeam(kept.map((c) => c.subarray(0, tail)), rate * 2, Math.round(rate * 0.04)) : undefined,
+      loop = steady ?? seam;
     return {
       early: !!steady,
       asset: {
         name: `${noteName(root)} · velocity ${vlow}–${vhigh}`,
-        channels: steady ? steady.channels : kept.map((c) => c.subarray(0, tail)),
+        channels: loop ? loop.channels : kept.map((c) => c.subarray(0, tail)),
         rate,
         rootMidi: root,
         mode: looped ? 1 : 0,
-        loopStart: steady ? steady.loopStart : looped ? frames - rate * 2 : 0,
-        loopEnd: steady ? steady.loopEnd : looped ? frames : 0,
-        crossfade: looped && !steady ? 40 : 0,
+        loopStart: loop ? loop.loopStart : 0,
+        loopEnd: loop ? loop.loopEnd : 0,
+        // Either loop already meets its own start.
+        crossfade: 0,
       },
       region: {
         velocityLow: vlow,
