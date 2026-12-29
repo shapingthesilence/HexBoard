@@ -1,6 +1,6 @@
 {
  "format": 1,
- "firmware": "c834547-dirty",
+ "firmware": "888c47e-dirty",
  "sectors": [
   "synth",
   "tuning",
@@ -83,7 +83,7 @@
      "start": "",
      "begin": "",
      "more": "",
-     "text": "The HexBoard Advanced has three things you use all the time:\n\n- **The keys.** 133 hexagonal keys, each lit in its own colour. They feel how hard and how fast you strike, and how firmly you keep pressing.\n- **The screen** at the top left, to the left of the keys, which shows where you are in the menu. In a sound name, a dot inside a zero distinguishes it from the letter O.\n- **The stick**, just below the screen. It moves in every direction and it is also a button: press straight down on it.\n\nOn the side, the **rocker** sets the volume (press it to mute) and the **power button** turns the board on and off on battery: hold it for half a second to start, two seconds to turn off.\n\nThe **jacks** run down the left side, beside the screen. From the top: **Link 1**, **Link 2**, **MIDI Out**, **MIDI In** and **Pedal**, then **Audio** near the bottom, just above the rocker.\n\n![The board from above, with each jack on its left side named](ports.svg)\n\nWhen the board starts, the screen shows **Performance**: the sound, tuning and layout you are playing. Just play: the notes you hold light up on the hexagon, which is one octave with C at the top, and join into the chord's shape. White lines join the notes that are purely in tune with each other. When you stop, the key and scale come back to its middle. On this page the stick bends the pitch (left and right, two semitones each way) and adds modulation (up and down). You can give it other jobs, such as changing octave, in Setup under **Stick**.",
+     "text": "The HexBoard Advanced has three things you use all the time:\n\n- **The keys.** 133 hexagonal keys, each lit in its own colour. They feel how hard and how fast you strike, and how firmly you keep pressing.\n- **The screen** at the top left, to the left of the keys, which shows where you are in the menu. In a sound name, a dot inside a zero distinguishes it from the letter O.\n- **The stick**, just below the screen. It moves in every direction and it is also a button: press straight down on it.\n\nOn the side, the **rocker** sets the volume (press it to mute) and the **power button** turns the board on and off on battery: hold it for half a second to start, two seconds to turn off.\n\nThe **jacks** run down the left side, beside the screen. From the top: **Link 1**, **Link 2**, **MIDI Out**, **MIDI In** and **Pedal**, then **Audio** near the bottom, just above the rocker. The **microSD card** sits below Pedal. It holds the EmberTape sounds you make in Sync.\n\n![The board from above, with each jack on its left side named](ports.svg)\n\nWhen the board starts, the screen shows **Performance**: the sound, tuning and layout you are playing. Just play: the notes you hold light up on the hexagon, which is one octave with C at the top, and join into the chord's shape. White lines join the notes that are purely in tune with each other. When you stop, the key and scale come back to its middle. On this page the stick bends the pitch (left and right, two semitones each way) and adds modulation (up and down). You can give it other jobs, such as changing octave, in Setup under **Stick**.",
      "steps": []
     },
     {
@@ -245,7 +245,7 @@
         "editing": "no"
        },
        "hint": "",
-       "then": "Settings save themselves a few seconds after you stop changing them."
+       "then": "Settings save themselves a few seconds after you stop changing them. If you are playing just then, they save once you have paused for five seconds."
       }
      ]
     },
@@ -1252,7 +1252,7 @@
      "start": "hold; push synth",
      "begin": "Open Synth from the quick menu.",
      "more": "",
-     "text": "**Synth presets** holds every sound on the board: your favorites first, then all presets, then folders. You hear each sound as soon as you rest on it, so you can play a few notes before you decide. Organize names, folders and favorites in Sync.\n\n\n\n\n\nIf the sound ever stops by itself, the board starts it again after a moment. The screen then shows *Synth restarted*, the reason and a code for five seconds. If you report the problem, include the code. When the board can't start it again, you see *Synth stopped* instead, and the bottom of the Synth menu reads *Synth off* and why. Choose the sound with the check mark to start it again. If it reads *short*, *too hot* or *power*, turn the volume down and check your headphones and USB power first.",
+     "text": "**Synth presets** holds every sound on the board: your favorites first, then all presets, then folders. You hear each sound as soon as you rest on it, so you can play a few notes before you decide. Organize names, folders and favorites in Sync.\n\n\n\n\n\nIf the sound ever stops by itself, the board starts it again after a moment. The screen then shows *Synth restarted*, the reason and a code for five seconds. If you report the problem, include the code. When the board can't start it again, you see *Synth stopped* instead, and the bottom of the Synth menu reads *Synth off* and why. Choose the sound with the check mark to start it again. If it reads *short*, *too hot* or *power*, turn the volume down and check your headphones and USB power first.\n\nEmberTape sounds play recordings, and you make them in Sync from your own recordings, a SoundFont or an SFZ folder. While you shape one there, you hear it through your computer. It reaches the board on its microSD card: take the card out of the left side, below the Pedal jack, put it in your computer and choose **Save to SD card** in Sync. Put the card back and open Synth presets. The card's folders come after the synth folders. A small sound can also be tried over USB with **Try on HexBoard**. It then plays as *Saved sampler patch* until you send another.\n\nAn EmberTape sound can carry the same effects LunaWave and SkyBow use, all but the Delay. Add them on the Effects page of its Sound step in Sync, where they sit side by side in the order they play. Effects and held voices share the board's time, so a sound with more effects holds fewer notes at once. Sync shows how many fit and lowers the sound's held voices when an effect needs the room. A sound small enough to be held in the board's memory has room for more than one that plays from the card. Your computer plays the Reverb; the other effects are heard on the board.\n\nTwo settings under Region, on the Envelope page of the Sound step, shape how a kit or a set of takes plays. Regions that share the same keys take turns: give each a **Round robin** number and they play in that order, lowest first, each key keeping its own count. A **Choke group** lets one sound stop another. Give the closed hi-hat a group, then set the open hi-hat's **Cut by group** to that number, and closing the hat stops the open one ringing. A region is cut by its own group unless you say otherwise, which suits a sound that should never overlap itself.",
      "steps": [
       {
        "do": "Flick right on Synth presets.",
@@ -2394,7 +2394,7 @@
    "keys": [
     "Performance"
    ],
-   "text": "The page you play from. Look for **HexBoard** at the top. Below it are the sound, tuning and layout in use, each with its picture from the quick menu. The hexagon is one octave of your tuning, clockwise from C at the top: a dot for each step, in the colour of its key's light and dim where the scale leaves it out. The notes you hold light up on it and join into the chord's shape, so the same kind of chord keeps its shape and turns with its root. A white line joins two notes that are purely in tune with each other: a fifth or fourth, a third or sixth, or a natural seventh. In 12 EDO that is only the fifths and fourths; other tunings and Dynamic JI light up more. The key and scale you are playing in stand in the middle. They make way for the notes while you play and come back three seconds after the last key is up. Uneven tunings show their own spacing. Bohlen-Pierce has no octave, so its hexagon spans the wider interval it repeats at instead. The Carlos tunings repeat at a fifth, so theirs goes round two of them. Beside it, **Recording** and the tape under it show the last 20 seconds you played, with the length of the latest idea at the end. The dot fills while notes sound. The stick bends the pitch left and right (two semitones each way) and adds modulation up and down, unless you gave it other jobs in Setup, under Stick. A flick that changes the octave, step or profile shows the result at the bottom for a moment. Hold the stick button to open the quick menu, which grows out of the hexagon; double-click it to keep what you just played in the Sketchbook. The bottom row is a reminder of both. While you hold keys, and for three seconds after, their names take the top of the page: each note in the colour of its key's light, lowest first. In a tuning with twelve equal steps, the chord they make is named above them. **Note display** in Setup chooses how the notes read, or turns this off. While Dynamic JI is on, the chord you hold also shows its reading, the drift and a chart of how each note moves, with the names in the chart's colours.",
+   "text": "The page you play from. Look for **HexBoard** at the top. Below it are the sound, tuning and layout in use, each with its picture from the quick menu. The hexagon is one octave of your tuning, clockwise from C at the top: a dot for each step, in the colour of its key's light and dim where the scale leaves it out. The notes you hold light up on it and join into the chord's shape, so the same kind of chord keeps its shape and turns with its root. A white line joins two notes that are purely in tune with each other: a fifth or fourth, a third or sixth, or a natural seventh. In 12 EDO that is only the fifths and fourths; other tunings and Dynamic JI light up more. The key and scale you are playing in stand in the middle. They make way for the notes while you play and come back three seconds after the last key is up. Uneven tunings show their own spacing. Bohlen-Pierce has no octave, so its hexagon spans the wider interval it repeats at instead. The Carlos tunings repeat at a fifth, so theirs goes round two of them. Beside it, **Recording** and the tape under it show the last 20 seconds you played, with the length of the latest idea at the end. The dot fills while notes sound. The stick bends the pitch left and right (two semitones each way) and adds modulation up and down, unless you gave it other jobs in Setup, under Stick. A flick that changes the octave, step or profile shows the result at the bottom for a moment. Hold the stick button to open the quick menu, which grows out of the hexagon; double-click it to keep what you just played in the Sketchbook. The bottom row is a reminder of both. While you hold keys, and for three seconds after, their names take the top of the page: each note in the colour of its key's light, lowest first. In a tuning with twelve equal steps, the chord they make is named above them. **Note display** in Setup chooses how the notes read, or turns this off. While Dynamic JI is on, the chord you hold also shows its reading, the drift and a chart of how each note moves, with the names in the chart's colours. The page dims a few seconds after your last click of the stick, to protect the screen while you play. After two minutes the names and the hexagon leave too. The hexagon comes back while you hold notes and stays for eight seconds after the last one. A click brings back the whole page.",
    "rows": {},
    "more": "dynamic-ji"
   },
@@ -2419,7 +2419,7 @@
     "Arpeggiator": "Plays the keys you hold as a pattern.",
     "Glide": "Slides each note in from the one before, and chooses how many notes sound.",
     "Metronome": "A click to play along with.",
-    "Velocity": "How the keys read how hard you strike in this sound. Threshold measures how fast each key travels, so harder strikes play louder; Fixed plays every note at the same level and leaves the shaping to pressure. Each keeps its own depths and pressure, so switching back returns yours. Save the sound to keep its choice. If you chose one for every sound in Sync's Calibration, that one plays instead. Release the keys before changing it."
+    "Velocity": "How the keys read how hard you strike. Threshold measures how fast each key travels, so harder strikes play louder; Fixed plays every note at the same level and leaves the shaping to pressure. Choose one and every sound plays it, also after the board has been off. From sound lets each sound play the one saved with it. Each keeps its own depths and pressure, so switching back returns yours. It is the same choice as Velocity engine in Sync's Calibration. Release the keys before changing it."
    },
    "more": ""
   },
@@ -2521,7 +2521,7 @@
     "Note display": "What the screen shows for the notes you hold while you play: Label (note names with their octave), Number (scale step and octave), MIDI (note number) or Off.",
     "Split sketches": "How long you pause, with no key held, before the next note starts a new Sketchbook idea: 0.5 to 5 seconds.",
     "Calibrate keys": "Checks how the keys read, measures one key or all of them again, and restores an earlier calibration.",
-    "Save settings now": "Writes your settings at once, instead of a few seconds after the last change.",
+    "Save settings now": "Writes your settings at once, instead of a few seconds after the last change or your next pause in playing.",
     "Restore defaults": "Puts the settings back to how a new board has them. It asks first.",
     "Scanner diagnostics": "Timing of the key scanner, for checking the board.",
     "Firmware": "The version on the board. Choosing it gets the board ready for an update from your computer: it shows what to do, then restarts as a USB drive to copy the update file onto. Sync tells you when a newer version is out and guides you through installing it.",
@@ -4119,7 +4119,7 @@
     },
     {
      "label": "Velocity",
-     "value": "Threshold",
+     "value": "From sound",
      "kind": "value"
     }
    ],
@@ -4264,7 +4264,7 @@
     },
     {
      "label": "Firmware",
-     "value": "1.0.12",
+     "value": "1.0.13",
      "kind": "switch"
     },
     {

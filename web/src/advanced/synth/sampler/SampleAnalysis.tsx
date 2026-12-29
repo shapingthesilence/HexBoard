@@ -12,7 +12,7 @@ export function AnalysisNumber({label,value,change,step}:{label:string;value:num
  onKeyDown={event=>{if(event.key==='Enter'){event.preventDefault();commit();event.currentTarget.blur();}else if(event.key==='Escape'){dirty.current=false;setDraft(String(Number(value.toFixed(6))));event.currentTarget.blur();}else if(event.key==='ArrowUp'||event.key==='ArrowDown'){event.preventDefault();const base=dirty.current&&draft.trim()&&Number.isFinite(Number(draft))?Number(draft):value;const next=base+(event.key==='ArrowUp'?1:-1)*step*(event.shiftKey?10:1);dirty.current=false;change(next);setDraft(String(Number(next.toFixed(6))));}}}/></label>;
 }
 export interface TuningTarget {name:string;hz:number}
-export function SampleAnalysis({recording:a,onChange,targets=[],stopSignal=0,sharedSelection,onSelection,inlineResults=false,onSuggestion}:{recording:Recording;onChange:(change:Partial<Recording>)=>void;targets?:TuningTarget[];stopSignal?:number;sharedSelection?:[number,number];onSelection?:(s:[number,number])=>void;inlineResults?:boolean;onSuggestion?:(loop:[number,number]|undefined)=>void}){
+export function SampleAnalysis({recording:a,onChange,targets=[],stopSignal=0,sharedSelection,onSelection,inlineResults=false,onSuggestion,runSignal=0,loopsFirst=false,onLoopUsed}:{runSignal?:number;loopsFirst?:boolean;onLoopUsed?:()=>void;recording:Recording;onChange:(change:Partial<Recording>)=>void;targets?:TuningTarget[];stopSignal?:number;sharedSelection?:[number,number];onSelection?:(s:[number,number])=>void;inlineResults?:boolean;onSuggestion?:(loop:[number,number]|undefined)=>void}){
  const bounds={start:a.start??0,end:a.end??a.channels[0].length};
  const [localSelection,setLocalSelection]=useState<[number,number]>([bounds.start+Math.floor((bounds.end-bounds.start)*.15),Math.min(bounds.end,bounds.start+Math.floor((bounds.end-bounds.start)*.15)+Math.floor(a.rate*5))]);
  const selection=sharedSelection??localSelection;
@@ -44,6 +44,9 @@ export function SampleAnalysis({recording:a,onChange,targets=[],stopSignal=0,sha
   const recording={...a,channels,start:0,end:channels[0].length,loopStart:0,loopEnd:finish-origin};
   instance.postMessage({operation,recording,start:0,end:finish-origin});
  };
+ // Asked for from the Loop tools: analyse at once, without a second press.
+ const asked=useRef(runSignal);
+ useEffect(()=>{if(runSignal!==asked.current){asked.current=runSignal;run('analyze');}});
  const play=(mode:'sample'|'together'|'alternate'|'reference')=>{void audition.current?.play(originalVersion?original.current:a,target,mode,loopOnly).catch(e=>setMessage(String(e)));};
  const analysisPath=useMemo(()=>waveformDetail(analysisChannel(a,bounds.start,bounds.end),bounds.start,bounds.end,560,80,1),[a.channels,bounds.start,bounds.end]);
  const moveSelection=(index:number,n:number)=>setSelection(current=>index===0?[Math.max(bounds.start,Math.min(current[1]-1,Math.round(n))),current[1]]:[current[0],Math.min(bounds.end,Math.max(current[0]+1,Math.round(n)))]);
@@ -51,6 +54,16 @@ export function SampleAnalysis({recording:a,onChange,targets=[],stopSignal=0,sha
  const root=hzForMidi(a.rootMidi), deviation=analysis?.hz?centsBetween(analysis.hz,root):undefined;
  const pointPath=analysis?.points.map((p,i)=>p.hz?`${i===0||!analysis.points[i-1].hz?'M':'L'}${i*560/Math.max(1,analysis.points.length-1)},${50-Math.max(-40,Math.min(40,centsBetween(p.hz,analysis.hz!)))*.9}`:'').join('');
  const number=(label:string,value:number,change:(n:number)=>void,step=.001)=><AnalysisNumber key={label} label={label} value={value} change={change} step={step}/>;
+ // The loop suggestions: beside the button that asked for them when they are what was asked for.
+ const loopBlock=<>{!!loops.length&&candidate&&<article className="sampler-loop-candidate">
+   <label>Loop suggestion<select aria-label="Loop suggestion" value={candidateIndex} onChange={e=>{audition.current?.stop();setCandidateIndex(+e.target.value);}}>{loops.map((c,i)=><option key={c.style} value={i}>{c.style} · {((c.end-c.start)/a.rate*1000).toFixed(0)} ms</option>)}</select></label>
+   <p>{candidate.analysis.hz&&candidate.analysis.confidence>=.7?(Math.abs(candidate.changeCents??0)>2?'Check tuning after applying':'Pitch stays close to source'):'Pitch uncertain · compare by ear'} · {candidate.crossfade.toFixed(1)} ms crossfade · seam {candidate.seam.toFixed(4)}</p>
+   <div className="sampler-fields"><button onClick={()=>{void audition.current?.play({...a,mode:a.mode===3?3:1,loopStart:candidate.start,loopEnd:candidate.end,crossfade:candidate.crossfade},target,'sample',true).catch(e=>setMessage(String(e)));}}>Hear suggestion</button>
+   <button className="primary" onClick={()=>{audition.current?.stop();onChange({mode:a.mode===3?3:1,loopStart:candidate.start,loopEnd:candidate.end,crossfade:candidate.crossfade});onLoopUsed?.();}}>Use suggested loop</button>
+   <button disabled={!candidate.analysis.hz||candidate.analysis.confidence<.7} onClick={()=>onChange({mode:a.mode===3?3:1,loopStart:candidate.start,loopEnd:candidate.end,crossfade:candidate.crossfade,rootMidi:midiForHz(candidate.analysis.hz!)})}>Use loop &amp; measured anchor</button></div>
+   <p className="panel-note">{candidate.analysis.hz?`${candidate.analysis.hz.toFixed(4)} Hz · ${candidate.changeCents?.toFixed(2)} cents from source`:'No reliable single pitch for this loop.'}</p>
+  </article>}
+  {analysis&&lastOperation.current==='analyze'&&!loops.length&&<p className="panel-note">No loop found in this part of the recording. Select a longer, steadier stretch of the sustain and try again, or draw the loop yourself.</p>}</>;
  const results=(<>
   <h3 id="analysisResultTitle">Pitch and loop results</h3>
   {analysis&&<><p role="status">{analysis.hz?`Detected ${noteName(midiForHz(analysis.hz))} · ${analysis.spread>8?'pitch varies through the recording':'steady pitch'}`:'No reliable musical pitch found. Set the original note manually.'}</p>
@@ -60,18 +73,12 @@ export function SampleAnalysis({recording:a,onChange,targets=[],stopSignal=0,sha
   {analysis.warnings.map(w=><p className="panel-note" key={w}>{w}</p>)}
   <button disabled={!analysis.hz||analysis.confidence<.7} onClick={()=>{onChange({rootMidi:midiForHz(analysis.hz!)});}}>Set original pitch from measurement</button>
   <details><summary>Retune audio…</summary><p>This changes playback speed and duration to match the reference pitch. Setting the original pitch above only tells the sampler how the recording is tuned.</p>  <button disabled={!analysis.hz||analysis.confidence<.7||analysis.spread>8} onClick={()=>{try{onChange(retuneRecording(a,analysis.hz!,target));}catch(error){setMessage(String(error));return;}setAnalysis(undefined);setLoops([]);setMessage('Tuning correction will be rendered by export. Original PCM is preserved; compare Original and Edited or Undo.');}}>Retune recording to target on export</button></details></>}
-  {!!loops.length&&candidate&&<article className="sampler-loop-candidate">
-   <label>Loop suggestion<select aria-label="Loop suggestion" value={candidateIndex} onChange={e=>{audition.current?.stop();setCandidateIndex(+e.target.value);}}>{loops.map((c,i)=><option key={c.style} value={i}>{c.style} · {((c.end-c.start)/a.rate*1000).toFixed(0)} ms</option>)}</select></label>
-   <p>{candidate.analysis.hz&&candidate.analysis.confidence>=.7?(Math.abs(candidate.changeCents??0)>2?'Check tuning after applying':'Pitch stays close to source'):'Pitch uncertain · compare by ear'} · {candidate.crossfade.toFixed(1)} ms crossfade · seam {candidate.seam.toFixed(4)}</p>
-   <div className="sampler-fields"><button onClick={()=>{void audition.current?.play({...a,mode:a.mode===3?3:1,loopStart:candidate.start,loopEnd:candidate.end,crossfade:candidate.crossfade},target,'sample',true).catch(e=>setMessage(String(e)));}}>Hear suggestion</button>
-   <button className="primary" onClick={()=>onChange({mode:a.mode===3?3:1,loopStart:candidate.start,loopEnd:candidate.end,crossfade:candidate.crossfade})}>Use suggested loop</button>
-   <button disabled={!candidate.analysis.hz||candidate.analysis.confidence<.7} onClick={()=>onChange({mode:a.mode===3?3:1,loopStart:candidate.start,loopEnd:candidate.end,crossfade:candidate.crossfade,rootMidi:midiForHz(candidate.analysis.hz!)})}>Use loop &amp; measured anchor</button></div>
-   <p className="panel-note">{candidate.analysis.hz?`${candidate.analysis.hz.toFixed(4)} Hz · ${candidate.changeCents?.toFixed(2)} cents from source`:'No reliable single pitch for this loop.'}</p>
-  </article>}
-  {analysis&&lastOperation.current==='analyze'&&!loops.length&&<p className="panel-note">No automatic loop candidates for this result. Try a longer, more stable selection, or use the manual loop editor.</p>}
+  {!loopsFirst&&loopBlock}
   {message&&<p role="status">{message}</p>}
  </>);
  return <fieldset className="sampler-analysis"><legend>Pitch &amp; listening</legend>
+  {loopsFirst&&busy&&lastOperation.current==='analyze'&&<p role="status">Looking for loops…</p>}
+  {loopsFirst&&loopBlock}
   <details><summary>Analysis region</summary>  <div className="sampler-fields">{number('Analysis start (s)',selection[0]/a.rate,n=>setSelection([Math.round(n*a.rate),selection[1]]))}{number('Analysis end (s)',selection[1]/a.rate,n=>setSelection([selection[0],Math.round(n*a.rate)]))}
 </div></details>
   <div className="sampler-fields">

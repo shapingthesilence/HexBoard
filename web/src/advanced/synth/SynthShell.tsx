@@ -35,10 +35,10 @@ export const tiltDegrees = (value: number) => `${Math.round(value * 45)}°`;
 export const routeCount = (count: number, limit?: number): ReactNode => count ? (limit ? `${count}/${limit}` : count) : undefined;
 
 /** Keep the same sections open across engines without changing the sound. */
-export function usePanelFold(panel: "expression" | "performance" | "modulation") {
+export function usePanelFold(panel: "expression" | "performance" | "modulation" | "sampler-live", foldedAtFirst = false) {
   const key = `hexboard.advanced.${panel}.hidden`;
   const [hidden, setHidden] = useState(() => {
-    try { return localStorage.getItem(key) === "1"; } catch { return false; }
+    try { const stored = localStorage.getItem(key); return stored === null ? foldedAtFirst : stored === "1"; } catch { return foldedAtFirst; }
   });
   return [hidden, () => {
     setHidden(!hidden);

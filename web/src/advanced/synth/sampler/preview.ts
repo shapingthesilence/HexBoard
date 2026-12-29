@@ -12,7 +12,7 @@ import { S } from "../performanceSchema.ts";
 export function editedCompactAudition(patch: Patch, source: Patch, converted: Patch): Patch | undefined {
   if (!patch.zones || !source.zones || !converted.zones || patch.assets !== source.assets
       || patch.zones.length !== source.zones.length || patch.zones.length !== converted.zones.length
-      || patch.zones.some((zone, i) => zone.asset !== source.zones![i].asset || zone.fixed || zone.key !== undefined || zone.choke || zone.roundRobin)) return;
+      || patch.zones.some((zone, i) => zone.asset !== source.zones![i].asset || zone.fixed || zone.key !== undefined || zone.choke || zone.cutBy || zone.roundRobin)) return;
   return { ...converted, zones: converted.zones?.map((zone, i) => {
     const edited = patch.zones![i];
     return { ...zone, ...edited, motion:undefined,resonance:undefined,fixedVelocity:undefined,fixedNote:undefined,tuneCents:undefined,damper:undefined,asset: zone.asset, cutoff: 20000, pan: 0,
@@ -26,7 +26,7 @@ export function editedCompactAudition(patch: Patch, source: Patch, converted: Pa
 // audition supplies its own fitted assets/settings, never original-only effects.
 export function recordingAuditionPatch(patch:Patch,selected:number,zoneIndex=-1):Patch{
  const region=patch.zones?.[zoneIndex]??patch.zones?.find(z=>z.asset===selected),asset=patch.assets[region?.asset??selected];
- return asset?{...patch,assets:[asset],zones:[{...region,asset:0,lowMidi:-.5,highMidi:127.5,key:undefined,velocityLow:1,velocityHigh:127,choke:0,roundRobin:0}],performance:undefined}:patch;
+ return asset?{...patch,assets:[asset],zones:[{...region,asset:0,lowMidi:-.5,highMidi:127.5,key:undefined,velocityLow:1,velocityHigh:127,choke:0,cutBy:undefined,roundRobin:0}],performance:undefined}:patch;
 }
 export function releaseSeconds(
   settings: Settings,
@@ -110,7 +110,8 @@ export class PatchPreview {
   private gateTimers = new Set<ReturnType<typeof setTimeout>>();
   private step = 0;
   private sequence = 0;
-  private rr = 0;
+  // Each note keeps its own turn among regions that overlap, as the board does.
+  private turns = new Map<number, number>();
   private effects?: PreviewEffects;
   private pressure = 1;
   private bend = 0;
@@ -294,18 +295,22 @@ export class PatchPreview {
           velocity <= (z.velocityHigh ?? 127),
       );
     if (!choices.length) return;
+    const semitone = Math.round(note),
+      turn = this.turns.get(semitone) ?? 0;
+    this.turns.set(semitone, turn + 1);
     const order = [...new Set(choices.map((z) => z.roundRobin ?? 0))].sort(
         (a, b) => a - b,
       ),
       choice = choices.find(
-        (z) => (z.roundRobin ?? 0) === order[this.rr++ % order.length],
+        (z) => (z.roundRobin ?? 0) === order[turn % order.length],
       )!,
       a = this.patch.assets[choice.asset],
       ctx = this.ctx!,
       p = this.patch.settings ?? {},
       now = ctx.currentTime;
+    // A note silences the regions that name its group as the one that cuts them.
     if (choice.choke)
-      for (const v of this.voices.filter((v) => v.zone.choke === choice.choke))
+      for (const v of this.voices.filter((v) => (v.zone.cutBy ?? v.zone.choke) === choice.choke))
         this.stopVoice(v, 0.008);
     const limits=playbackLimits(this.patch);
     if(this.voices.filter(v=>v.held).length>=limits.voices)return;

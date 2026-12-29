@@ -148,7 +148,7 @@ const jiPairs=(ji:Parameters<typeof encodeJi>[0])=>Array.from(encodeJi(ji)).flat
 const jiRefused='The HexBoard did not take that Dynamic JI change. Try again.';
 let nextTransaction = 1000;
 /** The board refuses to read its playing settings while it starts or loads a sound. */
-const boardBusy="The board is busy loading a sound. Try again in a moment.";
+export const boardBusy="The board is busy loading a sound. Try again in a moment.";
 export class PhysicalSynthClient {
   private tail: Promise<unknown> = Promise.resolve();
   private closed = false;
@@ -504,6 +504,13 @@ export class PhysicalSynthClient {
     const received=await this.request<number>(67);if(received!==bytes.length)throw Error('Sampler transfer commit mismatch.');
     }catch(error){try{await this.request(50);}catch{/* A fresh transaction retries the temporary file. */}throw error;}
   }
+  /** The board's working sound: sent without a name or folder to choose, replaced by the next one sent. */
+  get workingSampler(){return this.assetMedium==="flash"?8192:0;}
+  /** Sends a prepared sound to the working slot, then switches the board to it. */
+  async playSampler(bytes:Uint8Array,progress?:(received:number,total:number)=>void){
+    await this.uploadSampler(bytes,progress);
+    return this.start(6,this.workingSampler,"Loading sound…");
+  }
   private currentTuning?:TuningGrid;
   async readTuning():Promise<TuningGrid>{
     type Page={revision:number;count:number;root:number;period:number;offset:number;pitches:number[]};
@@ -683,7 +690,8 @@ export class PhysicalSynthClient {
     try{let state=await this.request(1,samplerSource===undefined?[instrument]:[instrument,...encodeU14(samplerSource)]);while(state.state==='loading'){
       if(Date.now()-startedAt>(instrument===6?90000:45000))throw Error('The synth did not become playable. Retry the connection.');await new Promise(r=>setTimeout(r,50));
       try{state=await this.request(0);}catch(error){if(Date.now()-startedAt>(instrument===6?90000:45000))throw error;}
-      if(instrument===6&&state.instrument===6&&state.state==='loading'&&(await this.samplerLoading()).phase===3)throw Error('The sampler could not verify the sound audio.');
+      // While a start is pending the board answers only with its state: a refused progress read then means "still starting".
+      if(instrument===6&&state.instrument===6&&state.state==='loading'&&(await this.samplerLoading().catch(()=>undefined))?.phase===3)throw Error('The sampler could not verify the sound audio.');
     }
     if(state.state!=='playing'||state.instrument!==instrument)throw Error('The requested synth could not start.');
     if(samplerSource!==undefined&&(await this.samplerLoading(true)).source!==samplerSource)throw Error('The requested sampler sound could not start.');
@@ -761,12 +769,14 @@ export class PhysicalSynthClient {
   private transferBlocks(operation:number,bytes:Uint8Array,progress?:(done:number,total:number)=>void){
     const task=this.tail.catch(()=>undefined).then(async()=>{
       if(this.serialUpload)return this.serialUpload.transfer((operation===22||operation===88)?2:operation===74?1:0,bytes,progress);
+      // Operations 22 and 48 (the sampler's working slot) answer with the synth's state, not an offset: their commit checks the whole transfer.
+      const unnumbered=operation===22||operation===48;
       for(let offset=0;offset<bytes.length;offset+=1024){
         const batch=[];
         for(let index=0;index<4&&offset+index*256<bytes.length;++index){
           const at=offset+index*256,chunk=bytes.subarray(at,at+256),packed:number[]=[];
           for(let i=0;i<chunk.length;i+=7){const group=chunk.subarray(i,i+7);packed.push(group.reduce((mask,b,j)=>mask|((b>>7)<<j),0),...Array.from(group,b=>b&127));}
-          batch.push(this.rpc<number>(operation,[16,...u32(at),...encodeU14(chunk.length),...packed]).then(end=>{if(operation!==22&&end!==at+chunk.length)throw Error("Audio transfer offset mismatch.");}));
+          batch.push(this.rpc<number>(operation,[16,...u32(at),...encodeU14(chunk.length),...packed]).then(end=>{if(!unnumbered&&end!==at+chunk.length)throw Error("Audio transfer offset mismatch.");}));
         }
         const results=await Promise.allSettled(batch);const failed=results.find(r=>r.status==="rejected");if(failed?.status==="rejected")throw failed.reason;
         progress?.(Math.min(bytes.length,offset+1024),bytes.length);

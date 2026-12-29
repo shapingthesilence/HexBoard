@@ -1,11 +1,14 @@
 import {validGlide, writeGlide} from './glide.mjs';
 import {encodePianoMix, pianoMixDefaults} from "./pianoMix.mjs";
 import { pagedLimits, residentLimits } from "./limits.mjs";
+import { cutByOf, groupOf, groupsRecord, moreFlag, moreSection, needsGroups } from "./moreRecords.mjs";
 import {motionSettings,encodeMotion,pitchBound} from "./motion.mjs";
 import {playbackLimits} from './playback.mjs';
 import {maximumSensitivity, storedCurve} from './velocity.mjs';
 import { crc32, resample, downsample, rate } from "./prepare.mjs";
 import { decodeJi, encodeJi, storedJi } from "../jiSettings.mjs";
+import { rackRecord, rackRecordBytes, rackUsed } from "./rackRecord.mjs";
+import { soundBudget } from "./budget.mjs";
 const align = (n, q = 512) => Math.ceil(n / q) * q;
 const pitch = (n) => Math.round((Math.log2(440) + (n - 69) / 12) * 2 ** 24);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -649,7 +652,15 @@ export async function preparePatch(input, onProgress = () => {}) {
   if (pages > 65535)
     throw Error("This sound exceeds the 256 MiB SD bank limit.");
   const base = 128 + encoded.length * 48 + count * 16 + zones.length * 48,
-    metadata = align(base + pages * 4 + records+(hasMotion?(zones.length+1)*64:0), quantum),
+    // A rack that changes nothing is left out, and the file then plays on firmware that knows no rack.
+    rack = rackUsed(input.rack) ? rackRecord(input.rack) : undefined,
+    rackAt = base + pages * 4 + records+(hasMotion?(zones.length+1)*64:0),
+    // Groups that only silence themselves fit the region records, and the file then plays on
+    // firmware that knows no further records. Records this editor does not know are kept as they came.
+    grouped = needsGroups(zones),
+    more = moreSection([...(grouped ? [groupsRecord(zones)] : []), ...(input.more ?? []).filter((r) => r.label !== "G")]),
+    moreAt = rackAt + (rack ? rackRecordBytes : 0),
+    metadata = align(moreAt + more.length, quantum),
     total =
       metadata +
       encoded.reduce(
@@ -668,7 +679,12 @@ export async function preparePatch(input, onProgress = () => {}) {
   u16(12, encoded.length);
   u16(14, count);
   u16(16, zones.length);
-  u16(18, 2 | +streaming | (hasMotion?4:0) | (ji?8:0));
+  // Effects and held voices share the board's time: a sound that asks for more than fits is not written.
+  if (rack) {
+    const held = soundBudget(input);
+    if (!held.fits) throw Error(`These effects leave room for ${held.most} held voices, and the sound asks for ${held.voices}. Lower Held voices in Setup or remove an effect.`);
+  }
+  u16(18, 2 | +streaming | (hasMotion?4:0) | (ji?8:0) | (rack?16:0) | (more.length?moreFlag:0));
   u32(20, total);
   u32(24, metadata);
   u32(40, pages);
@@ -765,9 +781,7 @@ export async function preparePatch(input, onProgress = () => {}) {
       (z.delay ?? 0) > 10000 ||
       (z.hold ?? 0) < 0 ||
       (z.hold ?? 0) > 20000 ||
-      !Number.isInteger(z.choke ?? 0) ||
-      (z.choke ?? 0) < 0 ||
-      (z.choke ?? 0) > 16 ||
+      ![groupOf(z), cutByOf(z)].every((g) => Number.isInteger(g) && g >= 0 && g <= 255) ||
       !Number.isInteger(z.roundRobin ?? 0) ||
       (z.roundRobin ?? 0) < 0 ||
       (z.roundRobin ?? 0) > 15 ||
@@ -804,7 +818,7 @@ export async function preparePatch(input, onProgress = () => {}) {
     u16(at + 10, key);
     bytes[at + 12] = vl;
     bytes[at + 13] = vh;
-    bytes[at + 14] = z.choke ?? 0;
+    bytes[at + 14] = grouped ? 0 : groupOf(z);
     bytes[at + 15] = z.roundRobin ?? 0;
     u16(at + 16, Math.round(gain * 32768));
     v.setInt16(at + 18, Math.round(pan * 32767), true);
@@ -836,6 +850,9 @@ export async function preparePatch(input, onProgress = () => {}) {
   bytes.set(perf, base + pages * 4);
   if (ji) bytes.set(jiRecord(ji), base + pages * 4 + 184);
   if(hasMotion){let at=base+pages*4+records;bytes.set(encodeMotion(globalMotion),at);for(const z of zones){at+=64;bytes.set(encodeMotion(z.motion),at);}}
+
+  if (rack) bytes.set(rack, rackAt);
+  bytes.set(more, moreAt);
 
   u32(28, crc32(bytes.subarray(128, metadata)));
   u32(32, crc32(bytes.subarray(metadata)));

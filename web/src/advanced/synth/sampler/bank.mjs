@@ -4,6 +4,8 @@ import { pagedLimits, residentLimits } from "./limits.mjs";
 import {decodeMotion} from "./motion.mjs";
 import { crc32 } from "./prepare.mjs";
 import { decodeJiRecord, decodePerformance, defaults, defaultPerformance, jiRecordBytes } from "./encode.mjs";
+import { decodeRackRecord, rackRecordBytes } from "./rackRecord.mjs";
+import { applyGroups, moreFlag, readMoreSection } from "./moreRecords.mjs";
 export function readBank(bytes, options = {}) {
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength),
     u16 = (p) => v.getUint16(p, true),
@@ -47,9 +49,9 @@ export function readBank(bytes, options = {}) {
     (streaming ? l !== a : l > residentLimits.levels) ||
     !z ||
     z > limits.zones ||
-    flags & ~15 ||
+    flags & ~63 ||
     (flags & 10) === 8 ||
-    end + records+(flags&4?(z+1)*64:0) > meta ||
+    end + records+(flags&4?(z+1)*64:0)+(flags&16?rackRecordBytes:0) > meta ||
     meta > bytes.length ||
     crc32(bytes.subarray(128, meta)) !== u32(28) ||
     crc32(bytes.subarray(meta)) !== u32(32)
@@ -134,6 +136,16 @@ export function readBank(bytes, options = {}) {
   const dynamicJi = flags & 8 ? decodeJiRecord(bytes.subarray(end + 184, end + records)) : undefined;
   let motion;
   if(flags&4){let at=end+records;motion=decodeMotion(bytes.subarray(at,at+64));for(const zone of zones){at+=64;zone.motion=decodeMotion(bytes.subarray(at,at+64));}}
+  const rackAt = end + records + (flags & 4 ? (z + 1) * 64 : 0),
+    rack = flags & 16 ? decodeRackRecord(bytes.subarray(rackAt)) : undefined;
+  // Further records, by label. Those this editor does not know are kept and written back.
+  let more;
+  if (flags & moreFlag) {
+    const kept = [];
+    for (const record of readMoreSection(bytes.subarray(rackAt + (flags & 16 ? rackRecordBytes : 0), meta)).records)
+      if (!(record.label === "G" && applyGroups(zones, record))) kept.push(record);
+    if (kept.length) more = kept;
+  }
   const velocityCutoff=v.getInt16(124,true);if(Math.abs(velocityCutoff)>4800)throw Error("Invalid velocity cutoff.");
   const roomDecay=u16(108)||1600;if(roomDecay<200||roomDecay>8000)throw Error("Invalid reverb decay");
   return {
@@ -169,6 +181,8 @@ export function readBank(bytes, options = {}) {
     },
     ...performance,
     dynamicJi,
+    rack,
+    ...(more ? { more } : {}),
     preparedSource: bytes,
   };
 }

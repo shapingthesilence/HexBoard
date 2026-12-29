@@ -70,7 +70,9 @@ export function RegionEnvelope({ zones, index, names, settings, onSelect, onChan
   onChange: (change: Partial<Zone>, all: boolean, remember: boolean) => void;
   onShape?: (key: EnvelopeShapeKey, bend: number) => void;
 }) {
-  const [all, setAll] = useState(false), zone = zones[index], dragging = useRef(false);
+  // Regions that share one envelope and are not a kit's keys are shaped together unless the player says otherwise.
+  const shared = zones.length > 1 && !zones.some(z => z.key !== undefined && z.key !== 65535) && new Set(zones.map(z => JSON.stringify(regionEnvelope(z, settings)))).size === 1;
+  const [choice, setAll] = useState<boolean>(), all = choice ?? shared, zone = zones[index], dragging = useRef(false);
   if (!zone) return null;
   const values = regionEnvelope(zone, settings);
   // One undo step per drag: remember only the first change of each gesture.
@@ -78,7 +80,7 @@ export function RegionEnvelope({ zones, index, names, settings, onSelect, onChan
   return <fieldset className="sampler-envelope"><legend>Region ADSR</legend>
     <div className="sampler-envelope-heading">
       <select aria-label="Envelope region" value={index} onChange={event => onSelect(+event.target.value)}>
-        {zones.map((z, i) => <option key={i} value={i}>{z.key!==undefined&&z.key!==65535?`Key ${z.key+1}`:i + 1}. {names[z.asset] ?? "Recording"} · velocity {z.velocityLow ?? 1}–{z.velocityHigh ?? 127}</option>)}
+        {zones.map((z, i) => <option key={i} value={i}>{z.key!==undefined&&z.key!==65535?`Key ${z.key+1}`:i + 1}. {names[z.asset] ?? "Recording"}{/velocity/i.test(names[z.asset] ?? "") ? "" : ` · velocity ${z.velocityLow ?? 1}–${z.velocityHigh ?? 127}`}</option>)}
       </select>
       <label><input type="checkbox" checked={all} onChange={event => setAll(event.target.checked)}/>Edit all regions</label>
       <button disabled={zones.length < 2} onClick={() => onChange(values, true, true)}>Copy ADSR to all</button>

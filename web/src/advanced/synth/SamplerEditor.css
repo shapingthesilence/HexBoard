@@ -612,11 +612,24 @@
 .sampler-review-dialog button { margin: .25rem .5rem .25rem 0; }
 .sampler-pitch-status { min-height: 3.5rem; display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
 
-.sampler-loop-review-row { display: flex; align-items: center; justify-content: space-between; gap: .75rem; border-bottom: 1px solid #60748055; padding: .4rem 0; }
-.sampler-loop-review-row label { flex: 1; }
+/* Loop suggestions: the tick sits at the start of its recording's row, where a list is read from. */
+.sampler-loop-review-head { display:flex; align-items:center; justify-content:space-between; gap:.75rem; }
+.sampler-loop-review-head h3 { margin:0; }
+.sampler-loop-review-list { max-height:50vh; overflow:auto; border-top:1px solid #60748055; }
+.sampler-loop-review-row { display:flex; align-items:center; gap:.75rem; border-bottom:1px solid #60748055; padding:.35rem 0; }
+.sampler-editor .sampler-loop-review-row label { flex:1; display:flex; flex-direction:row; align-items:center; gap:.65rem; margin:0; cursor:pointer; min-width:0; }
+.sampler-editor .sampler-loop-review-row input[type=checkbox] { flex:none; width:18px; height:18px; min-height:0; margin:0; padding:0; }
+.sampler-loop-review-row label span { display:grid; min-width:0; }
+.sampler-loop-review-row label small { color:var(--text-soft); }
+.sampler-loop-review-row[data-off] label span { opacity:.6; }
+.sampler-review-dialog .sampler-loop-review-row button { margin:0; }
+.sampler-loop-review-foot { display:flex; justify-content:flex-end; gap:.5rem; margin-top:.75rem; }
+.sampler-review-dialog .sampler-loop-review-foot button, .sampler-review-dialog .sampler-loop-review-head button { margin:0 0 0 .5rem; }
 
 /* Stable authoring workspace; transient results live in top-layer dialogs. */
-.sampler-editor { padding-bottom: 135px; }
+/* The shared editor surface sets its own padding, so this needs its weight: without it the
+   docked keys cover the bottom of the workspace in a short window and the page cannot scroll. */
+.physical-editor.card.sampler-editor { padding-bottom: 135px; }
 .sampler-editor .sampler-studio { grid-template-columns: minmax(175px, 230px) minmax(0, 1fr); align-items: start; }
 .sampler-editor .sampler-browser { max-height: 72vh; overflow-y: auto; }
 .sampler-editor .sampler-canvas { min-width: 0; }
@@ -897,3 +910,57 @@
 /* The shared performance row and its dialogs keep the synths' label layout. */
 .sampler-editor .performance-row label,.sampler-editor .arp-range-grid .ji-auto{display:flex;align-items:center}.sampler-editor label.arp-check{display:flex;align-items:flex-start;gap:10px}.sampler-editor label.arp-field{display:flex;flex-direction:column;gap:7px;font-size:11px}.sampler-editor .arp-field :is(select,input){width:100%;max-width:none}.sampler-editor .arp-section-heading .arp-field{flex-direction:row}.sampler-editor .arp-section-heading .arp-field input{width:55px}
 .sampler-editor .arp-range-grid label{display:block;font-size:12px}.sampler-editor .arp-range-grid input[type="range"]{width:100%}.sampler-editor .performance-row label input[type="number"]{width:61px}
+
+/* The sound against the HexBoard: one button, and one line that says where things stand. */
+.sampler-editor .sampler-toolbar-group { gap:8px; }
+.sampler-editor .sampler-board-send.primary:not(:disabled) { background:var(--sample-accent); border-color:var(--sample-accent); color:#1d140c; font-weight:650; }
+.sampler-editor .sampler-board-send.sent { border-color:var(--success,#4f9d69); color:var(--text); }
+.sampler-board-note { margin:-6px 0 14px; font-size:12px; color:var(--danger); }
+/* The way to the board: four numbered steps, the one to take now lit. */
+.sampler-steps { margin:0 0 14px; }
+.sampler-steps-lead { margin:0 0 8px; font-size:12px; color:var(--text-soft); display:flex; align-items:center; justify-content:space-between; gap:12px; }
+.sampler-editor .sampler-steps-lead button,.sampler-editor .sampler-guide-button { font-size:11px; padding:4px 8px; color:var(--text-soft); background:transparent; }
+.sampler-board-state { font-size:11px; color:var(--text-soft); align-self:center; white-space:nowrap; }
+.sampler-board-state[data-state=next] { color:var(--text); }
+.sampler-board-state[data-state=next]::before { content:"●"; color:var(--sample-accent); margin-right:6px; font-size:9px; vertical-align:1px; }
+.sampler-guide-note { margin:-6px 0 14px; font-size:12px; color:var(--text-soft); }
+.sampler-steps ol { list-style:none; margin:0; padding:0; display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:8px; }
+.sampler-steps li { display:flex; gap:9px; align-items:flex-start; padding:9px 10px; border:1px solid var(--border); border-radius:8px; background:var(--surface-muted); min-width:0; }
+.sampler-steps li[data-state=next] { border-color:var(--sample-accent); }
+.sampler-steps li[data-state=idle] { opacity:.72; }
+.sampler-step-number { flex:none; width:20px; height:20px; border-radius:50%; display:grid; place-items:center; font-size:11px; font-weight:700; border:1px solid var(--border-strong); color:var(--text-soft); }
+.sampler-steps li[data-state=next] .sampler-step-number { background:var(--sample-accent); border-color:var(--sample-accent); color:#1d140c; }
+.sampler-steps li[data-state=done] .sampler-step-number { border-color:var(--success,#4f9d69); color:var(--success,#4f9d69); }
+.sampler-steps li > div { display:grid; gap:5px; justify-items:start; min-width:0; }
+.sampler-steps li strong { font-size:12px; padding:6px 0; }
+.sampler-steps li small { font-size:11px; line-height:1.35; color:var(--text-soft); }
+@media(max-width:900px) { .sampler-steps ol { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+.sampler-editor .sampler-notice button { margin-left:8px; padding:0 6px; font-size:13px; line-height:1.3; }
+.sampler-live-buttons { display:flex; gap:.5rem; flex-wrap:wrap; }
+.sampler-editor .sampler-size { font-size:11px; color:var(--text-soft); white-space:nowrap; cursor:help; padding:4px 2px; border-bottom:1px dotted var(--border-strong); }
+.sampler-editor .sampler-size[data-state=card] { color:var(--text); }
+.sampler-editor .sampler-size[data-state=crowded] { color:var(--danger); }
+.sampler-steps-lead > span { display:flex; gap:6px; flex:none; }
+.sampler-step-controls { display:flex; flex-wrap:wrap; gap:8px; align-items:center; }
+.sampler-editor .sampler-link { border:0; background:transparent; padding:2px 0; font-size:11px; color:var(--sample-accent); text-decoration:underline; cursor:pointer; }
+.sampler-card-figure { display:block; width:min(100%,640px); margin:8px auto 0; background:#f4f4f6; border-radius:8px; }
+.sampler-editor .sampler-rack { grid-column:1/-1; min-width:0; }
+/* The rack is the sampler's Effects page: effects side by side in playing order, as wide as
+   they are in the synth editors' side column, so three or four fit across. */
+.sampler-effects { display:grid; gap:8px; min-width:0; }
+.sampler-effects .sampler-budget, .sampler-effects > .panel-note { margin:0; }
+.sampler-editor .sampler-effects .fx-column { position:static; margin:0; grid-template-columns:1fr 1fr; gap:8px; }
+.sampler-effects .fx-rack { grid-column:1/-1; grid-row:2; }
+.sampler-effects .fx-gain { grid-row:1; }
+.fx-rack[data-layout=grid] .fx-chain { grid-template-columns:repeat(auto-fill,minmax(210px,1fr)); align-items:start; padding:8px 0 2px; }
+.fx-rack[data-layout=grid] .fx-chain::before { display:none; }
+.fx-rack[data-layout=grid] .fx-index { position:static; flex:none; margin-right:2px; }
+.fx-rack[data-layout=grid] .fx-rack-head { justify-content:flex-start; }
+.fx-rack[data-layout=grid] .fx-rack-head h3 { flex:none; margin-right:auto; }
+.fx-rack[data-layout=grid] .fx-character { max-width:320px; }
+.fx-rack[data-layout=grid] .fx-add-menu { grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); }
+/* The drop line stands beside the card it will land next to. */
+.fx-rack[data-layout=grid] .fx-card[data-drop]::after { top:0; bottom:0; left:auto; right:auto; width:3px; height:auto; }
+.fx-rack[data-layout=grid] .fx-card[data-drop=before]::after { left:-6px; }
+.fx-rack[data-layout=grid] .fx-card[data-drop=after]::after { right:-6px; }
+.sampler-budget[data-full] { color:var(--danger); }
