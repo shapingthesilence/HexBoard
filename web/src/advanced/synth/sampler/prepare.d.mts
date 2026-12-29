@@ -43,6 +43,12 @@ export interface Zone {
   roundRobin?: number;
   fixed?: boolean;
   color?: string;
+  /**
+   * Decay and release fall in a straight line in decibels, as a SoundFont plays them: `decay`
+   * and `release` are then how long a 100 dB fall takes, and the decay ends at the sustain
+   * level. Firmware before 1.0.14 plays the nearest curved stages instead.
+   */
+  straight?: boolean;
   attack?: number;
   decay?: number;
   sustain?: number;

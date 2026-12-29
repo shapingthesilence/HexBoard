@@ -1,7 +1,8 @@
 import {validGlide, writeGlide} from './glide.mjs';
 import {encodePianoMix, pianoMixDefaults} from "./pianoMix.mjs";
 import { pagedLimits, residentLimits } from "./limits.mjs";
-import { cutByOf, groupOf, groupsRecord, moreFlag, moreSection, needsGroups } from "./moreRecords.mjs";
+import { cutByOf, fallsRecord, groupOf, groupsRecord, moreFlag, moreSection, needsFalls, needsGroups } from "./moreRecords.mjs";
+import { curvedTimes, longestFall } from "./soundFontEnvelope.mjs";
 import {motionSettings,encodeMotion,pitchBound} from "./motion.mjs";
 import {playbackLimits} from './playback.mjs';
 import {maximumSensitivity, storedCurve} from './velocity.mjs';
@@ -658,7 +659,7 @@ export async function preparePatch(input, onProgress = () => {}) {
     // Groups that only silence themselves fit the region records, and the file then plays on
     // firmware that knows no further records. Records this editor does not know are kept as they came.
     grouped = needsGroups(zones),
-    more = moreSection([...(grouped ? [groupsRecord(zones)] : []), ...(input.more ?? []).filter((r) => r.label !== "G")]),
+    more = moreSection([...(grouped ? [groupsRecord(zones)] : []), ...(needsFalls(zones) ? [fallsRecord(zones)] : []), ...(input.more ?? []).filter((r) => r.label !== "G" && r.label !== "F")]),
     moreAt = rackAt + (rack ? rackRecordBytes : 0),
     metadata = align(moreAt + more.length, quantum),
     total =
@@ -756,7 +757,10 @@ export async function preparePatch(input, onProgress = () => {}) {
       pan = z.pan ?? 0,
       track = z.keyTrack ?? 1,
       attack = z.attack ?? settings.attack,
-      release = z.release ?? settings.release,
+      // A straight region's own record holds the nearest curved stages; its falls are in a record of their own.
+      curved = z.straight ? curvedTimes(z, settings) : undefined,
+      release = curved ? curved.release : z.release ?? settings.release,
+      decay = curved ? curved.decay : z.decay,
       cutoff = z.cutoff ?? 20000,
       authored = z.velocityCurve ?? 0,
       curve = Number.isInteger(authored) && authored >= 0 && authored <= 103 ? storedCurve(authored, settings.velocitySensitivity) : authored;
@@ -768,13 +772,16 @@ export async function preparePatch(input, onProgress = () => {}) {
         attack,
         release,
         cutoff,
+        decay ?? 0,
         z.decay ?? 0,
+        z.release ?? 0,
         z.sustain ?? 1,
         z.delay ?? 0,
         z.hold ?? 0,
       ].every(Number.isFinite) ||
-      (z.decay ?? 0) < 0 ||
-      (z.decay ?? 0) > 20000 ||
+      (decay ?? 0) < 0 ||
+      (decay ?? 0) > 20000 ||
+      (z.straight && ((z.decay ?? 0) < 0 || (z.decay ?? 0) > longestFall || (z.release ?? 0) < 0 || (z.release ?? 0) > longestFall)) ||
       (z.sustain ?? 1) < 0 ||
       (z.sustain ?? 1) > 1 ||
       (z.delay ?? 0) < 0 ||
@@ -837,7 +844,7 @@ export async function preparePatch(input, onProgress = () => {}) {
     u16(at + 27, Math.round(release));
     u16(at + 29, Math.round(cutoff));
     bytes[at + 31] = curve;
-    u16(at + 32, z.decay === undefined ? 65535 : Math.round(z.decay));
+    u16(at + 32, decay === undefined ? 65535 : Math.round(decay));
     u16(at + 34, Math.round((z.sustain ?? 1) * 65535));
     u16(at + 36, Math.round(z.delay ?? 0));
     u16(at + 38, Math.round(z.hold ?? 0));

@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { preparePatch } from "./prepare.mjs";
 import { readBank } from "./bank.mjs";
-import { moreFlag, moreSection, readMoreSection, needsGroups } from "./moreRecords.mjs";
+import { moreFlag, moreSection, readMoreSection, needsFalls, needsGroups } from "./moreRecords.mjs";
+import { curvedTimes } from "./soundFontEnvelope.mjs";
+import { changeRegionEnvelope, straightenRegions } from "./RegionEnvelope.tsx";
 import { soundSize } from "./size.mjs";
 import type { Patch } from "./prepare.mjs";
 
@@ -80,5 +82,54 @@ describe("further records in a sound file", () => {
     const read = readBank(bytes);
     expect(read.more).toEqual([unknown]);
     expect(readBank((await preparePatch({ ...read, storage: "streaming" })).bytes).more).toEqual([unknown]);
+  });
+  it("writes a straight region's falls in a record, and the nearest curved stages where earlier firmware reads", async () => {
+    const settings = { decayShape: -0.74, releaseShape: -0.74 };
+    const zones = [
+      { asset: 0, lowMidi: 35.5, highMidi: 36.5, straight: true, decay: 18000, sustain: 0.00001, release: 500 },
+      { asset: 0, lowMidi: 36.5, highMidi: 37.5, decay: 300, sustain: 0.5, release: 200 },
+      { asset: 0, lowMidi: 37.5, highMidi: 38.5, straight: true, decay: 0, sustain: 1, release: 45000 },
+    ];
+    expect(needsFalls(zones)).toBe(true);
+    expect(needsFalls([zones[1]])).toBe(false);
+    const patch = { ...kit(zones), settings }, { bytes } = await preparePatch(patch);
+    expect(flags(bytes) & moreFlag).toBe(moreFlag);
+    // The record: decay then release, in ms for 100 dB; zero leaves a stage as the region has it.
+    const view = new DataView(bytes.buffer), meta = view.getUint32(20, true) === bytes.length ? view.getUint32(28, true) : 0;
+    const at = [...bytes.subarray(0, meta || bytes.length)].findIndex((b, i) => b === 0x58 && bytes[i + 1] === 1 && bytes[i + 8] === 0x46);
+    expect(at).toBeGreaterThan(0);
+    const { records } = readMoreSection(bytes.subarray(at));
+    expect(records.map((r) => [r.label, r.version, r.flags])).toEqual([["F", 1, 0]]);
+    const body = new DataView(records[0].body.buffer);
+    expect([0, 2, 4, 6, 8, 10].map((o) => body.getUint16(o, true))).toEqual([18000, 500, 0, 0, 0, 45000]);
+    // The region records: what a board that skips the record plays.
+    const first = 128 + 48 + 16, curved = curvedTimes(zones[0], settings);
+    expect(view.getUint16(first + 32, true)).toBe(Math.round(curved.decay));
+    expect(view.getUint16(first + 27, true)).toBe(Math.round(curved.release));
+    expect(curved.decay).toBeLessThan(18000 * 0.6);
+    expect(view.getUint16(first + 48 + 32, true)).toBe(300);
+    expect(view.getUint16(first + 96 + 27, true)).toBe(20000);   // A fall longer than a curved stage may last.
+    // Read back, the regions have the SoundFont's times again.
+    const read = readBank(bytes);
+    expect(read.zones!.map((z) => [z.straight, z.decay, z.release])).toEqual([[true, 18000, 500], [undefined, 300, 200], [true, 0, 45000]]);
+    expect(read.more).toBeUndefined();
+    expect(soundSize(patch).bytes).toBe(bytes.length);
+    expect(Array.from((await preparePatch({ ...read, storage: "streaming" })).bytes)).toEqual(Array.from(bytes));
+    await expect(preparePatch(kit([{ asset: 0, straight: true, decay: 60001, release: 100 }]))).rejects.toThrow();
+  });
+
+  it("turns a region's stages straight and back with the nearest times of the other kind", () => {
+    const settings = { decayShape: -0.74, releaseShape: -0.74 };
+    const zones = [{ asset: 0, decay: 5300, sustain: 0, release: 530 }, { asset: 0, decay: 100, sustain: 0.5, release: 100 }];
+    const straight = straightenRegions(zones, 0, true, false, settings);
+    expect(straight[0].straight).toBe(true); expect(straight[1]).toBe(zones[1]);
+    expect(straight[0].decay).toBeGreaterThan(9000); expect(straight[0].release).toBeGreaterThan(900);
+    const back = straightenRegions(straight, 0, false, false, settings);
+    expect(back[0].straight).toBeUndefined();
+    expect(Math.abs(back[0].decay! - 5300)).toBeLessThan(3); expect(Math.abs(back[0].release! - 530)).toBeLessThan(2);
+    // Copying one region's envelope to all takes its kind of fall with it.
+    const copied = changeRegionEnvelope(straight, 0, { decay: 7000, straight: true }, true);
+    expect(copied.map((z) => [z.decay, z.straight])).toEqual([[7000, true], [7000, true]]);
+    expect(changeRegionEnvelope(copied, 0, { straight: false }, true).some((z) => "straight" in z && z.straight)).toBe(false);
   });
 });

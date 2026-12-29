@@ -1,0 +1,16 @@
+/* A number shown as the small slider it is: a fill that follows the value and an arrow at each end. */
+.drag-field { --drag-tint:color-mix(in srgb, var(--drag-accent, var(--brand)) 30%, transparent); display:inline-flex; align-items:stretch; box-sizing:border-box; min-height:var(--drag-height, 2rem); max-width:100%; vertical-align:middle; border:1px solid var(--border-strong); border-radius:var(--radius-sm, 6px); overflow:hidden; cursor:ew-resize; touch-action:none; user-select:none; color:var(--text);
+  background:linear-gradient(to right, transparent var(--from), var(--drag-tint) var(--from), var(--drag-tint) var(--to), transparent var(--to)), var(--surface); }
+.drag-field:hover, .drag-field[data-dragging] { border-color:var(--drag-accent, var(--brand)); }
+.drag-field > b { flex:none; width:15px; display:grid; place-items:center; font-size:13px; font-weight:700; line-height:1; color:var(--text-soft); opacity:.75; }
+.drag-field:hover > b, .drag-field[data-dragging] > b { color:var(--text); opacity:1; }
+.drag-field > b:hover { background:color-mix(in srgb, var(--drag-accent, var(--brand)) 35%, transparent); cursor:pointer; }
+/* The input inside keeps its own typing; the field draws the box. */
+.drag-field.drag-field input { flex:1 1 auto; min-width:0; height:auto; min-height:0; margin:0; padding:0 2px; border:0 !important; border-radius:0 !important; background:transparent !important; box-shadow:none !important; outline:none; color:inherit; text-align:center; font-variant-numeric:tabular-nums; cursor:inherit; appearance:textfield; -moz-appearance:textfield; }
+.drag-field input::-webkit-inner-spin-button, .drag-field input::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
+.drag-field.drag-field input:focus { cursor:text; background:var(--surface) !important; }
+.drag-field:focus-within { border-color:var(--drag-accent, var(--brand)); box-shadow:0 0 0 2px color-mix(in srgb, var(--drag-accent, var(--brand)) 30%, transparent); }
+.drag-field[data-disabled] { cursor:default; opacity:.6; }
+.drag-field[data-disabled] > b { visibility:hidden; }
+.drag-field > b[data-step="-1"]::before { content:"‹"; }
+.drag-field > b[data-step="1"]::before { content:"›"; }

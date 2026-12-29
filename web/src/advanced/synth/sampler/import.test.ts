@@ -1,5 +1,5 @@
 import { reverbImpulse } from "./reverb.mjs";
-import { boardCurve, fitStage } from "./soundFontEnvelope.mjs";
+import { boardCurve, curvedTimes, fallDepth, fitStage, straightTimes } from "./soundFontEnvelope.mjs";
 import { mixLayers } from "./soundFontLayers.mjs";
 import sf3Fixture from "./fixtures/synthetic-sf3.json";
 import { describe, it, expect } from "vitest";
@@ -330,20 +330,28 @@ describe("Sampler source conversion", () => {
   }, 30000);
   it("gives a kept region the SoundFont's falls: straight in decibels, a decay that stops at the sustain", () => {
     const bank = fixture(), zone = bank.instruments[0].globalZone;
-    zone.setGenerator(G.decayVolEnv, 2400);     // 4 s for a fall of 100 dB,
-    zone.setGenerator(G.sustainVolEnv, 200);    // stopped 20 dB down: 0.8 s.
-    zone.setGenerator(G.releaseVolEnv, 1200);   // 2 s for 100 dB from wherever the note is.
+    zone.setGenerator(G.decayVolEnv, 2400);     // 4 s for a fall of 96 dB, as SoundFont players count it,
+    zone.setGenerator(G.sustainVolEnv, 200);    // stopped 20 dB down: 0.83 s.
+    zone.setGenerator(G.releaseVolEnv, 1200);   // 2 s for 96 dB from wherever the note is.
     zone.setGenerator(G.initialAttenuation, 100);
     const r = directSoundFont(bank, 0), z = r.patch.zones![0], s = r.patch.settings!;
     expect(z.sustain).toBeCloseTo(0.1);
-    expect(z.decay).toBeGreaterThan(600); expect(z.decay).toBeLessThan(1000);
-    expect(z.release).toBeGreaterThan(800); expect(z.release).toBeLessThan(1300);
+    // The region keeps the SoundFont's own rates, as the time 100 dB takes, and is marked as falling straight.
+    expect(z.straight).toBe(true); expect(z.decay).toBeCloseTo(4000 * 100 / 96, 0); expect(z.release).toBeCloseTo(2000 * 100 / 96, 0);
+    expect(fallDepth(z.sustain!)).toBeCloseTo(0.2);
+    // For firmware that does not read falls: the board's nearest curved stages.
+    const curved = curvedTimes(z, s);
+    expect(curved.decay).toBeGreaterThan(600); expect(curved.decay).toBeLessThan(1000);
+    expect(curved.release).toBeGreaterThan(800); expect(curved.release).toBeLessThan(1300);
     expect(s.decayShape).toBeLessThan(-0.1); expect(s.releaseShape).toBeLessThan(-0.5);
     // Half way to the sustain in time, the SoundFont is 10 dB down; the fitted stage is within a decibel of it.
-    const level = 1 + (z.sustain! - 1) * boardCurve(400 / z.decay!, s.decayShape!);
+    const level = 1 + (z.sustain! - 1) * boardCurve(400 / curved.decay, s.decayShape!);
     expect(Math.abs(20 * Math.log10(level) + 10)).toBeLessThan(1);
     // 0.6 s into the release it is 30 dB down.
-    expect(Math.abs(20 * Math.log10(1 - boardCurve(600 / z.release!, s.releaseShape!)) + 30)).toBeLessThan(4);
+    expect(Math.abs(20 * Math.log10(1 - boardCurve(600 / curved.release, s.releaseShape!)) + 30)).toBeLessThan(4);
+    // And back: the straight falls nearest those curved stages are the SoundFont's again.
+    const back = straightTimes({ ...z, ...curved }, s);
+    expect(back.decay).toBeCloseTo(z.decay!, 0); expect(back.release).toBeCloseTo(z.release!, 0);
     // Four tenths of the written attenuation, as SoundFont players apply it.
     expect(20 * Math.log10(z.gain!)).toBeCloseTo(-4);
   });

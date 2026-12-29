@@ -1,5 +1,5 @@
 import { pagedLimits } from "./limits.mjs";
-import { fitEnvelopes } from "./soundFontEnvelope.mjs";
+import { fitEnvelopes, longestFall } from "./soundFontEnvelope.mjs";
 import { mixLayers } from "./soundFontLayers.mjs";
 import {motionSettings, motionActive} from "./motion.mjs";
 import {
@@ -90,6 +90,9 @@ const range = (r, low, high) => ({
 });
 const tc = (v, max) =>
   v <= -32768 ? 0 : clamp(1000 * 2 ** (v / 1200), 0, max);
+// SoundFont players (the E-mu hardware, FluidSynth, SpessaSynth) take a decay or release time as
+// that of a fall from full scale to silence at 96 dB; a region's fall time is that of 100 dB.
+const fallTime = (timecents) => Math.min(longestFall, tc(timecents, longestFall) * (100 / 96));
 const over = (a, b) =>
   a.lowMidi < b.highMidi &&
   b.lowMidi < a.highMidi &&
@@ -218,9 +221,10 @@ export function directSoundFont(bank, id, { mix = true } = {}) {
       gain: 10 ** (-0.4 * g(z, "initialAttenuation") / 200),
       pan: clamp(g(z, "pan") / 500, -1, 1),
       attack: tc(g(z, "attackVolEnv", -12000), 10000),
-      decay: tc(g(z, "decayVolEnv", -12000), 20000),
+      // The region falls straight in decibels (fitEnvelopes), and its times are those of a 100 dB fall.
+      decay: fallTime(g(z, "decayVolEnv", -12000)),
       sustain: 10 ** (-g(z, "sustainVolEnv") / 200),
-      release: tc(g(z, "releaseVolEnv", -12000), 20000),
+      release: fallTime(g(z, "releaseVolEnv", -12000)),
       delay: tc(g(z, "delayVolEnv", -12000), 10000),
       hold: tc(g(z, "holdVolEnv", -12000), 20000),
       cutoff: clamp(
@@ -349,7 +353,7 @@ export function directSoundFont(bank, id, { mix = true } = {}) {
       `The source map is consolidated to fit ${pagedLimits.recordings} recordings and ${pagedLimits.zones} regions.`,
     );
   }
-  // The SoundFont's times stand for a fall of 100 dB along a straight line in decibels.
+  // The SoundFont's times stand for a fall of 100 dB along a straight line in decibels, and the regions keep them.
   const shapes = fitEnvelopes(zones);
   // One Velocity to cutoff for the sound: the regions' own amounts, weighed by the keys they cover.
   let velocityCutoff = 0;
@@ -805,7 +809,9 @@ export async function bakeSoundFont(
         attack: 0,
         decay: 0,
         sustain: 1,
+        // The recording holds the note's fall while held; letting go falls as the source's release does.
         release: Math.max(60, ...source.map((z) => z.release)),
+        straight: true,
         velocityCurve,
         ...(pan ? { pan } : {}),
         // What the layers belonged to and were silenced by, when they agree: a rendered hi-hat still stops its open one.
@@ -1067,11 +1073,12 @@ export function mappedSoundFont(patch) {
             : Math.round((z.pan ?? 0) * 500),
         scaleTuning: Math.round((z.keyTrack ?? 1) * 100),
         attackVolEnv: time(z.attack ?? settings.attack),
-        decayVolEnv: time(z.decay ?? settings.decay),
+        // A straight region's times are those of 100 dB; a SoundFont's, of 96.
+        decayVolEnv: time((z.decay ?? settings.decay) * (z.straight ? 0.96 : 1)),
         sustainVolEnv: Math.round(
           -200 * Math.log10(Math.max(1e-9, z.sustain ?? settings.sustain)),
         ),
-        releaseVolEnv: time(z.release ?? settings.release),
+        releaseVolEnv: time((z.release ?? settings.release) * (z.straight ? 0.96 : 1)),
         delayVolEnv: time(z.delay ?? 0),
         holdVolEnv: time(z.hold ?? 0),
         initialFilterFc: Math.round(

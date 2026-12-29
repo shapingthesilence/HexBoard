@@ -1,3 +1,4 @@
+import {DragNumber} from "./DragControls.tsx";
 import {EngineMark} from '../EngineMark.tsx';
 import {useState,useRef,useEffect,type ReactNode} from 'react';
 import type {Recording} from './prepare.mjs';
@@ -83,6 +84,6 @@ function PitchField({midi,onChange}:{midi:number;onChange:(midi:number)=>void}){
  return <div className="sampler-pitch-field" role="group" aria-label="Original pitch"><span>Original pitch</span><div>
  <select aria-label="Original note" value={pc} onChange={e=>set((octave+1)*12+ +e.target.value,cents)}>{pitchClasses.map((n,i)=><option key={n} value={i} disabled={(octave+1)*12+i>127}>{n}</option>)}</select>
  <select aria-label="Original octave" value={octave} onChange={e=>set((+e.target.value+1)*12+pc,cents)}>{Array.from({length:11},(_,i)=>i-1).map(o=><option key={o} value={o} disabled={(o+1)*12+pc>127}>{o}</option>)}</select>
- <input aria-label="Fine tune (cents)" type="number" min={-50} max={50} step={1} value={cents} onChange={e=>{if(e.target.value!=='')set(note,Math.max(-50,Math.min(50,+e.target.value)));}}/><small>cents</small>
+ <DragNumber label="Fine tune (cents)" min={-50} max={50} value={cents} reset={0} onChange={v=>set(note,v)}/><small>cents</small>
  </div><small>{hzForMidi(midi).toFixed(2)} Hz</small></div>;
 }

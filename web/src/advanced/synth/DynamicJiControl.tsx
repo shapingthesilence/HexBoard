@@ -1,3 +1,4 @@
+import {DragField} from "../../components/DragField.tsx";
 import {useState} from 'react';
 import {SynthPopover} from './SynthPopover.tsx';
 import {jiDrifts,jiInUse,jiLeaders,jiMovements,jiSourceNames,ratioLimits,ratioName,ratioTable,type JiEdit,type JiState} from './dynamicJi.ts';
@@ -17,8 +18,8 @@ export function DynamicJiControl({state,connected,disabled=false,onEdit}:Props){
 export function DynamicJiPanel({state,connected,disabled=false,onEdit,onClose}:Props&{onClose:()=>void}){
  const ji=jiInUse(state),change=(next:Partial<JiSettings>)=>{const settings={...ji,...next};onEdit(state.own?{mine:settings}:{sound:settings});};
  const choose=(label:string,key:'movement'|'drift'|'leader',names:string[],hints:string[])=><label className="arp-field"><span>{label}</span><select value={ji[key]} disabled={disabled} onChange={e=>change({[key]:Number(e.target.value)})}>{names.map((name,i)=><option key={name} value={i}>{name}</option>)}</select><small>{hints[ji[key]]}</small></label>;
- const route=(target:'purityRoutes'|'glideRoutes',source:number)=><td key={target}><div className="arp-number"><input type="number" min={-100} max={100} step={5} aria-label={`${jiSourceNames[source]} moves ${target==='purityRoutes'?'Purity':'Retune'}`} disabled={disabled} value={ji[target][source]/10}
-  onChange={e=>{if(e.target.value==='')return;const depth=Math.max(-1000,Math.min(1000,Math.round(Number(e.target.value)*10)));change({[target]:ji[target].map((v,i)=>i===source?depth:v)});}}/><span>%</span></div></td>;
+ const route=(target:'purityRoutes'|'glideRoutes',source:number)=><td key={target}><div className="arp-number"><DragField value={ji[target][source]/10} min={-100} max={100} step={5} reset={0} disabled={disabled} onDrag={n=>change({[target]:ji[target].map((v,i)=>i===source?Math.round(n*10):v)})}><input type="number" min={-100} max={100} step={5} aria-label={`${jiSourceNames[source]} moves ${target==='purityRoutes'?'Purity':'Retune'}`} disabled={disabled} value={ji[target][source]/10}
+  onChange={e=>{if(e.target.value==='')return;const depth=Math.max(-1000,Math.min(1000,Math.round(Number(e.target.value)*10)));change({[target]:ji[target].map((v,i)=>i===source?depth:v)});}}/></DragField><span>%</span></div></td>;
  return <SynthPopover title="Dynamic JI" className="ji-popover" onClose={onClose}>
   <p className="ji-about">Retunes the notes you hold as you play, so chords ring pure in whichever tuning you use.</p>
   <section><h4>Ratios</h4>

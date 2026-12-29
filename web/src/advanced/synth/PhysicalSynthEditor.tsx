@@ -1,3 +1,4 @@
+import {DragField} from "../../components/DragField.tsx";
 import {ModulationSources} from "./ModulationSources.tsx";
 import {extensionWord,pairAM,pairRing,pairFeed,pairPoint,regeneration,sweepTarget,pairPitch,pairPan,pairWidth} from './modSpring.ts';
 import {partnerAlone,panCentre,contourTarget} from "./modSpring.ts";
@@ -69,12 +70,12 @@ const parsePitchDepth=eitherParser(readoutParser(pitchDepthText,-65536,65536),de
 
 function PartnerNumber({label,value,change,disabled}:{label:string;value:number;change:(n:number)=>void;disabled:boolean}){
   const [draft,setDraft]=useState<string>();
-  return <input type="number" min={1} max={16} step={1} aria-label={label} disabled={disabled}
+  return <DragField value={value} min={1} max={16} disabled={disabled} onDrag={n=>change(Math.round(n))}><input type="number" min={1} max={16} step={1} aria-label={label} disabled={disabled}
     value={draft??value} onFocus={e=>e.currentTarget.select()} onChange={e=>{
       const {value,valueAsNumber,validity}=e.currentTarget;
       setDraft(value);
       if(value!==""&&validity.valid)change(valueAsNumber);
-    }} onBlur={()=>setDraft(undefined)} onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur();}}/>;
+    }} onBlur={()=>setDraft(undefined)} onKeyDown={e=>{if(e.key==="Enter")e.currentTarget.blur();}}/></DragField>;
 }
 
 function readDraft(): PhysicalPreset | undefined {

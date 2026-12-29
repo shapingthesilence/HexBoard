@@ -23,3 +23,12 @@ export function cutByOf(zone: Grouped): number;
 export function needsGroups(zones: Grouped[]): boolean;
 export function groupsRecord(zones: Grouped[]): MoreRecord;
 export function applyGroups(zones: Grouped[], record: MoreRecord): boolean;
+interface Falling {
+  straight?: boolean;
+  decay?: number;
+  release?: number;
+}
+export function needsFalls(zones: Falling[]): boolean;
+export function fallsRecord(zones: Falling[]): MoreRecord;
+/** Marks the regions a falls record names as straight and gives them its times. */
+export function applyFalls(zones: Falling[], record: MoreRecord): boolean;
