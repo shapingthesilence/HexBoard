@@ -35,7 +35,11 @@ export interface Zone {
   velocityHigh?: number;
   gain?: number;
   pan?: number;
+  /** The group this region's notes belong to, 0 to 255; 0 is none. */
   choke?: number;
+  /** The group whose notes silence this region; its own group when left out. */
+  cutBy?: number;
+  /** Its place among regions that overlap it, 0 to 15: they play in turn, lowest first. */
   roundRobin?: number;
   fixed?: boolean;
   color?: string;
@@ -109,6 +113,8 @@ export interface Patch {
   dynamicJi?: import("../jiSettings.mjs").JiSettings;
   /** The sound's effects rack. Stored only when it changes the sound; a sound with one needs firmware that hosts the rack in EmberTape. */
   rack?: import("../schema.ts").FxRack;
+  /** Records of the sound file that this editor does not know, kept to be written back. */
+  more?: { label: string; version: number; flags?: number; body: Uint8Array }[];
   storage?: "auto" | "resident" | "streaming";
   pitchQuality?: "balanced" | "clean" | "character";
   provenance?: string;

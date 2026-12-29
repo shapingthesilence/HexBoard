@@ -14,6 +14,7 @@ import {
 import { wav, rate } from "./prepare.mjs";
 import { defaults, defaultPerformance, trimRecording } from "./encode.mjs";
 import { steadyLoop } from "./steadyLoop.mjs";
+import { cutByOf, groupOf } from "./moreRecords.mjs";
 const tick = () => new Promise((r) => setTimeout(r, 0)),
   clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 export const noteName = (n) => {
@@ -82,6 +83,24 @@ const over = (a, b) =>
   b.velocityLow <= a.velocityHigh;
 const mixedLayers = "Layers that share an envelope and filter are mixed into one recording per key range, keeping the source samples.",
   renderedLayers = "Simultaneous source layers are combined into one recording per key/velocity region.";
+/**
+ * Numbers the groups a source's regions use from 1, as a sound file holds them. A group counts
+ * only if its notes silence something: a region keeps its group when some region is cut by it.
+ * Sources number their groups as they please, and a sound file has 255.
+ */
+export function compactGroups(zones, report) {
+  const used = [...new Set(zones.map(cutByOf).filter((g) => g > 0))].sort((a, b) => a - b),
+    number = new Map(used.map((g, i) => [g, Math.min(255, i + 1)]));
+  if (used.length > 255) report?.add("The source has more than 255 groups that silence one another; those past the 255th share one.");
+  for (const z of zones) {
+    const group = number.get(groupOf(z)) ?? 0,
+      cut = number.get(cutByOf(z)) ?? 0;
+    z.choke = group;
+    if (cut === group) delete z.cutBy;
+    else z.cutBy = cut;
+  }
+  return zones;
+}
 export function directSoundFont(bank, id, { mix = true } = {}) {
   const preset = bank.presets[id];
   if (!preset) throw Error("Preset no longer exists.");
@@ -197,7 +216,8 @@ export function directSoundFont(bank, id, { mix = true } = {}) {
       ),
       keyTrack: fixedKey >= 0 ? 0 : track,
       velocityCurve: 1,
-      choke: clamp(g(z, "exclusiveClass"), 0, 16),
+      // A note of an exclusive class silences the others of its class; the classes are numbered from 1 below.
+      choke: Math.max(0, Math.round(g(z, "exclusiveClass"))),
     };
     if(fixedKey>=0)zone.fixedNote=clamp(Math.round(fixedKey),0,127);
     if(fixedVel>=0)zone.fixedVelocity=clamp(Math.round(fixedVel),1,127);
@@ -325,6 +345,7 @@ export function directSoundFont(bank, id, { mix = true } = {}) {
     if (new Set(velocityCutoffs.map(v => v.cents)).size > 1 || velocityCutoffs.length < sourceRegions)
       report.add("Regions open their filters with velocity by different amounts; the sound uses one amount for all of them.");
   }
+  compactGroups(zones, report);
   return {
     patch: {
       name: preset.name,
@@ -529,6 +550,14 @@ function sourceLayers(source, shifting) {
 }
 /** The lowest key a rendered preset is recorded at when lower keys only stretch the same samples: A0. */
 const lowestRecorded = 21;
+/** The group and the silencing group that every one of `zones` with either has, if they all agree. */
+function sharedGroups(zones) {
+  const grouped = zones.filter((z) => groupOf(z) || cutByOf(z));
+  if (!grouped.length || grouped.some((z) => groupOf(z) !== groupOf(grouped[0]) || cutByOf(z) !== cutByOf(grouped[0]))) return {};
+  const group = groupOf(grouped[0]),
+    cut = cutByOf(grouped[0]);
+  return { ...(group ? { choke: group } : {}), ...(cut !== group ? { cutBy: cut } : {}) };
+}
 /**
  * A held recording made to loop its last `length` frames, or a little less, without a step where
  * the loop turns: the `fade` frames before its end are blended into the `fade` frames before its
@@ -765,6 +794,8 @@ export async function bakeSoundFont(
         release: Math.max(60, ...source.map((z) => z.release)),
         velocityCurve,
         ...(pan ? { pan } : {}),
+        // What the layers belonged to and were silenced by, when they agree: a rendered hi-hat still stops its open one.
+        ...sharedGroups(source),
       },
     };
   };
@@ -1036,6 +1067,8 @@ export function mappedSoundFont(patch) {
       for (const [key, value] of Object.entries(generators))
         zone.setGenerator(G[key], value);
       if(z.fixedVelocity)zone.setGenerator(G.velocity,z.fixedVelocity);else if (z.velocityCurve === 2) zone.setGenerator(G.velocity, 127);
+      // A group that silences itself is an exclusive class, and comes back from the render as one.
+      if (groupOf(z) && cutByOf(z) === groupOf(z)) zone.setGenerator(G.exclusiveClass, groupOf(z));
     }
   }
   bank.addSamples(...samples);
@@ -1113,8 +1146,6 @@ export async function importSFZ(path, files, progress = () => {}) {
       pos = n("seq_position", 1);
     if (seq > 16 || pos > seq || pos < 1)
       throw Error("SFZ round robin exceeds sixteen positions.");
-    if (seq > 1)
-      report.add("Round robin regions use the device’s per-note sequence.");
     zones.push({
       asset,
       lowMidi: sfzNote(r.key ?? r.lokey ?? "0") - 0.5,
@@ -1138,17 +1169,16 @@ export async function importSFZ(path, files, progress = () => {}) {
           ? 2
           : 3 + Math.round(clamp(n("amp_veltrack", 100), 0, 100)),
       roundRobin: seq > 1 ? pos - 1 : 0,
-      choke: clamp(n("group", 0), 0, 16),
+      // A region belongs to its group and is silenced by notes of its off_by group, if it names one.
+      choke: Math.max(0, Math.round(n("group", 0))),
+      cutBy: Math.max(0, Math.round(n("off_by", 0))),
     });
-    if (r.off_by && r.off_by !== r.group)
-      report.add(
-        "Independent SFZ off_by groups are replaced by self-choking groups.",
-      );
     if (r.fil_type && r.fil_type !== "lpf_2p")
       report.add(`Filter ${r.fil_type} becomes a two-pole low-pass.`);
     if (r.width && +r.width !== 100)
       report.add("Stereo width control is omitted.");
   }
+  compactGroups(zones, report);
   const overlap = zones.some((z, i) =>
     zones
       .slice(0, i)
@@ -1168,6 +1198,8 @@ export async function importSFZ(path, files, progress = () => {}) {
     provenance: path,
   };
   if (overlap) {
+    if (zones.some((z) => cutByOf(z) !== groupOf(z))) report.add("Regions that one group silences and that belong to another lose that when layers are rendered.");
+    patch.report = [...report];
     const baked = await bakeSoundFont(mappedSoundFont(patch), 0, progress);
     return {
       ...baked,

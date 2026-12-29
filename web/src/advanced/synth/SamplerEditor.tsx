@@ -1254,8 +1254,9 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
                   <div className="sampler-fields">
                     {!classic && number("Pan", zone.pan ?? 0, (v) => changeZone({ pan: v }), -1, 1, 0.01, "−1 left · +1 right")}
                     {number("Key tracking %", (zone.keyTrack ?? 1) * 100, (v) => changeZone({ keyTrack: v / 100 }), 0, 200, 1, "100 = normal pitch")}
-                    {!classic && number("Round robin", zone.roundRobin ?? 0, (v) => changeZone({ roundRobin: v }), 0, 15, 1, "0 = off")}
-                    {!classic && number("Choke group", zone.choke ?? 0, (v) => changeZone({ choke: v }), 0, 16, 1, "0 = off")}
+                    {!classic && number("Round robin", zone.roundRobin ?? 0, (v) => changeZone({ roundRobin: v }), 0, 15, 1, "its turn, lowest first")}
+                    {!classic && number("Choke group", zone.choke ?? 0, (v) => changeZone({ choke: v }), 0, 255, 1, "0 = none")}
+                    {!classic && number("Cut by group", zone.cutBy ?? zone.choke ?? 0, (v) => changeZone({ cutBy: v === (zone.choke ?? 0) ? undefined : v }), 0, 255, 1, "0 = nothing cuts it")}
                     {!classic && <label>
                       Velocity curve
                       <select value={zone.velocityCurve === 103 ? 1 : zone.velocityCurve ?? 0} onChange={(e) => changeZone({ velocityCurve: +e.target.value })}>

@@ -703,6 +703,34 @@ describe("Sampler source conversion", () => {
       }),
     ).rejects.toThrow(/overlap/);
   });
+  it("numbers a source's groups from 1 and keeps who silences whom", async () => {
+    const hit = { data: tone(600, 30) };
+    // Exclusive classes as a SoundFont numbers them: each silences itself, whatever its number.
+    const classes = directSoundFont(layers([
+      { ...hit, keys: [42, 42], set: [[G.exclusiveClass, 90]] },
+      { ...hit, keys: [46, 46], set: [[G.exclusiveClass, 90]] },
+      { ...hit, keys: [49, 49], set: [[G.exclusiveClass, 17]] },
+      { ...hit, keys: [51, 51] },
+    ]), 0).patch.zones!;
+    expect(classes.map((z) => [Math.round(z.lowMidi! + 0.5), z.choke, z.cutBy]).sort((a, b) => a[0]! - b[0]!)).toEqual([[42, 2, undefined], [46, 2, undefined], [49, 1, undefined], [51, 0, undefined]]);
+    // SFZ: the open hi-hat is cut by the closed one's group and the closed one by nothing;
+    // a group that cuts nothing is not a group, and a group that cuts itself stays one.
+    const files = new Map([
+      ["kit.sfz", new File(["<group> loop_mode=one_shot <region> sample=a.wav key=42 group=1000 <region> sample=a.wav key=46 group=2000 off_by=1000 <region> sample=a.wav key=49 group=7 off_by=7 <region> sample=a.wav key=51 group=3000"], "kit.sfz")],
+      ["a.wav", new File([wave()], "a.wav")],
+    ]);
+    const kit = await importSFZ("kit.sfz", files);
+    expect(kit.zones!.map((z) => [z.choke, z.cutBy])).toEqual([[2, 0], [0, 2], [1, undefined], [0, undefined]]);
+    expect(kit.report!.join(" ")).not.toContain("off_by");
+  });
+  it("keeps a rendered kit's groups", async () => {
+    // Two layers on each key make the preset one that is rendered; each key's layers share a class.
+    const hit = (key: number, cls: number) => [0, 1].map((n) => ({ data: tone(900, 30 + n * 7), keys: [key, key] as [number, number], set: cls ? [[G.exclusiveClass, cls] as [number, number]] : [] }));
+    const baked = await bakeSoundFont(layers([...hit(42, 5), ...hit(46, 5), ...hit(49, 0)]), 0, () => {}, { seconds: 0.05 });
+    const at = (key: number) => baked.zones!.find((z) => key > z.lowMidi! && key < z.highMidi!)!;
+    expect([at(42).choke, at(46).choke, at(49).choke ?? 0]).toEqual([1, 1, 0]);
+    expect([at(42).cutBy, at(46).cutBy]).toEqual([undefined, undefined]);
+  });
   it("renders simultaneous SFZ layers with a change report", async () => {
     const files = new Map([
       [

@@ -40,7 +40,7 @@ export async function prepareCompactPatch(patch, progress = () => {}) {
   assets = fitCompactRecordings(assets, compactLimits.pcmBytes / 2, warnings, progress);
   warnings.push("Classic uses mono linear interpolation and eight shared voice slots. Tone filters, pressure, room reverb and patch response/arp recall are omitted; board tuning, bends and arpeggiator remain available.");
   const zones = patch.zones.map(z => {
-    if (z.key !== undefined || z.fixed || z.roundRobin || z.choke) throw Error("Classic currently supports pitched sounds. Remove fixed-key, round-robin and choke mappings.");
+    if (z.key !== undefined || z.fixed || z.roundRobin || z.choke || z.cutBy) throw Error("Classic currently supports pitched sounds. Remove fixed-key, round-robin and choke mappings.");
     const r = { ...z, motion:undefined,resonance:undefined, fixedVelocity:undefined,fixedNote:undefined,tuneCents:undefined,damper:undefined,asset: used.indexOf(z.asset), lowMidi: z.lowMidi ?? -.5, highMidi: z.highMidi ?? 127.5,
       velocityLow: z.velocityLow ?? 1, velocityHigh: z.velocityHigh ?? 127,
       gain: z.gain ?? 1, keyTrack: z.keyTrack ?? 1, attack: z.attack ?? settings.attack,
