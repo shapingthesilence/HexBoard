@@ -20,6 +20,7 @@ import {
   sfzNote,
   expandSFZ,
   importSFZ,
+  presetName,
 } from "./import.mjs";
 import { readBank } from "./bank.mjs";
 import { preparePatch } from "./prepare.mjs";
@@ -114,6 +115,28 @@ function wave() {
   v.setUint32(40, 256, true);
   return b;
 }
+describe("names for presets a SoundFont only numbers", () => {
+  it("keeps a preset's own name", () => {
+    expect(presetName({ name: " Grand Piano ", program: 0 })).toBe("Grand Piano");
+    expect(presetName({ name: "TR-808", program: 25, isDrum: true })).toBe("TR-808");
+  });
+  it("gives a numbered or blank preset General MIDI's name for its program", () => {
+    expect(presetName({ name: "000", program: 0 })).toBe("Acoustic Grand Piano");
+    expect(presetName({ name: "", program: 40 })).toBe("Violin");
+    expect(presetName({ name: "127", program: 127 })).toBe("Gunshot");
+    expect(presetName({ name: "056", program: 56, bankMSB: 1 })).toBe("Trumpet · bank 128");
+    expect(presetName({ name: "128", program: 0, isDrum: true })).toBe("Standard kit");
+    expect(presetName({ name: "3", program: 3, isDrum: true })).toBe("Drum kit 3");
+  });
+  it("names the opened presets and the imported sound that way", async () => {
+    const bank = fixture();
+    bank.presets[0].name = "007";
+    bank.presets[0].program = 73;
+    const opened = await openSoundFont(bank.writeSF2());
+    expect(opened.presets[0].name).toBe("Flute");
+    expect(directSoundFont(opened.bank, 0).patch.name).toBe("Flute");
+  });
+});
 describe("Sampler source conversion", () => {
   it('preserves inherited SF2 motion generators, Q and fixed velocity',()=>{const bank=fixture(),zone=bank.instruments[0].globalZone;zone.setGenerator(G.vibLfoToPitch,40);zone.setGenerator(G.modEnvToFilterFc,2400);zone.setGenerator(G.attackModEnv,-1200);zone.setGenerator(G.initialFilterQ,60);zone.setGenerator(G.velocity,90);const result=directSoundFont(bank,0),z=result.patch.zones![0];expect(z.motion?.vibratoDepth).toBe(40);expect(z.motion?.shape).toBe(1);expect(z.motion?.filter).toBe(2400);expect(z.motion?.attack).toBe(500);expect(z.resonance).toBeCloseTo(10**.3);expect(z.fixedVelocity).toBe(90);expect(result.bakeRequired).toBe(false);});
 

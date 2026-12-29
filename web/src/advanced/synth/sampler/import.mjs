@@ -52,6 +52,20 @@ export function validateRIFF(buffer) {
   };
   walk(12, v.byteLength);
 }
+// General MIDI's instruments, by program, and its drum kits.
+const generalMidi = `Acoustic Grand Piano|Bright Acoustic Piano|Electric Grand Piano|Honky-tonk Piano|Electric Piano 1|Electric Piano 2|Harpsichord|Clavinet|Celesta|Glockenspiel|Music Box|Vibraphone|Marimba|Xylophone|Tubular Bells|Dulcimer|Drawbar Organ|Percussive Organ|Rock Organ|Church Organ|Reed Organ|Accordion|Harmonica|Tango Accordion|Nylon Guitar|Steel Guitar|Jazz Guitar|Clean Guitar|Muted Guitar|Overdriven Guitar|Distortion Guitar|Guitar Harmonics|Acoustic Bass|Finger Bass|Pick Bass|Fretless Bass|Slap Bass 1|Slap Bass 2|Synth Bass 1|Synth Bass 2|Violin|Viola|Cello|Contrabass|Tremolo Strings|Pizzicato Strings|Orchestral Harp|Timpani|String Ensemble 1|String Ensemble 2|Synth Strings 1|Synth Strings 2|Choir Aahs|Voice Oohs|Synth Voice|Orchestra Hit|Trumpet|Trombone|Tuba|Muted Trumpet|French Horn|Brass Section|Synth Brass 1|Synth Brass 2|Soprano Sax|Alto Sax|Tenor Sax|Baritone Sax|Oboe|English Horn|Bassoon|Clarinet|Piccolo|Flute|Recorder|Pan Flute|Blown Bottle|Shakuhachi|Whistle|Ocarina|Square Lead|Sawtooth Lead|Calliope Lead|Chiff Lead|Charang Lead|Voice Lead|Fifths Lead|Bass and Lead|New Age Pad|Warm Pad|Polysynth Pad|Choir Pad|Bowed Pad|Metallic Pad|Halo Pad|Sweep Pad|Rain|Soundtrack|Crystal|Atmosphere|Brightness|Goblins|Echoes|Sci-fi|Sitar|Banjo|Shamisen|Koto|Kalimba|Bagpipe|Fiddle|Shanai|Tinkle Bell|Agogo|Steel Drums|Woodblock|Taiko Drum|Melodic Tom|Synth Drum|Reverse Cymbal|Guitar Fret Noise|Breath Noise|Seashore|Bird Tweet|Telephone Ring|Helicopter|Applause|Gunshot`.split("|");
+const drumKits = { 0: "Standard", 8: "Room", 16: "Power", 24: "Electronic", 25: "Analog", 32: "Jazz", 40: "Brush", 48: "Orchestra", 56: "Sound effects" };
+/**
+ * What a preset is called. A file may leave its presets unnamed or only number them; such a
+ * preset takes General MIDI's name for its program, so it can be found and told apart.
+ */
+export function presetName(preset) {
+  const name = (preset.name ?? "").trim();
+  if (/[^\d\s._#:-]/.test(name)) return name;
+  if (preset.isDrum) return drumKits[preset.program] ? `${drumKits[preset.program]} kit` : `Drum kit ${preset.program}`;
+  const bank = (preset.bankMSB ?? 0) * 128 + (preset.bankLSB ?? 0);
+  return `${generalMidi[preset.program] ?? `Program ${preset.program}`}${bank ? ` · bank ${bank}` : ""}`;
+}
 export async function openSoundFont(buffer) {
   validateRIFF(buffer);
   // The compressed-sample decoder starts with the page. A bank read before it
@@ -63,7 +77,7 @@ export async function openSoundFont(buffer) {
     bank,
     presets: bank.presets.map((p, id) => ({
       id,
-      name: p.name,
+      name: presetName(p),
       bank: p.bankMSB * 128 + p.bankLSB,
       program: p.program,
       drums: p.isDrum,
@@ -348,7 +362,7 @@ export function directSoundFont(bank, id, { mix = true } = {}) {
   compactGroups(zones, report);
   return {
     patch: {
-      name: preset.name,
+      name: presetName(preset),
       assets,
       zones,
       settings: { ...defaults, releaseResponse: 0, ...shapes, velocityCutoff },

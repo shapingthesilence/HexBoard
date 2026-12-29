@@ -12,6 +12,8 @@ export interface ImportedPatch extends Patch {
 }
 export function noteName(note: number): string;
 export function validateRIFF(bytes: ArrayBuffer): void;
+/** A preset's name; one left blank or only numbered takes General MIDI's name for its program. */
+export function presetName(preset: { name?: string; program: number; isDrum?: boolean; bankMSB?: number; bankLSB?: number }): string;
 export function openSoundFont(
   bytes: ArrayBuffer,
 ): Promise<{ bank: BasicSoundBank; presets: PresetChoice[] }>;
