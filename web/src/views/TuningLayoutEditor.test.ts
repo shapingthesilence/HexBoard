@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createDefaultTuningBundle, type TuningBundleButtonOverride } from "../catalogs/index.ts";
 import { ObjectListFlag, ObjectType, type ObjectListRecord } from "../protocol/index.ts";
 import {
+  bundleEditLabel,
   clearColorOverridesForScaleDegree,
   colorToCss,
   deviceRelativeMirrorTransform,
@@ -204,3 +205,18 @@ describe("layout transform controls", () => {
     expect(deviceRelativeMirrorTransform(3, "vertical")).toBe("mirror-left-right");
   });
 });
+
+describe("naming an edit for Undo", () => {
+  it("says which part of a tuning changed, and nothing when none did", () => {
+    const bundle = createDefaultTuningBundle();
+    expect(bundleEditLabel(bundle, bundle)).toBeUndefined();
+    // A change that leaves every value as it was, as a number committed again on leaving its box, is no step.
+    expect(bundleEditLabel(bundle, { ...bundle, tuning: { ...bundle.tuning }, layouts: bundle.layouts.map((layout) => ({ ...layout })) })).toBeUndefined();
+    expect(bundleEditLabel(bundle, { ...bundle, tuning: { ...bundle.tuning, name: "Renamed" } })).toBe("rename");
+    expect(bundleEditLabel(bundle, { ...bundle, tuning: { ...bundle.tuning, referenceHz: bundle.tuning.referenceHz + 2 } })).toBe("tuning change");
+    expect(bundleEditLabel(bundle, { ...bundle, layouts: bundle.layouts.map((layout, i) => (i ? layout : { ...layout, name: "Other" })) })).toBe("layout change");
+    expect(bundleEditLabel(bundle, { ...bundle, folderPath: "Somewhere" })).toBe("folder change");
+    expect(bundleEditLabel(bundle, { ...bundle, activeScaleIdHex: "ffff" })).toBe("scale choice");
+  });
+});
+

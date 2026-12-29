@@ -108,6 +108,21 @@ interface BundleItemOrderDialogState {
   objectIds: string[];
 }
 
+// Edits to the same part this close together are one step to undo.
+const editRunMs = 1200;
+const bundleEditParts: [keyof TuningBundle, string][] = [
+  ["tuning", "tuning change"], ["ratios", "ratios change"], ["layouts", "layout change"], ["activeLayoutIdHex", "layout choice"],
+  ["scales", "scale change"], ["activeScaleIdHex", "scale choice"], ["palette", "color change"], ["folderPath", "folder change"]
+];
+/** What an edit changed, for the Undo button to name; nothing when it changed nothing. */
+export function bundleEditLabel(before: TuningBundle, after: TuningBundle): string | undefined {
+  if (before === after) return undefined;
+  if (before.tuning.name !== after.tuning.name) return "rename";
+  for (const [part, label] of bundleEditParts)
+    if (before[part] !== after[part] && JSON.stringify(before[part]) !== JSON.stringify(after[part])) return label;
+  return JSON.stringify(before) === JSON.stringify(after) ? undefined : "change";
+}
+
 interface LayoutHistoryEntry {
   label: string;
   bundleId: string;
@@ -1141,6 +1156,8 @@ export function TuningLayoutEditor({ transport, deviceHello = null }: TuningLayo
   const lastAutoSentGeometryKeyRef = useRef("");
   const undoLayoutHistoryRef = useRef<LayoutHistoryEntry[]>([]);
   const redoLayoutHistoryRef = useRef<LayoutHistoryEntry[]>([]);
+  // The step a run of like edits is still adding to.
+  const editRunRef = useRef<{ entry: LayoutHistoryEntry; label: string; at: number } | undefined>(undefined);
   const geometryOrderWriteTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [, setLayoutHistoryRevision] = useState(0);
 
@@ -1265,13 +1282,42 @@ export function TuningLayoutEditor({ transport, deviceHello = null }: TuningLayo
     setBundles(ordered);
   }
 
+  // Every edit is a step to undo. One made through this door records itself; a run of changes to the
+  // same part within a moment of each other (a number dragged or typed, a name) is one step.
   function updateActiveBundle(updater: (bundle: TuningBundle) => TuningBundle, preserveLayoutHistory = false) {
-    if (!preserveLayoutHistory) {
-      clearLayoutHistory();
-    }
     if (!syncBusy) setStatus("Ready");
     const targetId = activeBundle.objectIdHex;
-    drafts.remember(targetId, updater(activeBundle), savedBundle);
+    const next = updater(activeBundle);
+    if (!preserveLayoutHistory) {
+      const label = bundleEditLabel(activeBundle, next);
+      if (label) {
+        const last = undoLayoutHistoryRef.current.at(-1), run = editRunRef.current, now = Date.now();
+        if (last && run && run.entry === last && run.label === label && last.bundleId === targetId && now - run.at < editRunMs) {
+          const joined = { ...last, after: next };
+          undoLayoutHistoryRef.current = [...undoLayoutHistoryRef.current.slice(0, -1), joined];
+          editRunRef.current = { entry: joined, label, at: now };
+          redoLayoutHistoryRef.current = [];
+          setLayoutHistoryRevision((current) => current + 1);
+        } else {
+          const entry: LayoutHistoryEntry = {
+            label,
+            bundleId: targetId,
+            before: activeBundle,
+            after: next,
+            selectedBefore: selectedButtons,
+            selectedAfter: selectedButtons,
+            primaryBefore: selectedButton,
+            primaryAfter: selectedButton,
+            offGridSelectedBefore: selectedOffGridCoordinates,
+            offGridSelectedAfter: []
+          };
+          pushLayoutHistoryEntry(entry);
+          editRunRef.current = { entry, label, at: now };
+        }
+      }
+      setSelectedOffGridCoordinates([]);
+    }
+    drafts.remember(targetId, next, savedBundle);
     setActiveBundleId(targetId);
   }
 
