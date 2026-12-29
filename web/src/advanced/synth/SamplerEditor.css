@@ -998,13 +998,14 @@
 .sampler-editor button.sampler-board-key small { font-size:7px; opacity:.85; margin-left:1px; }
 .sampler-editor button.sampler-board-key[data-plays]:not([aria-pressed="true"]) { box-shadow:inset 0 0 0 2px var(--sample-accent); }
 /* Numbers are dragged; a click types. */
-/* A number shown as the small slider it is: a fill that follows the value and an arrow at each end. */
-.sampler-editor .sampler-drag-field { display:inline-flex; align-items:stretch; box-sizing:border-box; height:30px; border:1px solid var(--border-strong); border-radius:var(--radius-sm, 6px); overflow:hidden; cursor:ew-resize; touch-action:none; user-select:none;
-  background:linear-gradient(to right, transparent var(--from), color-mix(in srgb, var(--sample-accent) 30%, transparent) var(--from), color-mix(in srgb, var(--sample-accent) 30%, transparent) var(--to), transparent var(--to)), var(--surface); }
+/* A number shown as the small upright slider it is: a fill that rises with the value, and an up and a down arrow beside it. */
+.sampler-editor .sampler-drag-field { display:inline-flex; align-items:stretch; box-sizing:border-box; height:30px; border:1px solid var(--border-strong); border-radius:var(--radius-sm, 6px); overflow:hidden; cursor:ns-resize; touch-action:none; user-select:none;
+  background:linear-gradient(to top, transparent var(--from), color-mix(in srgb, var(--sample-accent) 34%, transparent) var(--from), color-mix(in srgb, var(--sample-accent) 34%, transparent) var(--to), transparent var(--to)), var(--surface); }
 .sampler-editor .sampler-drag-field:hover, .sampler-editor .sampler-drag-field[data-dragging] { border-color:var(--sample-accent); }
-.sampler-editor .sampler-drag-field > b { flex:none; width:15px; display:grid; place-items:center; font-size:13px; font-weight:700; line-height:1; color:var(--text-soft); opacity:.75; }
-.sampler-editor .sampler-drag-field:hover > b, .sampler-editor .sampler-drag-field[data-dragging] > b { color:var(--text); opacity:1; }
-.sampler-editor .sampler-drag-field > b:hover { background:color-mix(in srgb, var(--sample-accent) 35%, transparent); cursor:pointer; }
+.sampler-editor .sampler-drag-arrows { flex:none; width:16px; display:grid; grid-template-rows:1fr 1fr; border-left:1px solid var(--border); background:color-mix(in srgb, var(--surface) 70%, transparent); }
+.sampler-editor .sampler-drag-arrows > b { display:grid; place-items:center; font-size:9px; line-height:1; color:var(--text-soft); opacity:.8; }
+.sampler-editor .sampler-drag-field:hover .sampler-drag-arrows > b, .sampler-editor .sampler-drag-field[data-dragging] .sampler-drag-arrows > b { color:var(--text); opacity:1; }
+.sampler-editor .sampler-drag-arrows > b:hover { background:color-mix(in srgb, var(--sample-accent) 40%, transparent); cursor:pointer; }
 .sampler-editor .sampler-drag-field input.sampler-drag-number { flex:1 1 auto; min-width:0; width:46px; height:auto; min-height:0; margin:0; padding:0 2px; border:0; border-radius:0; background:transparent; color:inherit; text-align:center; font-variant-numeric:tabular-nums; cursor:inherit; appearance:textfield; -moz-appearance:textfield; outline:none; box-shadow:none; }
 .sampler-editor .sampler-drag-field input.sampler-drag-number::-webkit-inner-spin-button, .sampler-editor .sampler-drag-field input.sampler-drag-number::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
 .sampler-editor .sampler-drag-field input.sampler-drag-number:focus { cursor:text; background:var(--surface); }
