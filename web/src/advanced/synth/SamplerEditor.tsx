@@ -77,6 +77,7 @@ import { fxBypassed, fxBypassPatch } from "./schema.ts";
 import { Knob, KnobValue } from "./SynthControls.tsx";
 import { centsText, quantityParser } from "./valueEntry.ts";
 import { SamplerKeyPreview, recordingDrag } from "./SamplerKeyPreview.tsx";
+import { DragNumber, GroupChips, VelocityBands } from "./sampler/DragControls.tsx";
 import { SliceStrip } from "./sampler/SliceStrip.tsx";
 import {
   assignSequentially,
@@ -389,8 +390,14 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
   // A sound without recordings yet has nothing of its own to lose.
   useEffect(() => { if (differs && !patch.assets.length) keepPlaying(row); }, [differs, patch.assets.length, row]);
 
+  // A drag changes a value many times: only its first change is a step to undo.
+  const dragStep = useRef(false);
+  const dragged = (first: boolean, change: () => void) => { dragStep.current = !first; try { change(); } finally { dragStep.current = false; } };
+  // A slider's own drag: its first change opens the step, letting go closes it.
+  const sliding = useRef(false), slid = { onPointerUp: () => { sliding.current = false; }, onKeyUp: () => { sliding.current = false; }, onBlur: () => { sliding.current = false; } };
+  const slide = (change: () => void) => { dragged(!sliding.current, change); sliding.current = true; };
   const edit = (next: Patch, remember = true) => {
-    if (remember) {
+    if (remember && !dragStep.current) {
       setHistory((h) => [...h.slice(-39), patchRef.current]);
       setRedo([]);
     }
@@ -490,6 +497,8 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
   };
   /** What belongs to the key itself reaches all its sounds. */
   const changeKeySounds = (change: Partial<Zone>) => edit({ ...patch, zones: zones.map((z) => (z.key === selectedKey ? { ...z, ...change } : z)) });
+  // The groups this sound already uses, offered beside the first eight.
+  const groupsUsed = useMemo(() => [...new Set(zones.flatMap((z) => [z.choke ?? 0, z.cutBy ?? 0]))].filter(Boolean), [zones]);
   // The keys that play the recording in hand, for the board to mark.
   const playing = useMemo(() => new Set(zones.filter((z) => z.asset === selected && z.key !== undefined && z.key !== 65535).map((z) => z.key!)), [zones, selected]);
   const clearKey = (key: number) => { const next = { ...map }; delete next[key]; editMap(next); };
@@ -926,18 +935,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
   ) => (
     <label key={label}>
       {label}
-      <input
-        aria-label={label}
-        type="number"
-        min={min}
-        max={max}
-        step={step}
-        value={Number.isFinite(value) ? Math.round(value * 1000) / 1000 : 0}
-        onChange={(e) => {
-          if (e.target.value !== "")
-            onChange(Math.max(min, Math.min(max, +e.target.value)));
-        }}
-      />
+      <DragNumber label={label} value={value} min={min} max={max} step={step} onChange={(v, first) => dragged(first, () => onChange(v))} />
       {hint && <small>{hint}</small>}
     </label>
   );
@@ -1272,21 +1270,29 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
                           </select>
                           {sounds.length > 1 && (shared === "turns"
                             ? <small>turn {i + 1}</small>
-                            : <span className="sampler-key-sound-band" title="The velocities this sound answers, 1 to 127">
-                                <input aria-label={`Sound ${i + 1} lowest velocity`} type="number" min={1} max={127} value={sound.velocityLow ?? 1}
-                                  onChange={(e) => { if (e.target.value !== "") edit({ ...patch, zones: zones.map((z) => (z === sound ? { ...z, velocityLow: Math.max(1, Math.min(z.velocityHigh ?? 127, Math.round(+e.target.value))) } : z)) }); }} />
+                            : shared === "velocity"
+                            ? <small>{sound.velocityLow ?? 1}–{sound.velocityHigh ?? 127}</small>
+                            : <span className="sampler-key-sound-band" title="The velocities this sound answers, 1 to 127, and its turn among sounds that overlap it">
+                                <DragNumber label={`Sound ${i + 1} lowest velocity`} min={1} max={sound.velocityHigh ?? 127} value={sound.velocityLow ?? 1}
+                                  onChange={(v, first) => dragged(first, () => edit({ ...patch, zones: zones.map((z) => (z === sound ? { ...z, velocityLow: Math.round(v) } : z)) }))} />
                                 –
-                                <input aria-label={`Sound ${i + 1} highest velocity`} type="number" min={1} max={127} value={sound.velocityHigh ?? 127}
-                                  onChange={(e) => { if (e.target.value !== "") edit({ ...patch, zones: zones.map((z) => (z === sound ? { ...z, velocityHigh: Math.max(z.velocityLow ?? 1, Math.min(127, Math.round(+e.target.value))) } : z)) }); }} />
-                                {shared === "custom" && <label title="Sounds whose velocities overlap play in the order of their turns">turn
-                                  <input aria-label={`Sound ${i + 1} turn`} type="number" min={1} max={16} value={(sound.roundRobin ?? 0) + 1}
-                                    onChange={(e) => { if (e.target.value !== "") edit({ ...patch, zones: zones.map((z) => (z === sound ? { ...z, roundRobin: Math.max(0, Math.min(15, Math.round(+e.target.value) - 1)) || undefined } : z)) }); }} /></label>}
+                                <DragNumber label={`Sound ${i + 1} highest velocity`} min={sound.velocityLow ?? 1} max={127} value={sound.velocityHigh ?? 127}
+                                  onChange={(v, first) => dragged(first, () => edit({ ...patch, zones: zones.map((z) => (z === sound ? { ...z, velocityHigh: Math.round(v) } : z)) }))} />
+                                <label>turn
+                                  <DragNumber label={`Sound ${i + 1} turn`} min={1} max={16} value={(sound.roundRobin ?? 0) + 1}
+                                    onChange={(v, first) => dragged(first, () => edit({ ...patch, zones: zones.map((z) => (z === sound ? { ...z, roundRobin: Math.round(v) - 1 || undefined } : z)) }))} /></label>
                               </span>)}
                           {sounds.length > 1 && <button aria-label={`Move sound ${i + 1} earlier`} title={shared === "turns" ? "Sooner in turn" : "Earlier: softer strikes"} disabled={i === 0 || shared === "custom"} onClick={() => edit({ ...patch, zones: soundEarlier(zones, sound) })}>↑</button>}
                           {sounds.length > 1 && <button aria-label={`Take sound ${i + 1} off the key`} title="Take this sound off the key. Its recording stays in the list." onClick={() => { edit({ ...patch, zones: removeSound(zones, sound) }); if (sound === keyZone) setSelected(sounds[i ? 0 : 1].asset); }}>×</button>}
                         </div>
                       ))}
                     </div>
+                    {shared === "velocity" && <VelocityBands
+                      bands={sounds.map((z) => ({ low: z.velocityLow ?? 1, high: z.velocityHigh ?? 127, name: patch.assets[z.asset]?.name ?? "Recording" }))}
+                      selected={sounds.indexOf(keyZone)}
+                      onSelect={(i) => setSelected(sounds[i].asset)}
+                      onChange={(tops, first) => dragged(first, () => edit({ ...patch, zones: zones.map((z) => { const at = sounds.indexOf(z); return at < 0 ? z : { ...z, velocityLow: at ? tops[at - 1] + 1 : 1, velocityHigh: tops[at] ?? 127 }; }) }))}
+                    />}
                     <div className="sampler-fields">
                       <label>
                         Add a sound
@@ -1303,7 +1309,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
                     </div>
                     <p className="panel-note">
                       {sounds.length < 2 ? "Add a sound, or drop files here, to give this key soft and hard hits or takes that alternate."
-                        : shared === "velocity" ? "The first sound answers the softest strikes, the last the hardest. Change a band’s numbers to move where they meet."
+                        : shared === "velocity" ? "The first sound answers the softest strikes, the last the hardest. Drag the line between two bands to move where they meet."
                         : shared === "turns" ? "Each strike plays the next sound in the list."
                         : "Set by hand. Sounds whose velocities overlap need different turns."}
                     </p>
@@ -1320,13 +1326,20 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
                       </label>}
                       <label>
                         Level · {Math.round((keyZone.gain ?? 1) * 100)}%
-                        <input aria-label="Key level" type="range" min={0} max={1.99} step={0.01} value={keyZone.gain ?? 1} onChange={(e) => changeKey({ gain: +e.target.value })} />
+                        <input aria-label="Key level" title="Drag to set. Double-click for 100%." type="range" min={0} max={1.99} step={0.01} value={keyZone.gain ?? 1} onChange={(e) => { const gain = +e.target.value; slide(() => changeKey({ gain })); }} onDoubleClick={() => changeKey({ gain: 1 })} {...slid} />
                       </label>
                       <label>
                         Pan · {((p) => (Math.abs(p) < 0.005 ? "centre" : `${Math.round(Math.abs(p) * 100)}% ${p < 0 ? "left" : "right"}`))(keyZone.pan ?? 0)}
-                        <input aria-label="Key pan" type="range" min={-1} max={1} step={0.01} value={keyZone.pan ?? 0} onChange={(e) => changeKey({ pan: Math.abs(+e.target.value) < 0.03 ? 0 : +e.target.value })} />
+                        <input aria-label="Key pan" title="Drag to set. Double-click for the centre." type="range" min={-1} max={1} step={0.01} value={keyZone.pan ?? 0} onChange={(e) => { const pan = Math.abs(+e.target.value) < 0.03 ? 0 : +e.target.value; slide(() => changeKey({ pan })); }} onDoubleClick={() => changeKey({ pan: 0 })} {...slid} />
                       </label>
-                      {number("Tune (cents)", keyZone.tuneCents ?? 0, (v) => changeKey({ tuneCents: Math.round(v) || undefined }), -1200, 1200, 1, "100 = a semitone")}
+                      <label>
+                        Tune · {((c) => (c ? `${c > 0 ? "+" : "−"}${(Math.abs(c) / 100).toFixed(2)} st` : "as recorded"))(keyZone.tuneCents ?? 0)}
+                        <input aria-label="Key tune" title="Drag to tune by up to an octave either way. Double-click for the recording's own pitch." type="range" min={-1200} max={1200} step={10} value={keyZone.tuneCents ?? 0} onChange={(e) => { const cents = Math.abs(+e.target.value) < 25 ? 0 : +e.target.value; slide(() => changeKey({ tuneCents: cents || undefined })); }} onDoubleClick={() => changeKey({ tuneCents: undefined })} {...slid} />
+                      </label>
+                      <label>
+                        cents
+                        <DragNumber label="Tune (cents)" value={keyZone.tuneCents ?? 0} min={-1200} max={1200} reset={0} onChange={(v, first) => dragged(first, () => changeKey({ tuneCents: Math.round(v) || undefined }))} />
+                      </label>
                     </div>
                     <h4>The key</h4>
                     <div className="sampler-key-colors" role="group" aria-label="Key color">
@@ -1343,10 +1356,9 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
                         />
                       </label>
                     </div>
-                    <div className="sampler-fields">
-                      {number("Choke group", keyZone.choke ?? 0, (v) => changeKeySounds({ choke: v }), 0, 255, 1, "0 = none")}
-                      {number("Cut by group", keyZone.cutBy ?? keyZone.choke ?? 0, (v) => changeKeySounds({ cutBy: v === (keyZone.choke ?? 0) ? undefined : v }), 0, 255, 1, "0 = nothing cuts it")}
-                    </div>
+                    <GroupChips label="Choke group" value={keyZone.choke ?? 0} used={groupsUsed} onChange={(v, first) => dragged(first, () => changeKeySounds({ choke: v ?? 0 }))} />
+                    <GroupChips label="Cut by" value={keyZone.cutBy === undefined || keyZone.cutBy === (keyZone.choke ?? 0) ? undefined : keyZone.cutBy} used={groupsUsed} own="Its own group" none="Nothing"
+                      onChange={(v, first) => dragged(first, () => changeKeySounds({ cutBy: v === (keyZone.choke ?? 0) ? undefined : v }))} />
                     <div className="sampler-fields">
                       <button
                         onPointerDown={(e) => {

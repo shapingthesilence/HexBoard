@@ -997,3 +997,22 @@
 .sampler-editor .sampler-recording-number { flex:none; min-width:22px; text-align:right; font-size:11px; font-weight:600; font-variant-numeric:tabular-nums; color:var(--text-soft); }
 .sampler-editor button.sampler-board-key small { font-size:7px; opacity:.85; margin-left:1px; }
 .sampler-editor button.sampler-board-key[data-plays]:not([aria-pressed="true"]) { box-shadow:inset 0 0 0 2px var(--sample-accent); }
+/* Numbers are dragged; a click types. */
+.sampler-editor input.sampler-drag-number { cursor:ew-resize; touch-action:none; }
+.sampler-editor input.sampler-drag-number:focus { cursor:text; }
+/* A key's velocity bands: one bar, soft to hard, with a line to drag where two meet. */
+.sampler-editor .sampler-velocity-bands { position:relative; display:flex; height:34px; border-radius:6px; overflow:visible; touch-action:none; }
+.sampler-editor .sampler-velocity-bands .sampler-velocity-band { flex:1 1 0; min-width:0; min-height:0; padding:0 4px; border-radius:0; display:flex; align-items:center; justify-content:center; gap:5px; overflow:hidden; white-space:nowrap; }
+.sampler-editor .sampler-velocity-bands .sampler-velocity-band:first-of-type { border-radius:6px 0 0 6px; }
+.sampler-editor .sampler-velocity-bands .sampler-velocity-band:last-of-type { border-radius:0 6px 6px 0; }
+.sampler-editor .sampler-velocity-bands .sampler-velocity-band small { font-size:10px; opacity:.8; }
+.sampler-editor .sampler-velocity-edge { position:absolute; top:-3px; bottom:-3px; width:14px; margin-left:-7px; cursor:ew-resize; display:flex; justify-content:center; z-index:1; }
+.sampler-editor .sampler-velocity-edge::before { content:""; width:4px; border-radius:2px; background:var(--sample-accent); box-shadow:0 0 0 1px #0006; }
+.sampler-editor .sampler-velocity-edge:focus-visible::before, .sampler-editor .sampler-velocity-edge:hover::before { background:#fff; }
+/* Groups are picked with a click. */
+.sampler-editor .sampler-group-chips { display:flex; align-items:center; gap:4px; flex-wrap:wrap; font-size:10px; color:var(--text-soft); }
+.sampler-editor .sampler-group-chips > span { min-width:70px; }
+.sampler-editor .sampler-group-chips button { min-height:0; min-width:26px; padding:3px 7px; font-size:11px; }
+.sampler-editor .sampler-group-chips input.sampler-drag-number { width:48px; }
+.sampler-editor .sampler-velocity-bands .sampler-velocity-band small { color:inherit; }
+.sampler-editor .sampler-recordings button[aria-pressed="true"] .sampler-recording-number { color:inherit; }
