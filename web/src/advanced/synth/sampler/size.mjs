@@ -1,6 +1,6 @@
 import {motionSettings, pitchBound} from './motion.mjs';
 import {storedJi} from '../jiSettings.mjs';
-import {needsGroups} from './moreRecords.mjs';
+import {needsFalls,needsGroups} from './moreRecords.mjs';
 
 const rate = 44100, page = 4096, taps = 24;
 /**
@@ -68,7 +68,9 @@ export function soundSize(patch) {
   const records = 184 + (storedJi(patch.dynamicJi) ? 28 : 0);
   // Groups that do more than silence themselves take two bytes a region in a record of their own.
   const groups = needsGroups(zones) ? 16 + align(regions * 2, 4) : 0;
-  const metadata = align(128 + recordings * 64 + regions * 48 + pages * 4 + records + (hasMotion ? (regions + 1) * 64 : 0) + groups, page);
+  // Straight falls take four bytes a region in another.
+  const falls = needsFalls(zones) ? 8 + regions * 4 + (groups ? 0 : 8) : 0;
+  const metadata = align(128 + recordings * 64 + regions * 48 + pages * 4 + records + (hasMotion ? (regions + 1) * 64 : 0) + groups + falls, page);
   const fit = pages <= memoryPages ? 'memory' : starts + reserve <= streamPages ? 'card' : 'crowded';
   return {bytes: metadata + audio, audio, pages, recordings, copies, starts, reserve, fit, stereo: patch.assets.some(a => a.channels.length === 2)};
 }

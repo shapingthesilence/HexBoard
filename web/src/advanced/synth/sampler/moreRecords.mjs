@@ -84,3 +84,35 @@ export function applyGroups(zones, record) {
   });
   return true;
 }
+
+// Falls ('F', version 1): for each region, how long a 100 dB fall takes in its decay and in its
+// release, in ms, as a SoundFont gives them. Such a stage falls in a straight line in decibels.
+// Zero leaves the stage as the region's own record has it, which holds the nearest curved times
+// for firmware that does not read this record.
+const fall = (ms) => Math.max(1, Math.min(65535, Math.round(ms)));
+export const needsFalls = (zones) => zones.some((z) => z.straight);
+export function fallsRecord(zones) {
+  const body = new Uint8Array(zones.length * 4),
+    v = new DataView(body.buffer);
+  zones.forEach((z, i) => {
+    if (!z.straight) return;
+    if (z.decay > 0) v.setUint16(i * 4, fall(z.decay), true);
+    if (z.release > 0) v.setUint16(i * 4 + 2, fall(z.release), true);
+  });
+  return { label: "F", version: 1, flags: 0, body };
+}
+/** Marks the regions a falls record names as straight and gives them its times. */
+export function applyFalls(zones, record) {
+  if (record.version !== 1) return false;
+  if (record.body.length !== zones.length * 4) throw Error("Invalid region falls.");
+  const v = new DataView(record.body.buffer, record.body.byteOffset, record.body.byteLength);
+  zones.forEach((z, i) => {
+    const decay = v.getUint16(i * 4, true),
+      release = v.getUint16(i * 4 + 2, true);
+    if (!decay && !release) return;
+    z.straight = true;
+    if (decay) z.decay = decay;
+    if (release) z.release = release;
+  });
+  return true;
+}

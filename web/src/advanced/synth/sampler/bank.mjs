@@ -5,7 +5,7 @@ import {decodeMotion} from "./motion.mjs";
 import { crc32 } from "./prepare.mjs";
 import { decodeJiRecord, decodePerformance, defaults, defaultPerformance, jiRecordBytes } from "./encode.mjs";
 import { decodeRackRecord, rackRecordBytes } from "./rackRecord.mjs";
-import { applyGroups, moreFlag, readMoreSection } from "./moreRecords.mjs";
+import { applyFalls, applyGroups, moreFlag, readMoreSection } from "./moreRecords.mjs";
 export function readBank(bytes, options = {}) {
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength),
     u16 = (p) => v.getUint16(p, true),
@@ -143,7 +143,7 @@ export function readBank(bytes, options = {}) {
   if (flags & moreFlag) {
     const kept = [];
     for (const record of readMoreSection(bytes.subarray(rackAt + (flags & 16 ? rackRecordBytes : 0), meta)).records)
-      if (!(record.label === "G" && applyGroups(zones, record))) kept.push(record);
+      if (!(record.label === "G" && applyGroups(zones, record)) && !(record.label === "F" && applyFalls(zones, record))) kept.push(record);
     if (kept.length) more = kept;
   }
   const velocityCutoff=v.getInt16(124,true);if(Math.abs(velocityCutoff)>4800)throw Error("Invalid velocity cutoff.");

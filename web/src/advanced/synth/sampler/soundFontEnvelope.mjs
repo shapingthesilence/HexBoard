@@ -1,8 +1,10 @@
 // A SoundFont's volume envelope falls in a straight line in decibels: its decay and release
 // times are how long a fall of 100 dB would take, and a decay stops early, at the sustain level.
-// The board's stages (src/synth/modulators.h) run from one linear level to another over their
-// time, bent by a curve the whole sound shares. Copying the SoundFont's times across leaves
-// notes ringing far too long, so the times and the bends are fitted here instead.
+// A region marked `straight` keeps those times, and firmware from 1.0.14 plays them so (a
+// record of falls in the sound file, docs/sampler-format.md in the Advanced firmware).
+// The board's other stages (src/synth/modulators.h) run from one linear level to another over
+// their time, bent by a curve the whole sound shares. They cannot follow a straight fall, so
+// the nearest times and bends are fitted here for firmware that does not read the record.
 
 /** The board's envelope curve: 0 is straight, negative moves fast first and then settles. */
 export const boardCurve = (x, bend) => (bend === 0 ? x : x / (x + Math.exp(4 * bend) * (1 - x)));
@@ -40,25 +42,45 @@ export function fitStage(depth, bend) {
 }
 
 const decibels = (level) => -20 * Math.log10(Math.max(level, 1e-5));
+/** How far below full a level lies, as a share of the 100 dB a straight fall's time stands for. */
+export const fallDepth = (level) => Math.min(1, Math.max(0, decibels(level) / 100));
+/** The longest a straight fall's 100 dB may take, in ms: what a sound file's record holds. */
+export const longestFall = 60000;
+const sustainOf = (zone, settings) => zone.sustain ?? settings?.sustain ?? 1;
 /**
- * Gives directly imported regions the envelope their SoundFont plays. `regions` carry the
- * SoundFont's own `decay` and `release` times (ms) and linear `sustain`; they are changed in
- * place. Returns the two bends for the sound's settings: one decay bend for every region, chosen
- * for the regions that fall furthest across the most keys, and the release bend of a fall to silence.
+ * The board's curved stages nearest a straight region's falls, in ms: what the region's own
+ * record holds, and what firmware that does not read falls plays.
+ */
+export function curvedTimes(zone, settings = {}) {
+  const depth = decibels(sustainOf(zone, settings)), decay = zone.decay ?? 0, release = zone.release ?? settings.release ?? 0;
+  return {
+    decay: Math.min(20000, depth >= 1 && decay > 0 ? decay * fitStage(depth, settings.decayShape ?? 0).scale : decay),
+    release: Math.min(20000, release > 0 ? release * fitStage(100, settings.releaseShape ?? 0).scale : release),
+  };
+}
+/** The straight falls nearest a region's curved stages, in ms for 100 dB: the other way round. */
+export function straightTimes(zone, settings = {}) {
+  const depth = decibels(sustainOf(zone, settings)), decay = zone.decay ?? settings.decay ?? 0, release = zone.release ?? settings.release ?? 0;
+  return {
+    decay: Math.min(longestFall, depth >= 1 && decay > 0 ? decay / fitStage(depth, settings.decayShape ?? 0).scale : decay),
+    release: Math.min(longestFall, release > 0 ? release / fitStage(100, settings.releaseShape ?? 0).scale : release),
+  };
+}
+/**
+ * Marks directly imported regions as falling straight in decibels, as their SoundFont plays
+ * them: `decay` and `release` stay the SoundFont's own times (ms for 100 dB). Returns the two
+ * bends for the sound's settings, which shape the curved stages an older board plays instead:
+ * one decay bend for every region, chosen for the regions that fall furthest across the most
+ * keys, and the release bend of a fall to silence.
  */
 export function fitEnvelopes(regions) {
   let weighted = 0, weight = 0;
   for (const z of regions) {
     const depth = decibels(z.sustain ?? 1);
+    z.straight = true;
     if (depth < 1 || !(z.decay > 0)) continue;
     const w = Math.max(1, z.highMidi - z.lowMidi) * Math.min(depth, 60);
     weighted += fitStage(depth).bend * w; weight += w;
   }
-  const decayShape = weight ? Math.round(weighted / weight * 50) / 50 : 0, release = fitStage(100);
-  for (const z of regions) {
-    const depth = decibels(z.sustain ?? 1);
-    if (depth >= 1 && z.decay > 0) z.decay = Math.min(20000, z.decay * fitStage(depth, decayShape).scale);
-    if (z.release > 0) z.release = Math.min(20000, z.release * release.scale);
-  }
-  return { decayShape, releaseShape: release.bend };
+  return { decayShape: weight ? Math.round(weighted / weight * 50) / 50 : 0, releaseShape: fitStage(100).bend };
 }
