@@ -74,6 +74,15 @@ describe("a held recording that does not settle", () => {
     expect(steadyLoop([recording((t) => (1 + (0.01 * t) / frames) * pattern(t, 20000.1))], rate)).toBeUndefined();
     expect(steadyLoop([recording((t) => Math.exp(-t / (4 * rate)) * pattern(t, 20000.1))], rate)).toBeUndefined();
   });
+  it("is judged by what can be heard, not by a steady offset under it", () => {
+    // A faint pattern on an offset 58 dB above it. A hundredth of growth in the pattern is 40 dB
+    // under the pattern, though 98 dB under the whole.
+    const faint = (grow: number) => recording((t) => 0.5 + 0.002 * (1 + (grow * t) / frames) * pattern(t, 20000.1));
+    expect(steadyLoop([faint(0.01)], rate)).toBeUndefined();
+    expect(steadyLoop([faint(0)], rate)!.loopEnd - steadyLoop([faint(0)], rate)!.loopStart).toBe(20000);
+    // An offset alone is no sound to loop.
+    expect(steadyLoop([recording(() => 0.25)], rate)).toBeUndefined();
+  });
   it("is left alone when two parts never come round together", () => {
     const golden = (1 + Math.sqrt(5)) / 2;
     expect(steadyLoop([recording((t) => 0.3 * Math.sin((2 * Math.PI * t) / 100.3) + 0.3 * Math.sin((2 * Math.PI * t) / (100.3 * golden)))], rate)).toBeUndefined();

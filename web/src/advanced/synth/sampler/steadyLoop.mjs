@@ -13,7 +13,9 @@
 //    every later stretch by no more than `difference` of the recording's level there (root mean
 //    square over `window` frames), and in no single frame by more than `peak` of it. At -60 dB the
 //    difference is about as loud as the noise that storing the recording in sixteen bits adds, and
-//    tens of decibels under what the sound itself hides.
+//    tens of decibels under what the sound itself hides. The level is that of what can be heard
+//    of the recording, each side of a stereo one by itself: a steady offset is not sound, and a
+//    difference may not shelter under it, under the very top of the range, or under the other side.
 //  - Every part of the loop has been heard to come round at least once, and the comparison covers
 //    at least the last `rest` frames, which is the stretch a recording loops when it does not settle.
 //    (It stops `reach` frames and a few short of the recording's end, where there is nothing more
@@ -112,11 +114,23 @@ export function steadyLoop(channels, rate, options = {}) {
     from = Math.max(frames - rest, longest + box + 2),
     to = frames - reach - 2;
   if (longest < shortest || to - from < 4 * points) return undefined;
-  // The level every difference is held against, and the least any stretch is taken to have.
+  // The level every difference is held against is that of what can be heard. A steady offset, or
+  // anything else under about 30 Hz, can be far larger than the sound riding on it and hides
+  // nothing; nor does the very top, which is weighed down here a little more than the board's own
+  // reading of a recording lets it through (6 dB down at a quarter of the rate, 22 dB at 18 kHz,
+  // nothing at half the rate).
+  const heard = channels.map((x) => {
+    const y = new Float32Array(frames),
+      keep = Math.exp((-2 * Math.PI * 30) / rate);
+    // The change from one frame to the next of (x[t] + 2 x[t - 1] + x[t - 2]) / 4, with the offset let go.
+    for (let t = 3; t < frames; t++) y[t] = keep * (y[t - 1] + (x[t] + x[t - 1] - x[t - 2] - x[t - 3]) / 4);
+    return y;
+  });
   let level = 0;
-  for (const x of channels) for (let t = frames - rest; t < frames; t++) level += x[t] * x[t];
+  for (const y of heard) for (let t = frames - rest; t < frames; t++) level += y[t] * y[t];
   level /= rest * channels.length;
   if (!(level > 0)) return undefined;
+  // The least any stretch is taken to have: 26 dB under the level of the last `rest` frames.
   const least = 0.0025 * level;
 
   // 1. Lags at which the end of the recording comes close to repeating, on the eight-frame sum.
@@ -184,14 +198,15 @@ export function steadyLoop(channels, rate, options = {}) {
     weigh(w, -shift - whole);
     let sum = 0,
       all = 0;
-    for (const x of channels)
+    channels.forEach((x, c) => {
       for (const t of sampled) {
         const base = t - lag + whole - reach + 1;
         let v = 0;
         for (let j = 0; j < taps; j++) v += x[base + j] * w[j];
         sum += (x[t] - v) * (x[t] - v);
-        all += x[t] * x[t];
+        all += heard[c][t] * heard[c][t];
       }
+    });
     return sum / (all || 1);
   };
   const lowest = (lag, middle, step) => {
@@ -220,29 +235,32 @@ export function steadyLoop(channels, rate, options = {}) {
     for (;;) {
       const low = start - size;
       if (low - lag + whole - reach + 1 < 0) break;
-      let sum = 0,
-        all = 0,
-        worst = 0;
-      for (const x of channels)
+      // Each side by itself: a difference on one may not shelter under the other.
+      const within = channels.every((x, c) => {
+        let sum = 0,
+          all = 0,
+          worst = 0;
         for (let t = low; t < start; t += 4) {
           const base = t - lag + whole - reach + 1;
           let v = 0;
           for (let j = 0; j < taps; j++) v += x[base + j] * w[j];
           const e = Math.abs(x[t] - v);
           sum += e * e;
-          all += x[t] * x[t];
+          all += heard[c][t] * heard[c][t];
           if (e > worst) worst = e;
         }
-      const n = (size / 4) * channels.length,
-        held = Math.max(all / n, least);
-      if (sum / n > limits.difference * limits.difference * held || worst * worst > limits.peak * limits.peak * held) break;
+        const n = size / 4,
+          held = Math.max(all / n, least);
+        return sum / n <= limits.difference * limits.difference * held && worst * worst <= limits.peak * limits.peak * held;
+      });
+      if (!within) break;
       start = low;
     }
     // 4. The loop itself, round and round, against everything after it.
     const step = Math.max(size, lag >> 2);
     for (let loopStart = Math.max(reach + 1, start - lag), tries = 0; tries < 3; loopStart += step, tries++) {
       if (loopStart + lag > frames - rest || loopStart + 2 * lag > frames) break;
-      const result = replayed(channels, loopStart, lag, drift, limits, least);
+      const result = replayed(channels, heard, loopStart, lag, drift, limits, least);
       if (result) return { loopStart, loopEnd: loopStart + lag, drift, speed: 1 + drift / lag, ...result };
     }
   }
@@ -254,7 +272,7 @@ export function steadyLoop(channels, rate, options = {}) {
  * if the loop played round and round stays within the limits of the recording read at that same
  * speed from the loop's start to its own end. Nothing otherwise.
  */
-function replayed(channels, loopStart, lag, drift, limits, least) {
+function replayed(channels, heard, loopStart, lag, drift, limits, least) {
   const frames = channels[0].length,
     size = limits.window,
     speed = 1 + drift / lag,
@@ -272,23 +290,28 @@ function replayed(channels, loopStart, lag, drift, limits, least) {
     // What is left over next to the loop is too short to judge alone and joins the stretch beside it.
     if (low - lag < size / 4) low = lag;
     channels.forEach((x, c) => read(x, loopStart, speed, low, high, moved[c]));
-    let sum = 0,
-      all = 0,
-      worst = 0;
-    for (const y of moved)
+    // Each side by itself: a difference on one may not shelter under the other.
+    for (let c = 0; c < moved.length; c++) {
+      const y = moved[c];
+      let sum = 0,
+        all = 0,
+        worst = 0;
       for (let n = low; n < high; n++) {
-        const e = Math.abs(y[n % lag] - y[n]);
+        const e = Math.abs(y[n % lag] - y[n]),
+          // The level there: where frame n was read from is within a frame or two of this.
+          h = heard[c][loopStart + n];
         sum += e * e;
-        all += y[n] * y[n];
+        all += h * h;
         if (e > worst) worst = e;
       }
-    const n = (high - low) * moved.length,
-      held = Math.max(all / n, least),
-      d = sum / n / held,
-      p = (worst * worst) / held;
-    if (d > limits.difference * limits.difference || p > limits.peak * limits.peak) return undefined;
-    difference = Math.max(difference, d);
-    peak = Math.max(peak, p);
+      const n = high - low,
+        held = Math.max(all / n, least),
+        d = sum / n / held,
+        p = (worst * worst) / held;
+      if (d > limits.difference * limits.difference || p > limits.peak * limits.peak) return undefined;
+      difference = Math.max(difference, d);
+      peak = Math.max(peak, p);
+    }
   }
   return {
     channels: channels.map((x, c) => {
