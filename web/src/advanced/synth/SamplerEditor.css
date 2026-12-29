@@ -989,7 +989,7 @@
 .sampler-editor .sampler-key-sounds .sampler-key-sound-pick { width:26px; padding:3px 0; font-variant-numeric:tabular-nums; }
 .sampler-editor .sampler-key-sounds [data-current] > select { border-color:var(--sample-accent); }
 .sampler-editor .sampler-key-sound-band { display:flex; align-items:center; gap:4px; color:var(--text-soft); font-size:11px; }
-.sampler-editor .sampler-key-sound-band input[type="number"] { width:52px; }
+.sampler-editor .sampler-key-sound-band .sampler-drag-field input.sampler-drag-number { width:34px; }
 .sampler-editor .sampler-key-sound-band label { display:flex; align-items:center; gap:4px; }
 .sampler-editor .sampler-key-sounds small { color:var(--text-soft); font-size:11px; white-space:nowrap; }
 .sampler-editor .sampler-key-panel h4 { margin:2px 0 -4px; font-size:11px; font-weight:600; color:var(--text-soft); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
@@ -998,8 +998,17 @@
 .sampler-editor button.sampler-board-key small { font-size:7px; opacity:.85; margin-left:1px; }
 .sampler-editor button.sampler-board-key[data-plays]:not([aria-pressed="true"]) { box-shadow:inset 0 0 0 2px var(--sample-accent); }
 /* Numbers are dragged; a click types. */
-.sampler-editor input.sampler-drag-number { cursor:ew-resize; touch-action:none; }
-.sampler-editor input.sampler-drag-number:focus { cursor:text; }
+/* A number shown as the small slider it is: a fill that follows the value and an arrow at each end. */
+.sampler-editor .sampler-drag-field { display:inline-flex; align-items:stretch; box-sizing:border-box; height:30px; border:1px solid var(--border-strong); border-radius:var(--radius-sm, 6px); overflow:hidden; cursor:ew-resize; touch-action:none; user-select:none;
+  background:linear-gradient(to right, transparent var(--from), color-mix(in srgb, var(--sample-accent) 30%, transparent) var(--from), color-mix(in srgb, var(--sample-accent) 30%, transparent) var(--to), transparent var(--to)), var(--surface); }
+.sampler-editor .sampler-drag-field:hover, .sampler-editor .sampler-drag-field[data-dragging] { border-color:var(--sample-accent); }
+.sampler-editor .sampler-drag-field > b { flex:none; width:15px; display:grid; place-items:center; font-size:13px; font-weight:700; line-height:1; color:var(--text-soft); opacity:.75; }
+.sampler-editor .sampler-drag-field:hover > b, .sampler-editor .sampler-drag-field[data-dragging] > b { color:var(--text); opacity:1; }
+.sampler-editor .sampler-drag-field > b:hover { background:color-mix(in srgb, var(--sample-accent) 35%, transparent); cursor:pointer; }
+.sampler-editor .sampler-drag-field input.sampler-drag-number { flex:1 1 auto; min-width:0; width:46px; height:auto; min-height:0; margin:0; padding:0 2px; border:0; border-radius:0; background:transparent; color:inherit; text-align:center; font-variant-numeric:tabular-nums; cursor:inherit; appearance:textfield; -moz-appearance:textfield; outline:none; box-shadow:none; }
+.sampler-editor .sampler-drag-field input.sampler-drag-number::-webkit-inner-spin-button, .sampler-editor .sampler-drag-field input.sampler-drag-number::-webkit-outer-spin-button { -webkit-appearance:none; margin:0; }
+.sampler-editor .sampler-drag-field input.sampler-drag-number:focus { cursor:text; background:var(--surface); }
+.sampler-editor .sampler-drag-field:focus-within { border-color:var(--sample-accent); box-shadow:0 0 0 2px color-mix(in srgb, var(--sample-accent) 30%, transparent); }
 /* A key's velocity bands: one bar, soft to hard, with a line to drag where two meet. */
 .sampler-editor .sampler-velocity-bands { position:relative; display:flex; height:34px; border-radius:6px; overflow:visible; touch-action:none; }
 .sampler-editor .sampler-velocity-bands .sampler-velocity-band { flex:1 1 0; min-width:0; min-height:0; padding:0 4px; border-radius:0; display:flex; align-items:center; justify-content:center; gap:5px; overflow:hidden; white-space:nowrap; }
@@ -1013,6 +1022,14 @@
 .sampler-editor .sampler-group-chips { display:flex; align-items:center; gap:4px; flex-wrap:wrap; font-size:10px; color:var(--text-soft); }
 .sampler-editor .sampler-group-chips > span { min-width:70px; }
 .sampler-editor .sampler-group-chips button { min-height:0; min-width:26px; padding:3px 7px; font-size:11px; }
-.sampler-editor .sampler-group-chips input.sampler-drag-number { width:48px; }
+.sampler-editor .sampler-group-chips .sampler-drag-field input.sampler-drag-number { width:34px; }
 .sampler-editor .sampler-velocity-bands .sampler-velocity-band small { color:inherit; }
 .sampler-editor .sampler-recordings button[aria-pressed="true"] .sampler-recording-number { color:inherit; }
+/* Sounds dropped on a key that has a choice to make: the answer is asked over the board, where they landed. */
+.sampler-editor .sampler-board-area { position:relative; align-self:start; }
+.sampler-editor .sampler-drop-choice { position:absolute; left:8px; right:8px; top:8px; z-index:3; display:grid; gap:7px; padding:12px; border:1px solid var(--sample-accent); border-radius:10px; background:var(--panel, #202d37); box-shadow:0 12px 36px #000a; }
+.sampler-editor .sampler-drop-choice > strong { font-size:13px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sampler-editor .sampler-drop-choice > p { margin:0; font-size:11px; color:var(--text-soft); }
+.sampler-editor .sampler-drop-choice > button { display:grid; gap:2px; text-align:left; padding:8px 10px; min-height:0; }
+.sampler-editor .sampler-drop-choice > button small { font-size:11px; font-weight:400; color:var(--text-soft); white-space:normal; }
+.sampler-editor .sampler-drop-choice > button.sampler-drop-cancel { justify-self:end; padding:4px 12px; }

@@ -1,13 +1,14 @@
-import { useRef } from "react";
+import { useRef, useState, type CSSProperties } from "react";
 
 const clamp = (value: number, low: number, high: number) => Math.max(low, Math.min(high, value));
 const stepped = (value: number, step: number) => Math.round(Math.round(value / step) * step * 1e6) / 1e6;
 
 /**
- * A number set by dragging it: right or up for more, Shift for one step at a time. A click that
- * does not drag puts the caret in it for typing, and the arrow keys step it, so typing stays
- * possible and is never needed. `onChange` is told whether a change begins a gesture, so a whole
- * drag can be one step to undo.
+ * A number that shows it can be dragged: a small slider with the value written on it. Its fill
+ * follows the value across the range (from zero, where the range runs both ways), and an arrow
+ * at each end points the way it moves. Drag it left or right, Shift for fine steps; click an
+ * arrow for one step; click the number to type. `onChange` is told whether a change begins a
+ * gesture, so a whole drag can be one step to undo.
  */
 export function DragNumber({ label, value, min, max, step = 1, onChange, reset, className }: {
   label: string; value: number; min: number; max: number; step?: number;
@@ -16,39 +17,57 @@ export function DragNumber({ label, value, min, max, step = 1, onChange, reset, 
   reset?: number;
   className?: string;
 }) {
-  const drag = useRef<{ x: number; y: number; from: number; moved: boolean; sent: number } | undefined>(undefined);
+  const drag = useRef<{ x: number; from: number; moved: boolean; sent: number; on: EventTarget | null } | undefined>(undefined);
+  const input = useRef<HTMLInputElement>(null), [dragging, setDragging] = useState(false);
   // A drag across about 240 pixels covers the range; a short range still moves a step for every few pixels.
   const unit = Math.max(step / 4, (max - min) / 240);
   const shown = Number.isFinite(value) ? Math.round(value * 1000) / 1000 : 0;
-  return <input
-    className={`sampler-drag-number${className ? ` ${className}` : ""}`}
-    aria-label={label}
-    title="Drag to change, or click to type"
-    type="number" min={min} max={max} step={step} value={shown}
-    onChange={(e) => { if (e.target.value !== "") onChange(clamp(+e.target.value, min, max), true); }}
-    // Typing is under way once it has the caret; until then a press starts a drag and selects nothing.
-    onMouseDown={(e) => { if (document.activeElement !== e.currentTarget) e.preventDefault(); }}
+  const place = (v: number) => (max > min ? clamp((v - min) / (max - min), 0, 1) * 100 : 0);
+  // The fill runs from the low end, or from zero when the range has both signs.
+  const rest = min < 0 && max > 0 ? place(0) : 0, at = place(shown);
+  const typing = () => document.activeElement === input.current;
+  return <span
+    className={`sampler-drag-field${className ? ` ${className}` : ""}`}
+    data-dragging={dragging || undefined}
+    title="Drag left or right to change. Click an arrow for one step, or the number to type."
+    style={{ "--from": `${Math.min(rest, at)}%`, "--to": `${Math.max(rest, at)}%` } as CSSProperties}
+    // Typing is under way once the number has the caret; until then a press starts a drag and selects nothing.
+    onMouseDown={(e) => { if (!typing()) e.preventDefault(); }}
     onPointerDown={(e) => {
-      if (e.button !== 0 || document.activeElement === e.currentTarget) return;
+      if (e.button !== 0 || (typing() && e.target === input.current)) return;
       e.currentTarget.setPointerCapture(e.pointerId);
-      drag.current = { x: e.clientX, y: e.clientY, from: shown, moved: false, sent: shown };
+      drag.current = { x: e.clientX, from: shown, moved: false, sent: shown, on: e.target };
     }}
     onPointerMove={(e) => {
       const d = drag.current; if (!d) return;
-      const travel = e.clientX - d.x - (e.clientY - d.y);
+      const travel = e.clientX - d.x;
       if (!d.moved && Math.abs(travel) < 4) return;
       const next = clamp(stepped(d.from + travel * (e.shiftKey ? step / 4 : unit), step), min, max);
-      if (next !== d.sent) { onChange(next, !d.moved); d.sent = next; }
-      d.moved = true;
+      if (next !== d.sent) { onChange(next, !d.moved || d.sent === d.from); d.sent = next; }
+      if (!d.moved) { d.moved = true; setDragging(true); input.current?.blur(); }
     }}
-    onPointerUp={(e) => {
-      const d = drag.current; drag.current = undefined;
-      if (d && !d.moved) { e.currentTarget.focus(); e.currentTarget.select(); }
+    onPointerUp={() => {
+      const d = drag.current; drag.current = undefined; setDragging(false);
+      if (!d || d.moved) return;
+      // A press that did not move: an arrow steps once, the number takes the caret.
+      const arrow = d.on instanceof Element ? d.on.closest<HTMLElement>("[data-step]") : null;
+      if (arrow) onChange(clamp(stepped(shown + Number(arrow.dataset.step) * step, step), min, max), true);
+      else { input.current?.focus(); input.current?.select(); }
     }}
-    onPointerCancel={() => { drag.current = undefined; }}
-    onDoubleClick={reset === undefined ? undefined : (e) => { onChange(reset, true); e.currentTarget.blur(); }}
-    onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur(); }}
-  />;
+    onPointerCancel={() => { drag.current = undefined; setDragging(false); }}
+    onDoubleClick={reset === undefined ? undefined : () => { onChange(reset, true); input.current?.blur(); }}
+  >
+    <b data-step={-1} aria-hidden="true">‹</b>
+    <input
+      ref={input}
+      className="sampler-drag-number"
+      aria-label={label}
+      type="number" min={min} max={max} step={step} value={shown}
+      onChange={(e) => { if (e.target.value !== "") onChange(clamp(+e.target.value, min, max), true); }}
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === "Escape") e.currentTarget.blur(); }}
+    />
+    <b data-step={1} aria-hidden="true">›</b>
+  </span>;
 }
 
 /**
