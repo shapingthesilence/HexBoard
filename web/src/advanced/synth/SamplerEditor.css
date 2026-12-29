@@ -964,3 +964,19 @@
 .fx-rack[data-layout=grid] .fx-card[data-drop=before]::after { left:-6px; }
 .fx-rack[data-layout=grid] .fx-card[data-drop=after]::after { right:-6px; }
 .sampler-budget[data-full] { color:var(--danger); }
+/* A kit key's own settings, beside the board. */
+.sampler-editor .sampler-key-panel { display:grid; gap:10px; padding:10px 12px; border:1px solid var(--border); border-radius:8px; background:var(--surface-muted); }
+.sampler-editor .sampler-key-panel[data-empty] { border-style:dashed; }
+.sampler-editor .sampler-key-panel header { display:flex; align-items:center; gap:8px; min-width:0; font-size:13px; }
+.sampler-editor .sampler-key-panel header i { flex:none; width:18px; height:20px; clip-path:polygon(50% 0, 94% 25%, 94% 75%, 50% 100%, 6% 75%, 6% 25%); }
+.sampler-editor .sampler-key-panel header span { color:var(--text-soft); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.sampler-editor .sampler-key-panel .sampler-fields select { max-width:170px; }
+.sampler-editor .sampler-key-colors { display:flex; gap:7px; align-items:center; flex-wrap:wrap; }
+.sampler-editor .sampler-key-colors button { width:22px; height:22px; min-height:0; padding:0; border-radius:50%; border:2px solid transparent; }
+.sampler-editor .sampler-key-colors button[aria-pressed="true"] { border-color:#fff; box-shadow:0 0 0 1px #0008; }
+.sampler-editor .sampler-key-colors input[type="color"] { width:30px; height:24px; padding:0; }
+/* A key a drag is over: where the sound will land. */
+.sampler-editor button.sampler-board-key[data-over] { box-shadow:inset 0 0 0 3px var(--sample-accent); filter:brightness(1.6); transform:translate(-50%, -50%) scale(1.3); z-index:1; }
+.sampler-editor button.sampler-board-key[draggable="true"] { cursor:grab; }
+.sampler-editor .sampler-unmapped { display:flex; gap:6px; flex-wrap:wrap; margin:0 0 8px; }
+.sampler-editor .sampler-unmapped button { min-height:0; padding:3px 9px; font-size:11px; }

@@ -14,6 +14,29 @@ export function assignToFreeKeys(map:KeyMap,firstAsset:number,count:number):KeyM
  const free=samplerKeys.filter(k=>!map[k.key]).slice(0,count);
  return {...map,...Object.fromEntries(free.map((k,i)=>[k.key,{asset:firstAsset+i,color:sampleColors[(firstAsset+i)%sampleColors.length]}]))};
 }
+/**
+ * Keys for `count` new recordings dropped on `key`: the first takes that key, whatever it held,
+ * and the rest the free keys that follow it in board order, then those before it. A key that
+ * already had a colour keeps it.
+ */
+export function assignFromKey(map:KeyMap,key:number,firstAsset:number,count:number):KeyMap{
+ const at=samplerKeys.findIndex(k=>k.key===key);if(at<0||count<1)return map;
+ const free=[...samplerKeys.slice(at+1),...samplerKeys.slice(0,at)].filter(k=>!map[k.key]).slice(0,count-1);
+ return {...map,[key]:{asset:firstAsset,color:map[key]?.color??sampleColors[firstAsset%sampleColors.length]},
+  ...Object.fromEntries(free.map((k,i)=>[k.key,{asset:firstAsset+1+i,color:sampleColors[(firstAsset+1+i)%sampleColors.length]}]))};
+}
+/**
+ * A kit's regions for `map`. A key keeps its own settings (level, pan, groups and the rest)
+ * when its recording is replaced; `mappedZones` alone keeps them only for the same recording.
+ */
+export function keyZones(map:KeyMap,count:number,previous:Zone[]=[]):Zone[]{
+ return mappedZones(map,count,previous).map(z=>{const kept=previous.find(old=>old.key===z.key);return kept&&kept.asset!==z.asset?{...kept,...z}:z;});
+}
+/** Moves the sound on key `from` to key `to`, with its settings; a sound already there takes `from`. */
+export function moveKey(zones:Zone[],from:number,to:number):Zone[]{
+ if(from===to||!samplerKeys.some(k=>k.key===to))return zones;
+ return zones.map(z=>z.key===from?{...z,key:to}:z.key===to?{...z,key:from}:z);
+}
 /** Equal-length slice starts across the retained audio. */
 export function equalSlicePoints(source:Recording,count:number):number[]{
  const start=source.start??0,end=source.end??source.channels[0].length,length=end-start;
