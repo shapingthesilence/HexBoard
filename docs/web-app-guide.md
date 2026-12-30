@@ -1507,8 +1507,10 @@ loads seven mono roots per velocity layer with the authored bass loops, using
 5.38 MiB. A verified prepared PCM cache on the card speeds future cold loads;
 the original recordings remain available as a fallback. No new USB sample upload
 or hand-edited activation file is required.
-Choose **Saved sampler patch** to return to the authored HBS2 sound. Source
-selection is held in RAM; saving a new sound also selects the saved patch.
+**Save to SD card** and **Send to HexBoard** are two ways to do the same thing:
+both store the sound in the folder and under the name you gave it, and ask before
+replacing another. **Saved sampler patch** is the sound an earlier version of Sync
+sent. Source selection is held in RAM.
 
 The Advanced editor supports SD streaming and named instrument libraries; internal
 flash libraries are browsed through Sync. The standalone joystick library retains SD. Compact piano notes cover A0–C8 and continuous ±2 bends;

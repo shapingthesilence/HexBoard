@@ -30,9 +30,13 @@ class Transport implements MidiTransport {
   instrument=2;samplerSource=encodeU14(0);samplerSession?:number;
   /** Requests during which a sampler start stays pending: the board says "loading" and refuses progress reads (firmware 1.0.12). */
   pendingStart=0;refusedReads=0;
+  /** Requests the board refuses, by operation and first data byte. */
+  folders=false;
+  refuses=(_operation:number,_data:number[])=>false;
   async send(bytes: ArrayLike<number>) {
     this.sent.push(Array.from(bytes));
     const frame = decodePresetSyncFrame(bytes);
+    if(this.refuses(frame.payload[1],frame.payload.slice(2))){queueMicrotask(()=>this.listeners.forEach(l=>l(Uint8Array.from(encodeDefaultPresetSyncFrame(7,frame.transactionId,[0x34,3+4])))));return;}
     if(frame.payload[1]===76||frame.payload[1]===77){if(frame.payload[1]===76){if(this.tableAudioActive)throw Error('Audio is still rendering');this.tableCandidate=false;}else{this.tableAudioActive=false;if(this.tableCandidate)throw Error('An incomplete table is still staged');}const reply=frame.payload[1]===77?[17,...frame.payload.slice(2)]:[17,0,0,0,0,0];queueMicrotask(()=>this.listeners.forEach(l=>l(Uint8Array.from(encodeDefaultPresetSyncFrame(0x4d,frame.transactionId,reply)))));return;}
 
     if(frame.payload[1]===1){this.state=this.pendingStart?2:1;this.instrument=frame.payload[2];if(frame.payload.length===5)this.samplerSource=frame.payload.slice(3);}
@@ -40,7 +44,7 @@ class Transport implements MidiTransport {
     if(frame.payload[1]===63&&this.state===2){++this.refusedReads;queueMicrotask(()=>this.listeners.forEach(l=>l(Uint8Array.from(encodeDefaultPresetSyncFrame(7,frame.transactionId,[0x34,8])))));return;}
     if(frame.payload[1]===2)this.state=0;
     if(frame.payload[1]===63){const reply=[17,2,16,0,1,0,1,0,0,0,0,1,0,0,0,0,1,0,...(frame.payload[2]?this.samplerSource:[]),...(frame.payload[2]===2&&this.samplerSession!==undefined?encodeU21(this.samplerSession):[])];queueMicrotask(()=>this.listeners.forEach(l=>l(Uint8Array.from(encodeDefaultPresetSyncFrame(0x47,frame.transactionId,reply)))));return;}
-    if(frame.payload[1]===64){const reply=[17,...frame.payload.slice(2,4),4,...Array(288).fill(0)];queueMicrotask(()=>this.listeners.forEach(l=>l(Uint8Array.from(encodeDefaultPresetSyncFrame(0x48,frame.transactionId,reply)))));return;}
+    if(frame.payload[1]===64){const reply=[17,...frame.payload.slice(2,4),4,...Array(288).fill(0)];if(this.folders){reply[5]=65;reply[4+32*2+3]=2;}queueMicrotask(()=>this.listeners.forEach(l=>l(Uint8Array.from(encodeDefaultPresetSyncFrame(0x48,frame.transactionId,reply)))));return;}
     if(frame.payload[1]===69){const bytes=frame.payload[2]?frame.payload.slice(3,259):Array(256).fill(0);queueMicrotask(()=>this.listeners.forEach(l=>l(Uint8Array.from(encodeDefaultPresetSyncFrame(0x4a,frame.transactionId,[17,...bytes])))));return;}
     if(frame.payload[1]>=65&&frame.payload[1]<=67){const op=frame.payload[1],n=(p:number[])=>p.reduce((x,y)=>x*128+y,0),encoded=(x:number)=>Array.from({length:5},(_,i)=>Math.floor(x/128**(4-i))%128);if(op===65){const at=5+frame.payload[3]+frame.payload[4];this.samplerBytes=n(frame.payload.slice(at,at+5));this.samplerReceived=0;}if(op===66)this.samplerReceived=frame.payload[2]===16?n(frame.payload.slice(3,8))+n(frame.payload.slice(8,10)):n(frame.payload.slice(2,7))+n(frame.payload.slice(7,9));const received=op===67?this.samplerBytes:this.samplerReceived+(this.badSamplerOffset?1:0);queueMicrotask(()=>this.listeners.forEach(l=>l(Uint8Array.from(encodeDefaultPresetSyncFrame(0x49,frame.transactionId,[17,...encoded(received)])))));return;}
     if(frame.payload[1]===28){queueMicrotask(()=>this.listeners.forEach(l=>l(Uint8Array.from(encodeDefaultPresetSyncFrame(0x35,frame.transactionId,[17,this.state,...payload().slice(2)])))));return;}
@@ -101,18 +105,46 @@ describe("Advanced physical editor", () => {
       expect(frames.at(-1)?.slice(-2)).toEqual(encodeU14(131));
     } finally { client.close(); }
   });
+  it('says why EmberTape has nothing to play, from reads alone',async()=>{
+    const reason=async(refused:number[])=>{const t=new Transport(),c=new PhysicalSynthClient(t);t.refuses=operation=>refused.includes(operation);
+      try{const found=await c.samplerProblem();expect(t.sent.map(decodePresetSyncFrame).every(f=>[0,2,64,69].includes(f.payload[1]))).toBe(true);return found;}finally{c.close();}};
+    expect(await reason([])).toBe('start');expect(await reason([69])).toBe('sound');
+    const t=new Transport(),c=new PhysicalSynthClient(t);t.refuses=operation=>operation===69;t.folders=true;try{expect(await c.samplerProblem()).toBe('choose');}finally{c.close();}
+   expect(await reason([69,64])).toBe('card');
+  });
+  it('cancels a send, and gives back the sound that was playing',async()=>{
+    const t=new Transport(),c=new PhysicalSynthClient(t);t.instrument=7;
+    try{
+      let sent=0;await expect(c.sending(()=>c.uploadSamplerNamed(new Uint8Array(8192),'Keys','Tape.hbs',done=>{sent=done;c.cancelTransfer();}))).rejects.toThrow('cancelled');
+      expect(sent).toBe(1024);
+      const operations=t.sent.map(decodePresetSyncFrame).map(f=>f.payload);
+      expect(operations.some(p=>p[1]===50)).toBe(true);expect(operations.some(p=>p[1]===67)).toBe(false);
+      expect(operations.filter(p=>p[1]===1).at(-1)?.slice(2)).toEqual([7]);
+      // The next send starts afresh.
+      await c.sending(()=>c.uploadSamplerNamed(new Uint8Array(2048),'Keys','Tape.hbs'));expect(t.samplerReceived).toBe(2048);
+    }finally{c.close();}
+  });
   it('refreshes SD names without stopping the active synth',async()=>{const t=new Transport(),c=new PhysicalSynthClient(t);try{expect(await c.samplerLibrary(true,32)).toEqual([]);const frames=t.sent.map(decodePresetSyncFrame);expect(frames).toHaveLength(8);expect(frames.every(f=>f.payload[1]===64&&f.payload[4]===1)).toBe(true);expect(t.state).toBe(1);}finally{c.close();}});
   it('reads and writes a settings header while stopping only the music lease',async()=>{const t=new Transport(),c=new PhysicalSynthClient(t);try{const header=await c.samplerSettings();expect(header).toHaveLength(128);header[62]=135;const readback=await c.samplerSettings(header);expect(readback[62]).toBe(135);expect(t.sent.map(decodePresetSyncFrame).filter(f=>f.payload[1]===69).map(f=>f.payload[2])).toEqual([0,1]);expect(t.sent.map(decodePresetSyncFrame).some(f=>f.payload[1]===2)).toBe(true);}finally{c.close();}});
-  it('plays a sound from the working slot on a board that answers each block with its state and starts slowly',async()=>{
+  it('plays a sound it has sent on a board that starts slowly',async()=>{
     const t=new Transport(),c=new PhysicalSynthClient(t),bytes=new Uint8Array(2048).fill(129);t.pendingStart=3;
     try{
-      let reported=0;const state=await c.playSampler(bytes,done=>{reported=done;});
+      let reported=0;await c.uploadSamplerNamed(bytes,'Keys','Tape.hbs',done=>{reported=done;});const state=await c.start(6,34);
       expect(state.state).toBe('playing');expect(reported).toBe(2048);
       const ops=t.sent.map(decodePresetSyncFrame).map(f=>f.payload[1]);
-      expect(ops.filter(op=>op===48)).toHaveLength(8); // 256 bytes a block.
-      expect(ops.indexOf(49)).toBeLessThan(ops.lastIndexOf(1));
+      expect(ops.filter(op=>op===66)).toHaveLength(8); // 256 bytes a block.
+      expect(ops.indexOf(67)).toBeLessThan(ops.lastIndexOf(1));
       expect(t.refusedReads).toBeGreaterThan(0); // Refused while pending, and not taken for a failed load.
-      expect(decodePresetSyncFrame(t.sent.filter(f=>decodePresetSyncFrame(f).payload[1]===1).at(-1)!).payload.slice(2)).toEqual([6,0,0]);
+      expect(decodePresetSyncFrame(t.sent.filter(f=>decodePresetSyncFrame(f).payload[1]===1).at(-1)!).payload.slice(2)).toEqual([6,0,34]);
+    }finally{c.close();}
+  });
+  it('renames and removes named sounds, and takes a refusal as an answer',async()=>{
+    const t=new Transport(),c=new PhysicalSynthClient(t),text=(value:string)=>Array.from(value,x=>x.charCodeAt(0));
+    try{
+      t.refuses=operation=>operation===68;expect(await c.renameSampler('Keys','A.hbs','B.hbs')).toBe(false);
+      expect(decodePresetSyncFrame(t.sent.at(-1)!).payload.slice(1)).toEqual([68,0,4,5,4,5,...text('KeysA.hbsKeysB.hbs')]);
+      c.setAssetMedium('flash');expect(await c.removeSampler('Keys','A.hbs')).toBe(false);
+      expect(decodePresetSyncFrame(t.sent.at(-1)!).payload.slice(1)).toEqual([68,5,4,5,0,0,...text('KeysA.hbs')]);
     }finally{c.close();}
   });
   it('sends paged sampler banks to internal flash',async()=>{

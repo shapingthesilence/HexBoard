@@ -33,7 +33,10 @@ import {
   type SamplerInstrument,
 } from "./client.ts";
 import {LiveSamplerPanel} from "./sampler/LiveSamplerPanel.tsx";
-import {boardAction, boardCopy, cardCopy, sendTime, usbSuits, workflow} from './sampler/boardCopy.ts';
+import {asksFirst, boardAction, boardCopy, boardLine, cardCopy, roughly, sendTime, usualFastRate, usualSendRate, workflow} from './sampler/boardCopy.ts';
+import {boardPlace, saveToBoard} from './sampler/boardSave.ts';
+import {SerialAudioUpload} from './serialAudioUpload.ts';
+import {TransferCancelledError} from './requestError.ts';
 import {boardMenuPath, cardPicker, saveToCard, type CardDirectory} from './sampler/cardSave.ts';
 import portsFigure from '../../manual/generated/figures/ports.svg?url';
 import {writeStoredText} from '../../editor/autosave.ts';
@@ -155,7 +158,9 @@ export function samplerFilename(name: string) {
     .replace(/[. ]+$/, "");
   return `${base || "Sound"}.hbs`;
 }
-const sendRateKey = "hexboard.advanced.sampler-send-rate";
+const sendRateKey = "hexboard.advanced.sampler-send-rate", fastRateKey = "hexboard.advanced.sampler-fast-rate", fastUsbKey = "hexboard.advanced.sampler-fast-usb";
+const storedRate = (key: string) => { try { return Number(localStorage.getItem(key)) || undefined; } catch { return undefined; } };
+const keepStored = (key: string, value: string) => { try { writeStoredText(localStorage, key, value); } catch { /* This visit only. */ } };
 /** A failure in the player's words: no “Error:” in front. */
 const told = (e: unknown) => e instanceof Error ? e.message : String(e);
 const bytes = (n: number) =>
@@ -166,7 +171,7 @@ const bytes = (n: number) =>
  *  stay, and sending or saving keeps its name, folder and object id. */
 export interface SamplerSoundTarget { name: string; folderPath: string; presetBody: Uint8Array; instrument: Uint8Array }
 
-export function SamplerEditor({ transport, target = "advanced", sound, onBack }: { transport?: MidiTransport; target?: "advanced" | "classic"; sound?: SamplerSoundTarget; /** Returns to the sound library and editor this was opened from. */ onBack?: () => void }) {
+export function SamplerEditor({ transport, target = "advanced", sound, onBack, away = false, onPlaying }: { transport?: MidiTransport; /** The board plays another synth: its playing settings are not this sound’s. */ away?: boolean; /** The board switched to a sound started from here. */ onPlaying?: () => void; target?: "advanced" | "classic"; sound?: SamplerSoundTarget; /** Returns to the sound library and editor this was opened from. */ onBack?: () => void }) {
   const classic = target === "classic";
   const compactClient = useMemo(() => classic && transport ? new ClassicSamplerClient(transport) : undefined, [classic, transport]);
   // Classic: an instrument lives inside its sound. Sending makes or updates one sound.
@@ -241,17 +246,22 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
     [folder, setFolder] = useState(0),
     [sdSource, setSdSource] = useState(0),
     [activeSource, setActiveSource] = useState<number>();
-  // The sound as it last went to the HexBoard's working slot.
-  const [sent, setSent] = useState<Patch>();
+  // The sound as it last went to the HexBoard, where it was stored and the number the board lists it under.
+  const [sent, setSent] = useState<{sound: Patch; source: number; folder: string; name: string}>();
   // The numbered steps: there until a sound has reached the board once, then out of the way.
   const guide = useWorkflowGuide();
   // The sound as it was last saved to the SD card, where it went, and the card itself while this page stays open.
   const [carded, setCarded] = useState<{sound: Patch; folder: string; name: string}>(), [cardNote, setCardNote] = useState("");
-  // Which step is at work, so its progress shows beside the button that was pressed; and whether the last files added became a kit.
-  const [busyStep, setBusyStep] = useState<"card" | "play">(), [madeKit, setMadeKit] = useState(false);
+  // Which way to the board is at work, so its progress shows beside the button that was pressed; and whether the last files added became a kit.
+  const [busyStep, setBusyStep] = useState<"card" | "usb">(), [madeKit, setMadeKit] = useState(false);
   const card = useRef<CardDirectory | undefined>(undefined), [cardFigure, setCardFigure] = useState(false);
   // Bytes a second the last send achieved on this computer and board, for the next estimate.
-  const [sendRate, setSendRate] = useState<number | undefined>(() => { try { return Number(localStorage.getItem(sendRateKey)) || undefined; } catch { return undefined; } });
+  const [sendRates, setSendRates] = useState(() => ({ usual: storedRate(sendRateKey), fast: storedRate(fastRateKey) }));
+  // Faster USB goes through the board's serial port, which the player allows once; the choice is kept in this browser.
+  const [fast, setFast] = useState(false), [usbNote, setUsbNote] = useState("");
+  const rateOf = (faster: boolean) => faster ? sendRates.fast ?? usualFastRate : sendRates.usual ?? usualSendRate;
+  // A send under way can be cancelled; one that takes a while is asked about first.
+  const [sending, setSending] = useState<"sending" | "cancelling">(), [longSend, setLongSend] = useState(false);
   const tuningTargets = useTuningTargets();
   const [tuningStop, setTuningStop] = useState(0);
   const gesture = useRef(false);
@@ -315,8 +325,12 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
   }, [patch, template, draftId, draftReady], e => setDraftError(e instanceof DOMException && e.name === "QuotaExceededError" ? "This sound is too large to autosave in the browser. Export it to keep it." : `Autosave failed: ${e instanceof Error ? e.message : e}`), 800);
   useEffect(() => {
     client.current = transport && !classic ? new PhysicalSynthClient(transport) : undefined;
-    setSent(undefined);
-    return () => client.current?.close();
+    setSent(undefined); setFast(false); setUsbNote("");
+    const board = client.current;
+    let asked = false;
+    try { asked = localStorage.getItem(fastUsbKey) === "1"; } catch { /* Ask again. */ }
+    if (board && asked) void board.resumeFastUploads().then(on => { if (client.current === board) setFast(on); }).catch(() => undefined);
+    return () => board?.close();
   }, [transport, classic]);
   useEffect(
     () => () => {
@@ -353,18 +367,20 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
             }}
           />
         </label>;
-  const onBoard = boardCopy({ connected: !!transport && !classic, sound: patch, sent, playing: activeSource, working: client.current?.workingSampler ?? 0 });
-  const steps = workflow({ recordings: patch.assets.length, card: cardCopy(patch, carded?.sound), folder: carded?.folder ?? (exportFolder.trim() || "My sounds"),
-    name: carded?.name ?? samplerFilename(patch.name ?? "Sound").replace(/\.hbs$/i, ""), usb: onBoard, bytes: size?.bytes, rate: sendRate });
-  // USB is for a quick try of a small sound; anything larger goes by card.
-  const quick = !!size && usbSuits(size.bytes, sendRate);
-  const cardButton = <button className={`sampler-board-send${steps[2].state === "done" ? " sent" : patch.assets.length ? " primary" : ""}`}
+  const onBoard = boardCopy({ connected: !!transport && !classic, sound: patch, sent: sent?.sound, playing: activeSource, source: sent?.source });
+  const cardState = cardCopy(patch, carded?.sound);
+  // Both ways to the board store the sound in the same folder, under the same name.
+  const storeFolder = exportFolder.trim() || "My sounds", storeFile = samplerFilename(patch.name ?? "Sound"), storeName = storeFile.replace(/\.hbs$/i, "");
+  const steps = workflow({ recordings: patch.assets.length, card: cardState, folder: storeFolder, name: storeName, carded, sent, usb: onBoard, bytes: size?.bytes, rate: rateOf(fast) });
+  const cardButton = <button className={`sampler-board-send${cardState === "saved" ? " sent" : patch.assets.length && onBoard !== "current" ? " primary" : ""}`}
       disabled={!patch.assets.length || !!busy} title="Writes the sound into the sampler folder of your HexBoard’s SD card" onClick={() => void saveToSdCard()}>Save to SD card…</button>,
     whereButton = <button type="button" className="sampler-link" onClick={() => setCardFigure(true)}>Where is the card?</button>,
-    playButton = quick ? <button className={`sampler-board-send${onBoard === "current" ? " sent" : ""}`} disabled={!transport || !patch.assets.length || !!busy}
-      title={`Sends the sound over USB and plays it, as Saved sampler patch: ${sendTime(size!.bytes, sendRate)}`} onClick={() => void playOnBoard()}>{boardAction[onBoard]}</button> : undefined,
+    // Sending is one button: it becomes Cancel while the sound is on its way.
+    cancelButton = <button type="button" className="sampler-board-send" disabled={sending === "cancelling"} onClick={() => { setSending("cancelling"); client.current?.cancelTransfer(); }}>{sending === "cancelling" ? "Cancelling…" : "Cancel"}</button>,
+    fastButton = SerialAudioUpload.supported && transport && <button type="button" className="sampler-link" aria-pressed={fast} disabled={!!busy} title={fast ? "Sounds go through the HexBoard’s serial port. Press to use ordinary USB again." : "Two to three times as fast. Your browser asks which port to use: choose HexBoard Advanced."} onClick={() => void (fast ? fastOff() : fastOn())}>{fast ? "Faster USB is on" : "Use faster USB…"}</button>,
+    playButton = sending ? cancelButton : <><button className={`sampler-board-send${onBoard === "current" ? " sent" : ""}`} disabled={!transport || !patch.assets.length || !!busy}
+      title={`Copies the sound to the HexBoard over USB${size ? `, ${sendTime(size.bytes, rateOf(fast))}` : ""}. It is stored there as ${storeFolder}/${storeName}, and plays when it arrives.`} onClick={() => void send()}>{boardAction[onBoard]}</button>{fastButton}</>,
     saveButton = <button disabled={!!busy} onClick={() => setExportOpen("export")}>Save / export…</button>;
-  const nextStep = steps.find(step => step.state === "next" && step.id !== "add") ?? steps[2];
   // Effects and held voices share one budget: adding an effect may take voices away, and says so.
   const held = useMemo(() => classic || !patch.assets.length ? { fits: true, voices: 16, most: 24 } : soundBudget(patch), [classic, patch.assets, patch.rack, patch.settings, patch.playback]);
   const [rackNote, setRackNote] = useState("");
@@ -745,6 +761,45 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
       setBusy("");
     }
   }
+  /** Tells how far a send is and what is left of it, and learns this computer's rate for the next estimate. */
+  function sendProgress(label: string, faster: boolean) {
+    let began = 0, first = 0;
+    return (n: number, total: number) => {
+      const now = Date.now();
+      if (!began) { began = now; first = n; }
+      const seconds = (now - began) / 1000, rate = seconds > 2 ? (n - first) / seconds : 0, left = rate ? (total - n) / rate : 0;
+      setBusy(`${label} · ${Math.round((n / total) * 100)}%${left > 20 ? ` · ${roughly(left)} left` : ""}`);
+      if (n === total && rate) {
+        setSendRates(rates => ({ ...rates, [faster ? "fast" : "usual"]: Math.round(rate) }));
+        keepStored(faster ? fastRateKey : sendRateKey, String(Math.round(rate)));
+      }
+    };
+  }
+  async function fastOn() {
+    setUsbNote("");
+    try {
+      await client.current?.enableFastUploads();
+      setFast(true); keepStored(fastUsbKey, "1"); return true;
+    } catch (e) {
+      // Closing the browser's list of ports is a choice, not a fault.
+      if (!(e instanceof DOMException && e.name === "NotFoundError")) setError(told(e));
+      return false;
+    }
+  }
+  function fastOff() { client.current?.disableFastUploads(); setFast(false); keepStored(fastUsbKey, "0"); }
+  /** Stores the sound on the board and plays it. No size is refused; a long send is asked about first. */
+  async function send(asked = false) {
+    const board = client.current;
+    if (!board) return;
+    setUsbNote(""); setLongSend(false);
+    let faster = board.fastUploads;
+    if (faster && !await board.fastUploadsReady()) {
+      faster = asked = false; board.disableFastUploads(); setFast(false);
+      setUsbNote("Faster USB is off: another program is using the HexBoard’s serial port. Close it to use faster USB again.");
+    }
+    if (!asked && size && asksFirst(size.bytes, rateOf(faster))) { setLongSend(true); return; }
+    await sendToBoard();
+  }
   async function exportPatch(usb = false, prepareOnly = false) {
     if (!patch.assets.length) return;
     const preparingPatch = patch;
@@ -770,56 +825,17 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
         } else download(made.sound, `${made.name.replace(/[\\/:*?"<>|]/g, "_") || "Sound"}${HEXSOUND_EXTENSION}`);
         return;
       }
-      if (usb) {
-
-        if (!client.current) throw Error("Connect HexBoard first.");
-        const targetName = samplerFilename(patch.name ?? "Sound");
-        const folderList = await client.current.samplerLibrary(true, 32),
-          existingFolder = folderList.find((f) => f.name === exportFolder);
-        const entries = existingFolder
-          ? await client.current.samplerLibrary(true, existingFolder.id)
-          : [];
-        if (!existingFolder && folderList.length >= 32)
-          throw Error(
-            "The card already has 32 sound folders. Choose an existing USB folder or copy directly to SD.",
-          );
-        if (entries.some((item) => item.name === targetName.slice(0, -4)))
-          throw Error(
-            "A sound with this name already exists in that folder. Choose a new name.",
-          );
-        if (entries.length >= 32)
-          throw Error(
-            "This folder already shows 32 sounds. Choose a new USB folder so the sound stays visible in the menu.",
-          );
-        await client.current.uploadSamplerNamed(
-          result.bytes,
-          exportFolder,
-          targetName,
-          (n, total) =>
-            setBusy(`Copying audio · ${Math.round((n / total) * 100)}%`),
-        );
-        const refreshed = await client.current.samplerLibrary(true, 32);
-        setFolders(refreshed);
-        const target = refreshed.find((f) => f.name === exportFolder);
-        if (target) {
-          const list = await client.current.samplerLibrary(true, target.id);
-          setFolder(target.id);
-          setInstruments(list);
-          const item = list.find((i) => i.name === targetName.slice(0, -4));
-          if (item) setSdSource(item.id);
-        }
-      } else
-        download(result.bytes, samplerFilename(patch.name ?? "Sound"));
+      download(result.bytes, samplerFilename(patch.name ?? "Sound"));
     } catch (e) {
       setError(told(e));
     } finally {
       setBusy("");
     }
   }
-  /** The main way to the board: the prepared sound, written into the card's sampler folder. */
+  /** One way to the board: the prepared sound, written into the card's sampler folder. */
   async function saveToSdCard() {
     if (!patch.assets.length) return;
-    const picker = cardPicker(), saving = patch, folder = exportFolder.trim() || "My sounds", file = samplerFilename(patch.name ?? "Sound"), name = file.replace(/\.hbs$/i, "");
+    const picker = cardPicker(), saving = patch, folder = storeFolder, file = storeFile, name = storeName;
     setError(""); setCardNote("");
     if (!picker) {
       // No folder access in this browser: hand over the file and say where it goes.
@@ -851,34 +867,37 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
       setBusy(""); setBusyStep(undefined);
     }
   }
-  /** One step from the editor to the board: prepare, send to the working slot, switch the board to it. */
-  async function playOnBoard() {
-    const board = client.current, sending = patch;
+  /** The other: the prepared sound, sent over USB to the same folder and name, and played. */
+  async function sendToBoard() {
+    const board = client.current, sending = patch, folder = storeFolder, name = storeName;
     if (!board || !patch.assets.length) return;
-    setBusy("Preparing sound…"); setBusyStep("play");
+    setBusy("Preparing sound…"); setBusyStep("usb");
     setError("");
+    let stored = false;
     try {
+      const place = await boardPlace(board, folder, storeFile);
+      // Sending this sound's next version needs no question; another sound of the same name does.
+      if (place.replaces && !(sent?.folder === folder && sent.name === name) && !window.confirm(`“${name}” is already in ${folder} on the HexBoard. Replace it?`)) return;
       const result = prepared ?? (await run<Prepared>({ operation: "prepare", patch, target }));
       if (patchRef.current !== sending) throw Error("The sound changed while it was prepared. Send it again.");
       setPrepared(result);
       setReport((r) => [...new Set([...r, ...result.warnings])]);
       setBusy(`Sending ${bytes(result.bytes.length)} to HexBoard…`);
-      let began = 0, ended = 0, first = 0;
-      await board.playSampler(result.bytes, (n, total) => {
-        ended = Date.now(); if (!began) { began = ended; first = n; }
-        setBusy(`Sending to HexBoard · ${Math.round((n / total) * 100)}%`);
-      });
-      if (ended - began > 2000) {
-        const rate = Math.round((result.bytes.length - first) / ((ended - began) / 1000));
-        setSendRate(rate); try { writeStoredText(localStorage, sendRateKey, String(rate)); } catch { /* This visit only. */ }
-      }
-      setSent(sending);
-      setActiveSource(board.workingSampler);
+      setSending("sending");
+      const source = await board.sending(() => saveToBoard(board, place, result.bytes, sendProgress("Sending to HexBoard", board.fastUploads)));
+      stored = true; setSending(undefined);
+      setSent({ sound: sending, source, folder, name });
+      // The library lists what was there before: it is read again when it is next opened.
+      setFolders([]); setInstruments([]); setSdSource(source);
+      setBusy("Loading sound…");
+      await board.start(6, source, "Loading sound…");
+      setActiveSource(source);
+      onPlaying?.();
       guide.learned();
     } catch (e) {
-      setError(`The sound did not reach the HexBoard. ${told(e)}`);
+      if (!(e instanceof TransferCancelledError)) setError(stored ? `The sound is stored on the HexBoard as ${folder}/${name}, but it isn’t playing. ${told(e)}` : `The sound was not sent to the HexBoard. ${told(e)}`);
     } finally {
-      setBusy(""); setBusyStep(undefined);
+      setSending(undefined); setBusy(""); setBusyStep(undefined);
     }
   }
   function download(data: Uint8Array, name: string) {
@@ -908,6 +927,7 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
     setError("");
     try {
       await client.current!.start(6, source);
+      onPlaying?.();
     } catch (error) {
       setError(told(error));
     } finally {
@@ -1667,22 +1687,33 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
         {size && <span className="sampler-size" data-state={size.state} title={size.detail} tabIndex={0} role="note" aria-label={`Size on the HexBoard: ${size.label}. ${size.detail}`}>{size.label}</span>}
         {classic && <button className="sampler-toolbar-end" disabled={!!busy} onClick={()=>setExportOpen("export")}>Save / export…</button>}
         {!classic && !guide.shown && <span className="sampler-toolbar-end sampler-toolbar-group">
-          {patch.assets.length > 0 && <span className="sampler-board-state" role="status" data-state={busy && busyStep ? "busy" : nextStep.state}>{busy && busyStep ? busy : nextStep.note}</span>}
+          {patch.assets.length > 0 && <span className="sampler-board-state" role="status" data-state={busy && busyStep ? "busy" : steps[2].state}>{busy && busyStep ? busy : boardLine(steps, { card: cardState, usb: onBoard })}</span>}
           {cardButton}{playButton}{saveButton}
           <button type="button" className="sampler-guide-button" title="Show the steps from recordings to your HexBoard" onClick={guide.show}>How it works</button>
         </span>}
       </div>
-      {!classic && guide.shown && <WorkflowSteps steps={steps} more={saveButton} onHide={guide.hide} busy={busy && busyStep ? { step: busyStep, text: busy } : undefined}
-        controls={{ add: addChooser, card: cardButton }} extras={{ card: whereButton, play: playButton }}/>}
+      {!classic && guide.shown && <WorkflowSteps steps={steps} more={saveButton} onHide={guide.hide} busy={busy && busyStep ? { way: busyStep, text: busy } : undefined}
+        controls={{ add: addChooser }} ways={{ card: <>{cardButton}{whereButton}</>, usb: playButton }}/>}
       {!classic && !exportOpen && reportNotes(false)}
       {cardNote && <p className="sampler-guide-note" role="status">{cardNote} {!guide.shown && whereButton}</p>}
+      {usbNote && <p className="sampler-guide-note" role="status">{usbNote}</p>}
+      {longSend && size && <WorkspaceDialog title={`Send “${patch.name || "this sound"}” over USB?`} onClose={() => setLongSend(false)}>
+        <p>This takes <strong>{sendTime(size.bytes, rateOf(fast))}</strong>. Your HexBoard can’t play until it’s done, and you can cancel at any time.</p>
+        <p>It is stored on the HexBoard as <strong>{storeFolder}/{storeName}</strong>, the same as saving it to the SD card.</p>
+        <p className="panel-note">{usbNote || "For a sound this size, saving to the SD card in a card reader is usually quicker."}</p>
+        <div className="sampler-fields">
+          {!fast && !usbNote && SerialAudioUpload.supported && <button className="primary" title="Your browser asks which port to use: choose HexBoard Advanced." onClick={() => void fastOn().then(on => { if (on) void send(true); })}>Use faster USB · {sendTime(size.bytes, rateOf(true))}</button>}
+          <button onClick={() => void send(true)}>Send · {sendTime(size.bytes, rateOf(fast))}</button>
+          <button onClick={() => { setLongSend(false); void saveToSdCard(); }}>Save to SD card…</button>
+        </div>
+      </WorkspaceDialog>}
       {cardFigure && <WorkspaceDialog title="Where the SD card is" onClose={() => setCardFigure(false)}>
         <p className="panel-note">The microSD card is in the left edge of the HexBoard, below the Pedal jack.</p>
         <img className="sampler-card-figure" src={portsFigure} alt="The HexBoard Advanced from above. Down its left edge, from the top: Link 1, Link 2, MIDI Out, MIDI In, Pedal, then the microSD card slot, with Audio and Volume near the bottom."/>
       </WorkspaceDialog>}
       {size?.state === "crowded" && <p className="sampler-board-note" role="status" data-state="edited">{size.detail}</p>}
-      {!classic && <><PerformanceRow transport={transport} disabled={!!busy} lfo={false} browserAudition onEdit={change => keepPlaying({ ...row, ...change })} onClear={() => preview.current!.clear()}/>
-        {differs && patch.assets.length > 0 && <p className="sampler-playing-note" role="status">The HexBoard has other performance settings than “{patch.name || "this sound"}”.
+      {!classic && <><PerformanceRow transport={away ? undefined : transport} disabled={!!busy} lfo={false} browserAudition onEdit={change => keepPlaying({ ...row, ...change })} onClear={() => preview.current!.clear()}/>
+        {differs && !away && patch.assets.length > 0 && <p className="sampler-playing-note" role="status">The HexBoard has other performance settings than “{patch.name || "this sound"}”.
           <button type="button" disabled={!!busy} onClick={() => recallPlaying(playingOf(patch))}>Use the sound’s</button>
           <button type="button" disabled={!!busy} onClick={() => keepPlaying(row)}>Save these with it</button></p>}</>}
       {classic && <section className="sampler-workflow" aria-label="Prepare and send sound">
@@ -1737,9 +1768,9 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
               </select>
             </label>
             <label>
-              USB folder
+              Folder on the HexBoard
               <input
-                aria-label="USB folder"
+                aria-label="Folder on the HexBoard"
                 value={exportFolder}
                 maxLength={32}
                 onChange={(e) => setExportFolder(e.target.value)}
@@ -1755,19 +1786,20 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
             </button>
             <button
               disabled={!transport || !patch.assets.length || !!busy}
-              onClick={() => void exportPatch(true)}
+              onClick={() => void send()}
             >
               Send to HexBoard over USB
             </button>
+            {sending ? cancelButton : fastButton}
           </div>
           {!transport&&<p className="panel-note">Connect your HexBoard in Sync to send over USB.</p>}
           <p className="panel-note">
-            {prepared ? `${bytes(prepared.bytes.length)} prepared. ` : ""}Large sounds are best saved to the card in a card reader; USB suits ones that send in a minute or two. Each folder holds up to 32 sounds.
+            {prepared ? `${bytes(prepared.bytes.length)} prepared. ` : ""}{size && transport ? `Over USB this sound takes ${sendTime(size.bytes, rateOf(fast))}. ` : ""}Large sounds are quicker to save to the card in a card reader. Each folder holds up to 32 sounds.
           </p>
         </fieldset>}
         {!classic && <fieldset>
           <legend>HexBoard library</legend>
-          <AssetStorageSelector client={client.current} disabled={!!busy} onChange={()=>{setFolders([]);setInstruments([]);}}/>
+          <AssetStorageSelector client={client.current} disabled={!!busy} fastUsb={false} onChange={()=>{setFolders([]);setInstruments([]);}}/>
           <div className="sampler-fields">
             <button
               disabled={!transport || !!busy}

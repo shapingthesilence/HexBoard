@@ -9,7 +9,7 @@ import {publishMeter} from './outputMeter.ts';
 import {bakedSound,isPhysicalPreset,isWavetablePreset,presetEngine,storedPreset,type SoundPreset} from './presetLibrary.ts';
 import {presetTable,tableReference} from './wavetable/library.ts';
 import {samePhysicalSound} from './physicalHistory.ts';
-import {SynthRequestCancelledError} from "./requestError.ts";
+import {SynthRequestCancelledError, TransferCancelledError} from "./requestError.ts";
 import {defaultMono,validateMono,type MonoConfig} from './mono.ts';
 import {physicalCost} from "./dspBudget.ts";
 import {defaultPerformance,publishPerformanceState,publishPerformanceVelocity,performanceWords,performanceFromWords,type PerformanceConfig,type PerformanceState} from './performanceSchema.ts';
@@ -212,7 +212,14 @@ export class PhysicalSynthClient {
   private aborts=new Set<() => void>();
   private serialUpload?:SerialAudioUpload;
   async enableFastUploads(){this.serialUpload=await SerialAudioUpload.choose();}
+  /** Uses the port the player allowed on an earlier visit; false when there is none to use. */
+  async resumeFastUploads(){const allowed=await SerialAudioUpload.allowed();if(allowed)this.serialUpload=allowed;return !!allowed;}
   disableFastUploads(){this.serialUpload?.cancel();this.serialUpload=undefined;}
+  get fastUploads(){return !!this.serialUpload;}
+  async fastUploadsReady(){return !!await this.serialUpload?.ready();}
+  private transferCancelled=false;
+  /** Stops the sound being sent. The send then fails with TransferCancelledError. */
+  cancelTransfer(){this.transferCancelled=true;this.serialUpload?.cancel();}
   assetMedium: "sd"|"flash"="sd";
   setAssetMedium(medium:"sd"|"flash"){this.assetMedium=medium;}
   assetStorage(medium=this.assetMedium,format=false){return this.request<{freeBytes:number;totalBytes:number}>(80,[+(medium==="flash"),+format]);}
@@ -475,16 +482,6 @@ export class PhysicalSynthClient {
   async samplerInstrument(id:number){if(!Number.isInteger(id)||id<0||id>=16384||id%8192>1025||id===8193)throw Error('Invalid sampler instrument.');await this.stopAndWait();return this.request(51,encodeU14(id));}
   async samplerLibrary(refresh=false,folder=0):Promise<SamplerInstrument[]>{if(!Number.isInteger(folder)||folder<0||folder>32)throw Error("Invalid sampler folder.");const entries:SamplerInstrument[]=[];for(let first=folder*32+(this.assetMedium==="flash"?8192:0);first<folder*32+32+(this.assetMedium==="flash"?8192:0);first+=4)entries.push(...await this.request<SamplerInstrument[]>(64,[...encodeU14(first),refresh?1:0]));return entries;}
   samplerParameter(id:number,value:number,session?:number){return this.request(46,[id,...encodeU21(value),...(session===undefined?[]:encodeU21(session))]);}
-  async uploadSampler(bytes:Uint8Array,progress?:(received:number,total:number)=>void){
-    if(bytes.length<512||bytes.length%512)throw Error('Invalid prepared sampler file.');
-    await this.stopAndWait();
-    const {crc32}=await import('./sampler/prepare.mjs');
-    try{
-      await this.request(47,[...u32(bytes.length),...u32(crc32(bytes)),+(this.assetMedium==="flash")]);
-      await this.transferBlocks(48,bytes,progress);
-      await this.request(49);
-    }catch(error){try{await this.request(50);}catch{/* Explicit retry starts a new temporary-file transaction. */}throw error;}
-  }
   async samplerSettings(header?:Uint8Array):Promise<Uint8Array>{
     if(header && header.length!==128)throw Error('Sampler settings require a complete header.');
     await this.stopAndWait();
@@ -504,12 +501,30 @@ export class PhysicalSynthClient {
     const received=await this.request<number>(67);if(received!==bytes.length)throw Error('Sampler transfer commit mismatch.');
     }catch(error){try{await this.request(50);}catch{/* A fresh transaction retries the temporary file. */}throw error;}
   }
-  /** The board's working sound: sent without a name or folder to choose, replaced by the next one sent. */
-  get workingSampler(){return this.assetMedium==="flash"?8192:0;}
-  /** Sends a prepared sound to the working slot, then switches the board to it. */
-  async playSampler(bytes:Uint8Array,progress?:(received:number,total:number)=>void){
-    await this.uploadSampler(bytes,progress);
-    return this.start(6,this.workingSampler,"Loading sound…");
+  /** Renames, removes: false where the board refuses, as for a name that is taken or gone, or while a key is held. */
+  private async manageSampler(action:number,parts:string[]){
+    const text=parts.map(part=>Array.from(part,c=>c.charCodeAt(0)));
+    try{await this.request<number>(68,[action+(this.assetMedium==="flash"?4:0),...text.map(part=>part.length),...text.flat()]);return true;}
+    catch(error){if(error instanceof Error&&error.message==="The board rejected this synth operation.")return false;throw error;}
+  }
+  renameSampler(folder:string,from:string,to:string){return this.manageSampler(0,[folder,from,folder,to]);}
+  removeSampler(folder:string,file:string){return this.manageSampler(1,[folder,file,'','']);}
+  /** Sending stops the synth: a send that fails or is cancelled gives the player back the sound they had. */
+  async sending<T>(send:()=>Promise<T>):Promise<T>{
+    this.transferCancelled=false;
+    const before=await this.status();
+    try{return await send();}
+    catch(error){if(before.state!=='stopped')await this.start(before.instrument).catch(()=>undefined);throw error;}
+    finally{this.transferCancelled=false;}
+  }
+  /** Why EmberTape did not start, asked of the stopped board. Throws if the board does not answer. */
+  async samplerProblem():Promise<'sound'|'choose'|'card'|'start'>{
+    const refused=(error:unknown)=>{if(!(error instanceof Error)||error.message!=="The board rejected this synth operation.")throw error;};
+    await this.stopAndWait();
+    // The chosen sound's own header, then the card's first folders: both are only read.
+    try{await this.request<Uint8Array>(69,[0]);return 'start';}catch(error){refused(error);}
+    try{return (await this.request<SamplerInstrument[]>(64,[...encodeU14(1024),1])).length?'choose':'sound';}catch(error){refused(error);}
+    return 'card';
   }
   private currentTuning?:TuningGrid;
   async readTuning():Promise<TuningGrid>{
@@ -693,7 +708,7 @@ export class PhysicalSynthClient {
       // While a start is pending the board answers only with its state: a refused progress read then means "still starting".
       if(instrument===6&&state.instrument===6&&state.state==='loading'&&(await this.samplerLoading().catch(()=>undefined))?.phase===3)throw Error('The sampler could not verify the sound audio.');
     }
-    if(state.state!=='playing'||state.instrument!==instrument)throw Error('The requested synth could not start.');
+    if(state.state!=='playing'||state.instrument!==instrument)throw Error(`${engineNames[instrument]??'The synth'} didn’t start on the HexBoard. Try again, or choose another sound.`);
     if(samplerSource!==undefined&&(await this.samplerLoading(true)).source!==samplerSource)throw Error('The requested sampler sound could not start.');
     if(this.advanced||instrument>=4)this.previewNeedsStartup=false;return state;
     }finally{this.onProgress?.();}
@@ -768,10 +783,12 @@ export class PhysicalSynthClient {
   }
   private transferBlocks(operation:number,bytes:Uint8Array,progress?:(done:number,total:number)=>void){
     const task=this.tail.catch(()=>undefined).then(async()=>{
-      if(this.serialUpload)return this.serialUpload.transfer((operation===22||operation===88)?2:operation===74?1:0,bytes,progress);
-      // Operations 22 and 48 (the sampler's working slot) answer with the synth's state, not an offset: their commit checks the whole transfer.
-      const unnumbered=operation===22||operation===48;
+      if(this.transferCancelled)throw new TransferCancelledError();
+      if(this.serialUpload)try{return await this.serialUpload.transfer((operation===22||operation===88)?2:operation===74?1:0,bytes,progress);}catch(error){throw this.transferCancelled?new TransferCancelledError():error;}
+      // Operation 22 answers with the synth's state, not an offset: its commit checks the whole transfer.
+      const unnumbered=operation===22;
       for(let offset=0;offset<bytes.length;offset+=1024){
+        if(this.transferCancelled)throw new TransferCancelledError();
         const batch=[];
         for(let index=0;index<4&&offset+index*256<bytes.length;++index){
           const at=offset+index*256,chunk=bytes.subarray(at,at+256),packed:number[]=[];
