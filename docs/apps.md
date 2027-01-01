@@ -9,7 +9,9 @@ use the same image and appear together in `Settings` > `Apps`.
 
 [`AppInterface.h`](../src/firmware/engine/AppInterface.h) is the contract and
 documents every function. [`apps/template`](../apps/template/template.cpp) is the
-smallest useful app, and [`apps/echo`](../apps/echo/echo.cpp) is a complete one.
+smallest useful app, [`apps/echo`](../apps/echo/echo.cpp) is a complete game, and
+[`apps/pluck`](../apps/pluck/pluck.cpp) is a complete instrument: it plays plucked
+strings in the user's tuning, from the keys and MIDI. Echo is built in; Pluck is not.
 
 ## Add An App
 
@@ -125,8 +127,9 @@ up to `app_version` never move, so any firmware can name and remove any app.
 ## Test
 
 `python3 scripts/test_host.py` checks image validation, cuts the power at every step
-of installing, updating and removing on a simulated flash chip, and plays Echo against a
-stand-in host table. Copy `tests/echo_app_test.cpp` to test an app the same way.
+of installing, updating and removing on a simulated flash chip, and plays Echo and
+Pluck against a stand-in host table. Copy one of `tests/*_app_test.cpp` to test an app
+the same way.
 
 To test the app host on a connected board, build in the test apps, install that
 Update image, then run the script with `mido`, `python-rtmidi` and `pyserial`:
