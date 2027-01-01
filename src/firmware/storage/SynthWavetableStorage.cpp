@@ -428,6 +428,5 @@ bool loadSynthWavetableFromCatalog(const char* name) {
   } else {
     rebuildActiveSynthWavetableFixedMipsFromBase();
   }
-  setActiveSynthWaveFrameCount(SYNTH_WAVETABLE_FRAME_COUNT);
   return true;
 }

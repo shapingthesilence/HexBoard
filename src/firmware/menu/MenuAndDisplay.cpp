@@ -1692,46 +1692,6 @@ void previewLedCurrentLimit(GEMPreviewCallbackData previewData) {
   syncLedCurrentLimit();
 }
 
-SelectOptionByte optionByteWaveform[] = {
-  { "Hybrid", WAVEFORM_HYBRID },
-  { "Square", WAVEFORM_SQUARE },
-  { "Saw", WAVEFORM_SAW },
-  { "Triangl", WAVEFORM_TRIANGLE },
-  { "Sine", WAVEFORM_SINE },
-  { "Strings", WAVEFORM_STRINGS },
-  { "Clrinet", WAVEFORM_CLARINET },
-  { "MP", WAVEFORM_MP },
-  { "BoxSaw", WAVEFORM_MP_BOX_SAW },
-  { "FrndSqr", WAVEFORM_MP_FRIENDLY_SQUARE },
-  { "Glassy", WAVEFORM_MP_GLASSY },
-  { "Koolaid", WAVEFORM_MP_KOOLAID },
-  { "Merv", WAVEFORM_MP_MERV },
-  { "mBellsh", WAVEFORM_MP_M_BELLISH },
-  { "Oval", WAVEFORM_MP_OVAL },
-  { "PrttySh", WAVEFORM_MP_PRETTY_SHAPE },
-  { "Qck808", WAVEFORM_MP_QUICK_808 },
-  { "RichRpt", WAVEFORM_MP_RICH_REPEATER },
-  { "RndTri", WAVEFORM_MP_ROUNDED_TRIANGLE },
-  { "Stardew", WAVEFORM_MP_STARDEW },
-  { "SyncTtn", WAVEFORM_MP_SYNC_THE_TITANIC },
-  { "WrdWiz", WAVEFORM_MP_WEIRD_WIZARD },
-  { "Woo", WAVEFORM_MP_WOO },
-  { "BasicTb", WAVEFORM_BASIC_WAVETABLE }
-};
-GEMSelect selectWaveform(sizeof(optionByteWaveform) / sizeof(SelectOptionByte), optionByteWaveform);
-PersistentCallbackInfo callbackInfoWaveform = {
-  static_cast<uint8_t>(SettingKey::Waveform),
-  reinterpret_cast<void*>(&currWave),
-  nullptr,
-  synthWaveformChanged
-};
-GEMItem menuItemWaveform("Waveform", currWave, selectWaveform, universalSaveCallback,
-                         reinterpret_cast<void*>(&callbackInfoWaveform));
-void previewWaveform(GEMPreviewCallbackData previewData) {
-  currWave = previewData.previewValByte;
-  synthWaveformChanged();
-}
-
 SelectOptionByte optionByteWavetablePosition[] = {
   { "1", SYNTH_WAVETABLE_FRAME_POSITION_AMOUNTS[0] },
   { "2", SYNTH_WAVETABLE_FRAME_POSITION_AMOUNTS[1] },

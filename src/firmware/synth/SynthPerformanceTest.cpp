@@ -188,7 +188,7 @@ void startSynthPerformanceTest(byte destination) {
   savedWheel = modWheel.curValue; savedWheelTarget = modWheel.targetValue;
   noteFailures = 0; phase = 0; active = true;
   Serial.print("HBAUDIO version=1 phases=17 phase_ms=4000 frames=");
-  Serial.print(activeSynthWaveFrameCount);
+  Serial.print(SYNTH_WAVETABLE_FRAME_COUNT);
   Serial.print(" sampler="); Serial.print(compactSamplerActive() ? 1 : 0);
   Serial.print(" sampler_expression="); Serial.print(compactSamplerActive() ? 1 : 0);
   Serial.print(" destination="); Serial.print(audioD);

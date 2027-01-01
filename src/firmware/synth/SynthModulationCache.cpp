@@ -606,20 +606,15 @@ SynthWavetableMipSelection WAVE_FUNC(synthWavetableMipSelectionForMaxPhaseIncrem
 }
 
 SynthWavetableReadContext WAVE_FUNC(wavetableReadContextFromFramePosition)(uint16_t framePosition,
-                                                                                 uint8_t frameCount,
                                                                                  uint8_t mipLevel) {
   if (mipLevel >= activeSynthWavetableMipLevelCount) {
     mipLevel = activeSynthWavetableMipLevelCount > 0 ? activeSynthWavetableMipLevelCount - 1 : 0;
   }
-  if (frameCount <= 1) {
-    return { activeSynthWavetableMipFrame(mipLevel, 0), nullptr, 0 };
-  }
 
   uint8_t frameIndex = static_cast<uint8_t>(framePosition >> 8);
   uint8_t frameFrac = static_cast<uint8_t>(framePosition & 0xFF);
-  uint8_t maxFrameIndex = static_cast<uint8_t>(frameCount - 1);
-  if (frameIndex >= maxFrameIndex) {
-    return { activeSynthWavetableMipFrame(mipLevel, maxFrameIndex), nullptr, 0 };
+  if (frameIndex >= SYNTH_WAVETABLE_LAST_FRAME) {
+    return { activeSynthWavetableMipFrame(mipLevel, SYNTH_WAVETABLE_LAST_FRAME), nullptr, 0 };
   }
   if (frameFrac == 0) {
     return { activeSynthWavetableMipFrame(mipLevel, frameIndex), nullptr, 0 };
@@ -998,10 +993,8 @@ void WAVE_FUNC(advanceSynthFrequencyControl)(uint8_t voiceIndex, uint8_t elapsed
 
 void WAVE_FUNC(refreshSynthVoiceRenderCache)(uint8_t voiceIndex,
                                                    uint8_t elapsedTicks,
-                                                   bool activeWavetableHasFrames,
                                                    bool perVoiceWavetablePosition,
                                                    bool refreshWavetableContext,
-                                                   uint8_t activeWaveFrameCount,
                                                    bool& synthVibratoSampleReady,
                                                    int16_t& synthVibratoSample) {
   SynthModulationAmounts voiceModulation = synthBaseModulationCache;
@@ -1063,7 +1056,7 @@ void WAVE_FUNC(refreshSynthVoiceRenderCache)(uint8_t voiceIndex,
                           voiceModulation,
                           elapsedTicks,
                           elapsedTicks == 0 || !synthVoiceRenderCacheValid[voiceIndex]);
-  if (activeWavetableHasFrames && refreshWavetableContext) {
+  if (refreshWavetableContext) {
     SynthWavetableMipSelection mipSelection =
       synthWavetableMipSelectionForMaxPhaseIncrement(maxExpectedPhaseIncrement);
     uint8_t selectedMipLevel =
@@ -1076,10 +1069,7 @@ void WAVE_FUNC(refreshSynthVoiceRenderCache)(uint8_t voiceIndex,
       ? wavetableFramePositionFromAmount(combinedWavetablePositionAmount(voiceModulation.wavetablePosition))
       : synthSharedWavetableFramePosition;
     cache.wavetableContext =
-      wavetableReadContextFromFramePosition(framePosition, activeWaveFrameCount, selectedMipLevel);
-  } else if (!activeWavetableHasFrames) {
-    cache.wavetableContext = { synthWavetableSamples.base[0], nullptr, 0 };
-    cache.wavetableMipLevel = 0;
+      wavetableReadContextFromFramePosition(framePosition, selectedMipLevel);
   }
   synthVoiceRenderCacheValid[voiceIndex] = true;
 }

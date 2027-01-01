@@ -71,10 +71,6 @@ constexpr uint8_t AUDIO_OUTPUT_MUTE_RAMP_SAMPLE_DIVIDER = 2;
 
 #define EQUAL_LOUDNESS_ADJUST true
 
-#define TRANSITION_SQUARE 220.0
-#define TRANSITION_SAW_LOW 440.0
-#define TRANSITION_SAW_HIGH 880.0
-#define TRANSITION_TRIANGLE 1760.0
 
 constexpr uint8_t SYNTH_PITCH_SMOOTH_SHIFT = 9;
 constexpr uint8_t SYNTH_MOD_SMOOTH_SHIFT = 9;
@@ -148,11 +144,6 @@ public:
   uint32_t counter = 0;
   uint32_t glideStep = 0;
   uint32_t glideSamplesRemaining = 0;
-  byte a = 127;
-  byte b = 128;
-  byte c = 255;
-  uint16_t ab = 0;
-  uint16_t cd = 0;
   byte eq = 0;
 };
 
@@ -228,7 +219,6 @@ int32_t renderCompactSamplerMix(uint32_t& envSum, uint8_t& voices, uint8_t& flag
 inline void prepareCompactSamplerFrequency(uint8_t, float, float, bool) {}
 inline int32_t renderCompactSamplerMix(uint32_t&, uint8_t&, uint8_t&) { return 0; }
 #endif
-extern volatile uint8_t activeSynthWaveFrameCount;
 extern uint16_t synthWavetableFramePositionByAmount[128];
 // True while the region holds the wavetable engine's code and tables.
 extern std::atomic<bool> wavetableEngineLoaded;
@@ -375,13 +365,10 @@ uint16_t RAM_FUNC(synthWaveSampleIndexFromPhase32)(uint32_t phase);
 uint8_t RAM_FUNC(synthWaveInterpolationFraction)(uint16_t phase);
 uint16_t RAM_FUNC(synthWavePhaseFromSampleIndex)(uint16_t sampleIndex);
 byte* WAVE_FUNC(activeSynthWavetableMipFrame)(uint8_t level, uint8_t frameIndex);
-uint16_t WAVE_FUNC(interpolatedWaveSample)(const byte* table, uint16_t phase);
 uint16_t WAVE_FUNC(readTriangleWaveSample)(uint16_t phase);
 uint16_t WAVE_FUNC(readSquareWaveSample)(uint16_t phase);
-uint16_t WAVE_FUNC(readHybridWaveSample)(const oscillator& voice, uint8_t phaseIndex);
 uint16_t WAVE_FUNC(wavetableFramePositionFromAmount)(int16_t positionAmount);
-uint16_t WAVE_FUNC(readLoadedWaveFrameSample)(uint16_t phase);
-SynthWavetableReadContext WAVE_FUNC(wavetableReadContextFromFramePosition)(uint16_t framePosition, uint8_t frameCount, uint8_t mipLevel);
+SynthWavetableReadContext WAVE_FUNC(wavetableReadContextFromFramePosition)(uint16_t framePosition, uint8_t mipLevel);
 uint16_t SYNTH_HOT_OPTIMIZE WAVE_FUNC(readActiveWavetableFrameSample)(uint16_t phase, const byte* frame);
 uint16_t SYNTH_HOT_OPTIMIZE WAVE_FUNC(readActiveWavetableInterpolatedFrameSample)(uint16_t phase, const SynthWavetableReadContext& context);
 void RAM_FUNC(clearSynthPortamento)(uint8_t channelIndex);
@@ -400,10 +387,8 @@ bool WAVE_FUNC(synthControlTickDue)();
 void WAVE_FUNC(refreshSynthBaseModulationCache)(uint8_t elapsedTicks);
 void WAVE_FUNC(refreshSynthVoiceRenderCache)(uint8_t voiceIndex,
                                             uint8_t elapsedTicks,
-                                            bool activeWavetableHasFrames,
                                             bool perVoiceWavetablePosition,
                                             bool refreshWavetableContext,
-                                            uint8_t activeWaveFrameCount,
                                             bool& synthVibratoSampleReady,
                                             int16_t& synthVibratoSample);
 void WAVE_FUNC(resetSynthVoiceRenderCache)(uint8_t voiceIndex);

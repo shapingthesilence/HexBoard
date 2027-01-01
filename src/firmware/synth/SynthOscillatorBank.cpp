@@ -27,10 +27,8 @@ uint32_t synthPitchModNegativeQ16ByQ4[SYNTH_PITCH_MOD_RATIO_Q4_COUNT];
 #endif
 byte synthVibratoSine[SYNTH_WAVE_SAMPLE_COUNT] = {};
 volatile bool synthWaveTableLoadInProgress = false;
-byte loadedSynthWaveform = 255;
 char loadedSynthWavetableName[SYNTH_WAVETABLE_NAME_LENGTH] = {};
 char loadedSynthWavetableFolderPath[SYNTH_WAVETABLE_FOLDER_LENGTH] = {};
-volatile uint8_t activeSynthWaveFrameCount = 1;
 volatile uint8_t activeSynthWavetableMipLevelCount = 1;
 uint16_t WAVE_ZEROED synthWavetableFramePositionByAmount[128];
 
@@ -122,17 +120,6 @@ void loadActiveSynthWavetableSamples(const uint8_t* samples, size_t sampleLength
   }
 }
 
-uint16_t WAVE_FUNC(interpolatedWaveSample)(const byte* table, uint16_t phase) {
-  uint16_t index = synthWaveSampleIndexFromPhase16(phase);
-  uint16_t nextIndex = static_cast<uint16_t>(index + 1);
-  if (nextIndex >= SYNTH_WAVE_SAMPLE_COUNT) {
-    nextIndex = 0;
-  }
-  uint8_t frac = synthWaveInterpolationFraction(phase);
-  int32_t sampleA = table[index];
-  int32_t sampleB = table[nextIndex];
-  return static_cast<uint16_t>((sampleA << 8) + ((sampleB - sampleA) * static_cast<int32_t>(frac)));
-}
 uint16_t WAVE_FUNC(readTriangleWaveSample)(uint16_t phase) {
   if (phase < 0x4000u) {
     return static_cast<uint16_t>(0x8000u + (phase << 1));
@@ -152,33 +139,12 @@ uint16_t WAVE_FUNC(readSquareWaveSample)(uint16_t phase) {
   return (static_cast<int32_t>(shiftedPhase) > split) ? 65535 : 0;
 }
 
-uint16_t WAVE_FUNC(readHybridWaveSample)(const oscillator& voice, uint8_t phaseIndex) {
-  uint8_t rampWidth = (voice.b > voice.a) ? static_cast<uint8_t>(voice.b - voice.a) : 0;
-  uint8_t crossingOffset = (rampWidth > 1) ? (rampWidth / 2) : 1;
-  uint8_t crossingIndex = static_cast<uint8_t>(voice.a + crossingOffset);
-  uint8_t t = static_cast<uint8_t>(phaseIndex + crossingIndex);
-  if (phaseIndex == 0) {
-    return 32768;
-  }
-  if (t <= voice.a) {
-    return 0;
-  }
-  if (t < voice.b) {
-    return static_cast<uint16_t>((t - voice.a) * voice.ab);
-  }
-  if (t <= voice.c) {
-    return 65535;
-  }
-  return static_cast<uint16_t>((256 - t) * voice.cd);
-}
-
 uint8_t sample16ToWaveByte(uint16_t sample) {
   return static_cast<uint8_t>(sample >> 8);
 }
 
 void loadBuiltinSynthWavetableSamples(const BuiltinSynthWavetableDefinition& table) {
   loadActiveSynthWavetableSamples(table.samples, table.sampleLength);
-  setActiveSynthWaveFrameCount(SYNTH_WAVETABLE_FRAME_COUNT);
 }
 
 void setCurrentSynthWavetableReference(const char* folderPath, const char* name) {
@@ -280,23 +246,14 @@ void generateBasicSynthWavetable() {
     }
   }
   rebuildActiveSynthWavetableFixedMipsFromBase();
-  setActiveSynthWaveFrameCount(SYNTH_WAVETABLE_FRAME_COUNT);
 }
 
-void rebuildSynthWavetableFramePositionLookup(uint8_t frameCount) {
-  uint8_t boundedFrameCount = frameCount;
-  if (boundedFrameCount < 1) {
-    boundedFrameCount = 1;
-  } else if (boundedFrameCount > SYNTH_WAVETABLE_FRAME_COUNT) {
-    boundedFrameCount = SYNTH_WAVETABLE_FRAME_COUNT;
-  }
-
-  uint16_t lastFrame = static_cast<uint16_t>(boundedFrameCount - 1);
+void initializeSynthWavetableFramePositionLookup() {
   for (uint8_t amount = 0; amount < 128; ++amount) {
     synthWavetableFramePositionByAmount[amount] =
-      lastFrame == 0 ? 0 : static_cast<uint16_t>((static_cast<uint32_t>(amount) * lastFrame * 256u) / 127u);
+      static_cast<uint16_t>((static_cast<uint32_t>(amount) * SYNTH_WAVETABLE_LAST_FRAME * 256u) / 127u);
   }
-  for (uint8_t frameIndex = 0; frameIndex < boundedFrameCount; ++frameIndex) {
+  for (uint8_t frameIndex = 0; frameIndex < SYNTH_WAVETABLE_FRAME_COUNT; ++frameIndex) {
     synthWavetableFramePositionByAmount[SYNTH_WAVETABLE_FRAME_POSITION_AMOUNTS[frameIndex]] =
       static_cast<uint16_t>(frameIndex) << 8;
   }
@@ -309,18 +266,6 @@ void initializeSynthFxModScaleLookup() {
         static_cast<uint8_t>((value * (depth + 1u)) >> 7);
     }
   }
-}
-
-void setActiveSynthWaveFrameCount(uint8_t frameCount) {
-  uint8_t boundedFrameCount = frameCount;
-  if (boundedFrameCount < 1) {
-    boundedFrameCount = 1;
-  } else if (boundedFrameCount > SYNTH_WAVETABLE_FRAME_COUNT) {
-    boundedFrameCount = SYNTH_WAVETABLE_FRAME_COUNT;
-  }
-  rebuildSynthWavetableFramePositionLookup(boundedFrameCount);
-  __dmb();
-  activeSynthWaveFrameCount = boundedFrameCount;
 }
 
 void initializeSynthWavetableTables() {
@@ -337,7 +282,7 @@ void loadWavetableEngineImage() {
   // Set first: the rebuilds below write only while the engine is loaded.
   wavetableEngineLoaded.store(true, std::memory_order_release);
   rebuildEnvelopeReleaseTables();
-  setActiveSynthWaveFrameCount(activeSynthWaveFrameCount);
+  initializeSynthWavetableFramePositionLookup();
 }
 
 void initializeSynthWaveTables() {
@@ -346,10 +291,8 @@ void initializeSynthWaveTables() {
   memcpy(synthVibratoSine, waveSineSource, SYNTH_WAVE_SAMPLE_COUNT);
   initializeSynthDriveLookup();
   initializeSynthWavetableTables();
-  setActiveSynthWaveFrameCount(1);
   setActiveSynthWavetableMipLevelCount(1);
   resetSynthRenderCaches();
-  loadedSynthWaveform = 255;
   loadedSynthWavetableName[0] = '\0';
   loadedSynthWavetableFolderPath[0] = '\0';
 }
@@ -414,7 +357,6 @@ void loadSelectedSynthWavetable() {
     snprintf(loadedSynthWavetableName, sizeof(loadedSynthWavetableName), "%s", currentSynthWavetableName);
     snprintf(loadedSynthWavetableFolderPath, sizeof(loadedSynthWavetableFolderPath), "%s", currentSynthWavetableFolderPath);
   }
-  loadedSynthWaveform = currWave;
   resetSynthRenderCaches();
   synthWaveTableLoadInProgress = false;
 }
@@ -432,11 +374,6 @@ uint16_t WAVE_FUNC(wavetableFramePositionFromAmount)(int16_t positionAmount) {
   uint8_t amount = positionAmount > 127 ? 127 : static_cast<uint8_t>(positionAmount);
   return synthWavetableFramePositionByAmount[amount];
 }
-
-uint16_t WAVE_FUNC(readLoadedWaveFrameSample)(uint16_t phase) {
-  return static_cast<uint16_t>(synthWavetableSamples.base[0][synthWaveSampleIndexFromPhase16(phase)] << 8);
-}
-
 
 // Called from the renderer when a stolen voice restarts, so it runs from RAM
 // and compares in single precision (the constants are exact either way).
@@ -545,30 +482,4 @@ void RAM_FUNC(setSynthFreq)(float frequency, byte channel, bool resetPhase, bool
     synth[c].targetIncrement = newIncrement;
   }
   synth[c].eq = isoTwoTwentySix(f);
-  if (currWave == WAVEFORM_HYBRID) {
-    if (f < TRANSITION_SQUARE) {
-      synth[c].b = 128;
-    } else if (f < TRANSITION_SAW_LOW) {
-      synth[c].b = (byte)(128 + 127 * (f - TRANSITION_SQUARE) / (TRANSITION_SAW_LOW - TRANSITION_SQUARE));
-    } else if (f < TRANSITION_SAW_HIGH) {
-      synth[c].b = 255;
-    } else if (f < TRANSITION_TRIANGLE) {
-      synth[c].b = (byte)(127 + 128 * (TRANSITION_TRIANGLE - f) / (TRANSITION_TRIANGLE - TRANSITION_SAW_HIGH));
-    } else {
-      synth[c].b = 127;
-    }
-    if (f < TRANSITION_SAW_LOW) {
-      synth[c].a = 255 - synth[c].b;
-      synth[c].c = 255;
-    } else {
-      synth[c].a = 0;
-      synth[c].c = synth[c].b;
-    }
-    if (synth[c].a > 126) {
-      synth[c].ab = 65535;
-    } else {
-      synth[c].ab = 65535 / (synth[c].b - synth[c].a - 1);
-    }
-    synth[c].cd = 65535 / (256 - synth[c].c);
-  }
 }

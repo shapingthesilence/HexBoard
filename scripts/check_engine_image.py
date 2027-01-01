@@ -40,7 +40,7 @@ ENTRIES = {
     "applyParsedSynthWavetableFileToRuntime": {"resetSynthRenderCaches"},
     "readBasicWavetableAnchorSample": {"readTriangleWaveSample", "readSquareWaveSample"},
     "rebuildActiveSynthWavetableFixedMipsFromBase": {"activeSynthWavetableMipFrame"},
-    "rebuildSynthWavetableFramePositionLookup": {"synthWavetableFramePositionByAmount"},
+    "initializeSynthWavetableFramePositionLookup": {"synthWavetableFramePositionByAmount"},
     # Pass the release tables on; updateEnvelopeReleaseIncrementTable checks first.
     "updateEnvelopeParamsFromSettings": {"envelopeReleaseIncrementByLevel"},
     "updateEffectEnvelopeParamsFromSettings": {"effectEnvelopeReleaseIncrementByLevel"},

@@ -475,17 +475,13 @@ AudioOutputLevels WAVE_FUNC(renderAudioOutputLevels)(byte destination) {
   uint8_t profileFlags = 0;
 
   uint16_t p;
-  byte t;
   const uint8_t voiceLimit = currentSynthVoiceLimit();
-  const uint8_t activeWaveFrameCount = activeSynthWaveFrameCount;
-  const bool activeWavetableHasFrames = activeWaveFrameCount > 1;
   const bool perVoiceWavetablePosition =
-    activeWavetableHasFrames
-    && ((synthEffectEnvelopeActive[0] && effectEnvelopeTarget[0] == SYNTH_MOD_TARGET_WAVETABLE_POSITION)
-        || (synthEffectEnvelopeActive[1] && effectEnvelopeTarget[1] == SYNTH_MOD_TARGET_WAVETABLE_POSITION));
+    (synthEffectEnvelopeActive[0] && effectEnvelopeTarget[0] == SYNTH_MOD_TARGET_WAVETABLE_POSITION)
+    || (synthEffectEnvelopeActive[1] && effectEnvelopeTarget[1] == SYNTH_MOD_TARGET_WAVETABLE_POSITION);
   if (synthControlTick && synthWavetableContextTick) {
     synthSharedWavetableFramePosition =
-      (activeWavetableHasFrames && !perVoiceWavetablePosition)
+      !perVoiceWavetablePosition
         ? wavetableFramePositionFromAmount(combinedWavetablePositionAmount(synthBaseModulationCache.wavetablePosition))
         : 0;
   }
@@ -612,7 +608,6 @@ AudioOutputLevels WAVE_FUNC(renderAudioOutputLevels)(byte destination) {
       bool refreshWavetableContext =
         forceVoiceRenderCacheRefresh || !voiceRenderCacheWasValid || synthWavetableContextTick;
       if (refreshWavetableContext
-          && activeWavetableHasFrames
           && !perVoiceWavetablePosition
           && !synthWavetableContextTick) {
         synthSharedWavetableFramePosition =
@@ -622,10 +617,8 @@ AudioOutputLevels WAVE_FUNC(renderAudioOutputLevels)(byte destination) {
                                    (synthControlTick && !forceVoiceRenderCacheRefresh)
                                      ? SYNTH_FX_ENVELOPE_CONTROL_TICKS
                                      : 0,
-                                   activeWavetableHasFrames,
                                    perVoiceWavetablePosition,
                                    refreshWavetableContext,
-                                   activeWaveFrameCount,
                                    synthVibratoSampleReady,
                                    synthVibratoSample);
     }
@@ -646,47 +639,12 @@ AudioOutputLevels WAVE_FUNC(renderAudioOutputLevels)(byte destination) {
     if (voiceCache.slewsActive) {
       advanceSynthVoiceSlews(voiceCache);
     }
-    if (activeWavetableHasFrames) {
-      const SynthWavetableReadContext& context = voiceCache.wavetableContext;
-      p = context.frameB
-        ? readActiveWavetableInterpolatedFrameSample(p, context)
-        : readActiveWavetableFrameSample(p, context.frameA);
-    } else {
-      t = p >> 8;
-      switch (currWave) {
-        case WAVEFORM_SAW:
-          p = static_cast<uint16_t>(p + 32768);
-          break;
-        case WAVEFORM_TRIANGLE: p = readTriangleWaveSample(p); break;
-        case WAVEFORM_SQUARE: p = readSquareWaveSample(p); break;
-        case WAVEFORM_HYBRID: p = readHybridWaveSample(synth[i], t); break;
-        case WAVEFORM_SINE:
-        case WAVEFORM_BASIC_WAVETABLE:
-          p = interpolatedWaveSample(synthWavetableSamples.base[0], p);
-          break;
-        case WAVEFORM_STRINGS:
-        case WAVEFORM_CLARINET:
-        case WAVEFORM_MP:
-        case WAVEFORM_MP_BOX_SAW:
-        case WAVEFORM_MP_FRIENDLY_SQUARE:
-        case WAVEFORM_MP_GLASSY:
-        case WAVEFORM_MP_KOOLAID:
-        case WAVEFORM_MP_MERV:
-        case WAVEFORM_MP_M_BELLISH:
-        case WAVEFORM_MP_OVAL:
-        case WAVEFORM_MP_PRETTY_SHAPE:
-        case WAVEFORM_MP_QUICK_808:
-        case WAVEFORM_MP_RICH_REPEATER:
-        case WAVEFORM_MP_ROUNDED_TRIANGLE:
-        case WAVEFORM_MP_STARDEW:
-        case WAVEFORM_MP_SYNC_THE_TITANIC:
-        case WAVEFORM_MP_WEIRD_WIZARD:
-        case WAVEFORM_MP_WOO:
-          p = readLoadedWaveFrameSample(p);
-          break;
-        default: break;
-      }
-    }
+    // Every sound is a wavetable. To add a waveform, add a .hexwav file to
+    // factory-library/wavetables or import one with HexBoard Sync.
+    const SynthWavetableReadContext& context = voiceCache.wavetableContext;
+    p = context.frameB
+      ? readActiveWavetableInterpolatedFrameSample(p, context)
+      : readActiveWavetableFrameSample(p, context.frameA);
 
     // Convert unipolar 0..65535 waveform into bipolar signed audio sample.
     // Centering improves headroom and reduces asymmetric clipping.

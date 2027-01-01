@@ -3,6 +3,7 @@
 #include "../FirmwareModule.h"
 #include "../app/PlatformCommon.h"
 #include <MIDIUSB.h>
+#include <algorithm>
 
 // Core 0 access serialized with Arduino-Pico's background USB task.
 uint32_t pendingUsbMidiBytes();

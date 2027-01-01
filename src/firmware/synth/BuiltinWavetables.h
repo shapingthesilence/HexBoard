@@ -16,7 +16,6 @@ extern const byte waveSineSource[];
 extern const BuiltinSynthWavetableDefinition builtinSynthWavetables[];
 extern const size_t SYNTH_BUILTIN_WAVETABLE_COUNT;
 
-const byte* synthWaveformSource(byte waveform);
 size_t synthBuiltinWavetableCount();
 const BuiltinSynthWavetableDefinition* synthBuiltinWavetableAt(size_t index);
 int findBuiltinSynthWavetableByName(const char* name);

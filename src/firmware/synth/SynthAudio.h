@@ -36,7 +36,6 @@ void RAM_FUNC(setSynthMasterVolumeControl)(byte value);
 void setHeadphoneVolumeCap(byte value);
 void setPiezoVolumeCap(byte value);
 void setCurrentSynthWavetableReference(const char* folderPath, const char* name);
-void setActiveSynthWaveFrameCount(uint8_t frameCount);
 void setupAudioDma();
 void serviceAudioDmaBuffers();
 void setAudioOutputMuteTarget(bool muted);
@@ -98,7 +97,6 @@ struct SynthWavetableSamples {
 extern SynthWavetableSamples synthWavetableSamples;
 extern volatile bool synthWaveTableLoadInProgress;
 extern volatile uint8_t activeSynthWavetableMipLevelCount;
-extern byte loadedSynthWaveform;
 extern char loadedSynthWavetableName[SYNTH_WAVETABLE_NAME_LENGTH];
 extern char loadedSynthWavetableFolderPath[SYNTH_WAVETABLE_FOLDER_LENGTH];
 extern bool synthBuzzerEnabled;

@@ -69,29 +69,13 @@ inline byte RAM_FUNC(normalizeSynthPlaybackMode)(byte mode) {
   return isValidPlaybackMode(mode) ? mode : SYNTH_POLY;
 }
 
+// Sounds from early firmware name a single waveform by number. The ones below
+// become positions in Basic Shapes; the others (up to 26) became its first one.
+// Newer sounds say BASIC_WAVETABLE and name their wavetable.
 constexpr byte WAVEFORM_SINE = 0;
-constexpr byte WAVEFORM_STRINGS = 1;
-constexpr byte WAVEFORM_CLARINET = 2;
-constexpr byte WAVEFORM_HYBRID = 7;
 constexpr byte WAVEFORM_SQUARE = 8;
 constexpr byte WAVEFORM_SAW = 9;
 constexpr byte WAVEFORM_TRIANGLE = 10;
-constexpr byte WAVEFORM_MP = 11;
-constexpr byte WAVEFORM_MP_BOX_SAW = 12;
-constexpr byte WAVEFORM_MP_FRIENDLY_SQUARE = 13;
-constexpr byte WAVEFORM_MP_GLASSY = 14;
-constexpr byte WAVEFORM_MP_KOOLAID = 15;
-constexpr byte WAVEFORM_MP_MERV = 16;
-constexpr byte WAVEFORM_MP_M_BELLISH = 17;
-constexpr byte WAVEFORM_MP_OVAL = 18;
-constexpr byte WAVEFORM_MP_PRETTY_SHAPE = 19;
-constexpr byte WAVEFORM_MP_QUICK_808 = 20;
-constexpr byte WAVEFORM_MP_RICH_REPEATER = 21;
-constexpr byte WAVEFORM_MP_ROUNDED_TRIANGLE = 22;
-constexpr byte WAVEFORM_MP_STARDEW = 23;
-constexpr byte WAVEFORM_MP_SYNC_THE_TITANIC = 24;
-constexpr byte WAVEFORM_MP_WEIRD_WIZARD = 25;
-constexpr byte WAVEFORM_MP_WOO = 26;
 constexpr byte WAVEFORM_BASIC_WAVETABLE = 27;
 
 constexpr uint16_t SYNTH_WAVE_SAMPLE_COUNT = 512;
