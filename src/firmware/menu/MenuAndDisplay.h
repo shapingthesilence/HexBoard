@@ -66,6 +66,7 @@ void updateEffectiveRotaryInvert();
 byte normalizeSynthOutputVolumeCap(byte value);
 void syncActiveSynthOutputVolumeMenuValue();
 void updateLedDitherMenuVisibility();
+void audioDestinationChanged();
 void rebuildRuntimeStateFromCurrentSelection();
 void updateSynthMenuVisibility();
 void updateSerialDebugMenuVisibility();

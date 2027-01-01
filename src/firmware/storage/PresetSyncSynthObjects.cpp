@@ -12,6 +12,7 @@
 #include "../synth/SynthAudio.h"
 #include "../synth/SynthDefaults.h"
 #include "PresetSync.h"
+#include "SettingBindings.h"
 #include "Settings.h"
 #include "SynthPresetStorage.h"
 #include "SynthWavetableStorage.h"
@@ -780,165 +781,20 @@ void applySynthPresetRuntimeOnly(const SynthPresetSlot& preset) {
   markSettingsDirty();
 }
 
-bool isPresetSyncSynthSettingKey(SettingKey key) {
-  for (SettingKey synthKey : synthPresetKeys) {
-    if (synthKey == key) {
-      return true;
+const SettingBinding* findSynthSetting(SettingKey key) {
+  for (const SettingBinding& setting : synthSettings) {
+    if (setting.key == key) {
+      return &setting;
     }
   }
-  return false;
+  return nullptr;
 }
 
-void applySynthSettingRuntimeOnly(SettingKey key, uint8_t value) {
-  settings[static_cast<uint8_t>(key)] = value;
-  switch (key) {
-    case SettingKey::PlaybackMode:
-      playbackMode = normalizeSynthPlaybackMode(value);
-      settings[static_cast<uint8_t>(SettingKey::PlaybackMode)] = playbackMode;
-      playbackModeChanged();
-      break;
-    case SettingKey::Waveform:
-      currWave = value;
-      synthWaveformChanged();
-      break;
-    case SettingKey::SynthDrive:
-      synthDrive = value > SYNTH_DRIVE_DIRTY ? SYNTH_DRIVE_OFF : value;
-      break;
-    case SettingKey::SynthModTarget:
-      synthModTarget = value;
-      updateSynthModulationParams();
-      break;
-    case SettingKey::SynthModAmount:
-      synthModAmount = value;
-      updateSynthModulationParams();
-      break;
-    case SettingKey::SynthVibratoSpeed:
-      synthVibratoSpeed = value;
-      updateSynthModulationParams();
-      break;
-    case SettingKey::ArpeggiatorDivision:
-      arpeggiatorDivision = value == 0 ? 1 : value;
-      updateArpeggiatorTiming();
-      break;
-    case SettingKey::SynthBPM:
-      synthBPM = value == 0 ? 1 : value;
-      updateArpeggiatorTiming();
-      updateMetronomeTiming();
-      break;
-    case SettingKey::EnvelopeAttackIndex:
-      envelopeAttackIndex = value;
-      updateEnvelopeParamsFromSettings();
-      break;
-    case SettingKey::EnvelopeHoldIndex:
-      envelopeHoldIndex = value;
-      updateEnvelopeParamsFromSettings();
-      break;
-    case SettingKey::EnvelopeDecayIndex:
-      envelopeDecayIndex = value;
-      updateEnvelopeParamsFromSettings();
-      break;
-    case SettingKey::EnvelopeSustainLevel:
-      envelopeSustainLevel = value;
-      updateEnvelopeParamsFromSettings();
-      break;
-    case SettingKey::EnvelopeReleaseIndex:
-      envelopeReleaseIndex = value;
-      updateEnvelopeParamsFromSettings();
-      break;
-    case SettingKey::EffectEnvelopeTarget:
-      effectEnvelopeTarget[0] = value;
-      updateSynthModulationParams();
-      updateEffectEnvelopeParamsFromSettings(0);
-      break;
-    case SettingKey::EffectEnvelopeAmount:
-      effectEnvelopeAmount[0] = value;
-      updateSynthModulationParams();
-      updateEffectEnvelopeParamsFromSettings(0);
-      break;
-    case SettingKey::EffectEnvelopeAttackIndex:
-      effectEnvelopeAttackIndex[0] = value;
-      updateEffectEnvelopeParamsFromSettings(0);
-      break;
-    case SettingKey::EffectEnvelopeHoldIndex:
-      effectEnvelopeHoldIndex[0] = value;
-      updateEffectEnvelopeParamsFromSettings(0);
-      break;
-    case SettingKey::EffectEnvelopeDecayIndex:
-      effectEnvelopeDecayIndex[0] = value;
-      updateEffectEnvelopeParamsFromSettings(0);
-      break;
-    case SettingKey::EffectEnvelopeSustainLevel:
-      effectEnvelopeSustainLevel[0] = value;
-      updateEffectEnvelopeParamsFromSettings(0);
-      break;
-    case SettingKey::EffectEnvelopeReleaseIndex:
-      effectEnvelopeReleaseIndex[0] = value;
-      updateEffectEnvelopeParamsFromSettings(0);
-      break;
-    case SettingKey::EffectEnvelope2Target:
-      effectEnvelopeTarget[1] = value;
-      updateSynthModulationParams();
-      updateEffectEnvelopeParamsFromSettings(1);
-      break;
-    case SettingKey::EffectEnvelope2Amount:
-      effectEnvelopeAmount[1] = value;
-      updateSynthModulationParams();
-      updateEffectEnvelopeParamsFromSettings(1);
-      break;
-    case SettingKey::EffectEnvelope2AttackIndex:
-      effectEnvelopeAttackIndex[1] = value;
-      updateEffectEnvelopeParamsFromSettings(1);
-      break;
-    case SettingKey::EffectEnvelope2HoldIndex:
-      effectEnvelopeHoldIndex[1] = value;
-      updateEffectEnvelopeParamsFromSettings(1);
-      break;
-    case SettingKey::EffectEnvelope2DecayIndex:
-      effectEnvelopeDecayIndex[1] = value;
-      updateEffectEnvelopeParamsFromSettings(1);
-      break;
-    case SettingKey::EffectEnvelope2SustainLevel:
-      effectEnvelopeSustainLevel[1] = value;
-      updateEffectEnvelopeParamsFromSettings(1);
-      break;
-    case SettingKey::EffectEnvelope2ReleaseIndex:
-      effectEnvelopeReleaseIndex[1] = value;
-      updateEffectEnvelopeParamsFromSettings(1);
-      break;
-    case SettingKey::SynthPortamentoTimeIndex:
-      synthPortamentoTimeIndex = value;
-      updateSynthPortamentoSettings();
-      break;
-    case SettingKey::ArpeggiatorNoteLength:
-      arpeggiatorNoteLength = constrain(value, 1, 100);
-      break;
-    case SettingKey::ArpeggiatorDirection:
-      arpeggiatorDirection = value;
-      updateArpeggiatorDirection();
-      break;
-    case SettingKey::SynthWavetablePosition:
-      synthWavetablePosition = value;
-      updateSynthModulationParams();
-      break;
-    case SettingKey::SynthLfoTarget:
-      synthLfoTarget = value;
-      updateSynthModulationParams();
-      break;
-    case SettingKey::SynthLfoAmount:
-      synthLfoAmount = value;
-      updateSynthModulationParams();
-      break;
-    case SettingKey::SynthLfoWave:
-      synthLfoWave = value;
-      updateSynthModulationParams();
-      break;
-    case SettingKey::SynthLfoSpeed:
-      synthLfoSpeed = value;
-      updateSynthModulationParams();
-      break;
-    default:
-      break;
-  }
+void applySynthSettingRuntimeOnly(const SettingBinding& setting, uint8_t value) {
+  settings[static_cast<uint8_t>(setting.key)] = value;
+  setting.load();
+  setting.store();  // Keeps the valid value if Sync sent one out of range.
+  setting.apply();
 }
 
 void presetSyncHandleSynthParamSet(uint16_t transactionId, const uint8_t* payload, size_t payloadLength) {
@@ -954,7 +810,7 @@ void presetSyncHandleSynthParamSet(uint16_t transactionId, const uint8_t* payloa
 
   for (uint8_t i = 0; i < recordCount; ++i) {
     SettingKey key = static_cast<SettingKey>(payload[1 + i * 3]);
-    if (!isPresetSyncSynthSettingKey(key) || payload[3 + i * 3] > 1) {
+    if (!findSynthSetting(key) || payload[3 + i * 3] > 1) {
       presetSyncSendNack(transactionId, PRESET_SYNC_MSG_SYNTH_PARAM_SET, PRESET_SYNC_ERROR_VALIDATION_FAILED);
       return;
     }
@@ -963,7 +819,7 @@ void presetSyncHandleSynthParamSet(uint16_t transactionId, const uint8_t* payloa
   for (uint8_t i = 0; i < recordCount; ++i) {
     SettingKey key = static_cast<SettingKey>(payload[1 + i * 3]);
     uint8_t value = payload[2 + i * 3] | (payload[3 + i * 3] << 7);
-    applySynthSettingRuntimeOnly(key, value);
+    applySynthSettingRuntimeOnly(*findSynthSetting(key), value);
   }
   markSettingsDirty();
   presetSyncSendAck(transactionId, PRESET_SYNC_MSG_SYNTH_PARAM_SET);

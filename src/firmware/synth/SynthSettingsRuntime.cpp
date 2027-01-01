@@ -3,11 +3,19 @@
 #include "../app/RuntimeDefaults.h"
 #include "../menu/MenuAndDisplay.h"
 #include "../menu/SynthWavetableMenu.h"
+#include "../storage/SettingBindings.h"
 #include "../storage/Settings.h"
 
+void updateEffectEnvelopes() {
+  updateSynthModulationParams();
+  updateEffectEnvelopeParamsFromSettings();
+}
+
 void syncSynthSettingsToRuntime() {
-  byte previousPlaybackMode = playbackMode;
-  playbackMode = normalizeSynthPlaybackMode(settingValue(SettingKey::PlaybackMode));
+  // The playback mode and the sound source come first: a changed mode ends all
+  // notes, and the rest of the settings apply to the new source.
+  const byte previousPlaybackMode = playbackMode;
+  findSettingBinding(SettingKey::PlaybackMode)->load();
   settings[static_cast<uint8_t>(SettingKey::PlaybackMode)] = playbackMode;
   if (playbackMode != previousPlaybackMode) {
     resetSynthFreqs();
@@ -23,64 +31,15 @@ void syncSynthSettingsToRuntime() {
   loadSelectedSynthWavetable();
   updateCurrentSynthWavetableMenuLabel();
 
-  synthDrive = settingValue(SettingKey::SynthDrive);
-  if (synthDrive > SYNTH_DRIVE_DIRTY) {
-    synthDrive = SYNTH_DRIVE_OFF;
+  for (const SettingBinding& setting : synthSettings) {
+    if (setting.key != SettingKey::PlaybackMode && setting.key != SettingKey::Waveform
+        && setting.key != SettingKey::SynthWavetablePosition) {
+      setting.load();
+    }
   }
-  synthModTarget = settingValue(SettingKey::SynthModTarget);
-  synthModAmount = settingValue(SettingKey::SynthModAmount);
-  synthVibratoSpeed = settingValue(SettingKey::SynthVibratoSpeed);
-  synthLfoTarget = settingValue(SettingKey::SynthLfoTarget);
-  synthLfoAmount = settingValue(SettingKey::SynthLfoAmount);
-  synthLfoWave = settingValue(SettingKey::SynthLfoWave);
-  synthLfoSpeed = settingValue(SettingKey::SynthLfoSpeed);
 
-  arpeggiatorDivision = settingValue(SettingKey::ArpeggiatorDivision);
-  if (arpeggiatorDivision == 0) {
-    arpeggiatorDivision = 1;
-  }
-  arpeggiatorNoteLength = constrain(settingValue(SettingKey::ArpeggiatorNoteLength), 1, 100);
-  arpeggiatorDirection = settingValue(SettingKey::ArpeggiatorDirection);
   updateArpeggiatorDirection();
-  synthBPM = settingValue(SettingKey::SynthBPM);
-  if (synthBPM == 0) {
-    synthBPM = 1;
-  }
-  synthPortamentoTimeIndex = settingValue(SettingKey::SynthPortamentoTimeIndex);
   updateSynthPortamentoSettings();
-
-  envelopeAttackIndex = settingValue(SettingKey::EnvelopeAttackIndex);
-  envelopeHoldIndex = settingValue(SettingKey::EnvelopeHoldIndex);
-  envelopeDecayIndex = settingValue(SettingKey::EnvelopeDecayIndex);
-  envelopeSustainLevel = settingValue(SettingKey::EnvelopeSustainLevel);
-  envelopeReleaseIndex = settingValue(SettingKey::EnvelopeReleaseIndex);
-
-  effectEnvelopeAttackIndex[0] =
-    settingValue(SettingKey::EffectEnvelopeAttackIndex);
-  effectEnvelopeHoldIndex[0] =
-    settingValue(SettingKey::EffectEnvelopeHoldIndex);
-  effectEnvelopeDecayIndex[0] =
-    settingValue(SettingKey::EffectEnvelopeDecayIndex);
-  effectEnvelopeSustainLevel[0] =
-    settingValue(SettingKey::EffectEnvelopeSustainLevel);
-  effectEnvelopeReleaseIndex[0] =
-    settingValue(SettingKey::EffectEnvelopeReleaseIndex);
-  effectEnvelopeTarget[0] = settingValue(SettingKey::EffectEnvelopeTarget);
-  effectEnvelopeAmount[0] = settingValue(SettingKey::EffectEnvelopeAmount);
-
-  effectEnvelopeTarget[1] = settingValue(SettingKey::EffectEnvelope2Target);
-  effectEnvelopeAmount[1] = settingValue(SettingKey::EffectEnvelope2Amount);
-  effectEnvelopeAttackIndex[1] =
-    settingValue(SettingKey::EffectEnvelope2AttackIndex);
-  effectEnvelopeHoldIndex[1] =
-    settingValue(SettingKey::EffectEnvelope2HoldIndex);
-  effectEnvelopeDecayIndex[1] =
-    settingValue(SettingKey::EffectEnvelope2DecayIndex);
-  effectEnvelopeSustainLevel[1] =
-    settingValue(SettingKey::EffectEnvelope2SustainLevel);
-  effectEnvelopeReleaseIndex[1] =
-    settingValue(SettingKey::EffectEnvelope2ReleaseIndex);
-
   updateSynthModulationParams();
   updateEnvelopeParamsFromSettings();
   updateEffectEnvelopeParamsFromSettings();

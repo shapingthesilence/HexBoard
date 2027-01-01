@@ -16,6 +16,7 @@
 #include "../model/PitchAssignment.h"
 #include "../storage/BuiltinGeometry.h"
 #include "../storage/PresetSync.h"
+#include "../storage/SettingBindings.h"
 #include "../storage/Settings.h"
 #include "../storage/StorageHealth.h"
 #include "../storage/SynthPresetStorage.h"
@@ -649,76 +650,49 @@ GEMItem menuGotoSerialDebug("Serial Debug", menuPageSerialDebug);
 GEMPage menuPageProfiles("Profiles", menuPageMain);
 GEMItem menuGotoProfiles("Profiles", menuPageProfiles);
 
-// --------------------------------------------------------
-// Helper: Persistent Callback Info
-// --------------------------------------------------------
-// This helper struct is used to pass both the persistent setting's index
-// and the pointer to the variable that is updated via the menu.
-using PersistentValueReader = uint8_t (*)(void*);
-
-struct PersistentCallbackInfo {
-  uint8_t settingIndex;           // Corresponds to an index in the settings[] array
-  void* variablePtr;              // Pointer to the runtime variable (e.g. a bool, byte, etc.)
-  PersistentValueReader reader;   // Optional encoder to convert the runtime value to a byte for storage
-  void (*postChange)();           // Optional hook invoked after the value is saved
-};
-
-// Helper encoders for settings that need translation before being stored.
-uint8_t encodePbWheelSpeed(void* variablePtr) {
-  int value = *reinterpret_cast<int*>(variablePtr);
-  if (value <= 0) {
-    return 10;  // Default to 2^10 (1024) if something unexpected happens.
-  }
-  uint8_t exponent = 0;
-  while (value > 1) {
-    value >>= 1;
-    ++exponent;
-  }
-  if (exponent < 6) {
-    exponent = 6;  // The minimum selectable PB speed is 2^6 (64).
-  }
-  return exponent;
-}
-
-uint8_t encodeMPELowestChannel(void* /*variablePtr*/) {
-  clampMPEChannelRange();
-  return mpeLowestChannel;
-}
-
-uint8_t encodeMPEHighestChannel(void* /*variablePtr*/) {
-  clampMPEChannelRange();
-  return mpeHighestChannel;
-}
-
-
-// --------------------------------------------------------
-// Universal Callback for Persistent Menu Items
-// --------------------------------------------------------
-// This callback uses GEMCallbackData provided by the GEM library.
-// (Do not redefine GEMCallbackData here.)
-void universalSaveCallback(GEMCallbackData callbackData) {
-  // Retrieve our persistent callback information from the callback union.
-  // We stored a pointer to our PersistentCallbackInfo struct in valPointer.
-  PersistentCallbackInfo* info = reinterpret_cast<PersistentCallbackInfo*>(callbackData.valPointer);
-
-  // Read the new value from the linked variable.
-  // Default behaviour assumes the value fits in a byte; a custom reader can override this.
-  uint8_t newValue = info->reader ? info->reader(info->variablePtr)
-                                  : *(reinterpret_cast<uint8_t*>(info->variablePtr));
-
-  // Update the persistent settings array. Confirming a value without changing
-  // it schedules no save.
-  if (settings[info->settingIndex] != newValue) {
-    settings[info->settingIndex] = newValue;
-    sendToLog("Universal callback: Setting " + std::to_string(info->settingIndex) + " updated to " + std::to_string(newValue));
+// Menu items for the settings in SettingBindings.h. Their callbacks receive the
+// setting's row, so no item needs a function of its own.
+void saveSetting(GEMCallbackData callbackData) {
+  const SettingBinding& setting = *static_cast<const SettingBinding*>(callbackData.valPointer);
+  // Confirming a value without changing it schedules no save.
+  if (setting.store()) {
+    sendToLog("Menu: setting " + std::to_string(static_cast<int>(setting.key)) + " is now "
+              + std::to_string(settingValue(setting.key)));
     markSettingsDirty();
   }
+  setting.apply();
+}
 
-  // Run any post-change hook tied to this setting.
-  if (info->postChange) {
-    info->postChange();
+// Tries a value while the knob is turning, before it is confirmed.
+void previewSetting(GEMPreviewCallbackData preview) {
+  const SettingBinding& setting = *static_cast<const SettingBinding*>(preview.callbackData.valPointer);
+  setting.setValue(setting.type == SettingBinding::Type::Int ? preview.previewValInt : preview.previewValByte);
+  setting.apply();
+}
+
+// A menu item for a setting: choices is a GEMSelect or GEMSpinner.
+template <SettingKey KEY, typename Choices>
+GEMItem settingItem(const char* title, Choices& choices) {
+  constexpr const SettingBinding* setting = findSettingBinding(KEY);
+  static_assert(setting != nullptr, "Add this setting to SettingBindings.h");
+  static_assert(setting->type != SettingBinding::Type::Bool, "An on/off setting takes no choices");
+  void* row = const_cast<SettingBinding*>(setting);  // GEM passes it on without writing to it.
+  if constexpr (setting->type == SettingBinding::Type::Int) {
+    return GEMItem(title, *static_cast<int*>(setting->variable), choices, saveSetting, row);
+  } else {
+    return GEMItem(title, *static_cast<byte*>(setting->variable), choices, saveSetting, row);
   }
 }
+
+// A checkbox for an on/off setting.
+template <SettingKey KEY>
+GEMItem settingItem(const char* title) {
+  constexpr const SettingBinding* setting = findSettingBinding(KEY);
+  static_assert(setting != nullptr, "Add this setting to SettingBindings.h");
+  static_assert(setting->type == SettingBinding::Type::Bool, "This setting needs a list of choices");
+  return GEMItem(title, *static_cast<bool*>(setting->variable), saveSetting, const_cast<SettingBinding*>(setting));
+}
+
 /*
     We haven't written the code for some procedures,
     but the menu item needs to know the address
@@ -799,45 +773,17 @@ char saveProfileLabels[PROFILE_COUNT][24];
 char loadProfileLabels[PROFILE_COUNT][24];
 
 // Persistent menu items bind a runtime value, choices, and save callback.
-PersistentCallbackInfo callbackInfoMPE = {
-  static_cast<uint8_t>(SettingKey::MPEpitchBend),
-  reinterpret_cast<void*>(&MPEpitchBendSemis),
-  nullptr,
-  assignPitches
-};
 SelectOptionByte optionByteMPEpitchBend[] = { { "   1", 1 }, { "   2", 2 }, { "   12", 12 }, { "   24", 24 }, { "   48", 48 }, { "   96", 96 } };
 GEMSelect selectMPEpitchBend(sizeof(optionByteMPEpitchBend) / sizeof(SelectOptionByte), optionByteMPEpitchBend);
-GEMItem menuItemMPEpitchBend("MPE Bend", MPEpitchBendSemis, selectMPEpitchBend, universalSaveCallback,
-                             reinterpret_cast<void*>(&callbackInfoMPE));
+GEMItem menuItemMPEpitchBend = settingItem<SettingKey::MPEpitchBend>("MPE Bend", selectMPEpitchBend);
 
 SelectOptionByte optionByteYesOrNo[] = { { "No", 0 }, { "Yes", 1 } };
 GEMSelect selectYesOrNo(sizeof(optionByteYesOrNo) / sizeof(SelectOptionByte), optionByteYesOrNo);
-PersistentCallbackInfo callbackInfoShiftColor = {
-  static_cast<uint8_t>(SettingKey::PaletteCenterOnKey),
-  reinterpret_cast<void*>(&paletteBeginsAtKeyCenter),
-  nullptr,
-  setLEDcolorCodes
-};
-GEMItem menuItemShiftColor("ColorByKey", paletteBeginsAtKeyCenter, universalSaveCallback, reinterpret_cast<void*>(&callbackInfoShiftColor));
+GEMItem menuItemShiftColor = settingItem<SettingKey::PaletteCenterOnKey>("ColorByKey");
 
-PersistentCallbackInfo callbackInfoWheelAlt = {
-  static_cast<uint8_t>(SettingKey::WheelAltMode),
-  reinterpret_cast<void*>(&wheelMode),
-  nullptr,
-  nullptr
-};
-GEMItem menuItemWheelAlt("Alt Wheel?", wheelMode, selectYesOrNo, universalSaveCallback,
-                         reinterpret_cast<void*>(&callbackInfoWheelAlt));
+GEMItem menuItemWheelAlt = settingItem<SettingKey::WheelAltMode>("Alt Wheel?", selectYesOrNo);
 
-// Create a PersistentCallbackInfo instance for this setting.
-PersistentCallbackInfo callbackInfoAutoSave = {
-  static_cast<uint8_t>(SettingKey::AutoSave),
-  reinterpret_cast<void*>(&autoSave),
-  nullptr,
-  nullptr
-};
-// (The GEMItem constructor here accepts a linked value, callback, and our callback info.)
-GEMItem menuItemAutoSave("Auto-Save", autoSave, universalSaveCallback, reinterpret_cast<void*>(&callbackInfoAutoSave));
+GEMItem menuItemAutoSave = settingItem<SettingKey::AutoSave>("Auto-Save");
 
 // The persisted option reverses the detected hardware's normal direction.
 // The decoder consumes the resulting effective direction.
@@ -849,21 +795,9 @@ void updateEffectiveRotaryInvert() {
   rotaryInvert = hardwareDefaultRotaryInvert() != rotaryInvertPreference;
 }
 
-PersistentCallbackInfo callbackInfoRotary = {
-  static_cast<uint8_t>(SettingKey::RotaryInvert),
-  reinterpret_cast<void*>(&rotaryInvertPreference),
-  nullptr,
-  updateEffectiveRotaryInvert
-};
-GEMItem menuItemRotary("Invert Encoder", rotaryInvertPreference, universalSaveCallback, reinterpret_cast<void*>(&callbackInfoRotary));
+GEMItem menuItemRotary = settingItem<SettingKey::RotaryInvert>("Invert Encoder");
 
-PersistentCallbackInfo callbackInfoCommandEncoder = {
-  static_cast<uint8_t>(SettingKey::CommandEncoder),
-  reinterpret_cast<void*>(&commandEncoder),
-  nullptr,
-  nullptr
-};
-GEMItem menuItemCommandEncoder("Button Encoder", commandEncoder, universalSaveCallback, reinterpret_cast<void*>(&callbackInfoCommandEncoder));
+GEMItem menuItemCommandEncoder = settingItem<SettingKey::CommandEncoder>("Button Encoder");
 
 GEMItem menuItemSerialDebugEnabled("Enabled", serialDebugEnabled, serialDebugRuntimeChanged, static_cast<void*>(nullptr));
 GEMItem menuItemSerialDebugGeneral("General Log", serialDebugGeneralMessages, serialDebugRuntimeChanged, static_cast<void*>(nullptr));
@@ -888,12 +822,6 @@ void serialDebugRuntimeChanged(GEMCallbackData /*callbackData*/) {
   menu.drawMenu();
 }
 
-PersistentCallbackInfo callbackInfoDisplayPlayedNotes = {
-  static_cast<uint8_t>(SettingKey::DisplayPlayedNotes),
-  reinterpret_cast<void*>(&noteDisplayMode),
-  nullptr,
-  onToggleDisplayPlayedNotes
-};
 SelectOptionByte optionByteNoteDisplayMode[] = {
   { "Off", NOTE_DISPLAY_OFF },
   { "Label", NOTE_DISPLAY_LABEL },
@@ -901,16 +829,9 @@ SelectOptionByte optionByteNoteDisplayMode[] = {
   { "MIDI", NOTE_DISPLAY_MIDI }
 };
 GEMSelect selectNoteDisplayMode(sizeof(optionByteNoteDisplayMode) / sizeof(SelectOptionByte), optionByteNoteDisplayMode);
-GEMItem menuItemDisplayPlayedNotes("DisplayNotes", noteDisplayMode, selectNoteDisplayMode, universalSaveCallback, reinterpret_cast<void*>(&callbackInfoDisplayPlayedNotes));
+GEMItem menuItemDisplayPlayedNotes = settingItem<SettingKey::DisplayPlayedNotes>("DisplayNotes", selectNoteDisplayMode);
 
-PersistentCallbackInfo callbackInfoBootAnimation = {
-  static_cast<uint8_t>(SettingKey::BootAnimationEnabled),
-  reinterpret_cast<void*>(&bootAnimationEnabled),
-  nullptr,
-  nullptr
-};
-GEMItem menuItemBootAnimation("Boot Anim", bootAnimationEnabled, universalSaveCallback,
-                              reinterpret_cast<void*>(&callbackInfoBootAnimation));
+GEMItem menuItemBootAnimation = settingItem<SettingKey::BootAnimationEnabled>("Boot Anim");
 
 SelectOptionByte optionByteHeadphoneVolumeCap[] = {
   { "25%", 32 },
@@ -992,14 +913,7 @@ void previewLedTest(GEMPreviewCallbackData previewData) {
 }
 
 void updateLedDitherMenuVisibility();
-PersistentCallbackInfo callbackInfoColorDithering = {
-  static_cast<uint8_t>(SettingKey::ColorDithering),
-  reinterpret_cast<void*>(&colorDithering),
-  nullptr,
-  updateLedDitherMenuVisibility
-};
-GEMItem menuItemColorDithering("Color Dither", colorDithering, universalSaveCallback,
-                             reinterpret_cast<void*>(&callbackInfoColorDithering));
+GEMItem menuItemColorDithering = settingItem<SettingKey::ColorDithering>("Color Dither");
 
 void saveLedFramePeriod(GEMCallbackData /*callbackData*/) {
   ledFramePeriodMicros = normalizeLedFramePeriod(ledFramePeriodMicros);
@@ -1026,29 +940,9 @@ void updateLedDitherMenuVisibility() {
 
 SelectOptionByte optionByteWheelType[] = { { "Springy", 0 }, { "Sticky", 1 } };
 GEMSelect selectWheelType(sizeof(optionByteWheelType) / sizeof(SelectOptionByte), optionByteWheelType);
-PersistentCallbackInfo callbackInfoPBSticky = {
-  static_cast<uint8_t>(SettingKey::PBSticky),
-  reinterpret_cast<void*>(&pbSticky),
-  nullptr,
-  nullptr
-};
-GEMItem menuItemPBBehave("Pitch Bend", pbSticky, selectWheelType, universalSaveCallback,
-                         reinterpret_cast<void*>(&callbackInfoPBSticky));
-void previewPBBehave(GEMPreviewCallbackData previewData) {
-  pbSticky = previewData.previewValByte;
-}
+GEMItem menuItemPBBehave = settingItem<SettingKey::PBSticky>("Pitch Bend", selectWheelType);
 
-PersistentCallbackInfo callbackInfoModSticky = {
-  static_cast<uint8_t>(SettingKey::ModSticky),
-  reinterpret_cast<void*>(&modSticky),
-  nullptr,
-  nullptr
-};
-GEMItem menuItemModBehave("Mod Wheel", modSticky, selectWheelType, universalSaveCallback,
-                          reinterpret_cast<void*>(&callbackInfoModSticky));
-void previewModBehave(GEMPreviewCallbackData previewData) {
-  modSticky = previewData.previewValByte;
-}
+GEMItem menuItemModBehave = settingItem<SettingKey::ModSticky>("Mod Wheel", selectWheelType);
 
 SelectOptionByte optionBytePlayback[] = {
   { "Off", SYNTH_OFF },
@@ -1059,35 +953,16 @@ SelectOptionByte optionBytePlayback[] = {
   { "Poly", SYNTH_POLY }
 };
 GEMSelect selectPlayback(sizeof(optionBytePlayback) / sizeof(SelectOptionByte), optionBytePlayback);
-PersistentCallbackInfo callbackInfoPlayback = {
-  static_cast<uint8_t>(SettingKey::PlaybackMode),
-  reinterpret_cast<void*>(&playbackMode),
-  nullptr,
-  playbackModeChanged
-};
-GEMItem menuItemPlayback("Synth Mode", playbackMode, selectPlayback, universalSaveCallback,
-                         reinterpret_cast<void*>(&callbackInfoPlayback));
+GEMItem menuItemPlayback = settingItem<SettingKey::PlaybackMode>("Synth Mode", selectPlayback);
 
-uint8_t encodeBuzzerSetting(void* variablePtr) {
-  return encodeStoredBuzzerEnabled(*reinterpret_cast<bool*>(variablePtr));
-}
-PersistentCallbackInfo callbackInfoAudioDest = {
-  static_cast<uint8_t>(SettingKey::AudioDestination),
-  reinterpret_cast<void*>(&synthBuzzerEnabled),
-  encodeBuzzerSetting,
-  nullptr
-};
-void audioDestinationChanged(GEMCallbackData callbackData) {
-  universalSaveCallback(callbackData);
+void audioDestinationChanged() {
   syncAudioDestinationToRuntime();
   syncActiveSynthOutputVolumeMenuValue();
 }
-GEMItem menuItemAudioD("Buzzer", synthBuzzerEnabled, audioDestinationChanged,
-                       reinterpret_cast<void*>(&callbackInfoAudioDest));
+GEMItem menuItemAudioD = settingItem<SettingKey::AudioDestination>("Buzzer");
 // The same toggle on the main menu, below Sound, on every hardware version.
 // On V1.1, where the piezo is the only output, off silences the onboard synth.
-GEMItem menuItemMainAudioD("Buzzer", synthBuzzerEnabled, audioDestinationChanged,
-                           reinterpret_cast<void*>(&callbackInfoAudioDest));
+GEMItem menuItemMainAudioD = settingItem<SettingKey::AudioDestination>("Buzzer");
 
 void installHardwareSpecificMenuItems() {
   if (Hardware_Version == HARDWARE_V1_2) {
@@ -1255,14 +1130,7 @@ SelectOptionByte optionByteRolandMT32[] __in_flash("midi") = {
   { "JungleTune", 128 },
 };
 GEMSelect selectRolandMT32(sizeof(optionByteRolandMT32) / sizeof(SelectOptionByte), optionByteRolandMT32);
-PersistentCallbackInfo callbackInfoProgramChange = {
-  static_cast<uint8_t>(SettingKey::ProgramChange),
-  reinterpret_cast<void*>(&programChange),
-  nullptr,
-  sendProgramChange
-};
-GEMItem menuItemRolandMT32("RolandMT32", programChange, selectRolandMT32, universalSaveCallback,
-                           reinterpret_cast<void*>(&callbackInfoProgramChange));
+GEMItem menuItemRolandMT32 = settingItem<SettingKey::ProgramChange>("RolandMT32", selectRolandMT32);
 
 // General MIDI 1
 SelectOptionByte optionByteGeneralMidi[] __in_flash("midi") = {
@@ -1414,8 +1282,7 @@ SelectOptionByte optionByteGeneralMidi[] __in_flash("midi") = {
   { "Gunshot", 128 },
 };
 GEMSelect selectGeneralMidi(sizeof(optionByteGeneralMidi) / sizeof(SelectOptionByte), optionByteGeneralMidi);
-GEMItem menuItemGeneralMidi("GeneralMidi", programChange, selectGeneralMidi, universalSaveCallback,
-                            reinterpret_cast<void*>(&callbackInfoProgramChange));
+GEMItem menuItemGeneralMidi = settingItem<SettingKey::ProgramChange>("GeneralMidi", selectGeneralMidi);
 
 
 // Transpose spinner: generated programmatically instead of 255 hardcoded entries
@@ -1453,14 +1320,7 @@ void previewTranspose(GEMPreviewCallbackData previewData) {
 // MIDI Channel selection
 SelectOptionByte optionByteMIDIChannel[] = { { "   1", 1 }, { "   2", 2 }, { "   3", 3 }, { "   4", 4 }, { "   5", 5 }, { "   6", 6 }, { "   7", 7 }, { "   8", 8 }, { "   9", 9 }, { "   10", 10 }, { "   11", 11 }, { "   12", 12 }, { "   13", 13 }, { "   14", 14 }, { "   15", 15 }, { "   16", 16 } };
 GEMSelect selectMIDIchannel(16, optionByteMIDIChannel);
-PersistentCallbackInfo callbackInfoDefaultMIDIChannel = {
-  static_cast<uint8_t>(SettingKey::DefaultMIDIChannel),
-  reinterpret_cast<void*>(&defaultMidiChannel),
-  nullptr,
-  refreshMidiRouting
-};
-GEMItem menuItemSelectMIDIChannel("MIDI Channel", defaultMidiChannel, selectMIDIchannel, universalSaveCallback,
-                                  reinterpret_cast<void*>(&callbackInfoDefaultMIDIChannel));
+GEMItem menuItemSelectMIDIChannel = settingItem<SettingKey::DefaultMIDIChannel>("MIDI Channel", selectMIDIchannel);
 
 SelectOptionByte optionByteMPELowChannel[] = {
   { "   2", 2 }, { "   3", 3 }, { "   4", 4 }, { "   5", 5 }, { "   6", 6 },
@@ -1468,14 +1328,7 @@ SelectOptionByte optionByteMPELowChannel[] = {
   { "   12", 12 }, { "   13", 13 }, { "   14", 14 }, { "   15", 15 }, { "   16", 16 }
 };
 GEMSelect selectMPELowChannel(sizeof(optionByteMPELowChannel) / sizeof(SelectOptionByte), optionByteMPELowChannel);
-PersistentCallbackInfo callbackInfoMPELowChannel = {
-  static_cast<uint8_t>(SettingKey::MPELowestChannel),
-  reinterpret_cast<void*>(&mpeLowestChannel),
-  encodeMPELowestChannel,
-  resetTuningMIDI
-};
-GEMItem menuItemSelectMPELowChannel("MPE Low Ch", mpeLowestChannel, selectMPELowChannel, universalSaveCallback,
-                                    reinterpret_cast<void*>(&callbackInfoMPELowChannel));
+GEMItem menuItemSelectMPELowChannel = settingItem<SettingKey::MPELowestChannel>("MPE Low Ch", selectMPELowChannel);
 
 SelectOptionByte optionByteMPEHighChannel[] = {
   { "   2", 2 }, { "   3", 3 }, { "   4", 4 }, { "   5", 5 }, { "   6", 6 },
@@ -1483,23 +1336,9 @@ SelectOptionByte optionByteMPEHighChannel[] = {
   { "   12", 12 }, { "   13", 13 }, { "   14", 14 }, { "   15", 15 }, { "   16", 16 }
 };
 GEMSelect selectMPEHighChannel(sizeof(optionByteMPEHighChannel) / sizeof(SelectOptionByte), optionByteMPEHighChannel);
-PersistentCallbackInfo callbackInfoMPEHighChannel = {
-  static_cast<uint8_t>(SettingKey::MPEHighestChannel),
-  reinterpret_cast<void*>(&mpeHighestChannel),
-  encodeMPEHighestChannel,
-  resetTuningMIDI
-};
-GEMItem menuItemSelectMPEHighChannel("MPE High Ch", mpeHighestChannel, selectMPEHighChannel, universalSaveCallback,
-                                     reinterpret_cast<void*>(&callbackInfoMPEHighChannel));
+GEMItem menuItemSelectMPEHighChannel = settingItem<SettingKey::MPEHighestChannel>("MPE High Ch", selectMPEHighChannel);
 
-PersistentCallbackInfo callbackInfoMPELowPriority = {
-  static_cast<uint8_t>(SettingKey::MPELowPriority),
-  reinterpret_cast<void*>(&mpeLowPriorityMode),
-  nullptr,
-  resetTuningMIDI
-};
-GEMItem menuItemToggleMPELowPriority("MPE Low Priority", mpeLowPriorityMode, universalSaveCallback,
-                                     reinterpret_cast<void*>(&callbackInfoMPELowPriority));
+GEMItem menuItemToggleMPELowPriority = settingItem<SettingKey::MPELowPriority>("MPE Low Priority");
 
 // MIDI force MPE option toggle
 SelectOptionByte optionByteMPEMode[] = {
@@ -1508,36 +1347,15 @@ SelectOptionByte optionByteMPEMode[] = {
   { "Force", MPE_MODE_FORCE }
 };
 GEMSelect selectMPEMode(sizeof(optionByteMPEMode) / sizeof(SelectOptionByte), optionByteMPEMode);
-PersistentCallbackInfo callbackInfoMPEMode = {
-  static_cast<uint8_t>(SettingKey::MPEMode),
-  reinterpret_cast<void*>(&mpeUserMode),
-  nullptr,
-  refreshMidiRouting
-};
-GEMItem menuItemSelectMPEMode("MPE Mode", mpeUserMode, selectMPEMode, universalSaveCallback,
-                               reinterpret_cast<void*>(&callbackInfoMPEMode));
+GEMItem menuItemSelectMPEMode = settingItem<SettingKey::MPEMode>("MPE Mode", selectMPEMode);
 
 // Toggle additional MPE messages (CC74 + Channel Pressure)
-PersistentCallbackInfo callbackInfoExtraMPE = {
-  static_cast<uint8_t>(SettingKey::ExtraMPE),
-  reinterpret_cast<void*>(&extraMPE),
-  nullptr,
-  nullptr
-};
-GEMItem menuItemToggleExtraMPE("Extra MPE", extraMPE, universalSaveCallback,
-                               reinterpret_cast<void*>(&callbackInfoExtraMPE));
+GEMItem menuItemToggleExtraMPE = settingItem<SettingKey::ExtraMPE>("Extra MPE");
 
 // MIDI Channel selection
 const GEMSpinnerBoundariesByte spinnerBoundariesCC74Value = { 1, 0, 127 };
 GEMSpinner spinnerCC74Value(spinnerBoundariesCC74Value, GEM_LOOP);
-PersistentCallbackInfo callbackInfoCC74 = {
-  static_cast<uint8_t>(SettingKey::CC74Value),
-  reinterpret_cast<void*>(&CC74value),
-  nullptr,
-  nullptr
-};
-GEMItem menuItemSelectCC74value("CC 74 Value", CC74value, spinnerCC74Value, universalSaveCallback,
-                                reinterpret_cast<void*>(&callbackInfoCC74));
+GEMItem menuItemSelectCC74value = settingItem<SettingKey::CC74Value>("CC 74 Value", spinnerCC74Value);
 
 
 // One line in the menu for each of ColorModes.cpp.
@@ -1549,19 +1367,7 @@ SelectOptionByte* colorModeOptions() {
   return options;
 }
 GEMSelect selectColor(COLOR_MODE_COUNT, colorModeOptions());
-PersistentCallbackInfo callbackInfoColorMode = {
-  static_cast<uint8_t>(SettingKey::ColorMode),
-  reinterpret_cast<void*>(&colorMode),
-  nullptr,
-  setLEDcolorCodes
-};
-GEMItem menuItemColor("Color Mode", colorMode, selectColor, universalSaveCallback,
-                      reinterpret_cast<void*>(&callbackInfoColorMode));
-void previewColor(GEMPreviewCallbackData previewData) {
-  colorMode = previewData.previewValByte;
-  // Refresh the LED display with the new colorMode value
-  setLEDcolorCodes();
-}
+GEMItem menuItemColor = settingItem<SettingKey::ColorMode>("Color Mode", selectColor);
 
 
 SelectOptionByte optionByteAnimate[] = {
@@ -1578,17 +1384,7 @@ SelectOptionByte optionByteAnimate[] = {
   { "MIDI In", ANIMATE_MIDI_IN }
 };
 GEMSelect selectAnimate(sizeof(optionByteAnimate) / sizeof(SelectOptionByte), optionByteAnimate);
-PersistentCallbackInfo callbackInfoAnimation = {
-  static_cast<uint8_t>(SettingKey::AnimationType),
-  reinterpret_cast<void*>(&animationType),
-  nullptr,
-  nullptr
-};
-GEMItem menuItemAnimate("Animation", animationType, selectAnimate, universalSaveCallback,
-                        reinterpret_cast<void*>(&callbackInfoAnimation));
-void previewAnimate(GEMPreviewCallbackData previewData) {
-  animationType = previewData.previewValByte;
-}
+GEMItem menuItemAnimate = settingItem<SettingKey::AnimationType>("Animation", selectAnimate);
 
 SelectOptionByte optionByteRestLedLevel[] = {
   { "Off", 0 },
@@ -1598,18 +1394,7 @@ SelectOptionByte optionByteRestLedLevel[] = {
   { "Normal", 255 }
 };
 GEMSelect selectRestLedLevel(sizeof(optionByteRestLedLevel) / sizeof(SelectOptionByte), optionByteRestLedLevel);
-PersistentCallbackInfo callbackInfoRestLedLevel = {
-  static_cast<uint8_t>(SettingKey::RestLedBrightness),
-  reinterpret_cast<void*>(&ledRestBrightness),
-  nullptr,
-  setLEDcolorCodes
-};
-GEMItem menuItemRestLedLevel("Rest Bright", ledRestBrightness, selectRestLedLevel, universalSaveCallback,
-                             reinterpret_cast<void*>(&callbackInfoRestLedLevel));
-void previewRestLedLevel(GEMPreviewCallbackData previewData) {
-  ledRestBrightness = previewData.previewValByte;
-  setLEDcolorCodes();
-}
+GEMItem menuItemRestLedLevel = settingItem<SettingKey::RestLedBrightness>("Rest Bright", selectRestLedLevel);
 
 SelectOptionByte optionByteDimLedLevel[] = {
   { "Off", 0 },
@@ -1619,34 +1404,11 @@ SelectOptionByte optionByteDimLedLevel[] = {
   { "Normal", 255 }
 };
 GEMSelect selectDimLedLevel(sizeof(optionByteDimLedLevel) / sizeof(SelectOptionByte), optionByteDimLedLevel);
-PersistentCallbackInfo callbackInfoDimLedLevel = {
-  static_cast<uint8_t>(SettingKey::DimLedBrightness),
-  reinterpret_cast<void*>(&ledDimBrightness),
-  nullptr,
-  setLEDcolorCodes
-};
-GEMItem menuItemDimLedLevel("Dim Bright", ledDimBrightness, selectDimLedLevel, universalSaveCallback,
-                            reinterpret_cast<void*>(&callbackInfoDimLedLevel));
-void previewDimLedLevel(GEMPreviewCallbackData previewData) {
-  ledDimBrightness = previewData.previewValByte;
-  setLEDcolorCodes();
-}
+GEMItem menuItemDimLedLevel = settingItem<SettingKey::DimLedBrightness>("Dim Bright", selectDimLedLevel);
 
 SelectOptionByte optionByteBright[] = { { "Off", BRIGHT_OFF }, { "Faint", BRIGHT_FAINTER }, { "Extra Dim", BRIGHT_EXTRA_DIM }, { "Dimmer", BRIGHT_DIMMER }, { "Dim", BRIGHT_DIM }, { "Low", BRIGHT_LOW }, { "Normal", BRIGHT_MID }, { "High", BRIGHT_HIGH }, { "THE SUN", BRIGHT_MAX } };
 GEMSelect selectBright(sizeof(optionByteBright) / sizeof(SelectOptionByte), optionByteBright);
-PersistentCallbackInfo callbackInfoBrightness = {
-  static_cast<uint8_t>(SettingKey::GlobalBrightness),
-  reinterpret_cast<void*>(&globalBrightness),
-  nullptr,
-  setLEDcolorCodes
-};
-GEMItem menuItemBright("Brightness", globalBrightness, selectBright, universalSaveCallback,
-                       reinterpret_cast<void*>(&callbackInfoBrightness));
-void previewBright(GEMPreviewCallbackData previewData) {
-  globalBrightness = previewData.previewValByte;
-  // Refresh the LED display with the new brightness value
-  setLEDcolorCodes();
-}
+GEMItem menuItemBright = settingItem<SettingKey::GlobalBrightness>("Brightness", selectBright);
 
 SelectOptionByte optionByteLedCurrentLimit[] = {
   { "250 mA", LED_CURRENT_LIMIT_250MA },
@@ -1659,18 +1421,7 @@ SelectOptionByte optionByteLedCurrentLimit[] = {
   { "Off", LED_CURRENT_LIMIT_OFF }
 };
 GEMSelect selectLedCurrentLimit(sizeof(optionByteLedCurrentLimit) / sizeof(SelectOptionByte), optionByteLedCurrentLimit);
-PersistentCallbackInfo callbackInfoLedCurrentLimit = {
-  static_cast<uint8_t>(SettingKey::LedCurrentLimitMode),
-  reinterpret_cast<void*>(&ledCurrentLimitMode),
-  nullptr,
-  syncLedCurrentLimit
-};
-GEMItem menuItemLedCurrentLimit("LED Limit", ledCurrentLimitMode, selectLedCurrentLimit, universalSaveCallback,
-                                reinterpret_cast<void*>(&callbackInfoLedCurrentLimit));
-void previewLedCurrentLimit(GEMPreviewCallbackData previewData) {
-  ledCurrentLimitMode = previewData.previewValByte;
-  syncLedCurrentLimit();
-}
+GEMItem menuItemLedCurrentLimit = settingItem<SettingKey::LedCurrentLimitMode>("LED Limit", selectLedCurrentLimit);
 
 SelectOptionByte optionByteWavetablePosition[] = {
   { "1", SYNTH_WAVETABLE_FRAME_POSITION_AMOUNTS[0] },
@@ -1691,18 +1442,7 @@ SelectOptionByte optionByteWavetablePosition[] = {
   { "16", SYNTH_WAVETABLE_FRAME_POSITION_AMOUNTS[15] }
 };
 GEMSelect selectWavetablePosition(sizeof(optionByteWavetablePosition) / sizeof(SelectOptionByte), optionByteWavetablePosition);
-PersistentCallbackInfo callbackInfoSynthWavetablePosition = {
-  static_cast<uint8_t>(SettingKey::SynthWavetablePosition),
-  reinterpret_cast<void*>(&synthWavetablePosition),
-  nullptr,
-  updateSynthModulationParams
-};
-GEMItem menuItemSynthWavetablePosition("WT Pos", synthWavetablePosition, selectWavetablePosition, universalSaveCallback,
-                                       reinterpret_cast<void*>(&callbackInfoSynthWavetablePosition));
-void previewSynthWavetablePosition(GEMPreviewCallbackData previewData) {
-  synthWavetablePosition = previewData.previewValByte;
-  updateSynthModulationParams();
-}
+GEMItem menuItemSynthWavetablePosition = settingItem<SettingKey::SynthWavetablePosition>("WT Pos", selectWavetablePosition);
 
 SelectOptionByte optionByteSynthDrive[] = {
   { "Off", SYNTH_DRIVE_OFF },
@@ -1711,17 +1451,7 @@ SelectOptionByte optionByteSynthDrive[] = {
   { "Dirty", SYNTH_DRIVE_DIRTY }
 };
 GEMSelect selectSynthDrive(sizeof(optionByteSynthDrive) / sizeof(SelectOptionByte), optionByteSynthDrive);
-PersistentCallbackInfo callbackInfoSynthDrive = {
-  static_cast<uint8_t>(SettingKey::SynthDrive),
-  reinterpret_cast<void*>(&synthDrive),
-  nullptr,
-  nullptr
-};
-GEMItem menuItemSynthDrive("Drive", synthDrive, selectSynthDrive, universalSaveCallback,
-                           reinterpret_cast<void*>(&callbackInfoSynthDrive));
-void previewSynthDrive(GEMPreviewCallbackData previewData) {
-  synthDrive = previewData.previewValByte;
-}
+GEMItem menuItemSynthDrive = settingItem<SettingKey::SynthDrive>("Drive", selectSynthDrive);
 
 SelectOptionByte optionByteSynthModTarget[] = {
   { "Off", SYNTH_MOD_TARGET_OFF },
@@ -1748,18 +1478,7 @@ SelectOptionByte optionByteSynthWheelTarget[] = {
   { "Amp Rel", SYNTH_MOD_TARGET_AMP_RELEASE }
 };
 GEMSelect selectSynthWheelTarget(sizeof(optionByteSynthWheelTarget) / sizeof(SelectOptionByte), optionByteSynthWheelTarget);
-PersistentCallbackInfo callbackInfoSynthModTarget = {
-  static_cast<uint8_t>(SettingKey::SynthModTarget),
-  reinterpret_cast<void*>(&synthModTarget),
-  nullptr,
-  updateSynthModulationParams
-};
-GEMItem menuItemSynthModTarget("Wheel FX", synthModTarget, selectSynthWheelTarget, universalSaveCallback,
-                               reinterpret_cast<void*>(&callbackInfoSynthModTarget));
-void previewSynthModTarget(GEMPreviewCallbackData previewData) {
-  synthModTarget = previewData.previewValByte;
-  updateSynthModulationParams();
-}
+GEMItem menuItemSynthModTarget = settingItem<SettingKey::SynthModTarget>("Wheel FX", selectSynthWheelTarget);
 
 SelectOptionByte optionByteSynthModAmount[] = {
   { "-100%", 254 },
@@ -1791,18 +1510,7 @@ SelectOptionByte optionByteSynthModAmount[] = {
   { "100%", SYNTH_MOD_AMOUNT_FULL }
 };
 GEMSelect selectSynthModAmount(sizeof(optionByteSynthModAmount) / sizeof(SelectOptionByte), optionByteSynthModAmount);
-PersistentCallbackInfo callbackInfoSynthModAmount = {
-  static_cast<uint8_t>(SettingKey::SynthModAmount),
-  reinterpret_cast<void*>(&synthModAmount),
-  nullptr,
-  updateSynthModulationParams
-};
-GEMItem menuItemSynthModAmount("Wheel Amt", synthModAmount, selectSynthModAmount, universalSaveCallback,
-                               reinterpret_cast<void*>(&callbackInfoSynthModAmount));
-void previewSynthModAmount(GEMPreviewCallbackData previewData) {
-  synthModAmount = previewData.previewValByte;
-  updateSynthModulationParams();
-}
+GEMItem menuItemSynthModAmount = settingItem<SettingKey::SynthModAmount>("Wheel Amt", selectSynthModAmount);
 
 SelectOptionByte optionByteSynthVibratoSpeed[] = {
   { "1 Hz", 0 },
@@ -1820,18 +1528,7 @@ SelectOptionByte optionByteSynthVibratoSpeed[] = {
   { "Noise", SYNTH_VIBRATO_SPEED_NOISE }
 };
 GEMSelect selectSynthVibratoSpeed(sizeof(optionByteSynthVibratoSpeed) / sizeof(SelectOptionByte), optionByteSynthVibratoSpeed);
-PersistentCallbackInfo callbackInfoSynthVibratoSpeed = {
-  static_cast<uint8_t>(SettingKey::SynthVibratoSpeed),
-  reinterpret_cast<void*>(&synthVibratoSpeed),
-  nullptr,
-  updateSynthModulationParams
-};
-GEMItem menuItemSynthVibratoSpeed("Vib Speed", synthVibratoSpeed, selectSynthVibratoSpeed, universalSaveCallback,
-                                  reinterpret_cast<void*>(&callbackInfoSynthVibratoSpeed));
-void previewSynthVibratoSpeed(GEMPreviewCallbackData previewData) {
-  synthVibratoSpeed = previewData.previewValByte;
-  updateSynthModulationParams();
-}
+GEMItem menuItemSynthVibratoSpeed = settingItem<SettingKey::SynthVibratoSpeed>("Vib Speed", selectSynthVibratoSpeed);
 
 SelectOptionByte optionByteSynthLfoWave[] = {
   { "Sine", SYNTH_LFO_WAVE_SINE },
@@ -1867,61 +1564,11 @@ SelectOptionByte optionByteSynthLfoSpeed[] = {
 };
 GEMSelect selectSynthLfoSpeed(sizeof(optionByteSynthLfoSpeed) / sizeof(SelectOptionByte), optionByteSynthLfoSpeed);
 
-PersistentCallbackInfo callbackInfoSynthLfoTarget = {
-  static_cast<uint8_t>(SettingKey::SynthLfoTarget),
-  reinterpret_cast<void*>(&synthLfoTarget),
-  nullptr,
-  updateSynthModulationParams
-};
-PersistentCallbackInfo callbackInfoSynthLfoAmount = {
-  static_cast<uint8_t>(SettingKey::SynthLfoAmount),
-  reinterpret_cast<void*>(&synthLfoAmount),
-  nullptr,
-  updateSynthModulationParams
-};
-PersistentCallbackInfo callbackInfoSynthLfoWave = {
-  static_cast<uint8_t>(SettingKey::SynthLfoWave),
-  reinterpret_cast<void*>(&synthLfoWave),
-  nullptr,
-  updateSynthModulationParams
-};
-PersistentCallbackInfo callbackInfoSynthLfoSpeed = {
-  static_cast<uint8_t>(SettingKey::SynthLfoSpeed),
-  reinterpret_cast<void*>(&synthLfoSpeed),
-  nullptr,
-  updateSynthModulationParams
-};
-GEMItem menuItemSynthLfoTarget("Target", synthLfoTarget, selectSynthModTarget, universalSaveCallback,
-                               reinterpret_cast<void*>(&callbackInfoSynthLfoTarget));
-void previewSynthLfoTarget(GEMPreviewCallbackData previewData) {
-  synthLfoTarget = previewData.previewValByte;
-  updateSynthModulationParams();
-}
-GEMItem menuItemSynthLfoWave("Wave", synthLfoWave, selectSynthLfoWave, universalSaveCallback,
-                             reinterpret_cast<void*>(&callbackInfoSynthLfoWave));
-void previewSynthLfoWave(GEMPreviewCallbackData previewData) {
-  synthLfoWave = previewData.previewValByte;
-  updateSynthModulationParams();
-}
-GEMItem menuItemSynthLfoSpeed("Speed", synthLfoSpeed, selectSynthLfoSpeed, universalSaveCallback,
-                              reinterpret_cast<void*>(&callbackInfoSynthLfoSpeed));
-void previewSynthLfoSpeed(GEMPreviewCallbackData previewData) {
-  synthLfoSpeed = previewData.previewValByte;
-  updateSynthModulationParams();
-}
+GEMItem menuItemSynthLfoTarget = settingItem<SettingKey::SynthLfoTarget>("Target", selectSynthModTarget);
+GEMItem menuItemSynthLfoWave = settingItem<SettingKey::SynthLfoWave>("Wave", selectSynthLfoWave);
+GEMItem menuItemSynthLfoSpeed = settingItem<SettingKey::SynthLfoSpeed>("Speed", selectSynthLfoSpeed);
 
-PersistentCallbackInfo callbackInfoSynthBPM = {
-  static_cast<uint8_t>(SettingKey::SynthBPM),
-  reinterpret_cast<void*>(&synthBPM),
-  nullptr,
-  updateArpeggiatorTiming
-};
-GEMItem menuItemSynthBPM("Tempo", synthBPM, spinnerSynthBPM, universalSaveCallback,
-                         reinterpret_cast<void*>(&callbackInfoSynthBPM));
-void previewSynthBPM(GEMPreviewCallbackData previewData) {
-  synthBPM = previewData.previewValByte;
-  updateArpeggiatorTiming();
-}
+GEMItem menuItemSynthBPM = settingItem<SettingKey::SynthBPM>("Tempo", spinnerSynthBPM);
 
 SelectOptionByte optionByteMetronomeMode[] = {
   { "Off", METRONOME_MODE_OFF },
@@ -1930,18 +1577,7 @@ SelectOptionByte optionByteMetronomeMode[] = {
   { "Side Btns", METRONOME_MODE_SIDE_BUTTONS }
 };
 GEMSelect selectMetronomeMode(sizeof(optionByteMetronomeMode) / sizeof(SelectOptionByte), optionByteMetronomeMode);
-PersistentCallbackInfo callbackInfoMetronomeMode = {
-  static_cast<uint8_t>(SettingKey::MetronomeMode),
-  reinterpret_cast<void*>(&metronomeMode),
-  nullptr,
-  metronomeModeChanged
-};
-GEMItem menuItemMetronomeMode("Metronome", metronomeMode, selectMetronomeMode, universalSaveCallback,
-                              reinterpret_cast<void*>(&callbackInfoMetronomeMode));
-void previewMetronomeMode(GEMPreviewCallbackData previewData) {
-  metronomeMode = previewData.previewValByte;
-  metronomeModeChanged();
-}
+GEMItem menuItemMetronomeMode = settingItem<SettingKey::MetronomeMode>("Metronome", selectMetronomeMode);
 
 SelectOptionByte optionByteMetronomeSignature[] = {
   { "4/4", 0 },
@@ -1953,18 +1589,7 @@ SelectOptionByte optionByteMetronomeSignature[] = {
   { "12/8", 6 }
 };
 GEMSelect selectMetronomeSignature(sizeof(optionByteMetronomeSignature) / sizeof(SelectOptionByte), optionByteMetronomeSignature);
-PersistentCallbackInfo callbackInfoMetronomeSignature = {
-  static_cast<uint8_t>(SettingKey::MetronomeSignature),
-  reinterpret_cast<void*>(&metronomeSignatureIndex),
-  nullptr,
-  updateMetronomeTiming
-};
-GEMItem menuItemMetronomeSignature("Time Sig", metronomeSignatureIndex, selectMetronomeSignature, universalSaveCallback,
-                                   reinterpret_cast<void*>(&callbackInfoMetronomeSignature));
-void previewMetronomeSignature(GEMPreviewCallbackData previewData) {
-  metronomeSignatureIndex = previewData.previewValByte;
-  updateMetronomeTiming();
-}
+GEMItem menuItemMetronomeSignature = settingItem<SettingKey::MetronomeSignature>("Time Sig", selectMetronomeSignature);
 
 SelectOptionByte optionByteArpSpeed[] = {
   { "1/2", 2 },
@@ -1978,29 +1603,10 @@ SelectOptionByte optionByteArpSpeed[] = {
   { "1/32", 32 }
 };
 GEMSelect selectArpSpeed(sizeof(optionByteArpSpeed) / sizeof(SelectOptionByte), optionByteArpSpeed);
-PersistentCallbackInfo callbackInfoArpSpeed = {
-  static_cast<uint8_t>(SettingKey::ArpeggiatorDivision),
-  reinterpret_cast<void*>(&arpeggiatorDivision),
-  nullptr,
-  updateArpeggiatorTiming
-};
-GEMItem menuItemArpSpeed("Arp Speed", arpeggiatorDivision, selectArpSpeed, universalSaveCallback,
-                         reinterpret_cast<void*>(&callbackInfoArpSpeed));
-void previewArpSpeed(GEMPreviewCallbackData previewData) {
-  arpeggiatorDivision = previewData.previewValByte;
-  updateArpeggiatorTiming();
-}
+GEMItem menuItemArpSpeed = settingItem<SettingKey::ArpeggiatorDivision>("Arp Speed", selectArpSpeed);
 
 GEMSpinner spinnerArpNoteLength(GEMSpinnerBoundariesByte{1, 1, 100});
-PersistentCallbackInfo callbackInfoArpNoteLength = {
-  static_cast<uint8_t>(SettingKey::ArpeggiatorNoteLength),
-  reinterpret_cast<void*>(&arpeggiatorNoteLength), nullptr, nullptr
-};
-GEMItem menuItemArpNoteLength("Arp Length %", arpeggiatorNoteLength, spinnerArpNoteLength,
-  universalSaveCallback, reinterpret_cast<void*>(&callbackInfoArpNoteLength));
-void previewArpNoteLength(GEMPreviewCallbackData previewData) {
-  arpeggiatorNoteLength = previewData.previewValByte;
-}
+GEMItem menuItemArpNoteLength = settingItem<SettingKey::ArpeggiatorNoteLength>("Arp Length %", spinnerArpNoteLength);
 
 SelectOptionByte optionByteArpDirection[] = {
   { "Up", ARP_DIRECTION_UP },
@@ -2012,18 +1618,7 @@ SelectOptionByte optionByteArpDirection[] = {
   { "Random", ARP_DIRECTION_RANDOM }
 };
 GEMSelect selectArpDirection(sizeof(optionByteArpDirection) / sizeof(SelectOptionByte), optionByteArpDirection);
-PersistentCallbackInfo callbackInfoArpDirection = {
-  static_cast<uint8_t>(SettingKey::ArpeggiatorDirection),
-  reinterpret_cast<void*>(&arpeggiatorDirection),
-  nullptr,
-  updateArpeggiatorDirection
-};
-GEMItem menuItemArpDirection("Arp Dir", arpeggiatorDirection, selectArpDirection, universalSaveCallback,
-                             reinterpret_cast<void*>(&callbackInfoArpDirection));
-void previewArpDirection(GEMPreviewCallbackData previewData) {
-  arpeggiatorDirection = previewData.previewValByte;
-  updateArpeggiatorDirection();
-}
+GEMItem menuItemArpDirection = settingItem<SettingKey::ArpeggiatorDirection>("Arp Dir", selectArpDirection);
 
 SelectOptionByte optionByteEnvelopeTimes[] = {
   { "0 ms", 0 },
@@ -2071,43 +1666,7 @@ struct InitializePortamentoTimes {
 GEMSelect selectPortamentoTime(20, optionBytePortamentoTimes);
 GEMSelect selectEnvelopeSustain(sizeof(optionByteSustain) / sizeof(SelectOptionByte), optionByteSustain);
 
-PersistentCallbackInfo callbackInfoPortamentoTime = {
-  static_cast<uint8_t>(SettingKey::SynthPortamentoTimeIndex),
-  reinterpret_cast<void*>(&synthPortamentoTimeIndex),
-  nullptr,
-  updateSynthPortamentoSettings
-};
 
-PersistentCallbackInfo callbackInfoEnvelopeAttack = {
-  static_cast<uint8_t>(SettingKey::EnvelopeAttackIndex),
-  reinterpret_cast<void*>(&envelopeAttackIndex),
-  nullptr,
-  updateEnvelopeParamsFromSettings
-};
-PersistentCallbackInfo callbackInfoEnvelopeHold = {
-  static_cast<uint8_t>(SettingKey::EnvelopeHoldIndex),
-  reinterpret_cast<void*>(&envelopeHoldIndex),
-  nullptr,
-  updateEnvelopeParamsFromSettings
-};
-PersistentCallbackInfo callbackInfoEnvelopeDecay = {
-  static_cast<uint8_t>(SettingKey::EnvelopeDecayIndex),
-  reinterpret_cast<void*>(&envelopeDecayIndex),
-  nullptr,
-  updateEnvelopeParamsFromSettings
-};
-PersistentCallbackInfo callbackInfoEnvelopeSustain = {
-  static_cast<uint8_t>(SettingKey::EnvelopeSustainLevel),
-  reinterpret_cast<void*>(&envelopeSustainLevel),
-  nullptr,
-  updateEnvelopeParamsFromSettings
-};
-PersistentCallbackInfo callbackInfoEnvelopeRelease = {
-  static_cast<uint8_t>(SettingKey::EnvelopeReleaseIndex),
-  reinterpret_cast<void*>(&envelopeReleaseIndex),
-  nullptr,
-  updateEnvelopeParamsFromSettings
-};
 SelectOptionByte optionByteSynthFxAmount[] = {
   { "-100%", 0 },
   { "-92%", 11 },
@@ -2147,264 +1706,40 @@ SelectOptionByte optionByteSynthFxAmount[] = {
 };
 GEMSelect selectSynthFxAmount(sizeof(optionByteSynthFxAmount) / sizeof(SelectOptionByte), optionByteSynthFxAmount);
 
-GEMItem menuItemSynthLfoAmount("Amount", synthLfoAmount, selectSynthFxAmount, universalSaveCallback,
-                               reinterpret_cast<void*>(&callbackInfoSynthLfoAmount));
-void previewSynthLfoAmount(GEMPreviewCallbackData previewData) {
-  synthLfoAmount = previewData.previewValByte;
-  updateSynthModulationParams();
-}
+GEMItem menuItemSynthLfoAmount = settingItem<SettingKey::SynthLfoAmount>("Amount", selectSynthFxAmount);
 
-void updateSynthFxEnvelopeSettings() {
-  updateSynthModulationParams();
-  updateEffectEnvelopeParamsFromSettings();
-}
 
-PersistentCallbackInfo callbackInfoEffectEnvelopeTarget = {
-  static_cast<uint8_t>(SettingKey::EffectEnvelopeTarget),
-  reinterpret_cast<void*>(&effectEnvelopeTarget[0]),
-  nullptr,
-  updateSynthFxEnvelopeSettings
-};
-PersistentCallbackInfo callbackInfoEffectEnvelopeAmount = {
-  static_cast<uint8_t>(SettingKey::EffectEnvelopeAmount),
-  reinterpret_cast<void*>(&effectEnvelopeAmount[0]),
-  nullptr,
-  updateSynthFxEnvelopeSettings
-};
-PersistentCallbackInfo callbackInfoEffectEnvelopeAttack = {
-  static_cast<uint8_t>(SettingKey::EffectEnvelopeAttackIndex),
-  reinterpret_cast<void*>(&effectEnvelopeAttackIndex[0]),
-  nullptr,
-  updateEffectEnvelopeParamsFromSettings
-};
-PersistentCallbackInfo callbackInfoEffectEnvelopeHold = {
-  static_cast<uint8_t>(SettingKey::EffectEnvelopeHoldIndex),
-  reinterpret_cast<void*>(&effectEnvelopeHoldIndex[0]),
-  nullptr,
-  updateEffectEnvelopeParamsFromSettings
-};
-PersistentCallbackInfo callbackInfoEffectEnvelopeDecay = {
-  static_cast<uint8_t>(SettingKey::EffectEnvelopeDecayIndex),
-  reinterpret_cast<void*>(&effectEnvelopeDecayIndex[0]),
-  nullptr,
-  updateEffectEnvelopeParamsFromSettings
-};
-PersistentCallbackInfo callbackInfoEffectEnvelopeSustain = {
-  static_cast<uint8_t>(SettingKey::EffectEnvelopeSustainLevel),
-  reinterpret_cast<void*>(&effectEnvelopeSustainLevel[0]),
-  nullptr,
-  updateEffectEnvelopeParamsFromSettings
-};
-PersistentCallbackInfo callbackInfoEffectEnvelopeRelease = {
-  static_cast<uint8_t>(SettingKey::EffectEnvelopeReleaseIndex),
-  reinterpret_cast<void*>(&effectEnvelopeReleaseIndex[0]),
-  nullptr,
-  updateEffectEnvelopeParamsFromSettings
-};
-PersistentCallbackInfo callbackInfoEffectEnvelope2Target = {
-  static_cast<uint8_t>(SettingKey::EffectEnvelope2Target),
-  reinterpret_cast<void*>(&effectEnvelopeTarget[1]),
-  nullptr,
-  updateSynthFxEnvelopeSettings
-};
-PersistentCallbackInfo callbackInfoEffectEnvelope2Amount = {
-  static_cast<uint8_t>(SettingKey::EffectEnvelope2Amount),
-  reinterpret_cast<void*>(&effectEnvelopeAmount[1]),
-  nullptr,
-  updateSynthFxEnvelopeSettings
-};
-PersistentCallbackInfo callbackInfoEffectEnvelope2Attack = {
-  static_cast<uint8_t>(SettingKey::EffectEnvelope2AttackIndex),
-  reinterpret_cast<void*>(&effectEnvelopeAttackIndex[1]),
-  nullptr,
-  updateEffectEnvelopeParamsFromSettings
-};
-PersistentCallbackInfo callbackInfoEffectEnvelope2Hold = {
-  static_cast<uint8_t>(SettingKey::EffectEnvelope2HoldIndex),
-  reinterpret_cast<void*>(&effectEnvelopeHoldIndex[1]),
-  nullptr,
-  updateEffectEnvelopeParamsFromSettings
-};
-PersistentCallbackInfo callbackInfoEffectEnvelope2Decay = {
-  static_cast<uint8_t>(SettingKey::EffectEnvelope2DecayIndex),
-  reinterpret_cast<void*>(&effectEnvelopeDecayIndex[1]),
-  nullptr,
-  updateEffectEnvelopeParamsFromSettings
-};
-PersistentCallbackInfo callbackInfoEffectEnvelope2Sustain = {
-  static_cast<uint8_t>(SettingKey::EffectEnvelope2SustainLevel),
-  reinterpret_cast<void*>(&effectEnvelopeSustainLevel[1]),
-  nullptr,
-  updateEffectEnvelopeParamsFromSettings
-};
-PersistentCallbackInfo callbackInfoEffectEnvelope2Release = {
-  static_cast<uint8_t>(SettingKey::EffectEnvelope2ReleaseIndex),
-  reinterpret_cast<void*>(&effectEnvelopeReleaseIndex[1]),
-  nullptr,
-  updateEffectEnvelopeParamsFromSettings
-};
+GEMItem menuItemPortamentoTime = settingItem<SettingKey::SynthPortamentoTimeIndex>("Porta", selectPortamentoTime);
 
-GEMItem menuItemPortamentoTime("Porta", synthPortamentoTimeIndex, selectPortamentoTime, universalSaveCallback,
-                               reinterpret_cast<void*>(&callbackInfoPortamentoTime));
-void previewPortamentoTime(GEMPreviewCallbackData previewData) {
-  synthPortamentoTimeIndex = previewData.previewValByte;
-  updateSynthPortamentoSettings();
-}
-
-GEMItem menuItemEnvelopeAttack("Attack", envelopeAttackIndex, selectEnvelopeAttack, universalSaveCallback,
-                               reinterpret_cast<void*>(&callbackInfoEnvelopeAttack));
-void previewEnvelopeAttack(GEMPreviewCallbackData previewData) {
-  envelopeAttackIndex = previewData.previewValByte;
-  updateEnvelopeParamsFromSettings();
-}
-GEMItem menuItemEnvelopeHold("Hold", envelopeHoldIndex, selectEnvelopeHold, universalSaveCallback,
-                             reinterpret_cast<void*>(&callbackInfoEnvelopeHold));
-void previewEnvelopeHold(GEMPreviewCallbackData previewData) {
-  envelopeHoldIndex = previewData.previewValByte;
-  updateEnvelopeParamsFromSettings();
-}
-GEMItem menuItemEnvelopeDecay("Decay", envelopeDecayIndex, selectEnvelopeDecay, universalSaveCallback,
-                              reinterpret_cast<void*>(&callbackInfoEnvelopeDecay));
-void previewEnvelopeDecay(GEMPreviewCallbackData previewData) {
-  envelopeDecayIndex = previewData.previewValByte;
-  updateEnvelopeParamsFromSettings();
-}
-GEMItem menuItemEnvelopeSustain("Sustain", envelopeSustainLevel, selectEnvelopeSustain, universalSaveCallback,
-                                reinterpret_cast<void*>(&callbackInfoEnvelopeSustain));
-void previewEnvelopeSustain(GEMPreviewCallbackData previewData) {
-  envelopeSustainLevel = previewData.previewValByte;
-  updateEnvelopeParamsFromSettings();
-}
-GEMItem menuItemEnvelopeRelease("Release", envelopeReleaseIndex, selectEnvelopeRelease, universalSaveCallback,
-                                reinterpret_cast<void*>(&callbackInfoEnvelopeRelease));
-void previewEnvelopeRelease(GEMPreviewCallbackData previewData) {
-  envelopeReleaseIndex = previewData.previewValByte;
-  updateEnvelopeParamsFromSettings();
-}
-GEMItem menuItemEffectEnvelopeTarget("Target", effectEnvelopeTarget[0], selectSynthModTarget, universalSaveCallback,
-                                     reinterpret_cast<void*>(&callbackInfoEffectEnvelopeTarget));
-void previewEffectEnvelopeTarget(GEMPreviewCallbackData previewData) {
-  effectEnvelopeTarget[0] = previewData.previewValByte;
-  updateSynthFxEnvelopeSettings();
-}
-GEMItem menuItemEffectEnvelopeAmount("Amount", effectEnvelopeAmount[0], selectSynthFxAmount, universalSaveCallback,
-                                     reinterpret_cast<void*>(&callbackInfoEffectEnvelopeAmount));
-void previewEffectEnvelopeAmount(GEMPreviewCallbackData previewData) {
-  effectEnvelopeAmount[0] = previewData.previewValByte;
-  updateSynthFxEnvelopeSettings();
-}
-GEMItem menuItemEffectEnvelopeAttack("Attack", effectEnvelopeAttackIndex[0], selectEnvelopeAttack, universalSaveCallback,
-                                     reinterpret_cast<void*>(&callbackInfoEffectEnvelopeAttack));
-void previewEffectEnvelopeAttack(GEMPreviewCallbackData previewData) {
-  effectEnvelopeAttackIndex[0] = previewData.previewValByte;
-  updateEffectEnvelopeParamsFromSettings();
-}
-GEMItem menuItemEffectEnvelopeHold("Hold", effectEnvelopeHoldIndex[0], selectEnvelopeHold, universalSaveCallback,
-                                   reinterpret_cast<void*>(&callbackInfoEffectEnvelopeHold));
-void previewEffectEnvelopeHold(GEMPreviewCallbackData previewData) {
-  effectEnvelopeHoldIndex[0] = previewData.previewValByte;
-  updateEffectEnvelopeParamsFromSettings();
-}
-GEMItem menuItemEffectEnvelopeDecay("Decay", effectEnvelopeDecayIndex[0], selectEnvelopeDecay, universalSaveCallback,
-                                    reinterpret_cast<void*>(&callbackInfoEffectEnvelopeDecay));
-void previewEffectEnvelopeDecay(GEMPreviewCallbackData previewData) {
-  effectEnvelopeDecayIndex[0] = previewData.previewValByte;
-  updateEffectEnvelopeParamsFromSettings();
-}
-GEMItem menuItemEffectEnvelopeSustain("Sustain", effectEnvelopeSustainLevel[0], selectEnvelopeSustain, universalSaveCallback,
-                                      reinterpret_cast<void*>(&callbackInfoEffectEnvelopeSustain));
-void previewEffectEnvelopeSustain(GEMPreviewCallbackData previewData) {
-  effectEnvelopeSustainLevel[0] = previewData.previewValByte;
-  updateEffectEnvelopeParamsFromSettings();
-}
-GEMItem menuItemEffectEnvelopeRelease("Release", effectEnvelopeReleaseIndex[0], selectEnvelopeRelease, universalSaveCallback,
-                                      reinterpret_cast<void*>(&callbackInfoEffectEnvelopeRelease));
-void previewEffectEnvelopeRelease(GEMPreviewCallbackData previewData) {
-  effectEnvelopeReleaseIndex[0] = previewData.previewValByte;
-  updateEffectEnvelopeParamsFromSettings();
-}
-GEMItem menuItemEffectEnvelope2Target("Target", effectEnvelopeTarget[1], selectSynthModTarget, universalSaveCallback,
-                                      reinterpret_cast<void*>(&callbackInfoEffectEnvelope2Target));
-void previewEffectEnvelope2Target(GEMPreviewCallbackData previewData) {
-  effectEnvelopeTarget[1] = previewData.previewValByte;
-  updateSynthFxEnvelopeSettings();
-}
-GEMItem menuItemEffectEnvelope2Amount("Amount", effectEnvelopeAmount[1], selectSynthFxAmount, universalSaveCallback,
-                                      reinterpret_cast<void*>(&callbackInfoEffectEnvelope2Amount));
-void previewEffectEnvelope2Amount(GEMPreviewCallbackData previewData) {
-  effectEnvelopeAmount[1] = previewData.previewValByte;
-  updateSynthFxEnvelopeSettings();
-}
-GEMItem menuItemEffectEnvelope2Attack("Attack", effectEnvelopeAttackIndex[1], selectEnvelopeAttack, universalSaveCallback,
-                                      reinterpret_cast<void*>(&callbackInfoEffectEnvelope2Attack));
-void previewEffectEnvelope2Attack(GEMPreviewCallbackData previewData) {
-  effectEnvelopeAttackIndex[1] = previewData.previewValByte;
-  updateEffectEnvelopeParamsFromSettings();
-}
-GEMItem menuItemEffectEnvelope2Hold("Hold", effectEnvelopeHoldIndex[1], selectEnvelopeHold, universalSaveCallback,
-                                    reinterpret_cast<void*>(&callbackInfoEffectEnvelope2Hold));
-void previewEffectEnvelope2Hold(GEMPreviewCallbackData previewData) {
-  effectEnvelopeHoldIndex[1] = previewData.previewValByte;
-  updateEffectEnvelopeParamsFromSettings();
-}
-GEMItem menuItemEffectEnvelope2Decay("Decay", effectEnvelopeDecayIndex[1], selectEnvelopeDecay, universalSaveCallback,
-                                     reinterpret_cast<void*>(&callbackInfoEffectEnvelope2Decay));
-void previewEffectEnvelope2Decay(GEMPreviewCallbackData previewData) {
-  effectEnvelopeDecayIndex[1] = previewData.previewValByte;
-  updateEffectEnvelopeParamsFromSettings();
-}
-GEMItem menuItemEffectEnvelope2Sustain("Sustain", effectEnvelopeSustainLevel[1], selectEnvelopeSustain, universalSaveCallback,
-                                       reinterpret_cast<void*>(&callbackInfoEffectEnvelope2Sustain));
-void previewEffectEnvelope2Sustain(GEMPreviewCallbackData previewData) {
-  effectEnvelopeSustainLevel[1] = previewData.previewValByte;
-  updateEffectEnvelopeParamsFromSettings();
-}
-GEMItem menuItemEffectEnvelope2Release("Release", effectEnvelopeReleaseIndex[1], selectEnvelopeRelease, universalSaveCallback,
-                                       reinterpret_cast<void*>(&callbackInfoEffectEnvelope2Release));
-void previewEffectEnvelope2Release(GEMPreviewCallbackData previewData) {
-  effectEnvelopeReleaseIndex[1] = previewData.previewValByte;
-  updateEffectEnvelopeParamsFromSettings();
-}
+GEMItem menuItemEnvelopeAttack = settingItem<SettingKey::EnvelopeAttackIndex>("Attack", selectEnvelopeAttack);
+GEMItem menuItemEnvelopeHold = settingItem<SettingKey::EnvelopeHoldIndex>("Hold", selectEnvelopeHold);
+GEMItem menuItemEnvelopeDecay = settingItem<SettingKey::EnvelopeDecayIndex>("Decay", selectEnvelopeDecay);
+GEMItem menuItemEnvelopeSustain = settingItem<SettingKey::EnvelopeSustainLevel>("Sustain", selectEnvelopeSustain);
+GEMItem menuItemEnvelopeRelease = settingItem<SettingKey::EnvelopeReleaseIndex>("Release", selectEnvelopeRelease);
+GEMItem menuItemEffectEnvelopeTarget = settingItem<SettingKey::EffectEnvelopeTarget>("Target", selectSynthModTarget);
+GEMItem menuItemEffectEnvelopeAmount = settingItem<SettingKey::EffectEnvelopeAmount>("Amount", selectSynthFxAmount);
+GEMItem menuItemEffectEnvelopeAttack = settingItem<SettingKey::EffectEnvelopeAttackIndex>("Attack", selectEnvelopeAttack);
+GEMItem menuItemEffectEnvelopeHold = settingItem<SettingKey::EffectEnvelopeHoldIndex>("Hold", selectEnvelopeHold);
+GEMItem menuItemEffectEnvelopeDecay = settingItem<SettingKey::EffectEnvelopeDecayIndex>("Decay", selectEnvelopeDecay);
+GEMItem menuItemEffectEnvelopeSustain = settingItem<SettingKey::EffectEnvelopeSustainLevel>("Sustain", selectEnvelopeSustain);
+GEMItem menuItemEffectEnvelopeRelease = settingItem<SettingKey::EffectEnvelopeReleaseIndex>("Release", selectEnvelopeRelease);
+GEMItem menuItemEffectEnvelope2Target = settingItem<SettingKey::EffectEnvelope2Target>("Target", selectSynthModTarget);
+GEMItem menuItemEffectEnvelope2Amount = settingItem<SettingKey::EffectEnvelope2Amount>("Amount", selectSynthFxAmount);
+GEMItem menuItemEffectEnvelope2Attack = settingItem<SettingKey::EffectEnvelope2AttackIndex>("Attack", selectEnvelopeAttack);
+GEMItem menuItemEffectEnvelope2Hold = settingItem<SettingKey::EffectEnvelope2HoldIndex>("Hold", selectEnvelopeHold);
+GEMItem menuItemEffectEnvelope2Decay = settingItem<SettingKey::EffectEnvelope2DecayIndex>("Decay", selectEnvelopeDecay);
+GEMItem menuItemEffectEnvelope2Sustain = settingItem<SettingKey::EffectEnvelope2SustainLevel>("Sustain", selectEnvelopeSustain);
+GEMItem menuItemEffectEnvelope2Release = settingItem<SettingKey::EffectEnvelope2ReleaseIndex>("Release", selectEnvelopeRelease);
 
 SelectOptionInt optionIntModWheel[] = { { "TooSlow", 0 }, { "Turtle", 1 }, { "Slow", 2 }, { "Medium", 4 }, { "Fast", 8 }, { "Cheetah", 16 }, { "VeryFast", 32 }, { "Instant", 127 } };
 GEMSelect selectModSpeed(sizeof(optionIntModWheel) / sizeof(SelectOptionInt), optionIntModWheel);
-PersistentCallbackInfo callbackInfoModSpeed = {
-  static_cast<uint8_t>(SettingKey::ModWheelSpeed),
-  reinterpret_cast<void*>(&modWheelSpeed),
-  nullptr,
-  nullptr
-};
-GEMItem menuItemModSpeed("Mod Wheel", modWheelSpeed, selectModSpeed, universalSaveCallback,
-                         reinterpret_cast<void*>(&callbackInfoModSpeed));
-void previewModSpeed(GEMPreviewCallbackData previewData) {
-  modWheelSpeed = previewData.previewValInt;
-}
+GEMItem menuItemModSpeed = settingItem<SettingKey::ModWheelSpeed>("Mod Wheel", selectModSpeed);
 
-PersistentCallbackInfo callbackInfoVelSpeed = {
-  static_cast<uint8_t>(SettingKey::VelWheelSpeed),
-  reinterpret_cast<void*>(&velWheelSpeed),
-  nullptr,
-  nullptr
-};
-GEMItem menuItemVelSpeed("Vel Wheel", velWheelSpeed, selectModSpeed, universalSaveCallback,
-                         reinterpret_cast<void*>(&callbackInfoVelSpeed));
-void previewVelSpeed(GEMPreviewCallbackData previewData) {
-  velWheelSpeed = previewData.previewValInt;
-}
+GEMItem menuItemVelSpeed = settingItem<SettingKey::VelWheelSpeed>("Vel Wheel", selectModSpeed);
 
 SelectOptionInt optionIntPBWheel[] = { { "TooSlow", 64 }, { "Turtle", 128 }, { "Slow", 256 }, { "Medium", 512 }, { "Fast", 1024 }, { "Cheetah", 2048 }, { "VeryFast", 4096 }, { "Instant", 16384 } };
 GEMSelect selectPBSpeed(sizeof(optionIntPBWheel) / sizeof(SelectOptionInt), optionIntPBWheel);
-PersistentCallbackInfo callbackInfoPBSpeed = {
-  static_cast<uint8_t>(SettingKey::PBWheelSpeed),
-  reinterpret_cast<void*>(&pbWheelSpeed),
-  encodePbWheelSpeed,
-  nullptr
-};
-GEMItem menuItemPBSpeed("PB Wheel", pbWheelSpeed, selectPBSpeed, universalSaveCallback,
-                        reinterpret_cast<void*>(&callbackInfoPBSpeed));
-void previewPBSpeed(GEMPreviewCallbackData previewData) {
-  pbWheelSpeed = previewData.previewValInt;
-}
+GEMItem menuItemPBSpeed = settingItem<SettingKey::PBWheelSpeed>("PB Wheel", selectPBSpeed);
 
 // --- Sampler presets -------------------------------------------------------
 // A sampler sound's samples are fixed, so their name is shown read-only. Each
@@ -2831,7 +2166,7 @@ void rebuildRuntimeStateFromCurrentSelection() {
   resetSynthFreqs();
 }
 
-void addPreviewMenuItem(GEMPage& page, GEMItem& item, void (*previewCallback)(GEMPreviewCallbackData)) {
+void addPreviewMenuItem(GEMPage& page, GEMItem& item, void (*previewCallback)(GEMPreviewCallbackData) = previewSetting) {
   page.addMenuItem(item);
   item.setPreviewCallback(previewCallback);
 }
@@ -2974,12 +2309,12 @@ void setupScalesMenuPage() {
 
 void setupColorsMenuPage() {
   menuPageMain.addMenuItem(menuGotoColors);
-  addPreviewMenuItem(menuPageColors, menuItemColor, previewColor);
-  addPreviewMenuItem(menuPageColors, menuItemBright, previewBright);
-  addPreviewMenuItem(menuPageColors, menuItemLedCurrentLimit, previewLedCurrentLimit);
-  addPreviewMenuItem(menuPageColors, menuItemAnimate, previewAnimate);
-  addPreviewMenuItem(menuPageColors, menuItemRestLedLevel, previewRestLedLevel);
-  addPreviewMenuItem(menuPageColors, menuItemDimLedLevel, previewDimLedLevel);
+  addPreviewMenuItem(menuPageColors, menuItemColor);
+  addPreviewMenuItem(menuPageColors, menuItemBright);
+  addPreviewMenuItem(menuPageColors, menuItemLedCurrentLimit);
+  addPreviewMenuItem(menuPageColors, menuItemAnimate);
+  addPreviewMenuItem(menuPageColors, menuItemRestLedLevel);
+  addPreviewMenuItem(menuPageColors, menuItemDimLedLevel);
 }
 
 void setupSynthMenuLink() {
@@ -2991,14 +2326,14 @@ void setupSynthMenuPage() {
   menuPageSynth.addMenuItem(menuItemPlayback);
   addPreviewMenuItem(menuPageSynth, menuItemSynthOutputVolume, previewSynthOutputVolume);
   // menuItemAudioD added here for hardware V1.2
-  addPreviewMenuItem(menuPageSynth, menuItemArpSpeed, previewArpSpeed);
-  addPreviewMenuItem(menuPageSynth, menuItemArpDirection, previewArpDirection);
-  addPreviewMenuItem(menuPageSynth, menuItemArpNoteLength, previewArpNoteLength);
-  addPreviewMenuItem(menuPageSynth, menuItemPortamentoTime, previewPortamentoTime);
+  addPreviewMenuItem(menuPageSynth, menuItemArpSpeed);
+  addPreviewMenuItem(menuPageSynth, menuItemArpDirection);
+  addPreviewMenuItem(menuPageSynth, menuItemArpNoteLength);
+  addPreviewMenuItem(menuPageSynth, menuItemPortamentoTime);
   updateCurrentSynthWavetableMenuLabel();
   menuPageSynth.addMenuItem(menuGotoSynthWavetableLoad);
-  addPreviewMenuItem(menuPageSynth, menuItemSynthWavetablePosition, previewSynthWavetablePosition);
-  addPreviewMenuItem(menuPageSynth, menuItemSynthDrive, previewSynthDrive);
+  addPreviewMenuItem(menuPageSynth, menuItemSynthWavetablePosition);
+  addPreviewMenuItem(menuPageSynth, menuItemSynthDrive);
   menuPageSynth.addMenuItem(menuGotoSynthAmpEnv);
   menuPageSynth.addMenuItem(menuGotoSamplerAmpEnv);
   menuPageSamplerAmpEnv.addMenuItem(menuItemSamplerAttack);
@@ -3006,38 +2341,38 @@ void setupSynthMenuPage() {
   menuPageSamplerAmpEnv.addMenuItem(menuItemSamplerDecay);
   menuPageSamplerAmpEnv.addMenuItem(menuItemSamplerSustain);
   menuPageSamplerAmpEnv.addMenuItem(menuItemSamplerRelease);
-  addPreviewMenuItem(menuPageSynthAmpEnv, menuItemEnvelopeAttack, previewEnvelopeAttack);
-  addPreviewMenuItem(menuPageSynthAmpEnv, menuItemEnvelopeHold, previewEnvelopeHold);
-  addPreviewMenuItem(menuPageSynthAmpEnv, menuItemEnvelopeDecay, previewEnvelopeDecay);
-  addPreviewMenuItem(menuPageSynthAmpEnv, menuItemEnvelopeSustain, previewEnvelopeSustain);
-  addPreviewMenuItem(menuPageSynthAmpEnv, menuItemEnvelopeRelease, previewEnvelopeRelease);
+  addPreviewMenuItem(menuPageSynthAmpEnv, menuItemEnvelopeAttack);
+  addPreviewMenuItem(menuPageSynthAmpEnv, menuItemEnvelopeHold);
+  addPreviewMenuItem(menuPageSynthAmpEnv, menuItemEnvelopeDecay);
+  addPreviewMenuItem(menuPageSynthAmpEnv, menuItemEnvelopeSustain);
+  addPreviewMenuItem(menuPageSynthAmpEnv, menuItemEnvelopeRelease);
   menuPageSynth.addMenuItem(menuGotoSynthFx1);
-  addPreviewMenuItem(menuPageSynthFx1, menuItemEffectEnvelopeTarget, previewEffectEnvelopeTarget);
-  addPreviewMenuItem(menuPageSynthFx1, menuItemEffectEnvelopeAmount, previewEffectEnvelopeAmount);
-  addPreviewMenuItem(menuPageSynthFx1, menuItemEffectEnvelopeAttack, previewEffectEnvelopeAttack);
-  addPreviewMenuItem(menuPageSynthFx1, menuItemEffectEnvelopeHold, previewEffectEnvelopeHold);
-  addPreviewMenuItem(menuPageSynthFx1, menuItemEffectEnvelopeDecay, previewEffectEnvelopeDecay);
-  addPreviewMenuItem(menuPageSynthFx1, menuItemEffectEnvelopeSustain, previewEffectEnvelopeSustain);
-  addPreviewMenuItem(menuPageSynthFx1, menuItemEffectEnvelopeRelease, previewEffectEnvelopeRelease);
+  addPreviewMenuItem(menuPageSynthFx1, menuItemEffectEnvelopeTarget);
+  addPreviewMenuItem(menuPageSynthFx1, menuItemEffectEnvelopeAmount);
+  addPreviewMenuItem(menuPageSynthFx1, menuItemEffectEnvelopeAttack);
+  addPreviewMenuItem(menuPageSynthFx1, menuItemEffectEnvelopeHold);
+  addPreviewMenuItem(menuPageSynthFx1, menuItemEffectEnvelopeDecay);
+  addPreviewMenuItem(menuPageSynthFx1, menuItemEffectEnvelopeSustain);
+  addPreviewMenuItem(menuPageSynthFx1, menuItemEffectEnvelopeRelease);
   menuPageSynth.addMenuItem(menuGotoSynthFx2);
-  addPreviewMenuItem(menuPageSynthFx2, menuItemEffectEnvelope2Target, previewEffectEnvelope2Target);
-  addPreviewMenuItem(menuPageSynthFx2, menuItemEffectEnvelope2Amount, previewEffectEnvelope2Amount);
-  addPreviewMenuItem(menuPageSynthFx2, menuItemEffectEnvelope2Attack, previewEffectEnvelope2Attack);
-  addPreviewMenuItem(menuPageSynthFx2, menuItemEffectEnvelope2Hold, previewEffectEnvelope2Hold);
-  addPreviewMenuItem(menuPageSynthFx2, menuItemEffectEnvelope2Decay, previewEffectEnvelope2Decay);
-  addPreviewMenuItem(menuPageSynthFx2, menuItemEffectEnvelope2Sustain, previewEffectEnvelope2Sustain);
-  addPreviewMenuItem(menuPageSynthFx2, menuItemEffectEnvelope2Release, previewEffectEnvelope2Release);
+  addPreviewMenuItem(menuPageSynthFx2, menuItemEffectEnvelope2Target);
+  addPreviewMenuItem(menuPageSynthFx2, menuItemEffectEnvelope2Amount);
+  addPreviewMenuItem(menuPageSynthFx2, menuItemEffectEnvelope2Attack);
+  addPreviewMenuItem(menuPageSynthFx2, menuItemEffectEnvelope2Hold);
+  addPreviewMenuItem(menuPageSynthFx2, menuItemEffectEnvelope2Decay);
+  addPreviewMenuItem(menuPageSynthFx2, menuItemEffectEnvelope2Sustain);
+  addPreviewMenuItem(menuPageSynthFx2, menuItemEffectEnvelope2Release);
   menuPageSynth.addMenuItem(menuGotoSynthLfo);
-  addPreviewMenuItem(menuPageSynthLfo, menuItemSynthLfoTarget, previewSynthLfoTarget);
-  addPreviewMenuItem(menuPageSynthLfo, menuItemSynthLfoAmount, previewSynthLfoAmount);
-  addPreviewMenuItem(menuPageSynthLfo, menuItemSynthLfoWave, previewSynthLfoWave);
-  addPreviewMenuItem(menuPageSynthLfo, menuItemSynthLfoSpeed, previewSynthLfoSpeed);
-  addPreviewMenuItem(menuPageSynth, menuItemSynthModTarget, previewSynthModTarget);
-  addPreviewMenuItem(menuPageSynth, menuItemSynthModAmount, previewSynthModAmount);
-  addPreviewMenuItem(menuPageSynth, menuItemSynthVibratoSpeed, previewSynthVibratoSpeed);
-  addPreviewMenuItem(menuPageSynth, menuItemSynthBPM, previewSynthBPM);
-  addPreviewMenuItem(menuPageSynth, menuItemMetronomeMode, previewMetronomeMode);
-  addPreviewMenuItem(menuPageSynth, menuItemMetronomeSignature, previewMetronomeSignature);
+  addPreviewMenuItem(menuPageSynthLfo, menuItemSynthLfoTarget);
+  addPreviewMenuItem(menuPageSynthLfo, menuItemSynthLfoAmount);
+  addPreviewMenuItem(menuPageSynthLfo, menuItemSynthLfoWave);
+  addPreviewMenuItem(menuPageSynthLfo, menuItemSynthLfoSpeed);
+  addPreviewMenuItem(menuPageSynth, menuItemSynthModTarget);
+  addPreviewMenuItem(menuPageSynth, menuItemSynthModAmount);
+  addPreviewMenuItem(menuPageSynth, menuItemSynthVibratoSpeed);
+  addPreviewMenuItem(menuPageSynth, menuItemSynthBPM);
+  addPreviewMenuItem(menuPageSynth, menuItemMetronomeMode);
+  addPreviewMenuItem(menuPageSynth, menuItemMetronomeSignature);
   menuPageSynth.addMenuItem(menuGotoSynthPresetLoad);
   menuPageSynth.addMenuItem(menuGotoSynthPresetSave);
   createSynthWavetableMenuItems();
@@ -3059,11 +2394,11 @@ void setupMidiMenuPage() {
 }
 
 void setupControlMenuPage() {
-  addPreviewMenuItem(menuPageOptions, menuItemVelSpeed, previewVelSpeed);
-  addPreviewMenuItem(menuPageOptions, menuItemPBSpeed, previewPBSpeed);
-  addPreviewMenuItem(menuPageOptions, menuItemModSpeed, previewModSpeed);
-  addPreviewMenuItem(menuPageOptions, menuItemPBBehave, previewPBBehave);
-  addPreviewMenuItem(menuPageOptions, menuItemModBehave, previewModBehave);
+  addPreviewMenuItem(menuPageOptions, menuItemVelSpeed);
+  addPreviewMenuItem(menuPageOptions, menuItemPBSpeed);
+  addPreviewMenuItem(menuPageOptions, menuItemModSpeed);
+  addPreviewMenuItem(menuPageOptions, menuItemPBBehave);
+  addPreviewMenuItem(menuPageOptions, menuItemModBehave);
 }
 
 void setupProfileMenuPages() {

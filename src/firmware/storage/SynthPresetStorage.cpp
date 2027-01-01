@@ -6,6 +6,7 @@
 #include "../menu/MenuAndDisplay.h"
 #include "../synth/SynthAudio.h"
 #include "../synth/SynthDefaults.h"
+#include "SettingBindings.h"
 #include "Settings.h"
 #include "StorageHealth.h"
 #include "SynthPresetCatalog.h"
@@ -246,51 +247,9 @@ void normalizeSynthPresetValues(SynthPresetSlot& preset) {
   }
 }
 
-uint8_t currentSynthPresetValue(SettingKey key) {
-  switch (key) {
-    case SettingKey::PlaybackMode: return playbackMode;
-    case SettingKey::Waveform: return currWave;
-    case SettingKey::SynthDrive: return synthDrive;
-    case SettingKey::SynthModTarget: return synthModTarget;
-    case SettingKey::SynthModAmount: return synthModAmount;
-    case SettingKey::SynthVibratoSpeed: return synthVibratoSpeed;
-    case SettingKey::ArpeggiatorDivision: return arpeggiatorDivision;
-    case SettingKey::ArpeggiatorDirection: return arpeggiatorDirection;
-    case SettingKey::ArpeggiatorNoteLength: return arpeggiatorNoteLength;
-    case SettingKey::SynthBPM: return synthBPM;
-    case SettingKey::SynthPortamentoTimeIndex: return synthPortamentoTimeIndex;
-    case SettingKey::SynthWavetablePosition: return synthWavetablePosition;
-    case SettingKey::SynthLfoTarget: return synthLfoTarget;
-    case SettingKey::SynthLfoAmount: return synthLfoAmount;
-    case SettingKey::SynthLfoWave: return synthLfoWave;
-    case SettingKey::SynthLfoSpeed: return synthLfoSpeed;
-    case SettingKey::EnvelopeAttackIndex: return envelopeAttackIndex;
-    case SettingKey::EnvelopeHoldIndex: return envelopeHoldIndex;
-    case SettingKey::EnvelopeDecayIndex: return envelopeDecayIndex;
-    case SettingKey::EnvelopeSustainLevel: return envelopeSustainLevel;
-    case SettingKey::EnvelopeReleaseIndex: return envelopeReleaseIndex;
-    case SettingKey::EffectEnvelopeTarget: return effectEnvelopeTarget[0];
-    case SettingKey::EffectEnvelopeAmount: return effectEnvelopeAmount[0];
-    case SettingKey::EffectEnvelopeAttackIndex: return effectEnvelopeAttackIndex[0];
-    case SettingKey::EffectEnvelopeHoldIndex: return effectEnvelopeHoldIndex[0];
-    case SettingKey::EffectEnvelopeDecayIndex: return effectEnvelopeDecayIndex[0];
-    case SettingKey::EffectEnvelopeSustainLevel: return effectEnvelopeSustainLevel[0];
-    case SettingKey::EffectEnvelopeReleaseIndex: return effectEnvelopeReleaseIndex[0];
-    case SettingKey::EffectEnvelope2Target: return effectEnvelopeTarget[1];
-    case SettingKey::EffectEnvelope2Amount: return effectEnvelopeAmount[1];
-    case SettingKey::EffectEnvelope2AttackIndex: return effectEnvelopeAttackIndex[1];
-    case SettingKey::EffectEnvelope2HoldIndex: return effectEnvelopeHoldIndex[1];
-    case SettingKey::EffectEnvelope2DecayIndex: return effectEnvelopeDecayIndex[1];
-    case SettingKey::EffectEnvelope2SustainLevel: return effectEnvelopeSustainLevel[1];
-    case SettingKey::EffectEnvelope2ReleaseIndex: return effectEnvelopeReleaseIndex[1];
-    default:
-      return settingValue(key);
-  }
-}
-
 bool currentRuntimeMatchesSynthPresetValues(const SynthPresetSlot& preset) {
   for (size_t i = 0; i < synthPresetKeys.size(); ++i) {
-    uint8_t currentValue = currentSynthPresetValue(synthPresetKeys[i]);
+    uint8_t currentValue = static_cast<uint8_t>(synthSettings[i].value());
     uint8_t presetValue = preset.values[i];
     if (synthPresetKeys[i] == SettingKey::PlaybackMode) {
       currentValue = normalizeSynthPlaybackMode(currentValue);
@@ -311,8 +270,9 @@ bool currentRuntimeMatchesSynthPresetValues(const SynthPresetSlot& preset) {
 }
 
 bool currentRuntimeMatchesBlankSynthPreset() {
-  for (SettingKey key : synthPresetKeys) {
-    uint8_t currentValue = currentSynthPresetValue(key);
+  for (const SettingBinding& setting : synthSettings) {
+    const SettingKey key = setting.key;
+    uint8_t currentValue = static_cast<uint8_t>(setting.value());
     uint8_t defaultValue = factoryDefaults[static_cast<uint8_t>(key)];
     if (key == SettingKey::PlaybackMode) {
       currentValue = normalizeSynthPlaybackMode(currentValue);
@@ -364,7 +324,7 @@ bool currentSynthPresetCatalogIndex(uint16_t& presetIndex) {
 void captureCurrentSynthPreset(SynthPresetSlot& preset) {
   preset.valid = 1;
   for (size_t i = 0; i < synthPresetKeys.size(); ++i) {
-    preset.values[i] = currentSynthPresetValue(synthPresetKeys[i]);
+    preset.values[i] = static_cast<uint8_t>(synthSettings[i].value());
   }
   snprintf(preset.wavetableName, sizeof(preset.wavetableName), "%s", currentSynthWavetableName);
   snprintf(preset.wavetableFolderPath, sizeof(preset.wavetableFolderPath), "%s", currentSynthWavetableFolderPath);

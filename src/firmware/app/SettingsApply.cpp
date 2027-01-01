@@ -13,6 +13,7 @@
 #include "../sequencer/SequencerLightSettings.h"
 #include "../sequencer/SequencerPlaybackSettings.h"
 #include "../storage/PresetSync.h"
+#include "../storage/SettingBindings.h"
 #include "../storage/Settings.h"
 #include "../synth/SynthAudio.h"
 
@@ -50,25 +51,12 @@ void applyGeometryRuntimeFromStorage() {
 }  // namespace
 
 void syncSettingsToRuntime(bool redrawMenu) {
-  commandEncoder = settingEnabled(SettingKey::CommandEncoder);
-  rotaryInvertPreference = settingEnabled(SettingKey::RotaryInvert);
+  for (const SettingBinding& setting : profileSettings) {
+    setting.load();
+  }
+  // Settings that need more than their own saved byte.
   updateEffectiveRotaryInvert();
-  autoSave = settingEnabled(SettingKey::AutoSave);
-  MPEpitchBendSemis = settingValue(SettingKey::MPEpitchBend);
-  mpeUserMode = settingValue(SettingKey::MPEMode);
-  if (mpeUserMode > MPE_MODE_FORCE) {
-    mpeUserMode = MPE_MODE_AUTO;
-  }
-  extraMPE = settingEnabled(SettingKey::ExtraMPE);
-  mpeLowestChannel = settingValue(SettingKey::MPELowestChannel);
-  mpeHighestChannel = settingValue(SettingKey::MPEHighestChannel);
-  mpeLowPriorityMode = settingEnabled(SettingKey::MPELowPriority);
   clampMPEChannelRange();
-  defaultMidiChannel = settingValue(SettingKey::DefaultMIDIChannel);
-  if (!isValidMidiChannel(defaultMidiChannel)) {
-    defaultMidiChannel = MIDI_CHANNEL_MIN;
-  }
-  CC74value = settingValue(SettingKey::CC74Value);
   current.tuningIndex = settingValue(SettingKey::CurrentTuning);
   current.layoutIndex = settingValue(SettingKey::CurrentLayout);
   current.scaleIndex = settingValue(SettingKey::CurrentScale);
@@ -90,49 +78,22 @@ void syncSettingsToRuntime(bool redrawMenu) {
   mirrorUpDown = settingEnabled(SettingKey::MirrorUpDown);
   scaleLock = settingEnabled(SettingKey::ScaleLock);
   perceptual = true;
-  paletteBeginsAtKeyCenter = settingEnabled(SettingKey::PaletteCenterOnKey);
-  wheelMode = settingEnabled(SettingKey::WheelAltMode);
-  pbSticky = settingEnabled(SettingKey::PBSticky);
-  modSticky = settingEnabled(SettingKey::ModSticky);
-
-  {
-    uint8_t exponent = settingValue(SettingKey::PBWheelSpeed);
-    if (exponent < 6) exponent = 6;
-    if (exponent > 14) exponent = 14;
-    pbWheelSpeed = 1 << exponent;
-  }
-  modWheelSpeed = settingValue(SettingKey::ModWheelSpeed);
-  if (modWheelSpeed > 127) modWheelSpeed = 127;
-  velWheelSpeed = settingValue(SettingKey::VelWheelSpeed);
-  if (velWheelSpeed > 127) velWheelSpeed = 127;
 
   syncSynthSettingsToRuntime();
-  synthBuzzerEnabled = decodeStoredBuzzerEnabled(settingValue(SettingKey::AudioDestination));
   syncAudioDestinationToRuntime();
   setHeadphoneVolumeCap(normalizeSynthOutputVolumeCap(settingValue(SettingKey::HeadphoneVolumeCap)));
   setPiezoVolumeCap(normalizeSynthOutputVolumeCap(settingValue(SettingKey::PiezoVolumeCap)));
   settings[static_cast<uint8_t>(SettingKey::HeadphoneVolumeCap)] = headphoneVolumeCap;
   settings[static_cast<uint8_t>(SettingKey::PiezoVolumeCap)] = piezoVolumeCap;
   syncActiveSynthOutputVolumeMenuValue();
-  metronomeMode = settingValue(SettingKey::MetronomeMode);
-  metronomeSignatureIndex = settingValue(SettingKey::MetronomeSignature);
-  colorMode = settingValue(SettingKey::ColorMode);
-  ledRestBrightness = settingValue(SettingKey::RestLedBrightness);
-  ledDimBrightness = settingValue(SettingKey::DimLedBrightness);
-  globalBrightness = settingValue(SettingKey::GlobalBrightness);
   syncLedSettingsToRuntime();
   updateLedDitherMenuVisibility();
-  ledCurrentLimitMode = settingValue(SettingKey::LedCurrentLimitMode);
   syncLedCurrentLimit();
-  animationType = settingValue(SettingKey::AnimationType);
-  programChange = settingValue(SettingKey::ProgramChange);
 
   useJustIntonationBPM = settingEnabled(SettingKey::JustIntonationBPMSync);
   justIntonationBPM_Multiplier = settingValue(SettingKey::BPMMultiplier);
   useDynamicJustIntonation = settingEnabled(SettingKey::DynamicJI);
   dynamicJIRatioTable = normalizeDynamicJIRatioTable(settingValue(SettingKey::DynamicJIRatioTable));
-  bootAnimationEnabled = settingEnabled(SettingKey::BootAnimationEnabled);
-  noteDisplayMode = normalizeNoteDisplayMode(settingValue(SettingKey::DisplayPlayedNotes));
   settings[static_cast<uint8_t>(SettingKey::DisplayPlayedNotes)] = noteDisplayMode;
   sequencer::applyLightSettingsFromProfile();
   sequencer::applyPlaybackPreferencesFromProfile();
