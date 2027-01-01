@@ -11,22 +11,8 @@
 #include <USB.h>         // Arduino-Pico USB descriptor controls
 #include <MIDIUSB.h>     // Arduino-Pico Pico SDK USB MIDI wrapper
 #include <tusb.h>
-/*
-    These values support correct MIDI output.
-    Note frequencies are converted to MIDI note
-    and pitch bend messages assuming note 69
-    equals concert A4, as defined below.
-  */
-/*
-    Pitch bend messages are calibrated
-    to a pitch bend range where
-    -8192 to 8191 = -200 to +200 cents,
-    or two semitones.
-  */
-/*
-    We use pitch bends to retune notes in MPE mode.
-    Some setups can adjust to fit this, but some need us to adjust it.
-  */
+// How far a full pitch bend (-8192 to 8191) moves a note, in semitones. The
+// receiver must use the same range, or retuned notes sound out of tune.
 byte MPEpitchBendSemis = 48;
 /*
     MIDIUSB registers a Pico SDK/TinyUSB USB MIDI interface. Serial MIDI is

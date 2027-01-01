@@ -1,50 +1,10 @@
 # HexBoard Preset Sync SysEx Reference
 
-## Advanced saved-content extension
-
-Advanced capability bit 23 adds 256 tuning-bundle slots and 16-bit geometry
-handles. Its `0x50`/`0x51` list exchange supports four records per batch;
-`0x52`/`0x53` read and `0x54` delete use three seven-bit bytes per handle.
-The app negotiates this extension; original HexBoard keeps its existing
-64-bundle messages. Portable HGB/HBS1 files and the 32-layout/32-scale limits
-are unchanged. Advanced order files use HGO version 2 with a 16-bit count;
-original HexBoard uses version 1. Internal Advanced name-index files are
-not portable content. See the Advanced repository’s
-`docs/web-control-protocol.md` for the full current wire contract.
-
-## Advanced additive runtime extension (initial bring-up history)
-
-Advanced main identifies hardware version `0x20` and advertises capability bit 17
-(AtomicGeometryPreview). Its first port supports tuning/layout/scale/palette/map
-and cents runtime, with zero storage slots, no synth schema and no wavetable or
-HGB-file capability. Unsupported writes must remain disabled in the app.
-Existing HexBoard retains per-object preview; use the extension only when its
-capability is present.
-
-Messages `0x2c` PreviewBegin, `0x2d` PreviewCommit and `0x2e` PreviewAbort have empty
-payloads and normal ACK/NACK. Begin copies live state to staging; existing HBS1
-schema 2 object writes with runtime flag 1 modify staging. Commit requires types
-3/4/5/10 (tuning/layout/palette/scale), plus optional type 6 explicit map; cycles
-and references must match. Publish only after the complete map resolves. Failure,
-CRC mismatch, abort or timeout preserves live state. Capacity is 16 KiB/object,
-64 raw chunk bytes (74 packed), 256-byte frames, 15-second abandoned transfer
-expiry. These runtime operations never save flash.
-
-`0x30` CalibrationRequest takes one byte (0 status, 1 start, 2 finish).
-`0x31` CalibrationResponse is five bytes: stage:u7, validKeys:u14, totalKeys:u14.
-Stages are 0 unavailable, 1 untouched-rest capture, 2 key sweep, 3 calibrated.
-Commands require no held key or active delegated/preview owner. New web calibration changes are RAM only; partial coverage is reported and only calibrated keys generate input. It does not imply flash qualification.
-
-Portable content retains logical IDs 0–139; Advanced explicitly excludes fixed
-command IDs 0/20/40/60/80/100/120 and maps remaining IDs to Hall 0–132. This is a
-board adapter boundary, not a different bundle format. Storage/export support and
-secondary synthesis are deferred to later Advanced stages.
-
-
 This reference describes the implemented protocol for synth presets, named wavetables,
 Classic compact sampler instruments,
 atomic geometry bundles, and live EDO/equal-step/cents-list geometry
-preview. Factory libraries are ordinary editable catalog records.
+preview. Factory libraries are ordinary editable catalog records. Messages that only
+HexBoard Advanced answers are in [Advanced Extensions](#advanced-extensions).
 
 Profile, active-snapshot, backup-bundle, folder-record, and ratio-list tuning
 extensions are **not implemented**. Their reserved identifiers do not imply
@@ -300,6 +260,8 @@ must not be applied.
 | `0x27` | `WRITE_COMMIT` | Host to device | Validate and persist a received object |
 | `0x28` | `TRANSFER_ABORT` | Either | Cancel the active transfer |
 | `0x29` | `DELETE_REQ` | Host to device | Delete a user object |
+| `0x36` | `COMPACT_SAMPLER_REQ` | Host to device | [Sampler](#classic-compact-sampler) status, or save the startup settings |
+| `0x37` | `COMPACT_SAMPLER_RESP` | Device to host | The answer |
 | `0x2A` | `SYNTH_PARAM_SET` | Host to device | Apply live synth setting bytes without an object transfer |
 | `0x2B` | `SYNTH_WAVETABLE_SELECT` | Host to device | Select an existing synth wavetable at runtime |
 | `0x5A` | `MENU_WHERE_REQ` | Host to device | Ask where the on-device menu is; empty payload |
@@ -491,7 +453,7 @@ handle.
 | `0x04` | `UserLayout` | Geometry-bundle layout handle or read-only rescue handle |
 | `0x05` | `ScaleColorMap` | Geometry-bundle color-map handle |
 | `0x06` | `ExplicitButtonMap` | Geometry-bundle button-map handle |
-| `0x07` | `SynthPreset` | Synth-only preset catalog entry; current firmware returns compact catalog handles up to `127` |
+| `0x07` | `SynthPreset` | Synth preset catalog handle: folder slot × 256 + position in that folder |
 | `0x08` | `Bundle` | Reserved; not implemented |
 | `0x09` | `Folder` | Reserved; folders use object metadata |
 | `0x0A` | `UserScale` | Geometry-bundle scale handle or read-only rescue handle |
@@ -1251,9 +1213,9 @@ value `12` selects `Noise`, a smooth-noise vibrato source running at the same
 
 `SynthWavetableName` identifies the source dependency.
 `SynthWavetableFolderPath` remains compatible organization metadata and does
-not participate in lookup. `Waveform` records the current Wave-menu anchor
-within that source, while `SynthWavetablePosition` stores the continuous
-position. Unavailable named dependencies load `Basic Shapes`; an interactive
+not participate in lookup. `SynthWavetablePosition` is the position in that wavetable.
+`Waveform` only matters for a sound that names no wavetable, as sounds from older
+firmware do: it picks the wavetable and position that replace the old waveform. Unavailable named dependencies load `Basic Shapes`; an interactive
 physical preset load also shows the missing name and HexBoard Sync upload
 instruction for two seconds. Basic Shapes is the rescue wavetable and uses the
 canonical reserved folder path `/Built In`. Editable factory wavetables use
@@ -1454,15 +1416,6 @@ present the rescue tuning as an editable catalog item.
 9. Current firmware paces device-to-host object reads by waiting for host ACKs
    after `READ_BEGIN`, after each `DATA_CHUNK`, and after `TRANSFER_END`.
 
-## Advanced Physical Strings
-
-Advanced main capability bit 19 exposes the narrow physical-model RAM editor
-through messages `0x34`/`0x35`. This does not advertise generic HBS1 synth objects
-or device preset storage. The shared app owns its browser preset schema in
-`web/src/advanced/synth/schema.ts` and uses the normal MidiTransport. The wire
-contract and audio handoff are owned by
-[Advanced web-control protocol](../../HexBoard_Advanced/docs/web-control-protocol.md#physical-synth-editor-over-sysex).
-
 ## Apps
 
 Object type `0x0F` is an app image, as `scripts/build_app.py` writes it
@@ -1601,3 +1554,51 @@ attack/delay are at most 10 seconds, decay/release/hold at most 20 seconds.
 Regions must not overlap in both pitch and velocity. Delay and envelope parameters
 are captured at note-on; release is at least 4 ms at runtime. Unsupported bounds,
 nonfinite frequencies, reserved bytes, counts and CRCs are rejected before activation.
+
+## Advanced Extensions
+
+### More tuning bundles
+
+Advanced capability bit 23 adds 256 tuning-bundle slots and 16-bit geometry
+handles. Its `0x50`/`0x51` list exchange supports four records per batch;
+`0x52`/`0x53` read and `0x54` delete use three seven-bit bytes per handle.
+The app negotiates this extension; original HexBoard keeps its existing
+64-bundle messages. Portable HGB/HBS1 files and the 32-layout/32-scale limits
+are unchanged. Advanced order files use HGO version 2 with a 16-bit count;
+original HexBoard uses version 1. Internal Advanced name-index files are
+not portable content. See the Advanced repository’s
+`docs/web-control-protocol.md` for the full current wire contract.
+
+### Atomic geometry preview and calibration
+
+Advanced identifies itself as hardware version `0x20`. Capability bit 17
+(AtomicGeometryPreview) replaces a whole tuning, layout, scale, palette and map at once.
+The original HexBoard previews one object at a time; use these messages only when the
+bit is present.
+
+Messages `0x2c` PreviewBegin, `0x2d` PreviewCommit and `0x2e` PreviewAbort have empty
+payloads and normal ACK/NACK. Begin copies live state to staging; existing HBS1
+schema 2 object writes with runtime flag 1 modify staging. Commit requires types
+3/4/5/10 (tuning/layout/palette/scale), plus optional type 6 explicit map; cycles
+and references must match. Publish only after the complete map resolves. Failure,
+CRC mismatch, abort or timeout preserves live state. Capacity is 16 KiB/object,
+64 raw chunk bytes (74 packed), 256-byte frames, 15-second abandoned transfer
+expiry. These runtime operations never save flash.
+
+`0x30` CalibrationRequest takes one byte (0 status, 1 start, 2 finish).
+`0x31` CalibrationResponse is five bytes: stage:u7, validKeys:u14, totalKeys:u14.
+Stages are 0 unavailable, 1 untouched-rest capture, 2 key sweep, 3 calibrated.
+Commands require no held key or active delegated/preview owner. Calibration from
+Sync stays in RAM; partial coverage is reported and only calibrated keys generate input.
+
+Portable content keeps logical key IDs 0–139. Advanced leaves out the command keys
+0/20/40/60/80/100/120 and maps the rest to Hall sensors 0–132.
+
+### Physical strings
+
+Advanced main capability bit 19 exposes the narrow physical-model RAM editor
+through messages `0x34`/`0x35`. This does not advertise generic HBS1 synth objects
+or device preset storage. The shared app owns its browser preset schema in
+`web/src/advanced/synth/schema.ts` and uses the normal MidiTransport. The wire
+contract and audio handoff are owned by
+[Advanced web-control protocol](../../HexBoard_Advanced/docs/web-control-protocol.md#physical-synth-editor-over-sysex).

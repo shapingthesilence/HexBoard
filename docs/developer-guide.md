@@ -88,7 +88,7 @@ host SysEx -> delegated control or preset sync
 Firmware owns its MIDI byte parser over `MIDIUSB` and `Serial1`. Preset-sync
 object bodies use chunked frames. The live parser uses fixed 1 KiB buffers per
 transport; object storage and large wavetable/geometry transfers stream or use
-bounded transfer state outside scan and ISR paths.
+bounded transfer state outside scanning and audio rendering.
 
 Preset transfers are cooperative. Core 0 services one bounded MIDI batch per
 loop, keeps note-release, button-scan, and encoder-panic handling active, and
@@ -232,7 +232,7 @@ uint8_t* settings;
 ```
 
 Do not add allocation, blocking work, or large logging bursts to scan, rotary,
-MIDI dispatch, LED render, or ISR-adjacent synth paths. Storage and transfer code
+MIDI dispatch, LED render, or audio rendering. Storage and transfer code
 may use dynamic containers only with explicit size ceilings and outside those
 paths.
 
@@ -337,7 +337,8 @@ compiled legacy tunings the signed value retains its historical steps-from-A
 meaning; for user geometry the same signed storage holds the direct selected
 key degree.
 
-`syncSettingsToRuntime()` in `app/SettingsApply.cpp` decodes the active
+`storage/SettingBindings.h` connects each saved setting to its variable.
+`syncSettingsToRuntime()` in `app/SettingsApply.cpp` uses it to load the active
 profile into every subsystem's runtime state, then rebuilds pitch, routing,
 colors and dependent menu choices. Startup, profile loads, factory reset and
 menu resets all call it; the menu supplies only its own refresh steps.
@@ -349,29 +350,41 @@ requires `factory-library/config.json` to supply exactly those keys.
 
 ### Add a setting
 
-1. Add it at the **end** of `SettingKeys.inc.h` with its default. Its position is its
+For something saved with each **profile**, such as a light or MIDI option:
+
+1. Add its key at the **end** of `SettingKeys.inc.h` with its default. Its position is its
    number in saved files and in Sync, so never reorder, insert or remove one.
 2. Raise `CURRENT_SETTINGS_VERSION` in `PersistentDataModels.h` and add a row for the
    new version to `SettingsMigration.h`. The build fails with a reminder if the sizes
    disagree. Existing boards keep their settings and get the default for the new one.
 3. In `factory-library/config.json`, set `settingsVersion` and add the setting's factory
    value.
-4. Add the variable it controls, and set it from the saved byte in
-   `syncSettingsToRuntime()` (`app/SettingsApply.cpp`).
-5. Add a menu item, if it has one.
+4. Add the variable it controls, and a row for it in `profileSettings`
+   (`storage/SettingBindings.h`). The row also names the function that puts a new value
+   into effect. Loading, saving, the menu and its live preview all use this row.
+5. For a menu item, add one line to `menu/MenuAndDisplay.cpp` and add the item to its page:
+
+   ```cpp
+   GEMItem menuItemAnimate = settingItem<SettingKey::AnimationType>("Animation", selectAnimate);
+   addPreviewMenuItem(menuPageColors, menuItemAnimate);
+   ```
+
 6. Run `make check`, `make` and, for a menu item, `make manual`. Update the user manual.
 
-A setting saved with each *sound* instead also belongs in `synthPresetKeys`
-(`PersistentDataModels.h`) and in `SynthSettingKey` in
-`web/src/catalogs/synthPresets.ts`; `make check` compares their numbers. Step 2 then
-does not apply, because those bytes are in the preset files.
+For something saved with each **sound**, step 2 is different, because the value is in
+the sound's file instead of the settings file:
 
-Older firmware cannot read a newer settings version and starts with defaults. While
-trying an idea on your own board, use a variable without a saved setting first.
+- Put its row in `synthSettings` instead of `profileSettings`, and its key at the end of
+  `synthPresetKeys` (`PersistentDataModels.h`).
+- Raise `SYNTH_PRESET_FILE_VERSION` there, not `CURRENT_SETTINGS_VERSION`, and add a row
+  for it to the sound table in `SettingsMigration.h`. Existing sounds get the default.
+- Add it to `SynthSettingKey` in `web/src/catalogs/synthPresets.ts`; `make check`
+  compares the numbers.
 
-`universalSaveCallback()` writes the runtime value to `settings[]`, marks it
-dirty, and invokes an optional recomputation hook. Transient menu actions such
-as LED Test and Serial Debug are not settings.
+Older firmware cannot read a newer version and starts with defaults. While trying an
+idea on your own board, use a variable without a saved setting first.
+
+Temporary menu actions such as LED Test and Serial Debug are not settings.
 
 Persistent stores:
 
@@ -433,13 +446,9 @@ no repair writes. Mount failure disables saving.
 
 ## Menu And Display
 
-Persistent menu items combine:
-
-- a `SettingKey`;
-- `PersistentCallbackInfo`;
-- a `GEMItem`;
-- page insertion;
-- optional preview and post-change hooks.
+A menu item for a saved setting is made with `settingItem<SettingKey::…>()` and gets its
+variable and its effect from `SettingBindings.h`. `addPreviewMenuItem()` puts it on a page
+and tries each value while the knob turns; `addMenuItem()` waits for the press.
 
 Catalogs use `VirtualListMenu`, not a GEM tree per stored object. Key and the
 Scale Lock checkbox are provider rows in the virtual Scales list; toggling the
@@ -726,7 +735,7 @@ User workflows live in the [HexBoard Sync guide](web-app-guide.md).
 
 ## Risk Areas
 
-- ISR-adjacent synth and audio work
+- audio rendering on Core 1, and anything that shares its data
 - scan, rotary, command-wheel, note-dispatch, and LED paths
 - cross-core state and readiness handshakes
 - settings schema and factory defaults

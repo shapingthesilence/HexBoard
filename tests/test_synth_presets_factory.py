@@ -156,12 +156,14 @@ int main(int argc, char** argv) {
                 factory.build_library(library, output)
             files = [path.read_bytes()[8:] for path in (output / 'presets').rglob('*.hsp')]
             width = factory.SYNTH_PRESET_RECORD_WIDTH
-            # A sampler sound's file is its record followed by the whole instrument.
-            sampler_files = [data for data in files if data[213:245].rstrip(bytes(1)) == b'Felt Piano']
+            # The record ends with the instrument's name and the envelope override. A
+            # sampler sound's file is its record followed by the whole instrument.
+            name = slice(width - 33, width - 1)
+            sampler_files = [data for data in files if data[name].rstrip(bytes(1)) == b'Felt Piano']
             self.assertEqual(len(sampler_files), 1)
-            self.assertEqual(sampler_files[0][245], 0b10001)
+            self.assertEqual(sampler_files[0][width - 1], 0b10001)
             self.assertEqual(sampler_files[0][width:], instrument('Felt Piano'))
-            self.assertTrue(all(len(data) == width and data[213:246] == bytes(33)
+            self.assertTrue(all(len(data) == width and data[width - 33:] == bytes(33)
                                 for data in files if data not in sampler_files))
             self.assertFalse((output / 'sampler').exists())
 
