@@ -8,7 +8,7 @@
 // HBC1: bounded, native-rate mono PCM16. No Arduino or storage dependencies.
 namespace CompactSampler {
 constexpr unsigned kHeader = 64, kAsset = 32, kZone = 48;
-constexpr unsigned kAssets = 16, kZones = 32, kPcmBytes = 73672;
+constexpr unsigned kAssets = 16, kZones = 32, kPcmBytes = 81920;
 constexpr unsigned kMetadata = kHeader + kAssets * kAsset + kZones * kZone;
 constexpr unsigned kFileBytes = kMetadata + kPcmBytes;
 // A reader position is Q16.16 and can pass the end by one step of 64 frames.

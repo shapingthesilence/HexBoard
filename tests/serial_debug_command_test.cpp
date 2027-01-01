@@ -14,6 +14,7 @@ int main() {
   assert(command(parser, "HBAUD 1") == SerialDebugCommandParser::AudioTestStart);
   assert(command(parser, "HBAUD 0\r") == SerialDebugCommandParser::AudioTestStop);
   assert(command(parser, "HBAUD 2") == SerialDebugCommandParser::AudioTestPiezo);
+  assert(command(parser, "HBAUD 3") == SerialDebugCommandParser::AudioTestJack);
   for (int app = 0; app <= 9; ++app)
     assert(command(parser, "HBAPP " + std::to_string(app)) == SerialDebugCommandParser::AppStart + app);
   assert(command(parser, "HBAPP -") == SerialDebugCommandParser::AppStop);

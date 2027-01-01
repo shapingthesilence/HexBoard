@@ -13,7 +13,8 @@
 
 #if HEXBOARD_ENABLE_SAMPLER
 
-static_assert(sizeof(SynthSampleWorkspace) == CompactSampler::kPcmBytes, "Shared sample workspace size mismatch");
+// The start of the engine region; the linker script checks that kPcmBytes fit.
+extern "C" int16_t samplerRecordings[];
 
 namespace {
 CompactSampler::Directory directory;
@@ -103,6 +104,10 @@ void RAM_FUNC(finishReader)(unsigned i) {
 
 bool RAM_FUNC(compactSamplerActive)() { return active.load(std::memory_order_acquire); }
 const char* compactSamplerName() { return compactSamplerActive() ? directory.name : "Wavetable"; }
+bool compactSamplerRecordingsIntact() {
+  return !compactSamplerActive()
+    || ~CompactSampler::crcUpdate(~0u, reinterpret_cast<const uint8_t*>(samplerRecordings), directory.frames * 2) == directory.pcmCrc;
+}
 const char* compactSamplerRequestedName() { return requestedName; }
 const uint8_t* compactSamplerRequestedSource() { return requestedSource; }
 void requestCompactSampler(const char* name, const uint8_t* sourceObjectId) {
@@ -148,10 +153,9 @@ LoadResult loadInstrument(const uint8_t* source) {
   unloadSynthEngine();
   bool ok = true;
   if (candidate) {
-    new (&synthSampleWorkspace.sampler) SynthPcmSamples;
     File f = LittleFS.open(path, "r");
-    ok = f && f.seek(offset + candidate->metadataBytes()) && f.read(reinterpret_cast<uint8_t*>(synthSampleWorkspace.sampler.frames), candidate->frames * 2) == candidate->frames * 2;
-    if (ok) ok = ~CompactSampler::crcUpdate(~0u, reinterpret_cast<const uint8_t*>(synthSampleWorkspace.sampler.frames), candidate->frames * 2) == candidate->pcmCrc;
+    ok = f && f.seek(offset + candidate->metadataBytes()) && f.read(reinterpret_cast<uint8_t*>(samplerRecordings), candidate->frames * 2) == candidate->frames * 2;
+    if (ok) ok = ~CompactSampler::crcUpdate(~0u, reinterpret_cast<const uint8_t*>(samplerRecordings), candidate->frames * 2) == candidate->pcmCrc;
     if (ok) {
       directory = *candidate;
       for (unsigned z = 0; z < directory.zones; ++z) {
@@ -281,7 +285,7 @@ int32_t RAM_FUNC(renderCompactSamplerMix)(uint32_t& envSum, uint8_t& voices, uin
       else {
         updateAmpEnvelopeState(env, voiceVolumeEnvelopeParams[i], 1);
         const auto& z = directory.regions[v.zone];
-        int32_t s = v.reader.read(directory.recordings[z.asset], synthSampleWorkspace.sampler.frames, v.playStep);
+        int32_t s = v.reader.read(directory.recordings[z.asset], samplerRecordings, v.playStep);
         if (!v.step || v.reader.ended || env.stage == EnvelopeStage::Idle || (env.stage == EnvelopeStage::Sustain && !env.level)) finishReader(i);
         else {
           uint32_t level = envelopeAudioLevel(env.level);

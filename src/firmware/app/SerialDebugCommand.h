@@ -13,6 +13,7 @@ class SerialDebugCommandParser {
   static constexpr int AudioTestStop = -4;
   static constexpr int AudioTestPiezo = -5;
   static constexpr int AppStop = -6;
+  static constexpr int AudioTestJack = -7;
   static constexpr int AppStart = 100;  // plus the app's index, 0 to 9
 
   int consume(uint8_t byte) {
@@ -27,6 +28,7 @@ class SerialDebugCommandParser {
       if (length_ == 6 && memcmp(line_, "HBDBG?", 6) == 0) command = Query;
       else if (length_ == 7 && memcmp(line_, "HBAUD 1", 7) == 0) command = AudioTestStart;
       else if (length_ == 7 && memcmp(line_, "HBAUD 2", 7) == 0) command = AudioTestPiezo;
+      else if (length_ == 7 && memcmp(line_, "HBAUD 3", 7) == 0) command = AudioTestJack;
       else if (length_ == 7 && memcmp(line_, "HBAUD 0", 7) == 0) command = AudioTestStop;
       else if (length_ == 7 && memcmp(line_, "HBAPP -", 7) == 0) command = AppStop;
       else if (length_ == 7 && memcmp(line_, "HBAPP ", 6) == 0 && line_[6] >= '0' && line_[6] <= '9') command = AppStart + line_[6] - '0';

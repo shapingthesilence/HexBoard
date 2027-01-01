@@ -16,7 +16,7 @@ uint8_t RAM_FUNC(perceptualAudioGain7)(uint8_t value) {
   return static_cast<uint8_t>((static_cast<uint16_t>(value) * blendFactorQ7) >> 7);
 }
 
-uint16_t RAM_FUNC(perceptualAudioGain16)(uint16_t value) {
+uint16_t WAVE_FUNC(perceptualAudioGain16)(uint16_t value) {
   uint32_t blendFactorQ16 = static_cast<uint32_t>(value) - (value >> 2) + 16384u;
   return static_cast<uint16_t>((static_cast<uint32_t>(value) * blendFactorQ16) >> 16);
 }
@@ -65,32 +65,7 @@ uint32_t RAM_FUNC(oscillatorIncrementFromFrequency)(float frequency) {
   return static_cast<uint32_t>(increment + 0.5f);
 }
 
-void RAM_FUNC(smoothUint32Toward)(uint32_t& current, uint32_t target, uint8_t shift) {
-  if (current == target) {
-    return;
-  }
-  if (target > current) {
-    uint32_t step = (target - current) >> shift;
-    if (step == 0) {
-      step = 1;
-    }
-    current += step;
-    if (current > target) {
-      current = target;
-    }
-  } else {
-    uint32_t step = (current - target) >> shift;
-    if (step == 0) {
-      step = 1;
-    }
-    current -= step;
-    if (current < target) {
-      current = target;
-    }
-  }
-}
-
-void RAM_FUNC(smoothUint32Toward)(uint32_t& current, uint32_t target, uint8_t shift, uint8_t elapsedTicks) {
+void WAVE_FUNC(smoothUint32Toward)(uint32_t& current, uint32_t target, uint8_t shift, uint8_t elapsedTicks) {
   if (elapsedTicks == 0 || current == target) {
     return;
   }
@@ -175,7 +150,7 @@ uint32_t RAM_FUNC(envelopeAudioLevel)(uint32_t level) {
   return level >> ENVELOPE_LEVEL_SCALE_SHIFT;
 }
 
-uint16_t RAM_FUNC(releaseIncrementForLevel)(uint32_t level) {
+uint16_t WAVE_FUNC(releaseIncrementForLevel)(uint32_t level) {
   if (level == 0) {
     return 1;
   }
@@ -187,7 +162,7 @@ uint16_t RAM_FUNC(releaseIncrementForLevel)(uint32_t level) {
   return increment ? increment : 1;
 }
 
-uint16_t RAM_FUNC(effectReleaseIncrementForLevel)(uint8_t envelopeIndex, uint32_t level) {
+uint16_t WAVE_FUNC(effectReleaseIncrementForLevel)(uint8_t envelopeIndex, uint32_t level) {
   if (level == 0) {
     return 1;
   }
@@ -492,7 +467,7 @@ static __attribute__((always_inline)) inline AudioOutputLevels finishSynthMix(
   return output;
 }
 
-AudioOutputLevels RAM_FUNC(renderAudioOutputLevels)(byte destination) {
+AudioOutputLevels WAVE_FUNC(renderAudioOutputLevels)(byte destination) {
   AudioOutputLevels output;
   if (destination == AUDIO_BOTH) {
     destination = selectedAudioDmaDestination();
@@ -713,7 +688,7 @@ AudioOutputLevels RAM_FUNC(renderAudioOutputLevels)(byte destination) {
         case WAVEFORM_HYBRID: p = readHybridWaveSample(synth[i], t); break;
         case WAVEFORM_SINE:
         case WAVEFORM_BASIC_WAVETABLE:
-          p = interpolatedWaveSample(synthSampleWorkspace.wavetable.base[0], p);
+          p = interpolatedWaveSample(synthWavetableSamples.base[0], p);
           break;
         case WAVEFORM_STRINGS:
         case WAVEFORM_CLARINET:

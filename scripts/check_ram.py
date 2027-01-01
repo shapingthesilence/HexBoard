@@ -38,8 +38,8 @@ def measure(text):
         # Discarded sections are listed at address zero; the heap is not static.
         if not size or not RAM_START <= address < heap_start:
             continue
-        kind = "zeroed" if section.startswith((".bss", ".hb_region", "COMMON")) else \
-               "code" if "time_critical" in section or section.startswith(".text") else "data"
+        kind = "zeroed" if section.startswith((".bss", ".hb_region", ".hb_wave_bss", "COMMON")) else \
+               "code" if "time_critical" in section or section.startswith(".hb_wave.") or section.startswith(".text") else "data"
         group, name = owner(source)
         subsystems[group][kind] += size
         files[name] += size

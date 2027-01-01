@@ -9,8 +9,10 @@ void RAM_FUNC(resetEnvelopeState)(EnvelopeState& env) {
 }
 
 std::array<EnvelopeState, POLYPHONY_LIMIT> envelopeStates;
-std::array<std::array<EnvelopeState, POLYPHONY_LIMIT>, SYNTH_FX_ENVELOPE_COUNT> effectEnvelopeStates;
-int16_t cachedEffectEnvelopeModValues[SYNTH_FX_ENVELOPE_COUNT][POLYPHONY_LIMIT] = {};
+std::array<std::array<EnvelopeState, POLYPHONY_LIMIT>, SYNTH_FX_ENVELOPE_COUNT> WAVE_DATA effectEnvelopeStates;
+std::array<uint16_t, ENVELOPE_RELEASE_INCREMENT_BUCKETS> WAVE_ZEROED envelopeReleaseIncrementByLevel;
+std::array<std::array<uint16_t, ENVELOPE_RELEASE_INCREMENT_BUCKETS>, SYNTH_FX_ENVELOPE_COUNT> WAVE_ZEROED effectEnvelopeReleaseIncrementByLevel;
+int16_t WAVE_ZEROED cachedEffectEnvelopeModValues[SYNTH_FX_ENVELOPE_COUNT][POLYPHONY_LIMIT];
 
 // Core 0 publishes the latest envelope command for each voice, and the audio
 // ISR on core 1 consumes it. The sequence byte tells the consumer whether a
@@ -75,7 +77,10 @@ void RAM_FUNC(clearPendingVoiceFreed)(uint8_t channel) {
   voiceFreedConsumedSeq[channel] = voiceFreedPublishedSeq[channel];
 }
 
-void updateEnvelopeReleaseIncrementTable(EnvelopeParams& params, std::array<uint16_t, ENVELOPE_RELEASE_INCREMENT_BUCKETS>& releaseTable) {
+// The sampler shares the envelope settings but not these tables, whose memory
+// then holds recordings; loading the wavetable engine rebuilds them.
+static void updateEnvelopeReleaseIncrementTable(const EnvelopeParams& params, std::array<uint16_t, ENVELOPE_RELEASE_INCREMENT_BUCKETS>& releaseTable) {
+  if (!wavetableEngineLoaded.load(std::memory_order_relaxed)) return;
   for (size_t bucket = 0; bucket < releaseTable.size(); ++bucket) {
     uint32_t bucketLevel = static_cast<uint32_t>(bucket + 1) << ENVELOPE_RELEASE_INCREMENT_SHIFT;
     if (bucketLevel > envelopeMaxLevel) {
@@ -271,6 +276,13 @@ void updateEffectEnvelopeParamsFromSettings(uint8_t envelopeIndex) {
   synthEffectEnvelopeActive[envelopeIndex] = envelopeShapeActive && synthEffectAmountDepth(effectEnvelopeAmount[envelopeIndex]) != 0;
 }
 
+void rebuildEnvelopeReleaseTables() {
+  updateEnvelopeReleaseIncrementTable(envelopeParams, envelopeReleaseIncrementByLevel);
+  for (size_t i = 0; i < SYNTH_FX_ENVELOPE_COUNT; ++i) {
+    updateEnvelopeReleaseIncrementTable(effectEnvelopeParams[i], effectEnvelopeReleaseIncrementByLevel[i]);
+  }
+}
+
 void updateEffectEnvelopeParamsFromSettings() {
   for (uint8_t envelopeIndex = 0; envelopeIndex < SYNTH_FX_ENVELOPE_COUNT; ++envelopeIndex) {
     updateEffectEnvelopeParamsFromSettings(envelopeIndex);
@@ -286,7 +298,7 @@ uint8_t previousEnvelopeWheelTarget = 255;
 int16_t previousEnvelopeWheelAmount = 255;
 }
 
-const VolumeEnvelopeSettings& RAM_FUNC(pendingVolumeEnvelopeSettings)() {
+const VolumeEnvelopeSettings& WAVE_FUNC(pendingVolumeEnvelopeSettings)() {
   return pendingVolumeEnvelopes[publishedVolumeEnvelope.load(std::memory_order_acquire)];
 }
 

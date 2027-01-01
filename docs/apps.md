@@ -1,7 +1,7 @@
 # Apps
 
 An app is a small program, such as a game, that runs on the original HexBoard in
-place of the sound engine. While it runs it has the engine region, about 72 KB of
+place of the sound engine. While it runs it has the engine region, about 83 KB of
 RAM, and can use Core 1. Leaving it restores the synth or sampler.
 
 Apps are compiled into the firmware. The image format also allows loading one from

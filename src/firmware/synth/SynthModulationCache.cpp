@@ -17,7 +17,7 @@ int16_t synthLfoNoisePreviousSample = 0;
 int16_t synthLfoNoiseCurrentSample = 0;
 
 SynthModulationAmounts synthBaseModulationCache = {};
-std::array<SynthVoiceRenderCache, POLYPHONY_LIMIT> synthVoiceRenderCaches = {};
+std::array<SynthVoiceRenderCache, POLYPHONY_LIMIT> WAVE_DATA synthVoiceRenderCaches = {};
 std::array<bool, POLYPHONY_LIMIT> synthVoiceRenderCacheValid = {};
 uint16_t synthSharedWavetableFramePosition = 0;
 uint8_t synthControlSampleCountdown = 0;
@@ -83,11 +83,11 @@ int16_t RAM_FUNC(scaleSynthModAmount)(uint8_t modValue) {
   return scaleSynthWheelDepth(modValue, synthModAmount);
 }
 
-uint8_t RAM_FUNC(scaleSynthFxModDepth)(uint8_t depth, uint8_t value) {
+uint8_t WAVE_FUNC(scaleSynthFxModDepth)(uint8_t depth, uint8_t value) {
   return synthFxModScaleByDepth[depth & 0x7F][value & 0x7F];
 }
 
-int16_t RAM_FUNC(effectEnvelopeModValue)(uint8_t envelopeIndex, uint8_t target, const EnvelopeState& env) {
+int16_t WAVE_FUNC(effectEnvelopeModValue)(uint8_t envelopeIndex, uint8_t target, const EnvelopeState& env) {
   int16_t depth = synthEffectAmountDepth(effectEnvelopeAmount[envelopeIndex]);
   if (depth == 0) {
     return 0;
@@ -115,7 +115,7 @@ int16_t RAM_FUNC(effectEnvelopeModValue)(uint8_t envelopeIndex, uint8_t target, 
   return (depth < 0) ? -signedValue : signedValue;
 }
 
-int16_t RAM_FUNC(effectEnvelopePitchModValueQ4)(uint8_t envelopeIndex, const EnvelopeState& env) {
+int16_t WAVE_FUNC(effectEnvelopePitchModValueQ4)(uint8_t envelopeIndex, const EnvelopeState& env) {
   int16_t depth = synthEffectAmountDepth(effectEnvelopeAmount[envelopeIndex]);
   if (depth == 0 || env.stage == EnvelopeStage::Idle) {
     return 0;
@@ -132,11 +132,11 @@ int16_t RAM_FUNC(effectEnvelopePitchModValueQ4)(uint8_t envelopeIndex, const Env
   return (depth < 0) ? -signedValueQ4 : signedValueQ4;
 }
 
-void RAM_FUNC(resetCachedEffectEnvelopeModValue)(uint8_t envelopeIndex, uint8_t voiceIndex) {
+void WAVE_FUNC(resetCachedEffectEnvelopeModValue)(uint8_t envelopeIndex, uint8_t voiceIndex) {
   cachedEffectEnvelopeModValues[envelopeIndex][voiceIndex] = 0;
 }
 
-void RAM_FUNC(startEffectEnvelopeAttack)(uint8_t envelopeIndex, EnvelopeState& env) {
+void WAVE_FUNC(startEffectEnvelopeAttack)(uint8_t envelopeIndex, EnvelopeState& env) {
   EnvelopeParams& params = effectEnvelopeParams[envelopeIndex];
   env.releaseIncrement = 0;
   env.holdTicksRemaining = 0;
@@ -148,7 +148,7 @@ void RAM_FUNC(startEffectEnvelopeAttack)(uint8_t envelopeIndex, EnvelopeState& e
   }
 }
 
-void RAM_FUNC(startEffectEnvelopeRelease)(uint8_t envelopeIndex, EnvelopeState& env) {
+void WAVE_FUNC(startEffectEnvelopeRelease)(uint8_t envelopeIndex, EnvelopeState& env) {
   EnvelopeParams& params = effectEnvelopeParams[envelopeIndex];
   if (params.releaseTicks == 0 || env.level == 0) {
     resetEnvelopeState(env);
@@ -158,7 +158,7 @@ void RAM_FUNC(startEffectEnvelopeRelease)(uint8_t envelopeIndex, EnvelopeState& 
   env.releaseIncrement = effectReleaseIncrementForLevel(envelopeIndex, env.level);
 }
 
-void RAM_FUNC(updateEffectEnvelopeState)(uint8_t envelopeIndex, EnvelopeState& env, uint8_t elapsedTicks = 1) {
+void WAVE_FUNC(updateEffectEnvelopeState)(uint8_t envelopeIndex, EnvelopeState& env, uint8_t elapsedTicks = 1) {
   EnvelopeParams& params = effectEnvelopeParams[envelopeIndex];
   uint32_t tickScale = elapsedTicks ? elapsedTicks : 1;
   switch (env.stage) {
@@ -223,7 +223,7 @@ void RAM_FUNC(updateEffectEnvelopeState)(uint8_t envelopeIndex, EnvelopeState& e
   }
 }
 
-void RAM_FUNC(refreshCachedEffectEnvelopeModValue)(uint8_t envelopeIndex,
+void WAVE_FUNC(refreshCachedEffectEnvelopeModValue)(uint8_t envelopeIndex,
                                                           uint8_t voiceIndex,
                                                           uint8_t elapsedTicks) {
   if (!synthEffectEnvelopeActive[envelopeIndex]) {
@@ -242,7 +242,7 @@ void RAM_FUNC(refreshCachedEffectEnvelopeModValue)(uint8_t envelopeIndex,
     effectEnvelopeModValue(envelopeIndex, effectEnvelopeTarget[envelopeIndex], effectEnv);
 }
 
-uint32_t RAM_FUNC(applySynthVibrato)(uint32_t increment, int16_t vibratoAmount) {
+uint32_t WAVE_FUNC(applySynthVibrato)(uint32_t increment, int16_t vibratoAmount) {
   if (vibratoAmount == 0) {
     return increment;
   }
@@ -260,7 +260,7 @@ uint32_t RAM_FUNC(applySynthVibrato)(uint32_t increment, int16_t vibratoAmount) 
   return increment + positiveOffset;
 }
 
-uint16_t SYNTH_HOT_OPTIMIZE RAM_FUNC(applySynthFoldPhaseWarpQ4)(uint16_t phase, int16_t warpAmountQ4) {
+uint16_t SYNTH_HOT_OPTIMIZE WAVE_FUNC(applySynthFoldPhaseWarpQ4)(uint16_t phase, int16_t warpAmountQ4) {
   if (warpAmountQ4 == 0) {
     return phase;
   }
@@ -272,7 +272,7 @@ uint16_t SYNTH_HOT_OPTIMIZE RAM_FUNC(applySynthFoldPhaseWarpQ4)(uint16_t phase, 
                             : static_cast<uint16_t>(phase + offset);
 }
 
-uint16_t SYNTH_HOT_OPTIMIZE RAM_FUNC(applySynthDutyPhaseWarpQ4)(uint16_t phase, int16_t warpAmountQ4) {
+uint16_t SYNTH_HOT_OPTIMIZE WAVE_FUNC(applySynthDutyPhaseWarpQ4)(uint16_t phase, int16_t warpAmountQ4) {
   if (warpAmountQ4 == 0) {
     return phase;
   }
@@ -284,7 +284,7 @@ uint16_t SYNTH_HOT_OPTIMIZE RAM_FUNC(applySynthDutyPhaseWarpQ4)(uint16_t phase, 
                    : static_cast<uint16_t>(phase - offset);
 }
 
-uint16_t SYNTH_HOT_OPTIMIZE RAM_FUNC(applySynthPolyPhaseWarpQ4)(uint16_t phase, int16_t warpAmountQ4) {
+uint16_t SYNTH_HOT_OPTIMIZE WAVE_FUNC(applySynthPolyPhaseWarpQ4)(uint16_t phase, int16_t warpAmountQ4) {
   if (warpAmountQ4 == 0) {
     return phase;
   }
@@ -299,7 +299,7 @@ uint16_t SYNTH_HOT_OPTIMIZE RAM_FUNC(applySynthPolyPhaseWarpQ4)(uint16_t phase, 
 
 
 
-void RAM_FUNC(resetSynthVoiceRenderCache)(uint8_t voiceIndex) {
+void WAVE_FUNC(resetSynthVoiceRenderCache)(uint8_t voiceIndex) {
   if (voiceIndex >= POLYPHONY_LIMIT) {
     return;
   }
@@ -307,7 +307,7 @@ void RAM_FUNC(resetSynthVoiceRenderCache)(uint8_t voiceIndex) {
   synthVoiceRenderCacheValid[voiceIndex] = false;
 }
 
-void RAM_FUNC(resetSynthVoiceRenderCachePreservingAmpEnvelope)(uint8_t voiceIndex) {
+void WAVE_FUNC(resetSynthVoiceRenderCachePreservingAmpEnvelope)(uint8_t voiceIndex) {
   if (voiceIndex >= POLYPHONY_LIMIT) {
     return;
   }
@@ -323,14 +323,14 @@ void RAM_FUNC(resetSynthVoiceRenderCachePreservingAmpEnvelope)(uint8_t voiceInde
   synthVoiceRenderCacheValid[voiceIndex] = false;
 }
 
-void RAM_FUNC(updateSynthVoiceRenderCacheFlags)(SynthVoiceRenderCache& cache) {
+void WAVE_FUNC(updateSynthVoiceRenderCacheFlags)(SynthVoiceRenderCache& cache) {
   cache.phaseWarpActive =
     (cache.foldWarpAmountQ4 != 0 || cache.dutyWarpAmountQ4 != 0 || cache.polyWarpAmountQ4 != 0) ? 1 : 0;
   cache.slewsActive =
     (cache.phaseIncrementSlewSamples != 0 || cache.warpSlewSamples != 0) ? 1 : 0;
 }
 
-void RAM_FUNC(resetSynthRenderCaches)() {
+void WAVE_FUNC(resetSynthRenderCaches)() {
   synthBaseModulationCache = {};
   synthSharedWavetableFramePosition = 0;
   synthControlSampleCountdown = 0;
@@ -340,7 +340,7 @@ void RAM_FUNC(resetSynthRenderCaches)() {
   }
 }
 
-bool RAM_FUNC(retargetSynthWarpSlew)(int16_t amountTarget,
+bool WAVE_FUNC(retargetSynthWarpSlew)(int16_t amountTarget,
                                             int16_t& amountQ4,
                                             int16_t& amountTargetQ4,
                                             int16_t& amountStepQ4,
@@ -367,7 +367,7 @@ void RAM_FUNC(snapSynthWarpSlew)(int16_t amountTarget,
   amountStepQ4 = 0;
 }
 
-void RAM_FUNC(advanceSynthWarpSlew)(int16_t& amountQ4,
+void WAVE_FUNC(advanceSynthWarpSlew)(int16_t& amountQ4,
                                            int16_t amountTargetQ4,
                                            int16_t amountStepQ4,
                                            bool finalSample) {
@@ -383,7 +383,7 @@ void RAM_FUNC(advanceSynthWarpSlew)(int16_t& amountQ4,
   amountQ4 = next;
 }
 
-void RAM_FUNC(retargetSynthVoiceSlews)(SynthVoiceRenderCache& cache,
+void WAVE_FUNC(retargetSynthVoiceSlews)(SynthVoiceRenderCache& cache,
                                               uint32_t phaseIncrementTarget,
                                               const SynthModulationAmounts& voiceModulation,
                                               uint8_t elapsedTicks,
@@ -462,7 +462,7 @@ void RAM_FUNC(retargetSynthVoiceSlews)(SynthVoiceRenderCache& cache,
   updateSynthVoiceRenderCacheFlags(cache);
 }
 
-void RAM_FUNC(advanceSynthVoiceSlews)(SynthVoiceRenderCache& cache) {
+void WAVE_FUNC(advanceSynthVoiceSlews)(SynthVoiceRenderCache& cache) {
   if (cache.phaseIncrementSlewSamples != 0) {
     --cache.phaseIncrementSlewSamples;
     if (cache.phaseIncrementSlewSamples == 0) {
@@ -499,7 +499,7 @@ void RAM_FUNC(advanceSynthVoiceSlews)(SynthVoiceRenderCache& cache) {
   updateSynthVoiceRenderCacheFlags(cache);
 }
 
-void RAM_FUNC(retargetSynthAmpEnvelopeRenderCache)(SynthVoiceRenderCache& cache,
+void WAVE_FUNC(retargetSynthAmpEnvelopeRenderCache)(SynthVoiceRenderCache& cache,
                                                    uint32_t targetAudioLevel,
                                                    uint8_t elapsedTicks,
                                                    bool snap,
@@ -546,7 +546,7 @@ uint16_t RAM_FUNC(synthWavetableMipHarmonicLimit)(uint8_t level) {
   return synthWavetableMipHarmonicLimits[level < 5 ? level : 5];
 }
 
-uint32_t RAM_FUNC(synthAdjustedSafeHarmonicQ8ForPhaseIncrement)(uint32_t phaseIncrement) {
+uint32_t WAVE_FUNC(synthAdjustedSafeHarmonicQ8ForPhaseIncrement)(uint32_t phaseIncrement) {
   constexpr uint32_t kMaxSafeHarmonicQ8 =
     static_cast<uint32_t>(std::numeric_limits<uint16_t>::max()) << SYNTH_WAVETABLE_MIP_BLEND_FRACTION_BITS;
   if (phaseIncrement == 0) {
@@ -559,7 +559,7 @@ uint32_t RAM_FUNC(synthAdjustedSafeHarmonicQ8ForPhaseIncrement)(uint32_t phaseIn
   return static_cast<uint32_t>(safeHarmonicQ8);
 }
 
-uint8_t RAM_FUNC(synthBrightestSafeWavetableMipLevel)(uint32_t safeHarmonicQ8, uint8_t levelCount) {
+uint8_t WAVE_FUNC(synthBrightestSafeWavetableMipLevel)(uint32_t safeHarmonicQ8, uint8_t levelCount) {
   for (uint8_t level = 0; level < levelCount; ++level) {
     uint32_t levelLimitQ8 =
       static_cast<uint32_t>(synthWavetableMipHarmonicLimit(level)) << SYNTH_WAVETABLE_MIP_BLEND_FRACTION_BITS;
@@ -570,7 +570,7 @@ uint8_t RAM_FUNC(synthBrightestSafeWavetableMipLevel)(uint32_t safeHarmonicQ8, u
   return static_cast<uint8_t>(levelCount - 1);
 }
 
-SynthWavetableMipSelection RAM_FUNC(synthWavetableMipSelectionForMaxPhaseIncrement)(uint32_t maxExpectedPhaseIncrement) {
+SynthWavetableMipSelection WAVE_FUNC(synthWavetableMipSelectionForMaxPhaseIncrement)(uint32_t maxExpectedPhaseIncrement) {
   uint8_t levelCount = activeSynthWavetableMipLevelCount;
   if (levelCount <= 1) {
     return { 0, 0, 255 };
@@ -605,7 +605,7 @@ SynthWavetableMipSelection RAM_FUNC(synthWavetableMipSelectionForMaxPhaseIncreme
   return { brightLevel, dullLevel, brightBlend };
 }
 
-SynthWavetableReadContext RAM_FUNC(wavetableReadContextFromFramePosition)(uint16_t framePosition,
+SynthWavetableReadContext WAVE_FUNC(wavetableReadContextFromFramePosition)(uint16_t framePosition,
                                                                                  uint8_t frameCount,
                                                                                  uint8_t mipLevel) {
   if (mipLevel >= activeSynthWavetableMipLevelCount) {
@@ -627,13 +627,13 @@ SynthWavetableReadContext RAM_FUNC(wavetableReadContextFromFramePosition)(uint16
   return { activeSynthWavetableMipFrame(mipLevel, frameIndex), activeSynthWavetableMipFrame(mipLevel, frameIndex + 1), frameFrac };
 }
 
-uint16_t SYNTH_HOT_OPTIMIZE RAM_FUNC(readActiveWavetableFrameSample)(uint16_t phase,
+uint16_t SYNTH_HOT_OPTIMIZE WAVE_FUNC(readActiveWavetableFrameSample)(uint16_t phase,
                                                                             const byte* frame) {
   uint16_t sampleIndex = synthWaveSampleIndexFromPhase16(phase);
   return static_cast<uint16_t>(frame[sampleIndex] << 8);
 }
 
-uint16_t SYNTH_HOT_OPTIMIZE RAM_FUNC(readActiveWavetableInterpolatedFrameSample)(uint16_t phase,
+uint16_t SYNTH_HOT_OPTIMIZE WAVE_FUNC(readActiveWavetableInterpolatedFrameSample)(uint16_t phase,
                                                                                        const SynthWavetableReadContext& context) {
   uint16_t sampleIndex = synthWaveSampleIndexFromPhase16(phase);
   int16_t sampleA = context.frameA[sampleIndex];
@@ -661,7 +661,7 @@ int16_t RAM_FUNC(clampSynthPitchModAccumulatorQ4)(int16_t valueQ4) {
   return valueQ4;
 }
 
-void RAM_FUNC(addSynthPitchTargetAmountQ4)(int16_t amountQ4,
+void WAVE_FUNC(addSynthPitchTargetAmountQ4)(int16_t amountQ4,
                                                   int16_t& pitchAmountQ4) {
   if (amountQ4 == 0) {
     return;
@@ -669,7 +669,7 @@ void RAM_FUNC(addSynthPitchTargetAmountQ4)(int16_t amountQ4,
   pitchAmountQ4 = clampSynthPitchModAccumulatorQ4(static_cast<int16_t>(pitchAmountQ4 + amountQ4));
 }
 
-void RAM_FUNC(addSynthPitchCeilingAmountQ4)(int16_t amountQ4,
+void WAVE_FUNC(addSynthPitchCeilingAmountQ4)(int16_t amountQ4,
                                                    int16_t& pitchCeilingQ4) {
   if (amountQ4 <= 0) {
     return;
@@ -677,7 +677,7 @@ void RAM_FUNC(addSynthPitchCeilingAmountQ4)(int16_t amountQ4,
   pitchCeilingQ4 = clampSynthPitchModAccumulatorQ4(static_cast<int16_t>(pitchCeilingQ4 + amountQ4));
 }
 
-int16_t RAM_FUNC(synthPitchModDepthCeilingQ4)(uint8_t amountSetting) {
+int16_t WAVE_FUNC(synthPitchModDepthCeilingQ4)(uint8_t amountSetting) {
   int16_t depth = synthEffectAmountDepth(amountSetting);
   if (depth == 0) {
     return 0;
@@ -690,7 +690,7 @@ int16_t RAM_FUNC(synthPitchModDepthCeilingQ4)(uint8_t amountSetting) {
   return static_cast<int16_t>(ceilingQ4);
 }
 
-int16_t RAM_FUNC(combinedWavetablePositionAmount)(int16_t positionModAmount) {
+int16_t WAVE_FUNC(combinedWavetablePositionAmount)(int16_t positionModAmount) {
   int16_t amount = static_cast<int16_t>(synthWavetablePosition) + positionModAmount;
   if (amount > 127) {
     return 127;
@@ -722,7 +722,7 @@ void RAM_FUNC(updateSynthSmoothNoiseSegment)(uint32_t phase,
   currentSample = nextSynthNoiseSample(noiseState);
 }
 
-void RAM_FUNC(updateSynthLfoNoiseSegment)() {
+void WAVE_FUNC(updateSynthLfoNoiseSegment)() {
   updateSynthSmoothNoiseSegment(synthLfoPhase,
                                 synthLfoNoiseState,
                                 synthLfoNoiseSegment,
@@ -730,7 +730,7 @@ void RAM_FUNC(updateSynthLfoNoiseSegment)() {
                                 synthLfoNoiseCurrentSample);
 }
 
-int16_t RAM_FUNC(readSynthLfoSmoothNoiseSample)() {
+int16_t WAVE_FUNC(readSynthLfoSmoothNoiseSample)() {
   updateSynthLfoNoiseSegment();
   uint8_t frac = static_cast<uint8_t>(synthLfoPhase >> 20);
   int16_t delta = static_cast<int16_t>(synthLfoNoiseCurrentSample - synthLfoNoisePreviousSample);
@@ -748,7 +748,7 @@ int16_t RAM_FUNC(readSynthVibratoSmoothNoiseSample)() {
   return static_cast<int16_t>(synthVibratoNoisePreviousSample + ((static_cast<int32_t>(delta) * frac) >> 8));
 }
 
-int16_t RAM_FUNC(readSynthLfoSample)() {
+int16_t WAVE_FUNC(readSynthLfoSample)() {
   uint8_t phase = synthLfoPhase >> 24;
   switch (synthLfoWave) {
     case SYNTH_LFO_WAVE_TRIANGLE:
@@ -779,7 +779,7 @@ int16_t RAM_FUNC(readSynthLfoSample)() {
   }
 }
 
-int16_t RAM_FUNC(synthLfoModValue)(uint8_t elapsedTicks = 1) {
+int16_t WAVE_FUNC(synthLfoModValue)(uint8_t elapsedTicks = 1) {
   int16_t depth = synthEffectAmountDepth(synthLfoAmount);
   if (depth == 0) {
     return 0;
@@ -790,7 +790,7 @@ int16_t RAM_FUNC(synthLfoModValue)(uint8_t elapsedTicks = 1) {
   return static_cast<int16_t>(scaled >> 7);
 }
 
-int16_t RAM_FUNC(synthLfoPitchModValueQ4)(uint8_t elapsedTicks = 1) {
+int16_t WAVE_FUNC(synthLfoPitchModValueQ4)(uint8_t elapsedTicks = 1) {
   int16_t depth = synthEffectAmountDepth(synthLfoAmount);
   if (depth == 0) {
     return 0;
@@ -801,7 +801,7 @@ int16_t RAM_FUNC(synthLfoPitchModValueQ4)(uint8_t elapsedTicks = 1) {
   return clampSynthPitchModAccumulatorQ4(static_cast<int16_t>(scaledQ4 >> 3));
 }
 
-void RAM_FUNC(addSynthTargetAmount)(uint8_t target,
+void WAVE_FUNC(addSynthTargetAmount)(uint8_t target,
                                            int16_t amount,
                                            int16_t& foldWarpAmount,
                                            int16_t& dutyWarpAmount,
@@ -898,7 +898,7 @@ void initializeSynthPitchModLookup() {
   }
 }
 
-uint32_t RAM_FUNC(synthPitchRatioQ16FromAmountQ4)(int16_t pitchAmountQ4) {
+uint32_t WAVE_FUNC(synthPitchRatioQ16FromAmountQ4)(int16_t pitchAmountQ4) {
   uint16_t depthQ4 = static_cast<uint16_t>(pitchAmountQ4 > 0 ? pitchAmountQ4 : -pitchAmountQ4);
   if (depthQ4 > SYNTH_PITCH_MOD_MAX_Q4) {
     depthQ4 = SYNTH_PITCH_MOD_MAX_Q4;
@@ -908,7 +908,7 @@ uint32_t RAM_FUNC(synthPitchRatioQ16FromAmountQ4)(int16_t pitchAmountQ4) {
                              : synthPitchModNegativeQ16ByQ4[halfRangeDepthQ4];
 }
 
-uint32_t RAM_FUNC(applySynthPitchMod)(uint32_t increment, int16_t pitchAmountQ4) {
+uint32_t WAVE_FUNC(applySynthPitchMod)(uint32_t increment, int16_t pitchAmountQ4) {
   if (pitchAmountQ4 == 0) {
     return increment;
   }
@@ -920,7 +920,7 @@ uint32_t RAM_FUNC(applySynthPitchMod)(uint32_t increment, int16_t pitchAmountQ4)
   return static_cast<uint32_t>(scaled);
 }
 
-bool RAM_FUNC(synthControlTickDue)() {
+bool WAVE_FUNC(synthControlTickDue)() {
   if (synthControlSampleCountdown == 0) {
     synthControlSampleCountdown = SYNTH_CONTROL_RATE_SAMPLES - 1;
     return true;
@@ -929,7 +929,7 @@ bool RAM_FUNC(synthControlTickDue)() {
   return false;
 }
 
-void RAM_FUNC(refreshSynthBaseModulationCache)(uint8_t elapsedTicks) {
+void WAVE_FUNC(refreshSynthBaseModulationCache)(uint8_t elapsedTicks) {
   synthBaseModulationCache = {};
   const int16_t synthModValue = scaleSynthModAmount(smoothedSynthModValue(elapsedTicks));
   if (synthModTarget == SYNTH_MOD_TARGET_PITCH) {
@@ -963,7 +963,7 @@ void RAM_FUNC(refreshSynthBaseModulationCache)(uint8_t elapsedTicks) {
   }
 }
 
-void RAM_FUNC(advanceSynthFrequencyControl)(uint8_t voiceIndex, uint8_t elapsedTicks) {
+void WAVE_FUNC(advanceSynthFrequencyControl)(uint8_t voiceIndex, uint8_t elapsedTicks) {
   if (elapsedTicks == 0) {
     return;
   }
@@ -996,7 +996,7 @@ void RAM_FUNC(advanceSynthFrequencyControl)(uint8_t voiceIndex, uint8_t elapsedT
   }
 }
 
-void RAM_FUNC(refreshSynthVoiceRenderCache)(uint8_t voiceIndex,
+void WAVE_FUNC(refreshSynthVoiceRenderCache)(uint8_t voiceIndex,
                                                    uint8_t elapsedTicks,
                                                    bool activeWavetableHasFrames,
                                                    bool perVoiceWavetablePosition,
@@ -1078,7 +1078,7 @@ void RAM_FUNC(refreshSynthVoiceRenderCache)(uint8_t voiceIndex,
     cache.wavetableContext =
       wavetableReadContextFromFramePosition(framePosition, activeWaveFrameCount, selectedMipLevel);
   } else if (!activeWavetableHasFrames) {
-    cache.wavetableContext = { synthSampleWorkspace.wavetable.base[0], nullptr, 0 };
+    cache.wavetableContext = { synthWavetableSamples.base[0], nullptr, 0 };
     cache.wavetableMipLevel = 0;
   }
   synthVoiceRenderCacheValid[voiceIndex] = true;

@@ -522,8 +522,8 @@ through the jack unless the piezo is chosen. V1.1 has no jack, so off leaves the
 onboard synth silent and 0 still means on. It is not a synth preset value.
 
 Active wavetables use a `16 × 512` base table and fixed mip levels. Their samples
-and modulation lookup tables share an exclusive workspace with sampler PCM
-(`SynthSampleWorkspace`, 73,672 bytes). Engine selection is
+and modulation lookup tables are in the [engine region](#engine-region).
+Engine selection is
 dispatched at the DMA buffer boundary; the sampler's preparation, rendering and
 limits are described in [Classic sampler](compact-sampler.md).
 `HEXBOARD_ENABLE_SAMPLER` (`config/FeatureFlags.h`, default 1 on development)
@@ -539,6 +539,34 @@ captured values. Release increments and lookup tables retain 16-bit storage.
 The 3 ms option approximates the shortest full-level release supported by
 that increment range (128 samples, about 3.15 ms at the 250 MHz target).
 Timing remains quantized to the existing control quantum.
+
+### Engine region
+
+83,136 bytes of RAM at the fixed address `0x20000100` belong to whatever makes
+sound (`engine/EngineRegion.h`, `scripts/place_engine_region.py`):
+
+| Loaded | Contents |
+| --- | --- |
+| Wavetable engine | Its code and initialized tables (copied from flash), zeroed tables, then samples |
+| Sampler sound | Up to 81,920 bytes of recordings, from the start of the region |
+| App | The whole region |
+
+Code only the wavetable renderer runs is marked `WAVE_FUNC` instead of `RAM_FUNC`,
+on both declaration and definition, and its tables `WAVE_DATA` or `WAVE_ZEROED`.
+Code both engines need, such as voice allocation and pitch, stays `RAM_FUNC`.
+
+- Replace the contents only while audio is paused, and load an engine before ending
+  the pause: that renders two blocks on Core 0.
+- `wavetableEngineLoaded` is set after the copy. The renderer plays silence while
+  nothing is loaded, and settings code skips the release tables, which
+  `loadWavetableEngineImage()` rebuilds.
+- Notes are still released during a pause, so the region is never scratch space.
+
+`scripts/check_engine_image.py` runs in every build. It fails on any use of the
+engine from outside that is not in its reviewed list, and on any use of flash from
+inside. The linker rejects a region smaller than `kPcmBytes`.
+`test_synth_performance.py` sweeps every sound setting and then checks that the
+loaded recordings are intact.
 
 User-facing amplitude controls use a blend of 25% linear and 75% square law
 while their stored and MIDI-facing values remain linear. The factored
@@ -768,10 +796,11 @@ Run `python3 scripts/test_synth_performance.py`
 with `pyserial` installed and firmware supporting `HBAUD`. This is an audible,
 68-second hardware test using the loaded wavetable and selected output. Select
 Poly, keep volume nonzero, release all keys and tails, and close other serial
-and MIDI clients. Repeat with the jack and piezo destinations and representative
+and MIDI clients. Repeat with `--jack`, `--piezo` and representative
 wavetables; one run does not qualify every patch or output.
 
-The RAM-only CDC commands `HBAUD 1` and `HBAUD 0` start and cancel the suite.
+The RAM-only CDC commands `HBAUD 1` (selected output), `HBAUD 2` (piezo),
+`HBAUD 3` (jack) and `HBAUD 0` (cancel) control the suite.
 They fit the existing eight-byte line limit. Core 0 schedules bounded preview
 note events through the real eight-voice allocator; Core 1 renders normally.
 The first six four-second phases measure idle, one note, eight notes,

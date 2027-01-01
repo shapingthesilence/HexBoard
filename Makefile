@@ -24,6 +24,8 @@ FACTORY_UF2_BUILDER = scripts/build_factory_uf2.py
 RAM_HELPERS_SCRIPT = scripts/place_audio_helpers_in_ram.py
 # Reserves the fixed-address RAM shared by the sound engines and apps.
 ENGINE_REGION_SCRIPT = scripts/place_engine_region.py
+# Fails the build if anything unreviewed uses the loadable wavetable engine.
+ENGINE_IMAGE_CHECK = scripts/check_engine_image.py
 # Compiles the apps and embeds them in the firmware.
 APP_BUILDER = scripts/build_app.py
 PYTHON ?= python3
@@ -36,6 +38,7 @@ UPDATE_UF2 = $(BUILD_DIR)/HexBoard_Update.uf2
 endif
 BUILD_PROPERTIES = --build-property 'compiler.cpp.extra_flags=-DPWM_BITS=$(PWM_BITS) -DHEXBOARD_ENABLE_SEQUENCER=$(HEXBOARD_ENABLE_SEQUENCER) -DHEXBOARD_ENABLE_SAMPLER=$(HEXBOARD_ENABLE_SAMPLER) "-I{build.path}/apps"' \
 	--build-property 'recipe.hooks.prebuild.1.pattern="$(PYTHON)" "{build.source.path}/$(APP_BUILDER)" --compiler "{compiler.path}{compiler.cpp.cmd}" --output "{build.path}/apps" $(APPS)' \
+	--build-property 'compiler.c.elf.extra_flags=-Wl,--emit-relocs' \
 	--build-property build.usb_manufacturer="$(USB_MANUFACTURER)" \
 	--build-property build.usb_product="$(USB_PRODUCT)" \
 	--build-property 'recipe.hooks.linking.prelink.2.pattern="{compiler.path}{compiler.S.cmd}" {compiler.c.elf.flags} {compiler.c.elf.extra_flags} -c "{build.source.path}/$(BOOT2_SOURCE)" -o "{build.path}/boot2.o"' \
@@ -44,7 +47,7 @@ BUILD_PROPERTIES = --build-property 'compiler.cpp.extra_flags=-DPWM_BITS=$(PWM_B
 
 FACTORY_LIBRARY_SOURCES_RAW := $(shell find $(FACTORY_LIBRARY_DIR) -type f | sed 's/ /__HEXBOARD_SPACE__/g')
 FACTORY_LIBRARY_SOURCES := $(subst __HEXBOARD_SPACE__,\ ,$(FACTORY_LIBRARY_SOURCES_RAW))
-FIRMWARE_SOURCES := HexBoard.ino $(BOOT2_SOURCE) $(shell find src/firmware -type f) $(FACTORY_LIBRARY_BUILDER) $(FACTORY_UF2_BUILDER) $(RAM_HELPERS_SCRIPT) $(ENGINE_REGION_SCRIPT) $(APP_BUILDER) scripts/app.ld $(shell find apps -type f) $(FACTORY_LIBRARY_SOURCES)
+FIRMWARE_SOURCES := HexBoard.ino $(BOOT2_SOURCE) $(shell find src/firmware -type f) $(FACTORY_LIBRARY_BUILDER) $(FACTORY_UF2_BUILDER) $(RAM_HELPERS_SCRIPT) $(ENGINE_REGION_SCRIPT) $(ENGINE_IMAGE_CHECK) $(APP_BUILDER) scripts/app.ld $(shell find apps -type f) $(FACTORY_LIBRARY_SOURCES)
 
 .PHONY: all firmware sequencer-disabled sequencer-enabled sequencer-builds install
 
@@ -60,6 +63,8 @@ firmware: $(FIRMWARE_SOURCES) Makefile | $(BUILD_DIR)
 		--filesystem-image "$(FACTORY_FILESYSTEM_IMAGE)" \
 		--factory-output "$(FACTORY_UF2)" \
 		--update-output "$(UPDATE_UF2)"
+	$(PYTHON) $(ENGINE_IMAGE_CHECK) "$(BUILD_DIR)/HexBoard.ino.elf" --uf2 "$(UPDATE_UF2)" \
+		|| { rm -f "$(ARDUINO_UF2)" "$(FACTORY_UF2)" "$(UPDATE_UF2)"; exit 1; }
 
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)

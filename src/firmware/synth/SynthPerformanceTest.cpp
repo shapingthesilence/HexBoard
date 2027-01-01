@@ -147,7 +147,9 @@ void finish(const char* result) {
   active = false;
   resetSerialDebugAudioStats();
   if (savedProfiling) readAndResetISRProfile();
-  Serial.print("HBAUDIO result="); Serial.println(result);
+  // The sweep changes settings whose wavetable tables share the recordings' memory.
+  Serial.print("HBAUDIO result="); Serial.print(result);
+  Serial.print(" recordings="); Serial.println(compactSamplerRecordingsIntact() ? "intact" : "damaged");
 }
 
 void reportPhase() {
@@ -168,18 +170,19 @@ void reportPhase() {
 
 bool synthPerformanceTestActive() { return active; }
 
-void startSynthPerformanceTest(bool piezo) {
+void startSynthPerformanceTest(byte destination) {
   if (active) { Serial.println("HBAUDIO error=already_running"); return; }
   if (unavailable() || velWheel.curValue == 0) {
     Serial.println("HBAUDIO error=requires_idle_poly_runtime_and_nonzero_volume"); return;
   }
+  if (destination == AUDIO_AJACK && runtimeAudioDestination(false) != AUDIO_AJACK) { Serial.println("HBAUDIO error=no_jack"); return; }
   // Also refuse outstanding preview notes or release tails owned by a player.
   for (byte i = 0; i < BTN_COUNT; ++i) {
     if (h[i].synthCh) { Serial.println("HBAUDIO error=voices_busy"); return; }
   }
   for (size_t i = 0; i < sizeof(savedControls); ++i) savedControls[i] = *controls[i];
   savedDestination = audioD;
-  if (piezo) audioD = AUDIO_PIEZO;
+  if (destination != AUDIO_NONE) audioD = destination;
   savedAutoSave = autoSave; autoSave = false;
   savedProfiling = isrProfilingEnabled;
   savedWheel = modWheel.curValue; savedWheelTarget = modWheel.targetValue;

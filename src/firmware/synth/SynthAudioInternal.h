@@ -195,7 +195,7 @@ struct SynthVoiceRenderCache {
   uint8_t phaseWarpActive = 0;
   uint8_t slewsActive = 0;
   uint8_t wavetableMipLevel = 0;
-  SynthWavetableReadContext wavetableContext = { synthSampleWorkspace.wavetable.base[0], nullptr, 0 };
+  SynthWavetableReadContext wavetableContext = { synthWavetableSamples.base[0], nullptr, 0 };
 };
 
 struct SynthWavetableMipSelection {
@@ -204,7 +204,7 @@ struct SynthWavetableMipSelection {
   uint8_t brightBlend;
 };
 
-// Inside synthSampleWorkspace; valid only while the wavetable engine is loaded.
+// Inside synthWavetableSamples; valid only while the wavetable engine is loaded.
 extern uint8_t synthFxModScaleByDepth[128][128];
 extern uint32_t synthPitchModPositiveQ16ByQ4[SYNTH_PITCH_MOD_RATIO_Q4_COUNT];
 extern uint32_t synthPitchModNegativeQ16ByQ4[SYNTH_PITCH_MOD_RATIO_Q4_COUNT];
@@ -231,6 +231,11 @@ inline int32_t renderCompactSamplerMix(uint32_t&, uint8_t&, uint8_t&) { return 0
 #endif
 extern volatile uint8_t activeSynthWaveFrameCount;
 extern uint16_t synthWavetableFramePositionByAmount[128];
+// True while the region holds the wavetable engine's code and tables.
+extern std::atomic<bool> wavetableEngineLoaded;
+extern std::array<uint16_t, ENVELOPE_RELEASE_INCREMENT_BUCKETS> envelopeReleaseIncrementByLevel;
+extern std::array<std::array<uint16_t, ENVELOPE_RELEASE_INCREMENT_BUCKETS>, SYNTH_FX_ENVELOPE_COUNT> effectEnvelopeReleaseIncrementByLevel;
+void rebuildEnvelopeReleaseTables();
 
 extern std::array<EnvelopeState, POLYPHONY_LIMIT> envelopeStates;
 extern std::array<std::array<EnvelopeState, POLYPHONY_LIMIT>, SYNTH_FX_ENVELOPE_COUNT> effectEnvelopeStates;
@@ -333,20 +338,19 @@ extern uint16_t synthSharedWavetableFramePosition;
 extern uint8_t synthControlSampleCountdown;
 extern uint8_t synthWavetableContextTickDivider;
 
-AudioOutputLevels RAM_FUNC(renderAudioOutputLevels)(byte destination);
+AudioOutputLevels WAVE_FUNC(renderAudioOutputLevels)(byte destination);
 byte RAM_FUNC(selectedAudioDmaDestination)();
 void RAM_FUNC(writeAudioOutputLevels)(uint16_t piezoLevel, uint16_t jackLevel);
 void RAM_FUNC(applyAudioOutputMute)(AudioOutputLevels& output, byte destination);
 int32_t RAM_FUNC(scalePiezoSample)(int32_t sample, uint16_t amplitude);
 int32_t RAM_FUNC(applySynthDrive)(int32_t sample);
 uint8_t RAM_FUNC(perceptualAudioGain7)(uint8_t value);
-uint16_t RAM_FUNC(perceptualAudioGain16)(uint16_t value);
+uint16_t WAVE_FUNC(perceptualAudioGain16)(uint16_t value);
 void RAM_FUNC(recordAudioBufferProfileSample)(uint32_t startTime, uint8_t voices, uint8_t flags);
 
 uint8_t RAM_FUNC(currentSynthVoiceLimit)();
 uint32_t RAM_FUNC(oscillatorIncrementFromFrequency)(float frequency);
-void RAM_FUNC(smoothUint32Toward)(uint32_t& current, uint32_t target, uint8_t shift);
-void RAM_FUNC(smoothUint32Toward)(uint32_t& current, uint32_t target, uint8_t shift, uint8_t elapsedTicks);
+void WAVE_FUNC(smoothUint32Toward)(uint32_t& current, uint32_t target, uint8_t shift, uint8_t elapsedTicks);
 void RAM_FUNC(smoothUint16Toward)(uint16_t& current, uint16_t target, uint8_t shift);
 void RAM_FUNC(smoothUint16Toward)(uint16_t& current, uint16_t target, uint8_t shift, uint8_t elapsedTicks);
 uint32_t RAM_FUNC(ticksFromMicros)(uint32_t micros);
@@ -357,9 +361,9 @@ struct VolumeEnvelopeSettings {
   bool modulatedRelease = false;
 };
 extern std::array<EnvelopeParams, POLYPHONY_LIMIT> voiceVolumeEnvelopeParams;
-const VolumeEnvelopeSettings& RAM_FUNC(pendingVolumeEnvelopeSettings)();
-uint16_t RAM_FUNC(releaseIncrementForLevel)(uint32_t level);
-uint16_t RAM_FUNC(effectReleaseIncrementForLevel)(uint8_t envelopeIndex, uint32_t level);
+const VolumeEnvelopeSettings& WAVE_FUNC(pendingVolumeEnvelopeSettings)();
+uint16_t WAVE_FUNC(releaseIncrementForLevel)(uint32_t level);
+uint16_t WAVE_FUNC(effectReleaseIncrementForLevel)(uint8_t envelopeIndex, uint32_t level);
 void RAM_FUNC(resetEnvelopeState)(EnvelopeState& env);
 void RAM_FUNC(publishEnvelopeCommand)(uint8_t channel, EnvelopeCommand command);
 EnvelopeCommand RAM_FUNC(consumeEnvelopeCommand)(uint8_t channel);
@@ -369,42 +373,42 @@ void RAM_FUNC(clearPendingVoiceFreed)(uint8_t channel);
 void RAM_FUNC(advanceEnvelopeFromAttackPeak)(const EnvelopeParams& params, EnvelopeState& env);
 void RAM_FUNC(updateEnvelopeHoldStage)(const EnvelopeParams& params, EnvelopeState& env);
 void RAM_FUNC(updateAmpEnvelopeState)(EnvelopeState& env, const EnvelopeParams& params, uint8_t elapsedTicks);
-void RAM_FUNC(resetCachedEffectEnvelopeModValue)(uint8_t envelopeIndex, uint8_t voiceIndex);
-void RAM_FUNC(startEffectEnvelopeAttack)(uint8_t envelopeIndex, EnvelopeState& env);
-void RAM_FUNC(startEffectEnvelopeRelease)(uint8_t envelopeIndex, EnvelopeState& env);
-void RAM_FUNC(updateEffectEnvelopeState)(uint8_t envelopeIndex, EnvelopeState& env, uint8_t elapsedTicks);
-void RAM_FUNC(refreshCachedEffectEnvelopeModValue)(uint8_t envelopeIndex, uint8_t voiceIndex, uint8_t elapsedTicks);
-int16_t RAM_FUNC(effectEnvelopePitchModValueQ4)(uint8_t envelopeIndex, const EnvelopeState& env);
+void WAVE_FUNC(resetCachedEffectEnvelopeModValue)(uint8_t envelopeIndex, uint8_t voiceIndex);
+void WAVE_FUNC(startEffectEnvelopeAttack)(uint8_t envelopeIndex, EnvelopeState& env);
+void WAVE_FUNC(startEffectEnvelopeRelease)(uint8_t envelopeIndex, EnvelopeState& env);
+void WAVE_FUNC(updateEffectEnvelopeState)(uint8_t envelopeIndex, EnvelopeState& env, uint8_t elapsedTicks);
+void WAVE_FUNC(refreshCachedEffectEnvelopeModValue)(uint8_t envelopeIndex, uint8_t voiceIndex, uint8_t elapsedTicks);
+int16_t WAVE_FUNC(effectEnvelopePitchModValueQ4)(uint8_t envelopeIndex, const EnvelopeState& env);
 
-uint16_t RAM_FUNC(synthWaveSampleIndexFromPhase16)(uint16_t phase);
+uint16_t WAVE_FUNC(synthWaveSampleIndexFromPhase16)(uint16_t phase);
 uint16_t RAM_FUNC(synthWaveSampleIndexFromPhase32)(uint32_t phase);
 uint8_t RAM_FUNC(synthWaveInterpolationFraction)(uint16_t phase);
 uint16_t RAM_FUNC(synthWavePhaseFromSampleIndex)(uint16_t sampleIndex);
-byte* RAM_FUNC(activeSynthWavetableMipFrame)(uint8_t level, uint8_t frameIndex);
-uint16_t RAM_FUNC(interpolatedWaveSample)(const byte* table, uint16_t phase);
-uint16_t RAM_FUNC(readTriangleWaveSample)(uint16_t phase);
-uint16_t RAM_FUNC(readSquareWaveSample)(uint16_t phase);
-uint16_t RAM_FUNC(readHybridWaveSample)(const oscillator& voice, uint8_t phaseIndex);
-uint16_t RAM_FUNC(wavetableFramePositionFromAmount)(int16_t positionAmount);
-uint16_t RAM_FUNC(readLoadedWaveFrameSample)(uint16_t phase);
-SynthWavetableReadContext RAM_FUNC(wavetableReadContextFromFramePosition)(uint16_t framePosition, uint8_t frameCount, uint8_t mipLevel);
-uint16_t SYNTH_HOT_OPTIMIZE RAM_FUNC(readActiveWavetableFrameSample)(uint16_t phase, const byte* frame);
-uint16_t SYNTH_HOT_OPTIMIZE RAM_FUNC(readActiveWavetableInterpolatedFrameSample)(uint16_t phase, const SynthWavetableReadContext& context);
+byte* WAVE_FUNC(activeSynthWavetableMipFrame)(uint8_t level, uint8_t frameIndex);
+uint16_t WAVE_FUNC(interpolatedWaveSample)(const byte* table, uint16_t phase);
+uint16_t WAVE_FUNC(readTriangleWaveSample)(uint16_t phase);
+uint16_t WAVE_FUNC(readSquareWaveSample)(uint16_t phase);
+uint16_t WAVE_FUNC(readHybridWaveSample)(const oscillator& voice, uint8_t phaseIndex);
+uint16_t WAVE_FUNC(wavetableFramePositionFromAmount)(int16_t positionAmount);
+uint16_t WAVE_FUNC(readLoadedWaveFrameSample)(uint16_t phase);
+SynthWavetableReadContext WAVE_FUNC(wavetableReadContextFromFramePosition)(uint16_t framePosition, uint8_t frameCount, uint8_t mipLevel);
+uint16_t SYNTH_HOT_OPTIMIZE WAVE_FUNC(readActiveWavetableFrameSample)(uint16_t phase, const byte* frame);
+uint16_t SYNTH_HOT_OPTIMIZE WAVE_FUNC(readActiveWavetableInterpolatedFrameSample)(uint16_t phase, const SynthWavetableReadContext& context);
 void RAM_FUNC(clearSynthPortamento)(uint8_t channelIndex);
 
 uint8_t RAM_FUNC(smoothedSynthModValue)(uint8_t elapsedTicks);
 int16_t RAM_FUNC(scaleSynthModAmount)(uint8_t modValue);
-uint8_t RAM_FUNC(scaleSynthFxModDepth)(uint8_t depth, uint8_t value);
-int16_t RAM_FUNC(synthEffectAmountDepth)(uint8_t amountSetting);
+uint8_t WAVE_FUNC(scaleSynthFxModDepth)(uint8_t depth, uint8_t value);
+int16_t WAVE_FUNC(synthEffectAmountDepth)(uint8_t amountSetting);
 int16_t RAM_FUNC(clampSynthModAccumulator)(int16_t value);
 int16_t RAM_FUNC(clampSynthPitchModAccumulatorQ4)(int16_t valueQ4);
-void RAM_FUNC(addSynthPitchTargetAmountQ4)(int16_t amountQ4, int16_t& pitchAmountQ4);
-void RAM_FUNC(addSynthPitchCeilingAmountQ4)(int16_t amountQ4, int16_t& pitchCeilingQ4);
-int16_t RAM_FUNC(synthPitchModDepthCeilingQ4)(uint8_t amountSetting);
-int16_t RAM_FUNC(combinedWavetablePositionAmount)(int16_t positionModAmount);
-bool RAM_FUNC(synthControlTickDue)();
-void RAM_FUNC(refreshSynthBaseModulationCache)(uint8_t elapsedTicks);
-void RAM_FUNC(refreshSynthVoiceRenderCache)(uint8_t voiceIndex,
+void WAVE_FUNC(addSynthPitchTargetAmountQ4)(int16_t amountQ4, int16_t& pitchAmountQ4);
+void WAVE_FUNC(addSynthPitchCeilingAmountQ4)(int16_t amountQ4, int16_t& pitchCeilingQ4);
+int16_t WAVE_FUNC(synthPitchModDepthCeilingQ4)(uint8_t amountSetting);
+int16_t WAVE_FUNC(combinedWavetablePositionAmount)(int16_t positionModAmount);
+bool WAVE_FUNC(synthControlTickDue)();
+void WAVE_FUNC(refreshSynthBaseModulationCache)(uint8_t elapsedTicks);
+void WAVE_FUNC(refreshSynthVoiceRenderCache)(uint8_t voiceIndex,
                                             uint8_t elapsedTicks,
                                             bool activeWavetableHasFrames,
                                             bool perVoiceWavetablePosition,
@@ -412,17 +416,17 @@ void RAM_FUNC(refreshSynthVoiceRenderCache)(uint8_t voiceIndex,
                                             uint8_t activeWaveFrameCount,
                                             bool& synthVibratoSampleReady,
                                             int16_t& synthVibratoSample);
-void RAM_FUNC(resetSynthVoiceRenderCache)(uint8_t voiceIndex);
-void RAM_FUNC(resetSynthVoiceRenderCachePreservingAmpEnvelope)(uint8_t voiceIndex);
-void RAM_FUNC(advanceSynthVoiceSlews)(SynthVoiceRenderCache& cache);
-void RAM_FUNC(retargetSynthAmpEnvelopeRenderCache)(SynthVoiceRenderCache& cache,
+void WAVE_FUNC(resetSynthVoiceRenderCache)(uint8_t voiceIndex);
+void WAVE_FUNC(resetSynthVoiceRenderCachePreservingAmpEnvelope)(uint8_t voiceIndex);
+void WAVE_FUNC(advanceSynthVoiceSlews)(SynthVoiceRenderCache& cache);
+void WAVE_FUNC(retargetSynthAmpEnvelopeRenderCache)(SynthVoiceRenderCache& cache,
                                                     uint32_t targetAudioLevel,
                                                     uint8_t elapsedTicks,
                                                     bool snap,
                                                     bool applyPerceptualTaper);
-uint16_t SYNTH_HOT_OPTIMIZE RAM_FUNC(applySynthFoldPhaseWarpQ4)(uint16_t phase, int16_t warpAmountQ4);
-uint16_t SYNTH_HOT_OPTIMIZE RAM_FUNC(applySynthDutyPhaseWarpQ4)(uint16_t phase, int16_t warpAmountQ4);
-uint16_t SYNTH_HOT_OPTIMIZE RAM_FUNC(applySynthPolyPhaseWarpQ4)(uint16_t phase, int16_t warpAmountQ4);
+uint16_t SYNTH_HOT_OPTIMIZE WAVE_FUNC(applySynthFoldPhaseWarpQ4)(uint16_t phase, int16_t warpAmountQ4);
+uint16_t SYNTH_HOT_OPTIMIZE WAVE_FUNC(applySynthDutyPhaseWarpQ4)(uint16_t phase, int16_t warpAmountQ4);
+uint16_t SYNTH_HOT_OPTIMIZE WAVE_FUNC(applySynthPolyPhaseWarpQ4)(uint16_t phase, int16_t warpAmountQ4);
 void initializeSynthDriveLookup();
 void initializeSynthFxModScaleLookup();
 void initializeSynthPitchModLookup();
@@ -431,8 +435,8 @@ bool RAM_FUNC(synthStealFadeInProgress)(uint8_t channelIndex);
 bool RAM_FUNC(synthStealHandoffPending)(uint8_t channelIndex);
 void RAM_FUNC(clearSynthStealFade)(uint8_t channelIndex);
 uint16_t RAM_FUNC(synthStealFadeGainQ8)(uint8_t channelIndex);
-void RAM_FUNC(startSynthVoiceAttackInRender)(uint8_t channelIndex, EnvelopeState& env, bool& forceVoiceRenderCacheRefresh);
-void RAM_FUNC(resetSynthVoiceAfterAbandonedSteal)(uint8_t channelIndex);
-void RAM_FUNC(finishSynthStealFade)(uint8_t channelIndex, EnvelopeState& env, bool& forceVoiceRenderCacheRefresh);
+void WAVE_FUNC(startSynthVoiceAttackInRender)(uint8_t channelIndex, EnvelopeState& env, bool& forceVoiceRenderCacheRefresh);
+void WAVE_FUNC(resetSynthVoiceAfterAbandonedSteal)(uint8_t channelIndex);
+void WAVE_FUNC(finishSynthStealFade)(uint8_t channelIndex, EnvelopeState& env, bool& forceVoiceRenderCacheRefresh);
 
 AudioOutputLevels renderCompactSamplerOutputLevels(byte destination);

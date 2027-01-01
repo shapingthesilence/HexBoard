@@ -621,13 +621,13 @@ bool loadActiveSynthWavetableSamplesFromFile(const char* samplePath, size_t samp
   if (!f) {
     return false;
   }
-  size_t bytesRead = f.read(&synthSampleWorkspace.wavetable.base[0][0], SYNTH_WAVETABLE_SAMPLE_BYTES);
+  size_t bytesRead = f.read(&synthWavetableSamples.base[0][0], SYNTH_WAVETABLE_SAMPLE_BYTES);
   if (bytesRead != SYNTH_WAVETABLE_SAMPLE_BYTES) {
     f.close();
     return false;
   }
   if (sampleLength == SYNTH_WAVETABLE_MIP_SAMPLE_BYTES) {
-    size_t extraBytesRead = f.read(synthSampleWorkspace.wavetable.mips, SYNTH_WAVETABLE_MIP_EXTRA_SAMPLE_BYTES);
+    size_t extraBytesRead = f.read(synthWavetableSamples.mips, SYNTH_WAVETABLE_MIP_EXTRA_SAMPLE_BYTES);
     if (extraBytesRead != SYNTH_WAVETABLE_MIP_EXTRA_SAMPLE_BYTES) {
       f.close();
       return false;

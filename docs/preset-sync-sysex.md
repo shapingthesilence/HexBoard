@@ -1487,7 +1487,7 @@ OBJECT_MISSING; send it as object `0x0e` instead.
 
 All integers are little-endian; floats are IEEE binary32. PCM is mono signed
 PCM16 with no padding between recordings. The PCM must
-fit the sample pool the board reports in message `0x37` (73,672 bytes in current
+fit the sample pool the board reports in message `0x37` (81,920 bytes in current
 firmware, 49,152 in earlier development builds).
 Header, asset and region records have sizes 64, 32 and 48 bytes respectively.
 The maximum counts are 16 assets and 32 regions. Metadata occupies exactly

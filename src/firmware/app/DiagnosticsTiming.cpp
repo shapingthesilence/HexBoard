@@ -81,8 +81,10 @@ void serviceSerialDebugCommands() {
   for (unsigned int count = 0; count < 64 && Serial.available() > 0; ++count) {
     const int command = serialDebugCommandParser.consume(static_cast<uint8_t>(Serial.read()));
     if (command == SerialDebugCommandParser::NoCommand) continue;
-    if (command == SerialDebugCommandParser::AudioTestStart || command == SerialDebugCommandParser::AudioTestPiezo) {
-      startSynthPerformanceTest(command == SerialDebugCommandParser::AudioTestPiezo);
+    if (command == SerialDebugCommandParser::AudioTestStart || command == SerialDebugCommandParser::AudioTestPiezo
+        || command == SerialDebugCommandParser::AudioTestJack) {
+      startSynthPerformanceTest(command == SerialDebugCommandParser::AudioTestPiezo ? AUDIO_PIEZO
+        : command == SerialDebugCommandParser::AudioTestJack ? AUDIO_AJACK : AUDIO_NONE);
       continue;
     }
     if (command == SerialDebugCommandParser::AudioTestStop) {

@@ -69,13 +69,13 @@ survive firmware-only updates.
 | Resource | Limit |
 | --- | --- |
 | Voice slots, including releases | 8 |
-| Mono signed PCM16 sample pool | 73,672 bytes / 36,836 frames |
+| Mono signed PCM16 sample pool | 81,920 bytes / 40,960 frames |
 | Recordings per sound | 16 |
 | Non-overlapping pitch/velocity regions | 32 |
 | Sampler sounds (each holds its samples) | 128 of the 512 sounds; about 90 if every one fills the pool |
 
 Recordings are shared by voices. File size also includes bounded metadata;
-the maximum complete file is 75,784 bytes. Earlier development firmware has a
+the maximum complete file is 84,032 bytes. Earlier development firmware has a
 49,152-byte pool. The board reports its size, and Sync converts to fit the
 connected board; a saved sound file is sized for that board too. Sync refuses to
 send a sound larger than the board's pool: open it with **Edit samples** and send
@@ -127,11 +127,10 @@ vibrato step is recomputed only then or when its pitch changes, so eight voices
 cost about 2% of the render budget more than without vibrato (911 µs versus
 895 µs per 64-sample block, budget 1,572 µs, measured with
 `test_synth_performance.py`). `CompactSamplerCodec.h` contains the bounded, host-testable
-format validator and sample reader. `SynthSampleWorkspace` overlaps sampler PCM
-with the active wavetable and the lookup tables only the wavetable engine reads
-(modulation depth scaling and pitch ratios); it does not add another PCM pool.
-Returning to the wavetable engine rebuilds those tables before audio resumes.
-Settings code must not write anything in the workspace while the sampler plays.
+format validator and sample reader. Recordings fill the [engine region](developer-guide.md#engine-region) from its
+start, replacing the wavetable engine's code, tables and samples. Returning to the
+wavetable engine brings them back before audio resumes. Settings code must not
+write anything there while the sampler plays.
 Engine choice is dispatched once per 64-sample buffer. Both engines share the
 same inlined output stage, mute ramps, DMA and output caps.
 
@@ -177,8 +176,8 @@ The audio suite identifies sampler runs and exercises the real allocator,
 eight voices, releases, retriggers and stealing. Its expression phases sweep
 fractional pitch at 100 Hz, combining ±2 semitones and independent ±18-cent
 retunes. These phases do not claim unsupported wavetable effects in the sampler.
-Pass `--piezo` to exercise piezo output temporarily; the suite restores the
-previous route afterward (`HBAUD 2` over CDC). Use a sustained synthetic patch
+Pass `--jack` or `--piezo` to choose the output; the suite restores the
+previous route afterward. Use a sustained synthetic patch
 covering the phrase for full voice coverage;
 short one-shots can legitimately end before a peak measurement.
 

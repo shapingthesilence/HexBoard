@@ -120,7 +120,7 @@ uint16_t RAM_FUNC(synthStealFadeGainQ8)(uint8_t channelIndex) {
   return static_cast<uint16_t>((static_cast<uint32_t>(remaining) * 256u) / SYNTH_STEAL_FADE_SAMPLES);
 }
 
-void RAM_FUNC(startSynthVoiceAttackInRender)(uint8_t channelIndex,
+void WAVE_FUNC(startSynthVoiceAttackInRender)(uint8_t channelIndex,
                                              EnvelopeState& env,
                                              bool& forceVoiceRenderCacheRefresh) {
   synthRenderGenerations[channelIndex] = voiceGenerations[channelIndex].load(std::memory_order_relaxed);
@@ -147,7 +147,7 @@ void RAM_FUNC(startSynthVoiceAttackInRender)(uint8_t channelIndex,
   }
 }
 
-void RAM_FUNC(resetSynthVoiceAfterAbandonedSteal)(uint8_t channelIndex) {
+void WAVE_FUNC(resetSynthVoiceAfterAbandonedSteal)(uint8_t channelIndex) {
   resetEnvelopeState(envelopeStates[channelIndex]);
   for (uint8_t envelopeIndex = 0; envelopeIndex < SYNTH_FX_ENVELOPE_COUNT; ++envelopeIndex) {
     resetEnvelopeState(effectEnvelopeStates[envelopeIndex][channelIndex]);
@@ -164,7 +164,7 @@ void RAM_FUNC(resetSynthVoiceAfterAbandonedSteal)(uint8_t channelIndex) {
   publishVoiceFreed(channelIndex, voiceGenerations[channelIndex].load(std::memory_order_relaxed));
 }
 
-void RAM_FUNC(finishSynthStealFade)(uint8_t channelIndex,
+void WAVE_FUNC(finishSynthStealFade)(uint8_t channelIndex,
                                            EnvelopeState& env,
                                            bool& forceVoiceRenderCacheRefresh) {
   int16_t owner = pendingSynthStealOwners[channelIndex];

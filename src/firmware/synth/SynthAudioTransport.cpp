@@ -373,7 +373,8 @@ void RAM_FUNC(fillAudioDmaBuffer)(uint8_t bufferIndex, byte destination) {
   uint32_t* buffer = audioDmaBuffers[bufferIndex];
   if (appAudioSource.load(std::memory_order_relaxed)) renderAppAudio(buffer, destination);
   else if (compactSamplerActive()) fillSynthSamples<true>(buffer, destination, maxVoices, combinedFlags);
-  else fillSynthSamples<false>(buffer, destination, maxVoices, combinedFlags);
+  else if (wavetableEngineLoaded.load(std::memory_order_acquire)) fillSynthSamples<false>(buffer, destination, maxVoices, combinedFlags);
+  else for (uint16_t i = 0; i < AUDIO_DMA_BUFFER_SAMPLE_COUNT; ++i) buffer[i] = audioDmaSilenceBuffer[i];
   if (profileStart) {
     recordAudioBufferProfileSample(profileStart, maxVoices, combinedFlags);
   }

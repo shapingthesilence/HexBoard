@@ -17,13 +17,15 @@
 #include "../sequencer/SequencerUsbBackup.h"
 #include "../storage/PresetSync.h"
 #include "../storage/Settings.h"
+#include "../synth/CompactSamplerCodec.h"
 #include "../synth/SynthAudio.h"
 #include "AppImage.h"
 #include "EngineRegion.h"
 
 std::atomic<bool> appRunningFlag{false};
 
-static_assert(LARGEST_BUILTIN_APP_BYTES <= sizeof(SynthSampleWorkspace), "A built-in app does not fit the engine region");
+// The linker makes the region at least kPcmBytes.
+static_assert(LARGEST_BUILTIN_APP_BYTES <= CompactSampler::kPcmBytes, "A built-in app does not fit the engine region");
 static_assert(HB_APP_BASE == ENGINE_REGION_ADDRESS, "Apps are linked for the engine region's address");
 static_assert(HB_KEY_COUNT == LED_COUNT, "Apps see every key with a light");
 

@@ -4,8 +4,9 @@ This plan covers three goals for the original HexBoard ("Classic"): share code
 with HexBoard Advanced, make features easier to add safely, and let another
 program use the synth's memory and core.
 
-Implemented: the baseline tools, a fixed engine region, a 73,672-byte sample pool,
-encoder decoding on Core 0, and [apps](apps.md) that replace the sound engine.
+Implemented: the baseline tools, a fixed engine region that also holds the
+wavetable engine's code, an 81,920-byte sample pool, encoder decoding on Core 0,
+and [apps](apps.md) that replace the sound engine.
 Everything else here is a proposal. Sizes under "Where Things Stand" describe
 `3f9aaaf`, before that work (sampler on, sequencer off).
 
@@ -102,10 +103,12 @@ per-sample work. The sampler loads only its own code and gives the rest of the
 region to recordings. Expect about 90 KB to become reusable: the synth's 101 KB,
 less the audio output and the small state the host keeps.
 
-The region exists today at `0x20000100` with 73,672 bytes, shared by wavetables,
-recordings and apps. Renderer code still sits outside it, so moving that code in
-is the remaining gain. Apps learn the region's size when they start, so it can
-grow without changing them.
+The region exists today at `0x20000100` with 83,136 bytes, shared by the wavetable
+engine's code and data, recordings and apps. The sampler's own code (5 KB) and the
+code both engines use (12 KB) stay outside it. Moving them would give recordings
+nothing, because the sampler needs them loaded, and would put note handling and LED
+code at risk; it would give apps about 100 KB. Apps learn the region's size when
+they start, so it can grow without changing them.
 
 Switching reuses the existing flash-save sequence: fade, stop DMA, confirm Core 1
 is parked, replace the region, start the new owner, fade in.
@@ -149,7 +152,7 @@ Each step ends with a working release candidate and removes the code it replaces
    piezo with representative sounds. Add worst-case scan and Core 0 loop times.
    Save the results in the repository. Add a build check for RAM by subsystem.
 2. **Overlay the renderers.** Link each engine's code into the region so apps and
-   recordings gain that space. `scripts/test_apps.py` and
+   recordings gain that space. Done for the wavetable engine. `scripts/test_apps.py` and
    `scripts/test_synth_performance.py` are the checks.
 3. **Separate the host.** Give settings application and display/input ownership
    their own modules ([proposals 1 and 2](architecture-proposals.md)). Replace the
@@ -174,7 +177,7 @@ self-contained. Switch both boards to each module before starting the next.
 | Audio | No underruns or late blocks; peak render time within the baseline's run-to-run variation |
 | Keys | Worst-case scan and note-on times no worse than the baseline |
 | RAM | With the synth loaded, free heap no lower than today's 40,300 bytes |
-| Reclaimed memory | At least 90 KB in one piece with the synth unloaded |
+| Reclaimed memory | At least 90 KB in one piece with the synth unloaded (83 KB today) |
 | Switching | 1,000 synth/app switches with no hang, leak or stuck note |
 | Saved data | Settings from version 32 onward and all released content still load |
 
@@ -183,7 +186,7 @@ slot. That still delivers the easier structure, without the reclaimed memory.
 
 ## Installable Apps: Limits
 
-Installed apps must fit code and data in the region, about 90 KB, because files in
+Installed apps must fit code and data in the region, about 83 KB, because files in
 LittleFS cannot be executed in place. Running from RAM also avoids the slow flash.
 
 They would be native code with no protection between an app and the firmware. A bad

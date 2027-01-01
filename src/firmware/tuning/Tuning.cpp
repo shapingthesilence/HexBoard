@@ -6,8 +6,6 @@ float ratioToCents(float ratio) {
 
 EnvelopeParams envelopeParams;
 std::array<EnvelopeParams, SYNTH_FX_ENVELOPE_COUNT> effectEnvelopeParams;
-std::array<uint16_t, ENVELOPE_RELEASE_INCREMENT_BUCKETS> envelopeReleaseIncrementByLevel = {};
-std::array<std::array<uint16_t, ENVELOPE_RELEASE_INCREMENT_BUCKETS>, SYNTH_FX_ENVELOPE_COUNT> effectEnvelopeReleaseIncrementByLevel = {};
 
 // Immutable rescue tuning used only when no valid geometry catalog is
 // available. The editable factory tunings are generated from

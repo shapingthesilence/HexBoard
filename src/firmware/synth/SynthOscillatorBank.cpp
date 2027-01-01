@@ -2,20 +2,23 @@
 #include "../engine/AppHost.h"
 #include "../engine/EngineRegion.h"
 
-SynthSampleWorkspace ENGINE_REGION synthSampleWorkspace;
+SynthWavetableSamples ENGINE_REGION synthWavetableSamples;
+std::atomic<bool> wavetableEngineLoaded{false};
 
-// The renderer's names for the lookup tables inside the workspace. Assembler
+extern "C" uint8_t __hb_wave_load[], __hb_wave_begin[], __hb_wave_end[], __hb_wave_bss_end[];
+
+// The renderer's names for the lookup tables inside the samples. Assembler
 // aliases keep each table a single address constant in the hot path; reaching
-// them through the union makes GCC add the offset at run time.
+// them through the struct makes GCC add the offset at run time.
 static_assert(offsetof(SynthWavetableSamples, fxModScaleByDepth) == 0xC000);
 static_assert(offsetof(SynthWavetableSamples, pitchModPositiveQ16ByQ4) == 0x10000);
 static_assert(offsetof(SynthWavetableSamples, pitchModNegativeQ16ByQ4) == 0x10FE4);
-#define WORKSPACE_ALIAS(name, offset) \
-  __asm__(".global " #name "\n.type " #name ", %object\n.set " #name ", synthSampleWorkspace + " #offset)
-WORKSPACE_ALIAS(synthFxModScaleByDepth, 0xC000);
-WORKSPACE_ALIAS(synthPitchModPositiveQ16ByQ4, 0x10000);
-WORKSPACE_ALIAS(synthPitchModNegativeQ16ByQ4, 0x10FE4);
-#undef WORKSPACE_ALIAS
+#define SAMPLES_ALIAS(name, offset) \
+  __asm__(".global " #name "\n.type " #name ", %object\n.set " #name ", synthWavetableSamples + " #offset)
+SAMPLES_ALIAS(synthFxModScaleByDepth, 0xC000);
+SAMPLES_ALIAS(synthPitchModPositiveQ16ByQ4, 0x10000);
+SAMPLES_ALIAS(synthPitchModNegativeQ16ByQ4, 0x10FE4);
+#undef SAMPLES_ALIAS
 byte synthVibratoSine[SYNTH_WAVE_SAMPLE_COUNT] = {};
 volatile bool synthWaveTableLoadInProgress = false;
 byte loadedSynthWaveform = 255;
@@ -23,13 +26,13 @@ char loadedSynthWavetableName[SYNTH_WAVETABLE_NAME_LENGTH] = {};
 char loadedSynthWavetableFolderPath[SYNTH_WAVETABLE_FOLDER_LENGTH] = {};
 volatile uint8_t activeSynthWaveFrameCount = 1;
 volatile uint8_t activeSynthWavetableMipLevelCount = 1;
-uint16_t synthWavetableFramePositionByAmount[128] = {};
+uint16_t WAVE_ZEROED synthWavetableFramePositionByAmount[128];
 
 oscillator synth[POLYPHONY_LIMIT];
 byte attenuation[] = { 64, 24, 17, 14, 12, 11, 10, 9, 8 };
 float pitchBendFactor = 1.0f;
 
-uint16_t RAM_FUNC(synthWaveSampleIndexFromPhase16)(uint16_t phase) {
+uint16_t WAVE_FUNC(synthWaveSampleIndexFromPhase16)(uint16_t phase) {
   return phase >> SYNTH_WAVE_PHASE_FRACTION_BITS;
 }
 
@@ -45,18 +48,18 @@ uint16_t RAM_FUNC(synthWavePhaseFromSampleIndex)(uint16_t sampleIndex) {
   return static_cast<uint16_t>(sampleIndex << SYNTH_WAVE_PHASE_FRACTION_BITS);
 }
 
-size_t RAM_FUNC(synthWavetableMipExtraLevelOffset)(uint8_t level) {
+size_t WAVE_FUNC(synthWavetableMipExtraLevelOffset)(uint8_t level) {
   if (level <= 1) {
     return 0;
   }
   return static_cast<size_t>(level - 1) * SYNTH_WAVETABLE_SAMPLE_BYTES;
 }
 
-byte* RAM_FUNC(activeSynthWavetableMipFrame)(uint8_t level, uint8_t frameIndex) {
+byte* WAVE_FUNC(activeSynthWavetableMipFrame)(uint8_t level, uint8_t frameIndex) {
   if (level == 0) {
-    return synthSampleWorkspace.wavetable.base[frameIndex];
+    return synthWavetableSamples.base[frameIndex];
   }
-  return synthSampleWorkspace.wavetable.mips
+  return synthWavetableSamples.mips
     + synthWavetableMipExtraLevelOffset(level)
     + (static_cast<size_t>(frameIndex) * SYNTH_WAVETABLE_MIP_SAMPLES_PER_FRAME);
 }
@@ -102,9 +105,9 @@ void loadActiveSynthWavetableSamples(const uint8_t* samples, size_t sampleLength
   if (samples == nullptr || !isSupportedSynthWavetableSampleLength(sampleLength)) {
     return;
   }
-  memcpy(&synthSampleWorkspace.wavetable.base[0][0], samples, SYNTH_WAVETABLE_SAMPLE_BYTES);
+  memcpy(&synthWavetableSamples.base[0][0], samples, SYNTH_WAVETABLE_SAMPLE_BYTES);
   if (sampleLength == SYNTH_WAVETABLE_MIP_SAMPLE_BYTES) {
-    memcpy(synthSampleWorkspace.wavetable.mips,
+    memcpy(synthWavetableSamples.mips,
            samples + SYNTH_WAVETABLE_SAMPLE_BYTES,
            SYNTH_WAVETABLE_MIP_EXTRA_SAMPLE_BYTES);
     setActiveSynthWavetableMipLevelCount(SYNTH_WAVETABLE_MIP_LEVEL_COUNT);
@@ -113,7 +116,7 @@ void loadActiveSynthWavetableSamples(const uint8_t* samples, size_t sampleLength
   }
 }
 
-uint16_t RAM_FUNC(interpolatedWaveSample)(const byte* table, uint16_t phase) {
+uint16_t WAVE_FUNC(interpolatedWaveSample)(const byte* table, uint16_t phase) {
   uint16_t index = synthWaveSampleIndexFromPhase16(phase);
   uint16_t nextIndex = static_cast<uint16_t>(index + 1);
   if (nextIndex >= SYNTH_WAVE_SAMPLE_COUNT) {
@@ -124,7 +127,7 @@ uint16_t RAM_FUNC(interpolatedWaveSample)(const byte* table, uint16_t phase) {
   int32_t sampleB = table[nextIndex];
   return static_cast<uint16_t>((sampleA << 8) + ((sampleB - sampleA) * static_cast<int32_t>(frac)));
 }
-uint16_t RAM_FUNC(readTriangleWaveSample)(uint16_t phase) {
+uint16_t WAVE_FUNC(readTriangleWaveSample)(uint16_t phase) {
   if (phase < 0x4000u) {
     return static_cast<uint16_t>(0x8000u + (phase << 1));
   }
@@ -134,7 +137,7 @@ uint16_t RAM_FUNC(readTriangleWaveSample)(uint16_t phase) {
   return static_cast<uint16_t>((phase - 0xC000u) << 1);
 }
 
-uint16_t RAM_FUNC(readSquareWaveSample)(uint16_t phase) {
+uint16_t WAVE_FUNC(readSquareWaveSample)(uint16_t phase) {
   constexpr int32_t split = 32768;
   if (phase == 0) {
     return 32768;
@@ -143,7 +146,7 @@ uint16_t RAM_FUNC(readSquareWaveSample)(uint16_t phase) {
   return (static_cast<int32_t>(shiftedPhase) > split) ? 65535 : 0;
 }
 
-uint16_t RAM_FUNC(readHybridWaveSample)(const oscillator& voice, uint8_t phaseIndex) {
+uint16_t WAVE_FUNC(readHybridWaveSample)(const oscillator& voice, uint8_t phaseIndex) {
   uint8_t rampWidth = (voice.b > voice.a) ? static_cast<uint8_t>(voice.b - voice.a) : 0;
   uint8_t crossingOffset = (rampWidth > 1) ? (rampWidth / 2) : 1;
   uint8_t crossingIndex = static_cast<uint8_t>(voice.a + crossingOffset);
@@ -252,7 +255,7 @@ void generateBasicSynthWavetable() {
   for (uint8_t frameIndex = 0; frameIndex < SYNTH_WAVETABLE_FRAME_COUNT; ++frameIndex) {
     if (frameIndex == SYNTH_WAVETABLE_LAST_FRAME) {
       for (uint16_t sampleIndex = 0; sampleIndex < SYNTH_WAVE_SAMPLE_COUNT; ++sampleIndex) {
-        synthSampleWorkspace.wavetable.base[frameIndex][sampleIndex] = readBasicWavetableAnchorSample(anchorCount - 1, sampleIndex);
+        synthWavetableSamples.base[frameIndex][sampleIndex] = readBasicWavetableAnchorSample(anchorCount - 1, sampleIndex);
       }
       continue;
     }
@@ -266,7 +269,7 @@ void generateBasicSynthWavetable() {
       uint8_t sampleA = readBasicWavetableAnchorSample(anchorA, sampleIndex);
       uint8_t sampleB = readBasicWavetableAnchorSample(anchorB, sampleIndex);
       int16_t delta = static_cast<int16_t>(sampleB) - static_cast<int16_t>(sampleA);
-      synthSampleWorkspace.wavetable.base[frameIndex][sampleIndex] =
+      synthWavetableSamples.base[frameIndex][sampleIndex] =
         static_cast<uint8_t>(static_cast<int16_t>(sampleA) + ((delta * static_cast<int16_t>(frameFrac)) >> 8));
     }
   }
@@ -319,8 +322,21 @@ void initializeSynthWavetableTables() {
   initializeSynthPitchModLookup();
 }
 
+// Brings the wavetable engine's code and tables back from flash.
+void loadWavetableEngineImage() {
+  memcpy(__hb_wave_begin, __hb_wave_load, __hb_wave_end - __hb_wave_begin);
+  memset(__hb_wave_end, 0, __hb_wave_bss_end - __hb_wave_end);
+  __dsb();
+  __isb();
+  // Set first: the rebuilds below write only while the engine is loaded.
+  wavetableEngineLoaded.store(true, std::memory_order_release);
+  rebuildEnvelopeReleaseTables();
+  setActiveSynthWaveFrameCount(activeSynthWaveFrameCount);
+}
+
 void initializeSynthWaveTables() {
-  memset(&synthSampleWorkspace, 0, sizeof(synthSampleWorkspace));
+  loadWavetableEngineImage();
+  memset(&synthWavetableSamples, 0, sizeof(synthWavetableSamples));
   memcpy(synthVibratoSine, waveSineSource, SYNTH_WAVE_SAMPLE_COUNT);
   initializeSynthDriveLookup();
   initializeSynthWavetableTables();
@@ -333,7 +349,7 @@ void initializeSynthWaveTables() {
 }
 
 void loadWavetableEngine() {
-  new (&synthSampleWorkspace.wavetable) SynthWavetableSamples;
+  loadWavetableEngineImage();
   initializeSynthWavetableTables();
   loadedSynthWavetableName[0] = '\0';
   loadSelectedSynthWavetable();
@@ -342,6 +358,7 @@ void loadWavetableEngine() {
 void unloadSynthEngine() {
   resetSynthFreqs();
   unloadCompactSampler();
+  wavetableEngineLoaded.store(false, std::memory_order_release);
 }
 
 void reloadSynthEngine() {
@@ -402,7 +419,7 @@ void loadSelectedSynthWaveform() {
   loadSelectedSynthWavetable();
 }
 
-uint16_t RAM_FUNC(wavetableFramePositionFromAmount)(int16_t positionAmount) {
+uint16_t WAVE_FUNC(wavetableFramePositionFromAmount)(int16_t positionAmount) {
   if (positionAmount <= 0) {
     return 0;
   }
@@ -410,8 +427,8 @@ uint16_t RAM_FUNC(wavetableFramePositionFromAmount)(int16_t positionAmount) {
   return synthWavetableFramePositionByAmount[amount];
 }
 
-uint16_t RAM_FUNC(readLoadedWaveFrameSample)(uint16_t phase) {
-  return static_cast<uint16_t>(synthSampleWorkspace.wavetable.base[0][synthWaveSampleIndexFromPhase16(phase)] << 8);
+uint16_t WAVE_FUNC(readLoadedWaveFrameSample)(uint16_t phase) {
+  return static_cast<uint16_t>(synthWavetableSamples.base[0][synthWaveSampleIndexFromPhase16(phase)] << 8);
 }
 
 

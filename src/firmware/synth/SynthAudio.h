@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../FirmwareModule.h"
+#include "../engine/EngineRegion.h"
 #include "../storage/PersistentDataModels.h"
 #include "SynthDefaults.h"
 #include "CompactSampler.h"
@@ -56,7 +57,7 @@ void loadWavetableEngine();
 // it only inside an audio pause.
 void setAppAudioSource(void (*render)(int16_t* samples, uint32_t frames));
 void recomputePitchBendFactor();
-void RAM_FUNC(resetSynthRenderCaches)();
+void WAVE_FUNC(resetSynthRenderCaches)();
 void synthWaveformChanged();
 void playbackModeChanged();
 void sendProgramChange();
@@ -77,16 +78,16 @@ void panicStopOutput();
 void setupSynthOutputs();
 // Core 0, explicit CDC performance test; no work unless started by the host.
 bool synthPerformanceTestActive();
-void startSynthPerformanceTest(bool piezo = false);
+// AUDIO_NONE tests the selected output.
+void startSynthPerformanceTest(byte destination = AUDIO_NONE);
 void stopSynthPerformanceTest();
 void serviceSynthPerformanceTest();
 bool RAM_FUNC(metronomeBrightnessSelected)();
 bool RAM_FUNC(metronomeSideButtonsSelected)();
 bool RAM_FUNC(metronomeVisualFlashActive)();
 
-// Everything here is read only by the wavetable engine, so a sampler instrument
-// may use all of it. Core 0 must not write it while the sampler is active, and
-// initializeSynthWavetableTables() must run before the wavetable engine resumes.
+// Read only by the wavetable engine. Sampler recordings and apps use the same
+// memory, so nothing may write it while either is loaded; see EngineRegion.h.
 struct SynthWavetableSamples {
   byte base[SYNTH_WAVETABLE_FRAME_COUNT][SYNTH_WAVE_SAMPLE_COUNT];
   byte mips[SYNTH_WAVETABLE_MIP_EXTRA_SAMPLE_BYTES];
@@ -94,14 +95,7 @@ struct SynthWavetableSamples {
   uint32_t pitchModPositiveQ16ByQ4[SYNTH_PITCH_MOD_RATIO_Q4_COUNT];
   uint32_t pitchModNegativeQ16ByQ4[SYNTH_PITCH_MOD_RATIO_Q4_COUNT];
 };
-struct SynthPcmSamples {
-  int16_t frames[sizeof(SynthWavetableSamples) / 2];
-};
-union SynthSampleWorkspace {
-  SynthWavetableSamples wavetable;
-  SynthPcmSamples sampler;
-};
-extern SynthSampleWorkspace synthSampleWorkspace;
+extern SynthWavetableSamples synthWavetableSamples;
 extern volatile bool synthWaveTableLoadInProgress;
 extern volatile uint8_t activeSynthWavetableMipLevelCount;
 extern byte loadedSynthWaveform;

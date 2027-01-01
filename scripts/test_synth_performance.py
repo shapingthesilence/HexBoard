@@ -2,7 +2,7 @@
 """Run the on-device, 68-second synth DSP/voice/modulation workload (audible).
 
 Requires pyserial and firmware supporting HBAUD. Uses the loaded wavetable and
-output routing; leave Poly selected, release keys, and close other serial/MIDI
+output routing unless --jack or --piezo; leave Poly selected, release keys, and close other serial/MIDI
 clients. No flash writes or patch transfers. Firmware restores runtime controls
 and auto-save on completion/cancel, including after a host disconnect.
 """
@@ -72,7 +72,9 @@ def main():
     import serial
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--serial', help='CDC port (default: the one connected original HexBoard)')
-    parser.add_argument('--piezo', action='store_true', help='Temporarily exercise piezo output; restores routing after the suite')
+    output = parser.add_mutually_exclusive_group()
+    output.add_argument('--jack', action='store_true', help='Temporarily exercise the jack; restores routing after the suite')
+    output.add_argument('--piezo', action='store_true', help='Temporarily exercise the piezo; restores routing after the suite')
     parser.add_argument('--max-cpu-percent', type=float, default=100,
                         help='Fail at this peak load; use 90 to require 10%% render headroom')
     parser.add_argument('--output', type=Path, default=Path('build/performance/automated.json'))
@@ -90,7 +92,7 @@ def main():
         connection.write(b'HBAUD 0\n')
         time.sleep(.2)
         connection.reset_input_buffer()
-        connection.write(b'HBAUD 2\n' if args.piezo else b'HBAUD 1\n')
+        connection.write(b'HBAUD 3\n' if args.jack else b'HBAUD 2\n' if args.piezo else b'HBAUD 1\n')
         deadline = time.monotonic() + 85
         completed = False
         started = time.monotonic()
@@ -113,8 +115,11 @@ def main():
                 report['phases'].append(data)
             if 'result' in data:
                 completed = data['result'] == 'complete'
+                report['recordings'] = data.get('recordings')
                 break
         report['errors'] = assess(report['metadata'], report['phases'], completed, args.max_cpu_percent)
+        if report.get('recordings') == 'damaged':
+            report['errors'].append('Something wrote over the sampler recordings')
         report['passed'] = not report['errors']
     except Exception as error:
         report['errors'] = [str(error)]

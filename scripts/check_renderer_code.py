@@ -30,7 +30,7 @@ def functions(elf):
     code_names = {match[1] for line in symbols.splitlines()
                   if (match := re.match(r"^2[0-9a-f]{7} .{5} F \S+\s+[0-9a-f]+ (?:\.hidden )?(.*)$", line)
                       or re.match(r"^2[0-9a-f]{7} .{6}F \S+\s+[0-9a-f]+ (?:\.hidden )?(.*)$", line))}
-    text = subprocess.run([objdump(), "-d", "-C", "--section=.data", "--no-show-raw-insn", str(elf)],
+    text = subprocess.run([objdump(), "-d", "-C", "--section=.data", "--section=.hb_wave", "--no-show-raw-insn", str(elf)],
                           capture_output=True, text=True, check=True).stdout
     result, name = {}, None
     for line in text.splitlines():
