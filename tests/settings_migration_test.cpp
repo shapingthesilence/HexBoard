@@ -1,36 +1,38 @@
 #include "../src/firmware/storage/SettingsMigration.h"
-#include <algorithm>
 #include <array>
 #include <cassert>
+#include <iterator>
+#include <vector>
 
 int main() {
-  static_assert(persistedSettingsWidth(32) == 57);
-  static_assert(persistedSettingsWidth(33) == 60);
+  // Layouts that released or development firmware has written. Add to this
+  // list with each settings version; never change an entry.
   static_assert(persistedSettingsWidth(31) == 0);
-  static_assert(persistedSettingsWidth(34) == 60);
-  static_assert(persistedSettingsWidth(35) == 60);
-  static_assert(persistedSettingsWidth(36) == 61);
-  static_assert(persistedSettingsWidth(37) == 60);
-  static_assert(persistedSettingsWidth(38) == 0);
-  static_assert(MAX_PERSISTED_SETTINGS_WIDTH == 61);
-  constexpr size_t current = 60;
-  for (uint8_t version : {32,33,34,35,36,37}) {
-    const size_t width = persistedSettingsWidth(version);
-    std::array<uint8_t, 9 * MAX_PERSISTED_SETTINGS_WIDTH> source{};
-    std::array<uint8_t, 9 * current + 2> destination{};
-    destination.front()=0xa5; destination.back()=0x5a;
-    for(size_t profile=0;profile<9;++profile) {
-      for(size_t key=0;key<width;++key) source[profile*width+key]=(profile*31+key)&255;
-      destination[1+profile*current+57]=0; destination[1+profile*current+58]=232;
-      destination[1+profile*current+59]=16;
+  static_assert(persistedSettingsWidth(32) == 57 && keptSettingsWidth(32) == 57);
+  static_assert(persistedSettingsWidth(33) == 60 && keptSettingsWidth(33) == 60);
+  static_assert(persistedSettingsWidth(34) == 60 && keptSettingsWidth(34) == 60);
+  static_assert(persistedSettingsWidth(35) == 60 && keptSettingsWidth(35) == 60);
+  static_assert(persistedSettingsWidth(36) == 61 && keptSettingsWidth(36) == 60);
+  static_assert(persistedSettingsWidth(37) == 60 && keptSettingsWidth(37) == 60);
+  constexpr size_t profiles = 9, widest = MAX_PERSISTED_SETTINGS_WIDTH;
+  constexpr uint8_t defaultValue = 0xd7;
+  // Every version must load into this firmware's profiles, and into the wider
+  // ones of a later version with more settings.
+  for (const PersistedSettingsLayout& layout : PERSISTED_SETTINGS_LAYOUTS) {
+    for (size_t current : {size_t(std::end(PERSISTED_SETTINGS_LAYOUTS)[-1].width), widest + 3}) {
+      std::vector<uint8_t> source(profiles * layout.width), destination(profiles * current + 2, defaultValue);
+      for (size_t i = 0; i < source.size(); ++i) source[i] = (i * 31 + 5) % 200;
+      destination.front() = 0xa5; destination.back() = 0x5a;
+      expandPersistedSettings(destination.data() + 1, current, source.data(), layout.version, profiles);
+      for (size_t profile = 0; profile < profiles; ++profile) {
+        for (size_t key = 0; key < current; ++key) {
+          // A setting this version did not have keeps its factory default.
+          const uint8_t expected = key < layout.kept ? source[profile * layout.width + key] : defaultValue;
+          assert(destination[1 + profile * current + key] == expected);
+        }
+      }
+      assert(destination.front() == 0xa5 && destination.back() == 0x5a);
     }
-    expandPersistedSettings(destination.data()+1,current,source.data(),width,9);
-    for(size_t profile=0;profile<9;++profile) {
-      // Every shared byte survives; version 36's trailing sampler slot is dropped.
-      for(size_t key=0;key<std::min(width,current);++key) assert(destination[1+profile*current+key]==source[profile*width+key]);
-      if(width==57) {assert(destination[1+profile*current+57]==0);assert(destination[1+profile*current+58]==232);assert(destination[1+profile*current+59]==16);}
-    }
-    assert(destination.front()==0xa5 && destination.back()==0x5a);
   }
   static_assert(persistedSynthPresetWidth(11) == 212);
   static_assert(persistedSynthPresetWidth(12) == 213);

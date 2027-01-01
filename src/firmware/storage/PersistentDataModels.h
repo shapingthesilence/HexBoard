@@ -304,15 +304,14 @@ constexpr size_t SETTINGS_DATA_SIZE =
   + SETTINGS_SYNTH_REFERENCE_DATA_SIZE;
 
 static_assert(persistedSettingsWidth(CURRENT_SETTINGS_VERSION) == PROFILE_PERSISTED_SETTING_COUNT,
-              "Add the new settings schema to SettingsMigration.h");
+              "The saved settings changed size. Raise CURRENT_SETTINGS_VERSION and add a row "
+              "for the new version to SettingsMigration.h; do not edit the older rows.");
 
-// The host-side factory-library compiler writes these records byte-for-byte.
-// Fail the firmware build if the RP2040 ABI ever changes their disk layout.
+// The factory-library builder writes these records byte for byte, and boards
+// have files with them. Fail the build if their layout ever changes.
 static_assert(sizeof(SettingsHeader) == 12, "SettingsHeader disk layout changed");
-static_assert(SETTINGS_PROFILE_VALUES_DATA_SIZE == 540,
-              "Persisted settings payload changed; update the factory-library builder");
-static_assert(SETTINGS_DATA_SIZE == 1134,
-              "Settings payload changed; update the factory-library builder");
+static_assert(SETTINGS_GEOMETRY_DATA_SIZE + SETTINGS_SYNTH_REFERENCE_DATA_SIZE == 594,
+              "The profile references after the settings changed size");
 static_assert(sizeof(SynthPresetFileHeaderBase) == 8, "SynthPresetFileHeaderBase disk layout changed");
 static_assert(sizeof(SynthPresetSlot) == SYNTH_PRESET_RECORD_WIDTH, "SynthPresetSlot disk layout changed");
 static_assert(sizeof(SynthWavetableFileHeader) == 12, "SynthWavetableFileHeader disk layout changed");

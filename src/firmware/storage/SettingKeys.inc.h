@@ -1,5 +1,11 @@
-// Ordered settings schema and defaults. Include only after defining
-// HEXBOARD_SETTING(name, defaultValue).
+// Every saved setting with its default, one byte each (0 to 255).
+//
+// Add new settings at the end. Never reorder, insert or remove one: a setting's
+// position in this list is its number in saved files, synth presets and
+// HexBoard Sync. Keep one that is no longer used, with a comment.
+//
+// docs/developer-guide.md, "Add a setting", lists the other places to edit.
+// Include this file only after defining HEXBOARD_SETTING(name, defaultValue).
 HEXBOARD_SETTING(RotaryInvert, 0)
 HEXBOARD_SETTING(AutoSave, 1)
 HEXBOARD_SETTING(MPEpitchBend, 48)
@@ -67,7 +73,7 @@ HEXBOARD_SETTING(EffectEnvelope2AttackIndex, 0)
 HEXBOARD_SETTING(EffectEnvelope2DecayIndex, 0)
 HEXBOARD_SETTING(EffectEnvelope2SustainLevel, 0)
 HEXBOARD_SETTING(EffectEnvelope2ReleaseIndex, 0)
-HEXBOARD_SETTING(SynthAttackEffect, 0)  // deprecated; retained for schema compatibility
+HEXBOARD_SETTING(SynthAttackEffect, 0)  // Unused; keeps its position.
 HEXBOARD_SETTING(EnvelopeHoldIndex, 0)
 HEXBOARD_SETTING(EffectEnvelopeHoldIndex, 0)
 HEXBOARD_SETTING(EffectEnvelope2HoldIndex, 0)

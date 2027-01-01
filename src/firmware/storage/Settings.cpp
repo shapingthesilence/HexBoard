@@ -218,7 +218,7 @@ bool load_settings() {
   uint8_t expandedSettings[SETTINGS_PROFILE_VALUES_DATA_SIZE];
   packPersistedProfileSettings(expandedSettings);
   expandPersistedSettings(expandedSettings, PROFILE_PERSISTED_SETTING_COUNT,
-                          persistedProfileSettings, sourceWidth, PROFILE_COUNT);
+                          persistedProfileSettings, header.version, PROFILE_COUNT);
   unpackPersistedProfileSettings(expandedSettings);
   activeProfileIndex = defaultProfileIndex;
   settings = settingsProfiles[activeProfileIndex];

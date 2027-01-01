@@ -3,27 +3,55 @@
 #include <stdint.h>
 #include <string.h>
 
-// Frozen on-disk profile widths. Add an explicit entry and conversion whenever
-// a version changes; never infer compatibility from file length alone.
+// How /settings.dat has stored one profile, by settings version. Never edit an
+// old row: boards still have files like it. To add a setting, raise
+// CURRENT_SETTINGS_VERSION and add a row for the new version.
+struct PersistedSettingsLayout {
+  uint8_t version;
+  uint8_t width;  // Bytes stored for each profile.
+  uint8_t kept;   // How many of them, from the start, still mean the same.
+};
+constexpr PersistedSettingsLayout PERSISTED_SETTINGS_LAYOUTS[] = {
+  {32, 57, 57},
+  {33, 60, 60},
+  {34, 60, 60},
+  {35, 60, 60},  // New negative wheel depths use byte values that had no meaning.
+  {36, 61, 60},  // The last byte was a sampler slot; the synth preset now has it.
+  {37, 60, 60},
+};
+// Zero for a version this firmware cannot read.
 constexpr size_t persistedSettingsWidth(uint8_t version) {
-  return version == 32 ? 57
-       : (version == 33 || version == 34 || version == 35 || version == 37) ? 60
-       : version == 36 ? 61 : 0;
+  for (const PersistedSettingsLayout& layout : PERSISTED_SETTINGS_LAYOUTS) {
+    if (layout.version == version) return layout.width;
+  }
+  return 0;
 }
-// The widest supported profile, for sizing read buffers.
-constexpr size_t MAX_PERSISTED_SETTINGS_WIDTH = 61;
+constexpr size_t keptSettingsWidth(uint8_t version) {
+  for (const PersistedSettingsLayout& layout : PERSISTED_SETTINGS_LAYOUTS) {
+    if (layout.version == version) return layout.kept;
+  }
+  return 0;
+}
+// The widest readable profile, for sizing read buffers.
+constexpr size_t widestPersistedSettings() {
+  size_t widest = 0;
+  for (const PersistedSettingsLayout& layout : PERSISTED_SETTINGS_LAYOUTS) {
+    if (layout.width > widest) widest = layout.width;
+  }
+  return widest;
+}
+constexpr size_t MAX_PERSISTED_SETTINGS_WIDTH = widestPersistedSettings();
 
-// Versions 32 through 37 share the same ordered prefix. Destination profiles have
-// already been initialized with current factory defaults. References follow
-// the profile bytes and are read separately, unchanged. Version 35 preserves
-// all existing wheel depths; new negative depths use previously unused bytes.
-// Version 36 appended a sampler slot byte. Version 37 removes it again: the
-// profile's synth preset or draft now chooses the engine, so the byte is
-// dropped when an older file is expanded.
+// Copies the settings a file of an older version shares with this firmware. The
+// caller first fills the destination with factory defaults, which settings added
+// since then keep. Geometry and synth references follow the profile bytes in the
+// file and are read separately, unchanged.
 inline void expandPersistedSettings(uint8_t* destination, size_t destinationWidth,
-                                    const uint8_t* source, size_t sourceWidth,
+                                    const uint8_t* source, uint8_t sourceVersion,
                                     size_t profileCount) {
-  const size_t copied = sourceWidth < destinationWidth ? sourceWidth : destinationWidth;
+  const size_t sourceWidth = persistedSettingsWidth(sourceVersion);
+  const size_t kept = keptSettingsWidth(sourceVersion);
+  const size_t copied = kept < destinationWidth ? kept : destinationWidth;
   for (size_t profile = 0; profile < profileCount; ++profile) {
     memmove(destination + profile * destinationWidth,
             source + profile * sourceWidth, copied);

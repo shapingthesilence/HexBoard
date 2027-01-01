@@ -317,12 +317,11 @@ checksum uses the one table-driven CRC-32 in `storage/Crc32.h`; its table is in
 flash, so it is for Core 0 only. Synth values and wavetable
 references come from the referenced named preset or hidden profile draft.
 
-`CURRENT_SETTINGS_VERSION` is 37. `SettingsMigration.h` defines frozen profile
-widths for supported versions: 57 non-synth bytes for version 32, 60 for versions
-33 through 35 and 37, and 61 for version 36. Version 36's final byte was a
-sampler slot; version 37 drops it, because the profile's synth preset or draft
-now records the engine and instrument (a sampler sound's file holds its
-instrument); profiles fall back to their preset's engine.
+`SettingsMigration.h` has a row for every settings version this firmware reads
+(32 onward): how many bytes that version stored for each profile, and how many of
+them still mean the same. Version 36's final byte was a sampler slot; it is
+dropped, because the profile's synth preset or draft records the engine and
+instrument. Profiles then fall back to their preset's engine.
 Wheel depths retain their legacy positive bytes; negative depths use previously
 unused bytes, so supported older settings and preset values remain unchanged.
 The loader checks the exact size and original CRC before expanding each profile
@@ -330,15 +329,13 @@ with current factory defaults. Geometry and synth references retain their layout
 Migration happens in RAM, marks settings dirty, and is persisted by normal
 saving (including auto-save when enabled), never by a boot-time rewrite.
 Unsupported versions, invalid or missing settings use hardware-aware RAM defaults.
-`SynthPresetSlot` records use file version 12 and 213-byte payloads. Version 11
-records and profile drafts load in memory with their unchanged 212-byte prefix
-and the new arp note length initialized from factory defaults. No boot rewrite
-is needed. `tests/settings_migration_test.cpp` checks both preset versions,
-all nine profiles, and defaulted fields;
+`SynthPresetSlot` records use file version 13 and 246-byte payloads. Version 11 and
+12 records and profile drafts load in memory with their bytes unchanged and the
+fields they lack set to defaults. No boot rewrite is needed.
+`tests/settings_migration_test.cpp` checks every settings and preset version, all
+nine profiles, and defaulted fields;
 `python3 tests/test_led_settings_factory.py` checks factory encoding and validation.
-Future schema changes must retain explicit, tested conversions from supported
-versions; reordered keys or changed byte meanings require a conversion, not
-just a new width entry.
+Changing what a saved byte means requires a tested conversion, not just a new row.
 
 The selected key offset is a signed 16-bit value stored in the
 `CurrentKeyStepsFromA` low byte and `CurrentKeyStepsFromAHigh` high byte. For
@@ -356,14 +353,27 @@ menu resets all call it; the menu supplies only its own refresh steps.
 `PROFILE_COUNT` and `CURRENT_SETTINGS_VERSION` from firmware source, then
 requires `factory-library/config.json` to supply exactly those keys.
 
-To change a setting:
+### Add a setting
 
-1. add, remove, reorder, or change its default in `SettingKeys.inc.h`;
-2. update `syncSettingsToRuntime()`;
-3. add or update menu metadata, preview, and recomputation hooks when visible;
-4. update factory config and validation;
-5. bump `CURRENT_SETTINGS_VERSION` for layout or meaning changes;
-6. update relevant user, developer, protocol, and web documentation.
+1. Add it at the **end** of `SettingKeys.inc.h` with its default. Its position is its
+   number in saved files and in Sync, so never reorder, insert or remove one.
+2. Raise `CURRENT_SETTINGS_VERSION` in `PersistentDataModels.h` and add a row for the
+   new version to `SettingsMigration.h`. The build fails with a reminder if the sizes
+   disagree. Existing boards keep their settings and get the default for the new one.
+3. In `factory-library/config.json`, set `settingsVersion` and add the setting's factory
+   value.
+4. Add the variable it controls, and set it from the saved byte in
+   `syncSettingsToRuntime()` (`app/SettingsApply.cpp`).
+5. Add a menu item, if it has one.
+6. Run `make check`, `make` and, for a menu item, `make manual`. Update the user manual.
+
+A setting saved with each *sound* instead also belongs in `synthPresetKeys`
+(`PersistentDataModels.h`) and in `SynthSettingKey` in
+`web/src/catalogs/synthPresets.ts`; `make check` compares their numbers. Step 2 then
+does not apply, because those bytes are in the preset files.
+
+Older firmware cannot read a newer settings version and starts with defaults. While
+trying an idea on your own board, use a variable without a saved setting first.
 
 `universalSaveCallback()` writes the runtime value to `settings[]`, marks it
 dirty, and invokes an optional recomputation hook. Transient menu actions such
