@@ -12,6 +12,7 @@ export default defineConfig(({ mode }) => ({
   plugins: [react()],
   test: {
     environment: "node",
+    setupFiles: "src/testSetup.ts",
     include: ["src/**/*.test.{ts,tsx,js}"]
   }
 }));
