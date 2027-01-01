@@ -173,8 +173,10 @@ Paths are below `src/firmware/`, except `core/`.
   preset sync, and storage health
 - `engine/`: the fixed RAM region shared by sound engines and apps, and the
   [app host](apps.md)
-- `menu/`: GEM/OLED pages, overlays, virtual catalog browsers, and the menu
-  position report
+- `menu/`: `MenuAndDisplay.cpp` has the menu's items and pages; `Screens.cpp` the
+  display and what covers the menu for a while; `LauncherLabels.cpp` the rows that
+  open a list; the rest are overlays, the lists themselves, and the menu position
+  report
 - `sequencer/`: optional sequencer policy, playback, UI, files, and USB Backup
 
 Each `.cpp` includes direct headers and compiles independently. Shared

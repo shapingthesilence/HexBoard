@@ -37,7 +37,7 @@ Primary implementation points:
 - `processIncomingMIDI()` lives in `src/firmware/midi/MidiInput.cpp`.
 - `readHexes()` and `updateWheels()` live in `src/firmware/hardware/GridScanRotary.cpp`.
 - delegated encoder event handling and the 5-second force-exit path live in `src/firmware/hardware/GridScanRotary.cpp`.
-- delegated OLED drawing lives in `src/firmware/menu/MenuAndDisplay.cpp`.
+- delegated OLED drawing lives in `src/firmware/menu/Screens.cpp`.
 - `lightUpLEDs()` lives in `src/firmware/hardware/LedRender.cpp`.
 - `animateLEDs()` lives in `src/firmware/hardware/LedAnimations.cpp`.
 - `arpeggiate()` lives in `src/firmware/synth/SynthVoiceAllocation.cpp`.
