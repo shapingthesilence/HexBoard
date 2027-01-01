@@ -1,5 +1,8 @@
 #include "AppStore.h"
 
+#if !__has_include(<BuiltinApps.h>)
+#error "Build HexBoard with make, not the Arduino IDE. See Building The Firmware in README.md."
+#endif
 #include <BuiltinApps.h>
 #include "../FirmwareModule.h"
 #include "../menu/AppsMenu.h"

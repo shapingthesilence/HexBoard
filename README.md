@@ -95,30 +95,25 @@ build references for this repository.
 
 ## Building The Firmware
 
-You need:
-
-- [arduino-cli](https://arduino.github.io/arduino-cli/latest/)
-- the Earle Philhower RP2040 core
-- `U8g2`
-- `Adafruit GFX Library`
-- `GEM`
-
-See [Build dependencies](docs/developer-guide.md#build-dependencies) for the Pico
-package index and the GEM 1.8.1 correction required by GCC 16.
-
-The simplest local build is:
+Install [arduino-cli](https://arduino.github.io/arduino-cli/latest/installation/),
+Python 3 and `make`, then run, in this folder:
 
 ```sh
-make
+make setup     # once: installs the board support and the three libraries
+make           # builds the firmware
+make install   # builds it and updates the connected HexBoard
 ```
 
-The build validates [factory-library source](factory-library/README.md), compiles
-its catalog files, and uses `mklittlefs` from the installed RP2040 core to create
-the factory filesystem. Image validation and flash boundaries are described in
-the [developer guide](docs/developer-guide.md#build-and-tooling).
+`make setup` installs the versions this firmware is tested with into your
+Arduino folder ([details](docs/developer-guide.md#build-dependencies)).
+`make install` keeps the sounds, tunings and settings on the board. It copies to
+a board in update mode, or updates a normally connected one if Python has
+`pyserial`.
 
-The `Makefile` compiles the repository sketch directly with the project board
-options and writes flashable files under `build/`.
+Use `make`, not the Arduino IDE: the build also compiles the
+[apps](docs/apps.md), arranges the memory they share with the synth, and turns
+the [factory library](factory-library/README.md) into the factory image. An
+editor such as the Arduino IDE or VS Code is fine for editing.
 
 To compare onboard synth PWM resolutions, pass `PWM_BITS` at build time:
 

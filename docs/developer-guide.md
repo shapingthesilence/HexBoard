@@ -818,29 +818,19 @@ into `web/src/manual/generated`; both are shown by one view
 
 ## Build Dependencies
 
-The Earle Philhower Arduino-Pico core owns the USB/MIDI, LittleFS, Wire, and SDK
-implementations used by this firmware. The verified build uses Arduino-Pico
-6.2.0, GEM 1.8.1, U8g2 2.36.19, and Adafruit GFX 1.12.6. Configure the official
-Pico package index in
-Arduino CLI so subsequent updates include it:
-
-```sh
-arduino-cli config add board_manager.additional_urls https://github.com/earlephilhower/arduino-pico/releases/download/global/package_rp2040_index.json
-arduino-cli core update-index
-arduino-cli core install rp2040:rp2040@6.2.0
-```
+`make setup` installs everything below. The Earle Philhower Arduino-Pico core owns
+the USB/MIDI, LittleFS, Wire, and SDK implementations used by this firmware. The
+verified build uses Arduino-Pico 6.2.0, GEM 1.8.1, U8g2 2.36.19, and Adafruit GFX
+1.12.6; the versions are set at the top of the `Makefile`.
 
 GEM 1.8.1 omits the return from its reference-returning `GEMSelect::setOptions()`;
-GCC 16 rejects that source. Before building with that library version, apply the
-narrow correction to the installed library:
+GCC 16 rejects that source. `make setup` therefore ends with
+`scripts/fix_gem_return.py`, which adds `return *this` to the installed library. It
+is safe to repeat and refuses unfamiliar source. Run it again after reinstalling
+GEM 1.8.1. Do not suppress return-type errors to work around undefined behavior.
 
-```sh
-python3 scripts/fix_gem_return.py /path/to/Arduino/libraries/GEM
-```
-
-The script adds `return *this`, is safe to repeat, and refuses unfamiliar source.
-Reapply after reinstalling GEM 1.8.1. A corrected upstream version needs no patch.
-Do not suppress return-type errors to work around undefined behavior.
+arduino-cli requires the sketch's folder to be called `HexBoard`. In a folder with
+another name the `Makefile` compiles through a link in the temporary directory.
 
 ## Verification
 

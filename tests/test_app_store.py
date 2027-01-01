@@ -29,7 +29,8 @@ def main():
         header = (ROOT / "src/firmware/engine/AppStore.h").read_text().replace("#include <LittleFS.h>\n", boundary)
         (work / "AppStore.h").write_text(header)
         source = (ROOT / "src/firmware/engine/AppStore.cpp").read_text()
-        source = re.sub(r'#include (<BuiltinApps.h>|"\.\./.*"|"EngineRegion.h")\n', "", source)
+        source = re.sub(r'#include ("\.\./.*"|"EngineRegion.h")\n', "", source)
+        (work / "BuiltinApps.h").write_text("")  # The test supplies its own apps.
         (work / "AppStore.cpp").write_text(source)
         sanitize = ["-fsanitize=address,undefined", "-fno-sanitize-recover=all"]
         objects = []
