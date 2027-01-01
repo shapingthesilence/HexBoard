@@ -1,0 +1,80 @@
+# Runs on every pull request, so contributors need neither a board nor every tool.
+# The firmware job attaches Update files that can be tried on a HexBoard.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [development]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  firmware:
+    name: Firmware (${{ matrix.name }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: standard, sequencer: 0 }
+          - { name: sequencer, sequencer: 1 }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: arduino/setup-arduino-cli@v2
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.arduino15
+            ~/Arduino/libraries
+          key: arduino-${{ hashFiles('Makefile', 'scripts/fix_gem_return.py') }}
+      - run: make setup
+      - run: make HEXBOARD_ENABLE_SEQUENCER=${{ matrix.sequencer }}
+      - name: Report memory
+        run: python3 scripts/check_ram.py build/HexBoard.ino.map | tee -a "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: update-${{ matrix.name }}
+          path: build/*_Update.uf2
+
+  tests:
+    name: Tests and manual
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: arduino/setup-arduino-cli@v2
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.arduino15
+            ~/Arduino/libraries
+          key: arduino-${{ hashFiles('Makefile', 'scripts/fix_gem_return.py') }}
+      - run: make setup
+      - run: make check
+      - run: make manual
+
+  web:
+    name: HexBoard Sync
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
