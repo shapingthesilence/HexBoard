@@ -1,22 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { createDefaultTuningBundle, type TuningBundleButtonOverride } from "../catalogs/index.ts";
 import { ObjectListFlag, ObjectType, type ObjectListRecord } from "../protocol/index.ts";
-import {
-  bundleEditLabel,
-  clearColorOverridesForScaleDegree,
-  colorToCss,
-  deviceRelativeMirrorTransform,
-  keyOutputMode,
-  midiNoteName,
-  normalizeCommittedNumber,
-  partitionHexBoardGeometryRecords,
-  paintScaleDegreeColor,
-  reorderByObjectId,
-  resetOverridesToScaleDegreeColors,
-  tuningBundlesFromUnknown,
-  validLiveNumber,
-  withProtectedAllNotesScale
-} from "./TuningLayoutEditor.tsx";
+import { bundleEditLabel, deviceRelativeMirrorTransform, keyOutputMode, midiNoteName, withProtectedAllNotesScale } from "./tuningEditor/bundle.ts";
+import { clearColorOverridesForScaleDegree, colorToCss, paintScaleDegreeColor, resetOverridesToScaleDegreeColors } from "./tuningEditor/colors.ts";
+import { normalizeCommittedNumber, validLiveNumber } from "./tuningEditor/fields.tsx";
+import { partitionHexBoardGeometryRecords, reorderByObjectId, tuningBundlesFromUnknown } from "./tuningEditor/library.ts";
 
 describe("tuning bundle batch files", () => {
   it("imports multiple bundles from one library file", () => {

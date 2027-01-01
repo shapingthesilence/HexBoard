@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { decodeObjectBody } from "../protocol/tlv.ts";
 import { createSynthPresetObject, SynthPresetTlv } from "./synthPresets.ts";
-import { presetsFromUnknown } from "../views/SynthPresetLibrary.tsx";
+import { presetsFromUnknown } from "../views/classicSynth/library.ts";
 
 const objectId = new Uint8Array(16).fill(7);
 

@@ -14,6 +14,27 @@ and [LED internals](../docs/developer-guide.md#leds).
 The app is intentionally isolated under `web/`; there are no root-level Node
 files.
 
+## Where To Start
+
+You need [Node.js](https://nodejs.org/) 22 or later, and no HexBoard: without one, Sync
+works on sounds and tunings kept in the browser. `npm run dev` shows your changes as you
+save them.
+
+- `src/App.tsx` chooses the page. Each page is a component in `src/views/`, or in the
+  folder named after it: `learn`, `manual`, `apps`.
+- The sound page is `views/SynthPresetLibrary.tsx` and the files in `views/classicSynth/`;
+  the tuning page is `views/TuningLayoutEditor.tsx` and `views/tuningEditor/`. The two
+  page files hold the state and are long. Look in the folders first: what reads, checks,
+  saves or draws one thing is there.
+- `src/catalogs/` has the sounds, tunings and layouts themselves, without any drawing.
+- `src/midi/presetSyncClient.ts` talks to the HexBoard. `transport.connected` tells
+  whether there is one.
+- `src/advanced/` is mostly for HexBoard Advanced, whose own tools read files there. The
+  sampler screens and conversion for the original HexBoard are also in it, in
+  `synth/classicSampler/` and `synth/sampler/classic/`.
+- A test sits beside the file it tests, as `name.test.ts`.
+  `npx vitest run src/views` runs the tests of one folder.
+
 ## Development
 
 Install dependencies from this directory:
@@ -101,8 +122,8 @@ without a 404 fallback. Dialogs and course-editor previews do not change the URL
 | Path under `src/` | Responsibility |
 | --- | --- |
 | `App.tsx`, `views/DeviceConnect.tsx` | Top-level views, shared device connection state, and header/lesson connection controls |
-| `views/TuningLayoutEditor.tsx` | Tuning, layout, scale/color editing and tuning libraries |
-| `views/SynthPresetLibrary.tsx` | Synth editor, preset libraries, and wavetable libraries |
+| `views/TuningLayoutEditor.tsx`, `views/tuningEditor/` | Tuning, layout, scale/color editing and tuning libraries |
+| `views/SynthPresetLibrary.tsx`, `views/classicSynth/` | Synth editor, preset libraries, and wavetable libraries |
 | `editor/drafts.ts` | Browser draft values, discard baselines, and persistence |
 | `editor/autosave.ts`, `editor/useAutosave.ts` | Coalesced draft writes, lifecycle flushing, and unchanged-value suppression |
 | `catalogs/` | Musical models, import/export, object IDs, validation, and device encoding |

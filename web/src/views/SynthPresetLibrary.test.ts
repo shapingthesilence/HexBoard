@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { deterministicObjectId, objectIdToHex } from "../catalogs/index.ts";
-import { favoritesFilter, loadComputerWavetables, wheelAmountByteToPercent, wheelAmountPercentToByte, filterLibraryPresets, mergePresetBatch, presetsFromUnknown } from "./SynthPresetLibrary.tsx";
+import { wheelAmountByteToPercent, wheelAmountPercentToByte } from "./classicSynth/classicSynthModel.ts";
+import { favoritesFilter, loadComputerWavetables, filterLibraryPresets, mergePresetBatch, presetsFromUnknown } from "./classicSynth/library.ts";
 
 function presetRecord(id: string, name: string, folderPath: string) {
   return {
