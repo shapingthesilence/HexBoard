@@ -43,13 +43,18 @@ def source_setting_keys() -> tuple[str, ...]:
     return tuple(keys)
 
 
+def source_synth_preset_keys() -> tuple[str, ...]:
+    """The settings saved with each sound, in file order."""
+    source = PERSISTENT_MODELS_HEADER.read_text(encoding="utf-8")
+    return tuple(re.findall(r"SettingKey::(\w+)", source.split("synthPresetKeys = {", 1)[1].split("};", 1)[0]))
+
+
 PROFILE_COUNT = source_integer_constant("PROFILE_COUNT")
 CURRENT_SETTINGS_VERSION = source_integer_constant("CURRENT_SETTINGS_VERSION")
 SYNTH_PRESET_MAX_COUNT = source_integer_constant("SYNTH_PRESET_MAX_COUNT")
 SYNTH_PRESET_FOLDER_MAX_COUNT = source_integer_constant("SYNTH_PRESET_FOLDER_MAX_COUNT")
 SYNTH_PRESET_FOLDER_MAX_PRESETS = source_integer_constant("SYNTH_PRESET_FOLDER_MAX_PRESETS")
 PRESET_INDEX_DIRECTORY = "preset_index"
-SYNTH_PRESET_RECORD_WIDTH = 246
 SYNTH_PRESET_MAX_SAMPLER_COUNT = 128
 SYNTH_WAVETABLE_MAX_COUNT = 32
 COMPACT_SAMPLER_PCM_BYTES = int(re.search(r"kPcmBytes = (\d+);", COMPACT_SAMPLER_CODEC.read_text())[1])
@@ -115,20 +120,9 @@ TUNING_BUNDLE_FORMAT = "hexboard.tuningBundle.v2"
 
 SETTING_KEYS = source_setting_keys()
 
-SYNTH_PRESET_KEYS = (
-    "PlaybackMode", "Waveform", "SynthDrive", "SynthModTarget", "SynthModAmount",
-    "SynthVibratoSpeed", "ArpeggiatorDivision", "SynthBPM",
-    "EnvelopeAttackIndex", "EnvelopeHoldIndex", "EnvelopeDecayIndex",
-    "EnvelopeSustainLevel", "EnvelopeReleaseIndex", "EffectEnvelopeTarget",
-    "EffectEnvelopeAmount", "EffectEnvelopeAttackIndex", "EffectEnvelopeHoldIndex",
-    "EffectEnvelopeDecayIndex", "EffectEnvelopeSustainLevel",
-    "EffectEnvelopeReleaseIndex", "EffectEnvelope2Target", "EffectEnvelope2Amount",
-    "EffectEnvelope2AttackIndex", "EffectEnvelope2HoldIndex",
-    "EffectEnvelope2DecayIndex", "EffectEnvelope2SustainLevel",
-    "EffectEnvelope2ReleaseIndex", "SynthPortamentoTimeIndex",
-    "ArpeggiatorDirection", "SynthWavetablePosition", "SynthLfoTarget",
-    "SynthLfoAmount", "SynthLfoWave", "SynthLfoSpeed", "ArpeggiatorNoteLength",
-)
+SYNTH_PRESET_KEYS = source_synth_preset_keys()
+# As SettingsMigration.h lays a sound out: names, settings, then the sampler part.
+SYNTH_PRESET_RECORD_WIDTH = 178 + len(SYNTH_PRESET_KEYS) + 33
 
 
 class LibraryError(RuntimeError):
@@ -742,7 +736,7 @@ def validate_synth_values(values: dict, path: Path) -> None:
 
 
 def parse_preset(path: Path, root: Path,
-                 wavetable_references: set[tuple[str, str]]) -> tuple[
+                 wavetable_references: set[tuple[str, str]], defaults: dict) -> tuple[
                      bytes, str, bytes, dict[str, int], tuple[str, str], bytes
                  ]:
     """Returns the preset record and, for a sampler sound, its instrument bytes."""
@@ -787,15 +781,10 @@ def parse_preset(path: Path, root: Path,
     if not isinstance(values_source, dict):
         raise fail(path, "preset", "values must be an object")
     unknown = sorted(set(values_source) - set(SYNTH_PRESET_KEYS))
-    missing = sorted(set(SYNTH_PRESET_KEYS) - set(values_source))
-    if unknown or missing:
-        detail = []
-        if missing:
-            detail.append(f"missing {', '.join(missing)}")
-        if unknown:
-            detail.append(f"unknown {', '.join(unknown)}")
-        raise fail(path, "preset", "; ".join(detail))
-    values = {key: checked_byte(values_source[key], path, key) for key in SYNTH_PRESET_KEYS}
+    if unknown:
+        raise fail(path, "preset", f"unknown {', '.join(unknown)}")
+    # A sound made before a setting existed gets the factory value, as on the board.
+    values = {key: checked_byte(values_source.get(key, defaults.get(key)), path, key) for key in SYNTH_PRESET_KEYS}
     validate_synth_values(values, path)
     if values["Waveform"] != 27:
         raise fail(path, "preset", "Waveform must be 27 for explicit wavetable presets")
@@ -839,7 +828,8 @@ def build_presets(root: Path, output: Path, config: dict,
     index_entries: list[tuple[bytes, str, str, int, Path]] = []
     sampler_count = 0
     for path in paths:
-        slot, key, object_id, values, wavetable, instrument = parse_preset(path, root, wavetable_references)
+        slot, key, object_id, values, wavetable, instrument = parse_preset(
+            path, root, wavetable_references, config.get("settings") or {})
         if instrument:
             sampler_count += 1
             if sampler_count > SYNTH_PRESET_MAX_SAMPLER_COUNT:

@@ -77,7 +77,8 @@ constexpr const char* SYNTH_WAVETABLE_ROOT_FOLDER = "/";
 constexpr const char* SYNTH_WAVETABLE_BUILTIN_FOLDER = "/Built In";
 constexpr const char* SYNTH_WAVETABLE_BASIC_NAME = "Basic Shapes";
 
-constexpr std::array<SettingKey, 35> synthPresetKeys = {
+// The settings saved with each sound, in file order: add new ones at the end.
+constexpr std::array synthPresetKeys = {
   SettingKey::PlaybackMode,
   SettingKey::Waveform,
   SettingKey::SynthDrive,
@@ -313,7 +314,10 @@ static_assert(sizeof(SettingsHeader) == 12, "SettingsHeader disk layout changed"
 static_assert(SETTINGS_GEOMETRY_DATA_SIZE + SETTINGS_SYNTH_REFERENCE_DATA_SIZE == 594,
               "The profile references after the settings changed size");
 static_assert(sizeof(SynthPresetFileHeaderBase) == 8, "SynthPresetFileHeaderBase disk layout changed");
-static_assert(sizeof(SynthPresetSlot) == SYNTH_PRESET_RECORD_WIDTH, "SynthPresetSlot disk layout changed");
+static_assert(sizeof(SynthPresetSlot) == persistedSynthPresetWidth(SYNTH_PRESET_FILE_VERSION)
+                && offsetof(SynthPresetSlot, values) == SYNTH_PRESET_VALUES_OFFSET,
+              "The saved sounds changed size. Raise SYNTH_PRESET_FILE_VERSION and add a row "
+              "for the new version to SettingsMigration.h; do not edit the older rows.");
 static_assert(sizeof(SynthWavetableFileHeader) == 12, "SynthWavetableFileHeader disk layout changed");
 static_assert(sizeof(SynthWavetableSlot) == 145, "SynthWavetableSlot disk layout changed");
 

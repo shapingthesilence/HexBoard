@@ -4,7 +4,6 @@ import io
 import shutil
 import json
 from pathlib import Path
-import re
 import struct
 import subprocess
 import sys
@@ -40,15 +39,12 @@ int main(int argc, char** argv) {
   for (int i = 1; i < argc; ++i) {
     FILE* file = fopen(argv[i], "rb");
     if (!file) return 1;
-    uint8_t data[254] = {};
+    uint8_t data[1024] = {};
     const size_t size = fread(data, 1, sizeof(data), file);
     fclose(file);
     if (size < 8) return 1;
     const size_t width = persistedSynthPresetWidth(data[3]);
     if (!width || size != 8 + width) return 2;
-    uint8_t preset[246] = {};
-    if (!expandPersistedSynthPreset(preset, sizeof(preset),
-                                   data + 8, width, 100)) return 3;
   }
 }
 ''')
@@ -63,10 +59,6 @@ int main(int argc, char** argv) {
             self.assertEqual(len(records), len(sources))
             self.assertGreater(len(records), 0)
             subprocess.run([str(reader), *map(str, records)], check=True)
-            firmware = factory.PERSISTENT_MODELS_HEADER.read_text()
-            keys = re.findall(r'SettingKey::(\w+)',
-                              firmware.split('synthPresetKeys = {', 1)[1].split('};', 1)[0])
-            self.assertEqual(tuple(keys), factory.SYNTH_PRESET_KEYS)
             ids = set()
             for path in records:
                 data = path.read_bytes()

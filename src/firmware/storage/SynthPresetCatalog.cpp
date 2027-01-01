@@ -752,18 +752,23 @@ bool readSynthPresetPayload(File& file, SynthPresetSlot& preset) {
   SynthPresetFileHeaderBase header = {};
   if (file.read(reinterpret_cast<uint8_t*>(&header), sizeof(header)) != sizeof(header)
       || strncmp(header.magic, "HSP", 3) != 0) return false;
-  const size_t width = persistedSynthPresetWidth(header.version);
-  if (width == 0 || width > sizeof(preset)) return false;
+  const PersistedSynthPresetLayout* layout = persistedSynthPresetLayout(header.version);
+  if (!layout) return false;
+  const size_t width = synthPresetWidth(*layout);
+  static_assert(sizeof(preset) == persistedSynthPresetWidth(SYNTH_PRESET_FILE_VERSION), "Older records must fit");
+  if (width > sizeof(preset)) return false;
   if (file.size() < sizeof(header) + width
       || file.read(reinterpret_cast<uint8_t*>(&preset), width) != width
       || !preset.valid
       || header.crc32 != crc32(reinterpret_cast<const uint8_t*>(&preset), width)) return false;
-  // Only current sampler sounds carry an instrument after the record.
-  if (file.size() != sizeof(header) + width
-      && (header.version != SYNTH_PRESET_FILE_VERSION || !preset.samplerName[0])) return false;
-  return expandPersistedSynthPreset(reinterpret_cast<uint8_t*>(&preset), sizeof(preset),
-      reinterpret_cast<const uint8_t*>(&preset), width,
-      factoryDefaults[static_cast<uint8_t>(SettingKey::ArpeggiatorNoteLength)]);
+  uint8_t defaults[SYNTH_PRESET_VALUE_COUNT];
+  for (size_t i = 0; i < SYNTH_PRESET_VALUE_COUNT; ++i) {
+    defaults[i] = factoryDefaults[static_cast<uint8_t>(synthPresetKeys[i])];
+  }
+  expandPersistedSynthPreset(reinterpret_cast<uint8_t*>(&preset), SYNTH_PRESET_VALUE_COUNT,
+                             reinterpret_cast<const uint8_t*>(&preset), *layout, defaults);
+  // Only sampler sounds carry an instrument after the record.
+  return file.size() == sizeof(header) + width || preset.samplerName[0];
 }
 
 bool synthPresetInstrumentRange(const uint8_t* objectId, char* path, size_t pathLength,
@@ -774,10 +779,14 @@ bool synthPresetInstrumentRange(const uint8_t* objectId, char* path, size_t path
   File file = LittleFS.open(path, "r");
   SynthPresetFileHeaderBase header = {};
   if (!file || file.read(reinterpret_cast<uint8_t*>(&header), sizeof(header)) != sizeof(header)
-      || strncmp(header.magic, "HSP", 3) != 0 || header.version != SYNTH_PRESET_FILE_VERSION) {
+      || strncmp(header.magic, "HSP", 3) != 0) {
     return false;
   }
-  offset = sizeof(header) + sizeof(SynthPresetSlot);
+  const PersistedSynthPresetLayout* layout = persistedSynthPresetLayout(header.version);
+  if (!layout || !layout->sampler) {
+    return false;
+  }
+  offset = sizeof(header) + synthPresetWidth(*layout);
   if (file.size() <= offset) {
     return false;
   }

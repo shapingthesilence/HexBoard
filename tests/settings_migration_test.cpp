@@ -34,27 +34,32 @@ int main() {
       assert(destination.front() == 0xa5 && destination.back() == 0x5a);
     }
   }
+  // As above, for the files sounds are stored in.
+  static_assert(persistedSynthPresetWidth(10) == 0);
   static_assert(persistedSynthPresetWidth(11) == 212);
   static_assert(persistedSynthPresetWidth(12) == 213);
   static_assert(persistedSynthPresetWidth(13) == 246);
-  static_assert(persistedSynthPresetWidth(10) == 0);
-  static_assert(persistedSynthPresetWidth(14) == 0);
-  for (size_t width : {size_t(212), size_t(213), size_t(246)}) {
-    std::array<uint8_t, 246> source{};
-    std::array<uint8_t, 248> destination{};
-    for (size_t i = 0; i < source.size(); ++i) source[i] = (i * 7 + 1) & 255;
-    destination.fill(0xee);
-    destination.front() = 0xa5; destination.back() = 0x5a;
-    assert(expandPersistedSynthPreset(destination.data() + 1, 246, source.data(), width, 100));
-    for (size_t i = 0; i < width; ++i) assert(destination[i + 1] == source[i]);
-    if (width == 212) assert(destination[213] == 100);
-    // Older records become wavetable presets with no sampler name or overrides.
-    if (width < 246) for (size_t i = 213; i < 246; ++i) assert(destination[i + 1] == 0);
-    assert(destination.front() == 0xa5 && destination.back() == 0x5a);
-    auto inPlace = source;
-    assert(expandPersistedSynthPreset(inPlace.data(), 246, inPlace.data(), width, 100));
-    if (width == 212) assert(inPlace[212] == 100);
-    assert(!expandPersistedSynthPreset(destination.data(), 246, source.data(), 211, 100));
-    assert(!expandPersistedSynthPreset(destination.data(), 213, source.data(), width, 100));
+  const size_t currentValues = std::end(PERSISTED_SYNTH_PRESET_LAYOUTS)[-1].values;
+  for (const PersistedSynthPresetLayout& layout : PERSISTED_SYNTH_PRESET_LAYOUTS) {
+    for (size_t values : {currentValues, currentValues + 1, currentValues + 40}) {
+      const size_t stored = synthPresetWidth(layout), width = SYNTH_PRESET_VALUES_OFFSET + values + SYNTH_PRESET_SAMPLER_BYTES;
+      std::vector<uint8_t> source(width), destination(width + 2, 0xee), defaults(values);
+      for (size_t i = 0; i < stored; ++i) source[i] = (i * 7 + 1) & 255;
+      for (size_t i = 0; i < values; ++i) defaults[i] = 200 - i;
+      destination.front() = 0xa5; destination.back() = 0x5a;
+      expandPersistedSynthPreset(destination.data() + 1, values, source.data(), layout, defaults.data());
+      const uint8_t* record = destination.data() + 1;
+      for (size_t i = 0; i < SYNTH_PRESET_VALUES_OFFSET + layout.values; ++i) assert(record[i] == source[i]);
+      for (size_t i = layout.values; i < values; ++i) assert(record[SYNTH_PRESET_VALUES_OFFSET + i] == defaults[i]);
+      // Older records become wavetable sounds with no sampler name or overrides.
+      for (size_t i = 0; i < SYNTH_PRESET_SAMPLER_BYTES; ++i) {
+        assert(record[SYNTH_PRESET_VALUES_OFFSET + values + i]
+               == (layout.sampler ? source[SYNTH_PRESET_VALUES_OFFSET + layout.values + i] : 0));
+      }
+      assert(destination.front() == 0xa5 && destination.back() == 0x5a);
+      // The firmware reads a file into the record it expands.
+      expandPersistedSynthPreset(source.data(), values, source.data(), layout, defaults.data());
+      assert(memcmp(source.data(), record, width) == 0);
+    }
   }
 }

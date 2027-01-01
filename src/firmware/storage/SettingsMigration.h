@@ -58,21 +58,49 @@ inline void expandPersistedSettings(uint8_t* destination, size_t destinationWidt
   }
 }
 
-// Synth record v12 appends one value to the v11 record. v13 appends a 32-byte
-// sampler instrument name (empty selects the wavetable engine) and the sampler
-// envelope override mask. Profile references and the first 213 payload bytes
-// retain their meaning; older records become wavetable presets.
-constexpr size_t SYNTH_PRESET_RECORD_WIDTH = 246;
-constexpr size_t persistedSynthPresetWidth(uint8_t version) {
-  return version == 11 ? 212 : version == 12 ? 213 : version == 13 ? SYNTH_PRESET_RECORD_WIDTH : 0;
+// How preset files (.hsp) have stored a sound, by file version: a valid mark, a
+// favorite mark, the object id, four names, the synth settings, then what a
+// sampler sound adds. Never edit an old row: boards still have files like it. To
+// add a synth setting, raise SYNTH_PRESET_FILE_VERSION and add a row with one
+// more value.
+struct PersistedSynthPresetLayout {
+  uint8_t version;
+  uint8_t values;   // Synth settings, in the order of synthPresetKeys.
+  uint8_t sampler;  // Bytes for the instrument name and envelope override.
+};
+constexpr uint8_t SYNTH_PRESET_SAMPLER_BYTES = 33;
+constexpr PersistedSynthPresetLayout PERSISTED_SYNTH_PRESET_LAYOUTS[] = {
+  {11, 34, 0},
+  {12, 35, 0},
+  {13, 35, SYNTH_PRESET_SAMPLER_BYTES},
+};
+constexpr size_t SYNTH_PRESET_VALUES_OFFSET = 178;
+constexpr size_t synthPresetWidth(const PersistedSynthPresetLayout& layout) {
+  return SYNTH_PRESET_VALUES_OFFSET + layout.values + layout.sampler;
 }
-inline bool expandPersistedSynthPreset(uint8_t* destination, size_t destinationWidth,
-                                      const uint8_t* source, size_t sourceWidth,
-                                      uint8_t noteLengthDefault) {
-  if (destinationWidth != SYNTH_PRESET_RECORD_WIDTH
-      || (sourceWidth != 212 && sourceWidth != 213 && sourceWidth != SYNTH_PRESET_RECORD_WIDTH)) return false;
-  memmove(destination, source, sourceWidth);
-  if (sourceWidth == 212) destination[212] = noteLengthDefault;
-  if (sourceWidth < SYNTH_PRESET_RECORD_WIDTH) memset(destination + 213, 0, SYNTH_PRESET_RECORD_WIDTH - 213);
-  return true;
+// Null for a version this firmware cannot read.
+constexpr const PersistedSynthPresetLayout* persistedSynthPresetLayout(uint8_t version) {
+  for (const PersistedSynthPresetLayout& layout : PERSISTED_SYNTH_PRESET_LAYOUTS) {
+    if (layout.version == version) return &layout;
+  }
+  return nullptr;
+}
+// Zero for a version this firmware cannot read.
+constexpr size_t persistedSynthPresetWidth(uint8_t version) {
+  const PersistedSynthPresetLayout* layout = persistedSynthPresetLayout(version);
+  return layout ? synthPresetWidth(*layout) : 0;
+}
+
+// Turns a stored record into the current one, which has `values` settings.
+// Settings the record lacks take their defaults, and a sound from before the
+// sampler gets no instrument. The source may be the destination itself.
+inline void expandPersistedSynthPreset(uint8_t* destination, size_t values, const uint8_t* source,
+                                       const PersistedSynthPresetLayout& layout, const uint8_t* defaults) {
+  const size_t kept = layout.values < values ? layout.values : values;
+  uint8_t* const sampler = destination + SYNTH_PRESET_VALUES_OFFSET + values;
+  // The sampler part moves first: new settings take the place it had.
+  memmove(sampler, source + SYNTH_PRESET_VALUES_OFFSET + layout.values, layout.sampler);
+  memset(sampler + layout.sampler, 0, SYNTH_PRESET_SAMPLER_BYTES - layout.sampler);
+  memmove(destination, source, SYNTH_PRESET_VALUES_OFFSET + kept);
+  memcpy(destination + SYNTH_PRESET_VALUES_OFFSET + kept, defaults + kept, values - kept);
 }
