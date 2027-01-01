@@ -367,6 +367,7 @@ For something saved with each **profile**, such as a light or MIDI option:
 5. For a menu item, add one line to `menu/MenuAndDisplay.cpp` and add the item to its page:
 
    ```cpp
+   GEMSelect selectAnimate = choiceMenu(optionByteAnimate);  // a const list of names and values
    GEMItem menuItemAnimate = settingItem<SettingKey::AnimationType>("Animation", selectAnimate);
    addPreviewMenuItem(menuPageColors, menuItemAnimate);
    ```

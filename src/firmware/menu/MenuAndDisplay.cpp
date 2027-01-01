@@ -133,6 +133,14 @@ void previewSetting(GEMPreviewCallbackData preview) {
   setting.apply();
 }
 
+// The choices of a menu item, from a list of names and values. Declare the list const,
+// so that it stays in flash: GEM only reads it.
+template <typename Option, size_t COUNT>
+GEMSelect choiceMenu(const Option (&options)[COUNT]) {
+  static_assert(COUNT <= 255, "GEM counts choices in a byte");
+  return GEMSelect(COUNT, const_cast<Option*>(options));
+}
+
 // A menu item for a setting: choices is a GEMSelect or GEMSpinner.
 template <SettingKey KEY, typename Choices>
 GEMItem settingItem(const char* title, Choices& choices) {
@@ -171,10 +179,10 @@ void changeTranspose();
     They do not change any variable or run any procedure.
   */
 GEMItem menuItemVersion(HEXBOARD_FIRMWARE_LABEL);
-SelectOptionByte optionByteHardware[] = {
+const SelectOptionByte optionByteHardware[] = {
   { "V1.1", HARDWARE_UNKNOWN }, { "V1.1", HARDWARE_V1_1 }, { "V1.2", HARDWARE_V1_2 }
 };
-GEMSelect selectHardware(sizeof(optionByteHardware) / sizeof(SelectOptionByte), optionByteHardware);
+GEMSelect selectHardware = choiceMenu(optionByteHardware);
 GEMItem menuItemHardware("Hardware", Hardware_Version, selectHardware, GEM_READONLY);
 /*
     These GEMItems runs a given procedure when you select them.
@@ -234,12 +242,12 @@ char saveProfileLabels[PROFILE_COUNT][24];
 char loadProfileLabels[PROFILE_COUNT][24];
 
 // Persistent menu items bind a runtime value, choices, and save callback.
-SelectOptionByte optionByteMPEpitchBend[] = { { "   1", 1 }, { "   2", 2 }, { "   12", 12 }, { "   24", 24 }, { "   48", 48 }, { "   96", 96 } };
-GEMSelect selectMPEpitchBend(sizeof(optionByteMPEpitchBend) / sizeof(SelectOptionByte), optionByteMPEpitchBend);
+const SelectOptionByte optionByteMPEpitchBend[] = { { "   1", 1 }, { "   2", 2 }, { "   12", 12 }, { "   24", 24 }, { "   48", 48 }, { "   96", 96 } };
+GEMSelect selectMPEpitchBend = choiceMenu(optionByteMPEpitchBend);
 GEMItem menuItemMPEpitchBend = settingItem<SettingKey::MPEpitchBend>("MPE Bend", selectMPEpitchBend);
 
-SelectOptionByte optionByteYesOrNo[] = { { "No", 0 }, { "Yes", 1 } };
-GEMSelect selectYesOrNo(sizeof(optionByteYesOrNo) / sizeof(SelectOptionByte), optionByteYesOrNo);
+const SelectOptionByte optionByteYesOrNo[] = { { "No", 0 }, { "Yes", 1 } };
+GEMSelect selectYesOrNo = choiceMenu(optionByteYesOrNo);
 GEMItem menuItemShiftColor = settingItem<SettingKey::PaletteCenterOnKey>("ColorByKey");
 
 GEMItem menuItemWheelAlt = settingItem<SettingKey::WheelAltMode>("Alt Wheel?", selectYesOrNo);
@@ -283,18 +291,18 @@ void serialDebugRuntimeChanged(GEMCallbackData /*callbackData*/) {
   menu.drawMenu();
 }
 
-SelectOptionByte optionByteNoteDisplayMode[] = {
+const SelectOptionByte optionByteNoteDisplayMode[] = {
   { "Off", NOTE_DISPLAY_OFF },
   { "Label", NOTE_DISPLAY_LABEL },
   { "Number", NOTE_DISPLAY_NUMBER },
   { "MIDI", NOTE_DISPLAY_MIDI }
 };
-GEMSelect selectNoteDisplayMode(sizeof(optionByteNoteDisplayMode) / sizeof(SelectOptionByte), optionByteNoteDisplayMode);
+GEMSelect selectNoteDisplayMode = choiceMenu(optionByteNoteDisplayMode);
 GEMItem menuItemDisplayPlayedNotes = settingItem<SettingKey::DisplayPlayedNotes>("DisplayNotes", selectNoteDisplayMode);
 
 GEMItem menuItemBootAnimation = settingItem<SettingKey::BootAnimationEnabled>("Boot Anim");
 
-SelectOptionByte optionByteHeadphoneVolumeCap[] = {
+const SelectOptionByte optionByteHeadphoneVolumeCap[] = {
   { "25%", 32 },
   { "30%", 38 },
   { "35%", 44 },
@@ -312,7 +320,7 @@ SelectOptionByte optionByteHeadphoneVolumeCap[] = {
   { "95%", 121 },
   { "100%", HEADPHONE_VOLUME_CAP_FULL }
 };
-GEMSelect selectHeadphoneVolumeCap(sizeof(optionByteHeadphoneVolumeCap) / sizeof(SelectOptionByte), optionByteHeadphoneVolumeCap);
+GEMSelect selectHeadphoneVolumeCap = choiceMenu(optionByteHeadphoneVolumeCap);
 byte activeSynthOutputVolumeCap = HEADPHONE_VOLUME_CAP_FULL;
 
 byte normalizeSynthOutputVolumeCap(byte value) {
@@ -352,14 +360,14 @@ void previewSynthOutputVolume(GEMPreviewCallbackData previewData) {
   applyActiveSynthOutputVolume(previewData.previewValByte);
 }
 
-SelectOptionByte optionByteLedTest[] = {
+const SelectOptionByte optionByteLedTest[] = {
   { "Off", LED_TEST_OFF },
   { "Red", LED_TEST_RED },
   { "Green", LED_TEST_GREEN },
   { "Blue", LED_TEST_BLUE },
   { "White", LED_TEST_WHITE }
 };
-GEMSelect selectLedTest(sizeof(optionByteLedTest) / sizeof(SelectOptionByte), optionByteLedTest);
+GEMSelect selectLedTest = choiceMenu(optionByteLedTest);
 void restoreLedTestFrame() {
   ledTestMode = LED_TEST_OFF;
   lightUpLEDs();
@@ -399,13 +407,13 @@ void updateLedDitherMenuVisibility() {
   if (count > 0) menuPageAdvanced.setCurrentMenuItemIndex(std::min(index, static_cast<byte>(count - 1)));
 }
 
-SelectOptionByte optionByteWheelType[] = { { "Springy", 0 }, { "Sticky", 1 } };
-GEMSelect selectWheelType(sizeof(optionByteWheelType) / sizeof(SelectOptionByte), optionByteWheelType);
+const SelectOptionByte optionByteWheelType[] = { { "Springy", 0 }, { "Sticky", 1 } };
+GEMSelect selectWheelType = choiceMenu(optionByteWheelType);
 GEMItem menuItemPBBehave = settingItem<SettingKey::PBSticky>("Pitch Bend", selectWheelType);
 
 GEMItem menuItemModBehave = settingItem<SettingKey::ModSticky>("Mod Wheel", selectWheelType);
 
-SelectOptionByte optionBytePlayback[] = {
+const SelectOptionByte optionBytePlayback[] = {
   { "Off", SYNTH_OFF },
   { "MonoRtg", SYNTH_MONO_RETRIGGER },
   { "MonoLeg", SYNTH_MONO_LEGATO },
@@ -413,7 +421,7 @@ SelectOptionByte optionBytePlayback[] = {
   { "PolyArp", SYNTH_POLY_ARPEGGIO },
   { "Poly", SYNTH_POLY }
 };
-GEMSelect selectPlayback(sizeof(optionBytePlayback) / sizeof(SelectOptionByte), optionBytePlayback);
+GEMSelect selectPlayback = choiceMenu(optionBytePlayback);
 GEMItem menuItemPlayback = settingItem<SettingKey::PlaybackMode>("Synth Mode", selectPlayback);
 
 void audioDestinationChanged() {
@@ -441,10 +449,10 @@ GEMSpinner spinnerSynthBPM(spinnerBoundariesBPM, GEM_LOOP);
 
 ///////////////////////////////////////////////////////////////////
 
-GEMSelect selectRolandMT32(sizeof(optionByteRolandMT32) / sizeof(SelectOptionByte), optionByteRolandMT32);
+GEMSelect selectRolandMT32 = choiceMenu(optionByteRolandMT32);
 GEMItem menuItemRolandMT32 = settingItem<SettingKey::ProgramChange>("RolandMT32", selectRolandMT32);
 
-GEMSelect selectGeneralMidi(sizeof(optionByteGeneralMidi) / sizeof(SelectOptionByte), optionByteGeneralMidi);
+GEMSelect selectGeneralMidi = choiceMenu(optionByteGeneralMidi);
 GEMItem menuItemGeneralMidi = settingItem<SettingKey::ProgramChange>("GeneralMidi", selectGeneralMidi);
 
 
@@ -481,35 +489,35 @@ void previewTranspose(GEMPreviewCallbackData previewData) {
 
 //////////////////////////////////////////////////////////////////////////////////////////////////////
 // MIDI Channel selection
-SelectOptionByte optionByteMIDIChannel[] = { { "   1", 1 }, { "   2", 2 }, { "   3", 3 }, { "   4", 4 }, { "   5", 5 }, { "   6", 6 }, { "   7", 7 }, { "   8", 8 }, { "   9", 9 }, { "   10", 10 }, { "   11", 11 }, { "   12", 12 }, { "   13", 13 }, { "   14", 14 }, { "   15", 15 }, { "   16", 16 } };
-GEMSelect selectMIDIchannel(16, optionByteMIDIChannel);
+const SelectOptionByte optionByteMIDIChannel[] = { { "   1", 1 }, { "   2", 2 }, { "   3", 3 }, { "   4", 4 }, { "   5", 5 }, { "   6", 6 }, { "   7", 7 }, { "   8", 8 }, { "   9", 9 }, { "   10", 10 }, { "   11", 11 }, { "   12", 12 }, { "   13", 13 }, { "   14", 14 }, { "   15", 15 }, { "   16", 16 } };
+GEMSelect selectMIDIchannel = choiceMenu(optionByteMIDIChannel);
 GEMItem menuItemSelectMIDIChannel = settingItem<SettingKey::DefaultMIDIChannel>("MIDI Channel", selectMIDIchannel);
 
-SelectOptionByte optionByteMPELowChannel[] = {
+const SelectOptionByte optionByteMPELowChannel[] = {
   { "   2", 2 }, { "   3", 3 }, { "   4", 4 }, { "   5", 5 }, { "   6", 6 },
   { "   7", 7 }, { "   8", 8 }, { "   9", 9 }, { "   10", 10 }, { "   11", 11 },
   { "   12", 12 }, { "   13", 13 }, { "   14", 14 }, { "   15", 15 }, { "   16", 16 }
 };
-GEMSelect selectMPELowChannel(sizeof(optionByteMPELowChannel) / sizeof(SelectOptionByte), optionByteMPELowChannel);
+GEMSelect selectMPELowChannel = choiceMenu(optionByteMPELowChannel);
 GEMItem menuItemSelectMPELowChannel = settingItem<SettingKey::MPELowestChannel>("MPE Low Ch", selectMPELowChannel);
 
-SelectOptionByte optionByteMPEHighChannel[] = {
+const SelectOptionByte optionByteMPEHighChannel[] = {
   { "   2", 2 }, { "   3", 3 }, { "   4", 4 }, { "   5", 5 }, { "   6", 6 },
   { "   7", 7 }, { "   8", 8 }, { "   9", 9 }, { "   10", 10 }, { "   11", 11 },
   { "   12", 12 }, { "   13", 13 }, { "   14", 14 }, { "   15", 15 }, { "   16", 16 }
 };
-GEMSelect selectMPEHighChannel(sizeof(optionByteMPEHighChannel) / sizeof(SelectOptionByte), optionByteMPEHighChannel);
+GEMSelect selectMPEHighChannel = choiceMenu(optionByteMPEHighChannel);
 GEMItem menuItemSelectMPEHighChannel = settingItem<SettingKey::MPEHighestChannel>("MPE High Ch", selectMPEHighChannel);
 
 GEMItem menuItemToggleMPELowPriority = settingItem<SettingKey::MPELowPriority>("MPE Low Priority");
 
 // MIDI force MPE option toggle
-SelectOptionByte optionByteMPEMode[] = {
+const SelectOptionByte optionByteMPEMode[] = {
   { "Auto", MPE_MODE_AUTO },
   { "Disable", MPE_MODE_DISABLE },
   { "Force", MPE_MODE_FORCE }
 };
-GEMSelect selectMPEMode(sizeof(optionByteMPEMode) / sizeof(SelectOptionByte), optionByteMPEMode);
+GEMSelect selectMPEMode = choiceMenu(optionByteMPEMode);
 GEMItem menuItemSelectMPEMode = settingItem<SettingKey::MPEMode>("MPE Mode", selectMPEMode);
 
 // Toggle additional MPE messages (CC74 + Channel Pressure)
@@ -533,7 +541,7 @@ GEMSelect selectColor(COLOR_MODE_COUNT, colorModeOptions());
 GEMItem menuItemColor = settingItem<SettingKey::ColorMode>("Color Mode", selectColor);
 
 
-SelectOptionByte optionByteAnimate[] = {
+const SelectOptionByte optionByteAnimate[] = {
   { "Off", ANIMATE_NONE },
   { "Button", ANIMATE_BUTTON },
   { "Octave", ANIMATE_OCTAVE },
@@ -546,34 +554,34 @@ SelectOptionByte optionByteAnimate[] = {
   { "rStar", ANIMATE_STAR_REVERSE },
   { "MIDI In", ANIMATE_MIDI_IN }
 };
-GEMSelect selectAnimate(sizeof(optionByteAnimate) / sizeof(SelectOptionByte), optionByteAnimate);
+GEMSelect selectAnimate = choiceMenu(optionByteAnimate);
 GEMItem menuItemAnimate = settingItem<SettingKey::AnimationType>("Animation", selectAnimate);
 
-SelectOptionByte optionByteRestLedLevel[] = {
+const SelectOptionByte optionByteRestLedLevel[] = {
   { "Off", 0 },
   { "Faint", 60 },
   { "Dim", 100 },
   { "Low", 160 },
   { "Normal", 255 }
 };
-GEMSelect selectRestLedLevel(sizeof(optionByteRestLedLevel) / sizeof(SelectOptionByte), optionByteRestLedLevel);
+GEMSelect selectRestLedLevel = choiceMenu(optionByteRestLedLevel);
 GEMItem menuItemRestLedLevel = settingItem<SettingKey::RestLedBrightness>("Rest Bright", selectRestLedLevel);
 
-SelectOptionByte optionByteDimLedLevel[] = {
+const SelectOptionByte optionByteDimLedLevel[] = {
   { "Off", 0 },
   { "Faint", 100 },
   { "Dim", 150 },
   { "Low", 200 },
   { "Normal", 255 }
 };
-GEMSelect selectDimLedLevel(sizeof(optionByteDimLedLevel) / sizeof(SelectOptionByte), optionByteDimLedLevel);
+GEMSelect selectDimLedLevel = choiceMenu(optionByteDimLedLevel);
 GEMItem menuItemDimLedLevel = settingItem<SettingKey::DimLedBrightness>("Dim Bright", selectDimLedLevel);
 
-SelectOptionByte optionByteBright[] = { { "Off", BRIGHT_OFF }, { "Faint", BRIGHT_FAINTER }, { "Extra Dim", BRIGHT_EXTRA_DIM }, { "Dimmer", BRIGHT_DIMMER }, { "Dim", BRIGHT_DIM }, { "Low", BRIGHT_LOW }, { "Normal", BRIGHT_MID }, { "High", BRIGHT_HIGH }, { "THE SUN", BRIGHT_MAX } };
-GEMSelect selectBright(sizeof(optionByteBright) / sizeof(SelectOptionByte), optionByteBright);
+const SelectOptionByte optionByteBright[] = { { "Off", BRIGHT_OFF }, { "Faint", BRIGHT_FAINTER }, { "Extra Dim", BRIGHT_EXTRA_DIM }, { "Dimmer", BRIGHT_DIMMER }, { "Dim", BRIGHT_DIM }, { "Low", BRIGHT_LOW }, { "Normal", BRIGHT_MID }, { "High", BRIGHT_HIGH }, { "THE SUN", BRIGHT_MAX } };
+GEMSelect selectBright = choiceMenu(optionByteBright);
 GEMItem menuItemBright = settingItem<SettingKey::GlobalBrightness>("Brightness", selectBright);
 
-SelectOptionByte optionByteLedCurrentLimit[] = {
+const SelectOptionByte optionByteLedCurrentLimit[] = {
   { "250 mA", LED_CURRENT_LIMIT_250MA },
   { "500 mA", LED_CURRENT_LIMIT_500MA },
   { "750 mA", LED_CURRENT_LIMIT_750MA },
@@ -583,10 +591,10 @@ SelectOptionByte optionByteLedCurrentLimit[] = {
   { "3.0 A", LED_CURRENT_LIMIT_3000MA },
   { "Off", LED_CURRENT_LIMIT_OFF }
 };
-GEMSelect selectLedCurrentLimit(sizeof(optionByteLedCurrentLimit) / sizeof(SelectOptionByte), optionByteLedCurrentLimit);
+GEMSelect selectLedCurrentLimit = choiceMenu(optionByteLedCurrentLimit);
 GEMItem menuItemLedCurrentLimit = settingItem<SettingKey::LedCurrentLimitMode>("LED Limit", selectLedCurrentLimit);
 
-SelectOptionByte optionByteWavetablePosition[] = {
+const SelectOptionByte optionByteWavetablePosition[] = {
   { "1", SYNTH_WAVETABLE_FRAME_POSITION_AMOUNTS[0] },
   { "2", SYNTH_WAVETABLE_FRAME_POSITION_AMOUNTS[1] },
   { "3", SYNTH_WAVETABLE_FRAME_POSITION_AMOUNTS[2] },
@@ -604,19 +612,19 @@ SelectOptionByte optionByteWavetablePosition[] = {
   { "15", SYNTH_WAVETABLE_FRAME_POSITION_AMOUNTS[14] },
   { "16", SYNTH_WAVETABLE_FRAME_POSITION_AMOUNTS[15] }
 };
-GEMSelect selectWavetablePosition(sizeof(optionByteWavetablePosition) / sizeof(SelectOptionByte), optionByteWavetablePosition);
+GEMSelect selectWavetablePosition = choiceMenu(optionByteWavetablePosition);
 GEMItem menuItemSynthWavetablePosition = settingItem<SettingKey::SynthWavetablePosition>("WT Pos", selectWavetablePosition);
 
-SelectOptionByte optionByteSynthDrive[] = {
+const SelectOptionByte optionByteSynthDrive[] = {
   { "Off", SYNTH_DRIVE_OFF },
   { "Warm", SYNTH_DRIVE_WARM },
   { "Edge", SYNTH_DRIVE_EDGE },
   { "Dirty", SYNTH_DRIVE_DIRTY }
 };
-GEMSelect selectSynthDrive(sizeof(optionByteSynthDrive) / sizeof(SelectOptionByte), optionByteSynthDrive);
+GEMSelect selectSynthDrive = choiceMenu(optionByteSynthDrive);
 GEMItem menuItemSynthDrive = settingItem<SettingKey::SynthDrive>("Drive", selectSynthDrive);
 
-SelectOptionByte optionByteSynthModTarget[] = {
+const SelectOptionByte optionByteSynthModTarget[] = {
   { "Off", SYNTH_MOD_TARGET_OFF },
   { "Vibrato", SYNTH_MOD_TARGET_VIBRATO },
   { "Pitch", SYNTH_MOD_TARGET_PITCH },
@@ -625,8 +633,8 @@ SelectOptionByte optionByteSynthModTarget[] = {
   { "DutyWrp", SYNTH_MOD_TARGET_DUTY_WARP },
   { "PolyWrp", SYNTH_MOD_TARGET_POLY_WARP }
 };
-GEMSelect selectSynthModTarget(sizeof(optionByteSynthModTarget) / sizeof(SelectOptionByte), optionByteSynthModTarget);
-SelectOptionByte optionByteSynthWheelTarget[] = {
+GEMSelect selectSynthModTarget = choiceMenu(optionByteSynthModTarget);
+const SelectOptionByte optionByteSynthWheelTarget[] = {
   { "Off", SYNTH_MOD_TARGET_OFF },
   { "Vibrato", SYNTH_MOD_TARGET_VIBRATO },
   { "Pitch", SYNTH_MOD_TARGET_PITCH },
@@ -640,10 +648,10 @@ SelectOptionByte optionByteSynthWheelTarget[] = {
   { "Amp Sus", SYNTH_MOD_TARGET_AMP_SUSTAIN },
   { "Amp Rel", SYNTH_MOD_TARGET_AMP_RELEASE }
 };
-GEMSelect selectSynthWheelTarget(sizeof(optionByteSynthWheelTarget) / sizeof(SelectOptionByte), optionByteSynthWheelTarget);
+GEMSelect selectSynthWheelTarget = choiceMenu(optionByteSynthWheelTarget);
 GEMItem menuItemSynthModTarget = settingItem<SettingKey::SynthModTarget>("Wheel FX", selectSynthWheelTarget);
 
-SelectOptionByte optionByteSynthModAmount[] = {
+const SelectOptionByte optionByteSynthModAmount[] = {
   { "-100%", 254 },
   { "-91%", 243 },
   { "-83%", 233 },
@@ -672,10 +680,10 @@ SelectOptionByte optionByteSynthModAmount[] = {
   { "92%", 116 },
   { "100%", SYNTH_MOD_AMOUNT_FULL }
 };
-GEMSelect selectSynthModAmount(sizeof(optionByteSynthModAmount) / sizeof(SelectOptionByte), optionByteSynthModAmount);
+GEMSelect selectSynthModAmount = choiceMenu(optionByteSynthModAmount);
 GEMItem menuItemSynthModAmount = settingItem<SettingKey::SynthModAmount>("Wheel Amt", selectSynthModAmount);
 
-SelectOptionByte optionByteSynthVibratoSpeed[] = {
+const SelectOptionByte optionByteSynthVibratoSpeed[] = {
   { "1 Hz", 0 },
   { "2 Hz", 1 },
   { "3 Hz", 2 },
@@ -690,10 +698,10 @@ SelectOptionByte optionByteSynthVibratoSpeed[] = {
   { "12 Hz", 11 },
   { "Noise", SYNTH_VIBRATO_SPEED_NOISE }
 };
-GEMSelect selectSynthVibratoSpeed(sizeof(optionByteSynthVibratoSpeed) / sizeof(SelectOptionByte), optionByteSynthVibratoSpeed);
+GEMSelect selectSynthVibratoSpeed = choiceMenu(optionByteSynthVibratoSpeed);
 GEMItem menuItemSynthVibratoSpeed = settingItem<SettingKey::SynthVibratoSpeed>("Vib Speed", selectSynthVibratoSpeed);
 
-SelectOptionByte optionByteSynthLfoWave[] = {
+const SelectOptionByte optionByteSynthLfoWave[] = {
   { "Sine", SYNTH_LFO_WAVE_SINE },
   { "Triangl", SYNTH_LFO_WAVE_TRIANGLE },
   { "Saw", SYNTH_LFO_WAVE_SAW },
@@ -701,9 +709,9 @@ SelectOptionByte optionByteSynthLfoWave[] = {
   { "Noise", SYNTH_LFO_WAVE_NOISE },
   { "Smooth", SYNTH_LFO_WAVE_SMOOTH_NOISE }
 };
-GEMSelect selectSynthLfoWave(sizeof(optionByteSynthLfoWave) / sizeof(SelectOptionByte), optionByteSynthLfoWave);
+GEMSelect selectSynthLfoWave = choiceMenu(optionByteSynthLfoWave);
 
-SelectOptionByte optionByteSynthLfoSpeed[] = {
+const SelectOptionByte optionByteSynthLfoSpeed[] = {
   { "0.05Hz", 0 },
   { "0.1Hz", 1 },
   { "0.2Hz", 2 },
@@ -725,7 +733,7 @@ SelectOptionByte optionByteSynthLfoSpeed[] = {
   { "16 Hz", 18 },
   { "20 Hz", 19 }
 };
-GEMSelect selectSynthLfoSpeed(sizeof(optionByteSynthLfoSpeed) / sizeof(SelectOptionByte), optionByteSynthLfoSpeed);
+GEMSelect selectSynthLfoSpeed = choiceMenu(optionByteSynthLfoSpeed);
 
 GEMItem menuItemSynthLfoTarget = settingItem<SettingKey::SynthLfoTarget>("Target", selectSynthModTarget);
 GEMItem menuItemSynthLfoWave = settingItem<SettingKey::SynthLfoWave>("Wave", selectSynthLfoWave);
@@ -733,16 +741,16 @@ GEMItem menuItemSynthLfoSpeed = settingItem<SettingKey::SynthLfoSpeed>("Speed", 
 
 GEMItem menuItemSynthBPM = settingItem<SettingKey::SynthBPM>("Tempo", spinnerSynthBPM);
 
-SelectOptionByte optionByteMetronomeMode[] = {
+const SelectOptionByte optionByteMetronomeMode[] = {
   { "Off", METRONOME_MODE_OFF },
   { "Beep", METRONOME_MODE_BEEP },
   { "Bright", METRONOME_MODE_BRIGHTNESS },
   { "Side Btns", METRONOME_MODE_SIDE_BUTTONS }
 };
-GEMSelect selectMetronomeMode(sizeof(optionByteMetronomeMode) / sizeof(SelectOptionByte), optionByteMetronomeMode);
+GEMSelect selectMetronomeMode = choiceMenu(optionByteMetronomeMode);
 GEMItem menuItemMetronomeMode = settingItem<SettingKey::MetronomeMode>("Metronome", selectMetronomeMode);
 
-SelectOptionByte optionByteMetronomeSignature[] = {
+const SelectOptionByte optionByteMetronomeSignature[] = {
   { "4/4", 0 },
   { "3/4", 1 },
   { "2/4", 2 },
@@ -751,10 +759,10 @@ SelectOptionByte optionByteMetronomeSignature[] = {
   { "7/8", 5 },
   { "12/8", 6 }
 };
-GEMSelect selectMetronomeSignature(sizeof(optionByteMetronomeSignature) / sizeof(SelectOptionByte), optionByteMetronomeSignature);
+GEMSelect selectMetronomeSignature = choiceMenu(optionByteMetronomeSignature);
 GEMItem menuItemMetronomeSignature = settingItem<SettingKey::MetronomeSignature>("Time Sig", selectMetronomeSignature);
 
-SelectOptionByte optionByteArpSpeed[] = {
+const SelectOptionByte optionByteArpSpeed[] = {
   { "1/2", 2 },
   { "1/3", 3 },
   { "1/4", 4 },
@@ -765,13 +773,13 @@ SelectOptionByte optionByteArpSpeed[] = {
   { "1/24", 24 },
   { "1/32", 32 }
 };
-GEMSelect selectArpSpeed(sizeof(optionByteArpSpeed) / sizeof(SelectOptionByte), optionByteArpSpeed);
+GEMSelect selectArpSpeed = choiceMenu(optionByteArpSpeed);
 GEMItem menuItemArpSpeed = settingItem<SettingKey::ArpeggiatorDivision>("Arp Speed", selectArpSpeed);
 
 GEMSpinner spinnerArpNoteLength(GEMSpinnerBoundariesByte{1, 1, 100});
 GEMItem menuItemArpNoteLength = settingItem<SettingKey::ArpeggiatorNoteLength>("Arp Length %", spinnerArpNoteLength);
 
-SelectOptionByte optionByteArpDirection[] = {
+const SelectOptionByte optionByteArpDirection[] = {
   { "Up", ARP_DIRECTION_UP },
   { "Down", ARP_DIRECTION_DOWN },
   { "Played", ARP_DIRECTION_ORDER_PLAYED },
@@ -780,10 +788,10 @@ SelectOptionByte optionByteArpDirection[] = {
   { "DownUp", ARP_DIRECTION_DOWN_UP },
   { "Random", ARP_DIRECTION_RANDOM }
 };
-GEMSelect selectArpDirection(sizeof(optionByteArpDirection) / sizeof(SelectOptionByte), optionByteArpDirection);
+GEMSelect selectArpDirection = choiceMenu(optionByteArpDirection);
 GEMItem menuItemArpDirection = settingItem<SettingKey::ArpeggiatorDirection>("Arp Dir", selectArpDirection);
 
-SelectOptionByte optionByteEnvelopeTimes[] = {
+const SelectOptionByte optionByteEnvelopeTimes[] = {
   { "0 ms", 0 },
   { "3 ms", 20 },
   { "5 ms", 1 },
@@ -806,7 +814,7 @@ SelectOptionByte optionByteEnvelopeTimes[] = {
   { "3 s", 18 },
   { "4 s", 19 }
 };
-SelectOptionByte optionByteSustain[] = {
+const SelectOptionByte optionByteSustain[] = {
   { "0%", 0 },
   { "10%", 13 },
   { "25%", 32 },
@@ -815,10 +823,10 @@ SelectOptionByte optionByteSustain[] = {
   { "100%", 127 }
 };
 
-GEMSelect selectEnvelopeAttack(sizeof(optionByteEnvelopeTimes) / sizeof(SelectOptionByte), optionByteEnvelopeTimes);
-GEMSelect selectEnvelopeHold(sizeof(optionByteEnvelopeTimes) / sizeof(SelectOptionByte), optionByteEnvelopeTimes);
-GEMSelect selectEnvelopeDecay(sizeof(optionByteEnvelopeTimes) / sizeof(SelectOptionByte), optionByteEnvelopeTimes);
-GEMSelect selectEnvelopeRelease(sizeof(optionByteEnvelopeTimes) / sizeof(SelectOptionByte), optionByteEnvelopeTimes);
+GEMSelect selectEnvelopeAttack = choiceMenu(optionByteEnvelopeTimes);
+GEMSelect selectEnvelopeHold = choiceMenu(optionByteEnvelopeTimes);
+GEMSelect selectEnvelopeDecay = choiceMenu(optionByteEnvelopeTimes);
+GEMSelect selectEnvelopeRelease = choiceMenu(optionByteEnvelopeTimes);
 SelectOptionByte optionBytePortamentoTimes[20];
 struct InitializePortamentoTimes {
   InitializePortamentoTimes() {
@@ -827,10 +835,10 @@ struct InitializePortamentoTimes {
   }
 } initializePortamentoTimes;
 GEMSelect selectPortamentoTime(20, optionBytePortamentoTimes);
-GEMSelect selectEnvelopeSustain(sizeof(optionByteSustain) / sizeof(SelectOptionByte), optionByteSustain);
+GEMSelect selectEnvelopeSustain = choiceMenu(optionByteSustain);
 
 
-SelectOptionByte optionByteSynthFxAmount[] = {
+const SelectOptionByte optionByteSynthFxAmount[] = {
   { "-100%", 0 },
   { "-92%", 11 },
   { "-83%", 21 },
@@ -867,7 +875,7 @@ SelectOptionByte optionByteSynthFxAmount[] = {
   { "+92%", 243 },
   { "+100%", SYNTH_FX_AMOUNT_FULL }
 };
-GEMSelect selectSynthFxAmount(sizeof(optionByteSynthFxAmount) / sizeof(SelectOptionByte), optionByteSynthFxAmount);
+GEMSelect selectSynthFxAmount = choiceMenu(optionByteSynthFxAmount);
 
 GEMItem menuItemSynthLfoAmount = settingItem<SettingKey::SynthLfoAmount>("Amount", selectSynthFxAmount);
 
@@ -894,14 +902,14 @@ GEMItem menuItemEffectEnvelope2Decay = settingItem<SettingKey::EffectEnvelope2De
 GEMItem menuItemEffectEnvelope2Sustain = settingItem<SettingKey::EffectEnvelope2SustainLevel>("Sustain", selectEnvelopeSustain);
 GEMItem menuItemEffectEnvelope2Release = settingItem<SettingKey::EffectEnvelope2ReleaseIndex>("Release", selectEnvelopeRelease);
 
-SelectOptionInt optionIntModWheel[] = { { "TooSlow", 0 }, { "Turtle", 1 }, { "Slow", 2 }, { "Medium", 4 }, { "Fast", 8 }, { "Cheetah", 16 }, { "VeryFast", 32 }, { "Instant", 127 } };
-GEMSelect selectModSpeed(sizeof(optionIntModWheel) / sizeof(SelectOptionInt), optionIntModWheel);
+const SelectOptionInt optionIntModWheel[] = { { "TooSlow", 0 }, { "Turtle", 1 }, { "Slow", 2 }, { "Medium", 4 }, { "Fast", 8 }, { "Cheetah", 16 }, { "VeryFast", 32 }, { "Instant", 127 } };
+GEMSelect selectModSpeed = choiceMenu(optionIntModWheel);
 GEMItem menuItemModSpeed = settingItem<SettingKey::ModWheelSpeed>("Mod Wheel", selectModSpeed);
 
 GEMItem menuItemVelSpeed = settingItem<SettingKey::VelWheelSpeed>("Vel Wheel", selectModSpeed);
 
-SelectOptionInt optionIntPBWheel[] = { { "TooSlow", 64 }, { "Turtle", 128 }, { "Slow", 256 }, { "Medium", 512 }, { "Fast", 1024 }, { "Cheetah", 2048 }, { "VeryFast", 4096 }, { "Instant", 16384 } };
-GEMSelect selectPBSpeed(sizeof(optionIntPBWheel) / sizeof(SelectOptionInt), optionIntPBWheel);
+const SelectOptionInt optionIntPBWheel[] = { { "TooSlow", 64 }, { "Turtle", 128 }, { "Slow", 256 }, { "Medium", 512 }, { "Fast", 1024 }, { "Cheetah", 2048 }, { "VeryFast", 4096 }, { "Instant", 16384 } };
+GEMSelect selectPBSpeed = choiceMenu(optionIntPBWheel);
 GEMItem menuItemPBSpeed = settingItem<SettingKey::PBWheelSpeed>("PB Wheel", selectPBSpeed);
 
 // --- Sampler presets -------------------------------------------------------
