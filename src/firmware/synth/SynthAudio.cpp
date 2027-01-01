@@ -441,6 +441,126 @@ static __attribute__((always_inline)) inline AudioOutputLevels finishSynthMix(
   return output;
 }
 
+// The stages of renderAudioOutputLevels, in the order they happen. Each is part of
+// that function once compiled: a real call for every sample would cost too much.
+
+// Starts, releases or silences a voice as Core 0 asked.
+__attribute__((always_inline)) static inline void carryOutEnvelopeCommand(
+    byte i, EnvelopeState& env, bool& forceVoiceRenderCacheRefresh, bool& snapAmpEnvelopeRenderCache,
+    uint8_t& profileFlags) {
+  EnvelopeCommand pendingCommand = consumeEnvelopeCommand(i);
+  switch (pendingCommand) {
+    case EnvelopeCommand::StartAttack: {
+      clearSynthStealFade(i);
+      startSynthVoiceAttackInRender(i, env, forceVoiceRenderCacheRefresh);
+      snapAmpEnvelopeRenderCache = voiceVolumeEnvelopeParams[i].attackTicks == 0;
+      break;
+    }
+    case EnvelopeCommand::StartRelease: {
+      const VolumeEnvelopeSettings releaseSettings = pendingVolumeEnvelopeSettings();
+      clearSynthStealFade(i);
+      resetSynthVoiceRenderCachePreservingAmpEnvelope(i);
+      forceVoiceRenderCacheRefresh = true;
+      releaseRetries[i] = 0;
+      releaseRetryCountdown[i] = 0;
+      if (releaseSettings.params.releaseTicks == 0 && env.level != 0
+          && (playbackMode == SYNTH_MONO_RETRIGGER || isArpPlaybackMode(playbackMode))) {
+        pendingSynthStealOwners[i] = NO_SYNTH_OWNER;
+        synthStealFadeSamplesRemaining[i] = SYNTH_STEAL_FADE_SAMPLES;
+        break;
+      }
+      if (releaseSettings.params.releaseTicks == 0 || env.level == 0) {
+        env.level = 0;
+        env.stage = EnvelopeStage::Idle;
+        synth[i].increment = 0;
+        synth[i].targetIncrement = 0;
+        synth[i].counter = 0;
+        clearSynthPortamento(i);
+        resetSynthVoiceRenderCache(i);
+        publishVoiceFreed(i);
+      } else {
+        env.stage = EnvelopeStage::Release;
+        profileFlags |= ISR_PROFILE_FLAG_RELEASE_START;
+        if (isrProfilingEnabled) {
+          isrCycleReleaseStartCount++;
+        }
+        env.releaseIncrement = releaseSettings.modulatedRelease
+            ? static_cast<uint16_t>(std::min<uint32_t>(65535u, std::max<uint32_t>(1u,
+                (static_cast<uint64_t>(env.level) * releaseSettings.releaseReciprocalQ32 + (1ULL << 31)) >> 32)))
+            : releaseIncrementForLevel(env.level);
+      }
+      for (uint8_t envelopeIndex = 0; envelopeIndex < SYNTH_FX_ENVELOPE_COUNT; ++envelopeIndex) {
+        EnvelopeState& effectEnv = effectEnvelopeStates[envelopeIndex][i];
+        if (synthEffectEnvelopeActive[envelopeIndex]) {
+          startEffectEnvelopeRelease(envelopeIndex, effectEnv);
+          if (effectEnv.stage == EnvelopeStage::Idle) {
+            resetCachedEffectEnvelopeModValue(envelopeIndex, i);
+          }
+        } else {
+          resetEnvelopeState(effectEnv);
+          resetCachedEffectEnvelopeModValue(envelopeIndex, i);
+        }
+      }
+      break;
+    }
+    case EnvelopeCommand::StartStealFade:
+      releaseRetries[i] = 0;
+      releaseRetryCountdown[i] = 0;
+      synthStealFadeSamplesRemaining[i] = SYNTH_STEAL_FADE_SAMPLES;
+      break;
+    case EnvelopeCommand::Reset: {
+      clearSynthStealFade(i);
+      resetSynthVoiceRenderCache(i);
+      resetEnvelopeState(env);
+      for (uint8_t envelopeIndex = 0; envelopeIndex < SYNTH_FX_ENVELOPE_COUNT; ++envelopeIndex) {
+        resetEnvelopeState(effectEnvelopeStates[envelopeIndex][i]);
+        resetCachedEffectEnvelopeModValue(envelopeIndex, i);
+      }
+      // Core 0 cleared the frequency and ownership before it asked for this
+      // reset, and may already have given the voice to a new note.
+      break;
+    }
+    case EnvelopeCommand::None:
+    default:
+      break;
+  }
+}
+
+// Bends the position in the wave for the Fold, Duty and Poly warps.
+__attribute__((always_inline)) static inline uint16_t warpPhase(uint16_t p, const SynthVoiceRenderCache& voiceCache) {
+  if (voiceCache.foldWarpAmountQ4 != 0) {
+    p = applySynthFoldPhaseWarpQ4(p, voiceCache.foldWarpAmountQ4);
+  }
+  if (voiceCache.dutyWarpAmountQ4 != 0) {
+    p = applySynthDutyPhaseWarpQ4(p, voiceCache.dutyWarpAmountQ4);
+  }
+  if (voiceCache.polyWarpAmountQ4 != 0) {
+    p = applySynthPolyPhaseWarpQ4(p, voiceCache.polyWarpAmountQ4);
+  }
+  return p;
+}
+
+// Moves the volume one sample along its line to the next envelope level.
+__attribute__((always_inline)) static inline void advanceAmpEnvelopeRamp(SynthVoiceRenderCache& voiceCache) {
+  if (voiceCache.ampEnvelopeRampSamples != 0) {
+    --voiceCache.ampEnvelopeRampSamples;
+    if (voiceCache.ampEnvelopeRampSamples == 0) {
+      voiceCache.ampEnvelopeLevelQ8 = voiceCache.ampEnvelopeTargetQ8;
+    } else if (voiceCache.ampEnvelopeStepQ8 > 0) {
+      uint32_t step = static_cast<uint32_t>(voiceCache.ampEnvelopeStepQ8);
+      uint32_t remaining = voiceCache.ampEnvelopeTargetQ8 - voiceCache.ampEnvelopeLevelQ8;
+      voiceCache.ampEnvelopeLevelQ8 += (step >= remaining) ? remaining : step;
+    } else if (voiceCache.ampEnvelopeStepQ8 < 0) {
+      uint32_t step = static_cast<uint32_t>(-voiceCache.ampEnvelopeStepQ8);
+      uint32_t remaining = voiceCache.ampEnvelopeLevelQ8 - voiceCache.ampEnvelopeTargetQ8;
+      voiceCache.ampEnvelopeLevelQ8 -= (step >= remaining) ? remaining : step;
+    } else {
+      voiceCache.ampEnvelopeLevelQ8 = voiceCache.ampEnvelopeTargetQ8;
+      voiceCache.ampEnvelopeRampSamples = 0;
+    }
+  }
+}
+
 AudioOutputLevels WAVE_FUNC(renderAudioOutputLevels)(byte destination) {
   AudioOutputLevels output;
   if (destination == AUDIO_BOTH) {
@@ -491,82 +611,7 @@ AudioOutputLevels WAVE_FUNC(renderAudioOutputLevels)(byte destination) {
     bool snapAmpEnvelopeRenderCache = false;
 
     if (synthControlTick) {
-      EnvelopeCommand pendingCommand = consumeEnvelopeCommand(i);
-      switch (pendingCommand) {
-        case EnvelopeCommand::StartAttack: {
-          clearSynthStealFade(i);
-          startSynthVoiceAttackInRender(i, env, forceVoiceRenderCacheRefresh);
-          snapAmpEnvelopeRenderCache = voiceVolumeEnvelopeParams[i].attackTicks == 0;
-          break;
-        }
-        case EnvelopeCommand::StartRelease: {
-          const VolumeEnvelopeSettings releaseSettings = pendingVolumeEnvelopeSettings();
-          clearSynthStealFade(i);
-          resetSynthVoiceRenderCachePreservingAmpEnvelope(i);
-          forceVoiceRenderCacheRefresh = true;
-          releaseRetries[i] = 0;
-          releaseRetryCountdown[i] = 0;
-          if (releaseSettings.params.releaseTicks == 0 && env.level != 0
-              && (playbackMode == SYNTH_MONO_RETRIGGER || isArpPlaybackMode(playbackMode))) {
-            pendingSynthStealOwners[i] = NO_SYNTH_OWNER;
-            synthStealFadeSamplesRemaining[i] = SYNTH_STEAL_FADE_SAMPLES;
-            break;
-          }
-          if (releaseSettings.params.releaseTicks == 0 || env.level == 0) {
-            env.level = 0;
-            env.stage = EnvelopeStage::Idle;
-            synth[i].increment = 0;
-            synth[i].targetIncrement = 0;
-            synth[i].counter = 0;
-            clearSynthPortamento(i);
-            resetSynthVoiceRenderCache(i);
-            publishVoiceFreed(i);
-          } else {
-            env.stage = EnvelopeStage::Release;
-            profileFlags |= ISR_PROFILE_FLAG_RELEASE_START;
-            if (isrProfilingEnabled) {
-              isrCycleReleaseStartCount++;
-            }
-            env.releaseIncrement = releaseSettings.modulatedRelease
-                ? static_cast<uint16_t>(std::min<uint32_t>(65535u, std::max<uint32_t>(1u,
-                    (static_cast<uint64_t>(env.level) * releaseSettings.releaseReciprocalQ32 + (1ULL << 31)) >> 32)))
-                : releaseIncrementForLevel(env.level);
-          }
-          for (uint8_t envelopeIndex = 0; envelopeIndex < SYNTH_FX_ENVELOPE_COUNT; ++envelopeIndex) {
-            EnvelopeState& effectEnv = effectEnvelopeStates[envelopeIndex][i];
-            if (synthEffectEnvelopeActive[envelopeIndex]) {
-              startEffectEnvelopeRelease(envelopeIndex, effectEnv);
-              if (effectEnv.stage == EnvelopeStage::Idle) {
-                resetCachedEffectEnvelopeModValue(envelopeIndex, i);
-              }
-            } else {
-              resetEnvelopeState(effectEnv);
-              resetCachedEffectEnvelopeModValue(envelopeIndex, i);
-            }
-          }
-          break;
-        }
-        case EnvelopeCommand::StartStealFade:
-          releaseRetries[i] = 0;
-          releaseRetryCountdown[i] = 0;
-          synthStealFadeSamplesRemaining[i] = SYNTH_STEAL_FADE_SAMPLES;
-          break;
-        case EnvelopeCommand::Reset: {
-          clearSynthStealFade(i);
-          resetSynthVoiceRenderCache(i);
-          resetEnvelopeState(env);
-          for (uint8_t envelopeIndex = 0; envelopeIndex < SYNTH_FX_ENVELOPE_COUNT; ++envelopeIndex) {
-            resetEnvelopeState(effectEnvelopeStates[envelopeIndex][i]);
-            resetCachedEffectEnvelopeModValue(envelopeIndex, i);
-          }
-          // Core 0 cleared the frequency and ownership before it asked for this
-          // reset, and may already have given the voice to a new note.
-          break;
-        }
-        case EnvelopeCommand::None:
-        default:
-          break;
-      }
+      carryOutEnvelopeCommand(i, env, forceVoiceRenderCacheRefresh, snapAmpEnvelopeRenderCache, profileFlags);
     }
 
     if (!synth[i].targetIncrement && env.stage == EnvelopeStage::Idle) {
@@ -625,17 +670,7 @@ AudioOutputLevels WAVE_FUNC(renderAudioOutputLevels)(byte destination) {
 
     synth[i].counter += voiceCache.phaseIncrement;  // high 16 bits loop from 65535 -> 0
     p = static_cast<uint16_t>(synth[i].counter >> 16);
-    if (voiceCache.phaseWarpActive) {
-      if (voiceCache.foldWarpAmountQ4 != 0) {
-        p = applySynthFoldPhaseWarpQ4(p, voiceCache.foldWarpAmountQ4);
-      }
-      if (voiceCache.dutyWarpAmountQ4 != 0) {
-        p = applySynthDutyPhaseWarpQ4(p, voiceCache.dutyWarpAmountQ4);
-      }
-      if (voiceCache.polyWarpAmountQ4 != 0) {
-        p = applySynthPolyPhaseWarpQ4(p, voiceCache.polyWarpAmountQ4);
-      }
-    }
+    if (voiceCache.phaseWarpActive) p = warpPhase(p, voiceCache);
     if (voiceCache.slewsActive) {
       advanceSynthVoiceSlews(voiceCache);
     }
@@ -657,23 +692,7 @@ AudioOutputLevels WAVE_FUNC(renderAudioOutputLevels)(byte destination) {
     // Apply the cached amp envelope level. The envelope state advances at the
     // synth control rate; this Q8 ramp keeps per-sample output smooth.
     uint32_t envAudio = (voiceCache.ampEnvelopeLevelQ8 + 128u) >> 8;
-    if (voiceCache.ampEnvelopeRampSamples != 0) {
-      --voiceCache.ampEnvelopeRampSamples;
-      if (voiceCache.ampEnvelopeRampSamples == 0) {
-        voiceCache.ampEnvelopeLevelQ8 = voiceCache.ampEnvelopeTargetQ8;
-      } else if (voiceCache.ampEnvelopeStepQ8 > 0) {
-        uint32_t step = static_cast<uint32_t>(voiceCache.ampEnvelopeStepQ8);
-        uint32_t remaining = voiceCache.ampEnvelopeTargetQ8 - voiceCache.ampEnvelopeLevelQ8;
-        voiceCache.ampEnvelopeLevelQ8 += (step >= remaining) ? remaining : step;
-      } else if (voiceCache.ampEnvelopeStepQ8 < 0) {
-        uint32_t step = static_cast<uint32_t>(-voiceCache.ampEnvelopeStepQ8);
-        uint32_t remaining = voiceCache.ampEnvelopeLevelQ8 - voiceCache.ampEnvelopeTargetQ8;
-        voiceCache.ampEnvelopeLevelQ8 -= (step >= remaining) ? remaining : step;
-      } else {
-        voiceCache.ampEnvelopeLevelQ8 = voiceCache.ampEnvelopeTargetQ8;
-        voiceCache.ampEnvelopeRampSamples = 0;
-      }
-    }
+    advanceAmpEnvelopeRamp(voiceCache);
     uint32_t audibleEnvAudio = envAudio;
     uint16_t stealFadeGain = synthStealFadeGainQ8(i);
     if (stealFadeGain < 256) {
