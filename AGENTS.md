@@ -1,6 +1,7 @@
 # HexBoard Agent Instructions
 
 Applies repository-wide. Code is authoritative; correct stale docs when relevant.
+Setup and where things are: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Ownership And Runtime
 
@@ -27,8 +28,8 @@ Applies repository-wide. Code is authoritative; correct stale docs when relevant
 
 ## Settings, Factory Images, And Storage
 
-- Change setting keys only through `SettingKeys.inc.h`; update runtime sync,
-  menu wiring, factory config, and validation. Bump `CURRENT_SETTINGS_VERSION`
+- Add or change a setting by following
+  [Add a setting](docs/developer-guide.md#add-a-setting). Bump `CURRENT_SETTINGS_VERSION`
   when persisted layout or byte meaning changes. Preserve settings from version 32
   onward with explicit, tested migrations; append new keys where possible and
   initialize new fields from factory defaults.

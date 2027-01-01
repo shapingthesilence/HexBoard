@@ -25,10 +25,12 @@ factory development, sequencer contracts, and proposed designs.
 
 ## Repository Layout
 
-- `AGENTS.md`: AI agent and contributor instructions, including documentation update requirements
+- `CONTRIBUTING.md`: start here to change something
+- `AGENTS.md`: the full rules for larger changes, also read by AI coding tools
 - `HexBoard.ino`: root Arduino sketch with only lifecycle wrappers
 - `src/firmware/`: primary firmware implementation modules
 - `core/`: portable C++ shared with other boards
+- `apps/`: games and other programs that run on the HexBoard; `apps/template` is a start for your own
 - `factory-library/`: source synth presets, wavetables, tuning bundles, and factory-image configuration
 - `web/`: isolated Vite/React companion app for preset-sync workflows
 - `docs/`: user, developer, protocol, and workflow documentation
@@ -160,8 +162,12 @@ Firmware update and bootloader instructions live in the
 
 ## Development Notes
 
-Start with the [Developer Guide](docs/developer-guide.md) when editing firmware.
-It owns the current architecture map, settings recipes, refresh paths, risk
-areas, and verification checklist. Protocol-specific behavior stays in
+[Contributing](CONTRIBUTING.md) has the setup, a first change, and where things are.
+[How a note plays](docs/how-a-note-plays.md) follows a key press to the sound.
+To make a game or another program for the HexBoard, see [Apps](docs/apps.md).
+
+The [Developer Guide](docs/developer-guide.md) is the reference for the firmware:
+its architecture map, settings recipes, refresh paths, risk areas, and verification
+checklist. Protocol-specific behavior stays in
 [Delegated Control Protocol](docs/delegated-control.md) and
 [Preset Sync SysEx Reference](docs/preset-sync-sysex.md).

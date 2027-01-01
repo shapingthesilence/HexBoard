@@ -21,6 +21,8 @@ Describe screen details only when needed to find a control or understand its use
 | Reference | Owns |
 | --- | --- |
 | [Repository README](../README.md) | Overview, repository layout, build setup, and flashing entry point |
+| [Contributing](../CONTRIBUTING.md) | Setup, a first change, where things are, and the rules that catch people out |
+| [How a note plays](how-a-note-plays.md) | The path from a key press to sound, for people new to the code |
 | [Developer guide](developer-guide.md) | Firmware architecture, ownership, runtime, settings/storage, risks, and edit recipes |
 | [Sample tuning](sampler-tuning.md) | Shared tuning analysis, reference audition and loop suggestions |
 | [Sampler roadmap](sampler-roadmap.md) | Proposed future modulation/effects; explicitly unimplemented |
@@ -55,4 +57,5 @@ The [sampler presets plan](sampler-presets-plan.md) records the now-implemented
 sampler sounds and larger library, with measurements. [Preset-sync extensions](preset-sync-proposals.md) contain
 unimplemented protocol designs. Neither is a supported product contract.
 
-Repository contribution and verification rules live in [AGENTS.md](../AGENTS.md).
+New contributors start with [CONTRIBUTING.md](../CONTRIBUTING.md). The full ownership and
+verification rules live in [AGENTS.md](../AGENTS.md).

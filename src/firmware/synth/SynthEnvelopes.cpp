@@ -14,8 +14,8 @@ std::array<uint16_t, ENVELOPE_RELEASE_INCREMENT_BUCKETS> WAVE_ZEROED envelopeRel
 std::array<std::array<uint16_t, ENVELOPE_RELEASE_INCREMENT_BUCKETS>, SYNTH_FX_ENVELOPE_COUNT> WAVE_ZEROED effectEnvelopeReleaseIncrementByLevel;
 int16_t WAVE_ZEROED cachedEffectEnvelopeModValues[SYNTH_FX_ENVELOPE_COUNT][POLYPHONY_LIMIT];
 
-// Core 0 publishes the latest envelope command for each voice, and the audio
-// ISR on core 1 consumes it. The sequence byte tells the consumer whether a
+// Core 0 publishes the latest envelope command for each voice, and the
+// renderer on core 1 consumes it. The sequence byte tells the consumer whether a
 // newer command has arrived since the last poll.
 volatile uint8_t envelopeCommandValues[POLYPHONY_LIMIT] = {};
 volatile uint8_t envelopeCommandPublishedSeq[POLYPHONY_LIMIT] = {};
@@ -38,7 +38,7 @@ void RAM_FUNC(publishEnvelopeCommand)(uint8_t channel, EnvelopeCommand command) 
 }
 
 // Read the newest command once. Returning None means nothing new arrived since
-// the last ISR iteration for this voice.
+// the renderer last looked at this voice.
 EnvelopeCommand RAM_FUNC(consumeEnvelopeCommand)(uint8_t channel) {
   uint8_t publishedSeq = envelopeCommandPublishedSeq[channel];
   if (publishedSeq == envelopeCommandConsumedSeq[channel]) {
@@ -287,7 +287,7 @@ const VolumeEnvelopeSettings& WAVE_FUNC(pendingVolumeEnvelopeSettings)() {
   return pendingVolumeEnvelopes[publishedVolumeEnvelope.load(std::memory_order_acquire)];
 }
 
-// Core 0 only: slow performance controls do not belong in the audio ISR.
+// Core 0 only: slow performance controls do not belong in the audio renderer.
 void refreshVolumeEnvelopeModulation(bool force) {
   if (!force && runTime - lastVolumeEnvelopePoll < 50000) return;
   lastVolumeEnvelopePoll = runTime;

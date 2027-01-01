@@ -226,6 +226,25 @@ extern std::array<uint16_t, ENVELOPE_RELEASE_INCREMENT_BUCKETS> envelopeReleaseI
 extern std::array<std::array<uint16_t, ENVELOPE_RELEASE_INCREMENT_BUCKETS>, SYNTH_FX_ENVELOPE_COUNT> effectEnvelopeReleaseIncrementByLevel;
 void rebuildEnvelopeReleaseTables();
 
+// Who writes what, for each voice. Both cores run at the same time and never lock,
+// so a new variable here needs one writer, or a rule like the ones for "both".
+//
+// Core 0 (keys, MIDI, menu)   envelopeCommandValues, envelopeCommandPublishedSeq,
+//                             voiceFreedConsumedSeq, channelInUse, voiceGenerations
+// Core 1 (sound)              envelopeStates, effectEnvelopeStates,
+//                             cachedEffectEnvelopeModValues, synthVoiceRenderCaches,
+//                             envelopeCommandConsumedSeq, voiceFreedPublishedSeq,
+//                             voiceFreedGeneration, synthRenderGenerations
+// Both                        synth[], synthChannelOwners, synthVoiceStartTimes,
+//                             synthVoiceReleaseTimes, synthStealFadeSamplesRemaining,
+//                             pendingSynthStealOwners, releaseRetries,
+//                             releaseRetryCountdown
+//
+// For "both": Core 0 fills them in for a new note, then publishes the command that
+// starts it. Core 1 changes them as it carries out a command, as a stolen voice
+// changes hands, and as a release ends. Then it publishes that the voice is free,
+// with the generation of the note it belonged to, so that Core 0 can tell an old
+// message from one about the note playing now.
 extern std::array<EnvelopeState, POLYPHONY_LIMIT> envelopeStates;
 extern std::array<std::array<EnvelopeState, POLYPHONY_LIMIT>, SYNTH_FX_ENVELOPE_COUNT> effectEnvelopeStates;
 extern int16_t cachedEffectEnvelopeModValues[SYNTH_FX_ENVELOPE_COUNT][POLYPHONY_LIMIT];
