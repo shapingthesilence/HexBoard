@@ -20,10 +20,11 @@ bool serviceAppHost();
 // After boot: says so if the last restart was forced by an app that hung.
 void reportAppRestart();
 
-// Input, from the key scan and the encoder.
+// Input, from the key scan, the encoder and the MIDI parser.
 void appKeyEvent(uint8_t key, bool down);
 void appEncoderTurn(int8_t steps);
 void appEncoderButton(bool down);
+void appMidiMessage(uint8_t status, uint8_t data1, uint8_t data2);
 
 // Core 1 loop: runs an app's core1_run, which has the core until it returns.
 void serviceAppCore1();

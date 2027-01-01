@@ -87,6 +87,15 @@ between the cores needs the usual ordering; Echo shows a simple case.
 and data. Sound follows the user's volume and output. Lights follow the user's
 brightness and current limit.
 
+## Keys, Pitch And MIDI
+
+- `key_pitch()` gives a key's pitch in the user's tuning, layout and transposition.
+- The seven command buttons send key events as well. Their `key_position()` returns 0
+  and their `key_pitch()` is 0. The pitch and modulation wheels they normally move do
+  not run, so an app reads the buttons and decides what they do.
+- `HB_EVENT_MIDI` brings channel messages and the MIDI clock. Like `midi_send()`, it
+  uses the MIDI connections that the user turned on.
+
 ## What The Firmware Keeps Doing
 
 - It scans keys, decodes the encoder, drives the lights and screen, and services USB.
@@ -132,7 +141,7 @@ On a normal build, run `python3 scripts/build_app.py apps/tests/*` and add
 checks every refusal, and removes them afterwards.
 
 It starts and stops apps from both sound engines and checks that the engine and
-free heap return, exercises keys, encoder and the exit hold, and hangs and
+free heap return, exercises keys, MIDI input, encoder and the exit hold, and hangs and
 crashes an app to confirm the restarts. It changes the current sound. Never release a build that
 contains `apps/tests`.
 

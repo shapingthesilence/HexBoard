@@ -1,4 +1,4 @@
-// The smallest useful app: a pressed key lights up and plays a tone. Copy this
+// The smallest useful app: a pressed key lights up and plays its note. Copy this
 // folder to start your own, then change the name and the object ID at the end.
 // src/firmware/engine/AppInterface.h lists everything an app can use.
 #include "AppInterface.h"
@@ -24,8 +24,8 @@ void tick(uint32_t /*now*/) {}
 // Called for each key and encoder action.
 void event(const HbEvent* input) {
   if (input->type == HB_EVENT_KEY_DOWN) {
-    const uint32_t hertz = 220 + 5 * input->key;
-    step = static_cast<uint32_t>((static_cast<uint64_t>(hertz) << 32) / host->sample_rate);
+    const uint64_t pitch = host->key_pitch(input->key);  // in thousandths of a hertz
+    step = static_cast<uint32_t>((pitch << 32) / (1000 * host->sample_rate));
     host->set_light(input->key, 200, 255, 255);  // hue, saturation, brightness
   } else if (input->type == HB_EVENT_KEY_UP) {
     step = 0;

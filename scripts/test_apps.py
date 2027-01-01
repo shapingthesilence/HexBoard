@@ -257,10 +257,15 @@ def main():
 
         console.start(INPUT)
         started = time.monotonic()
+        # A note and a clock tick reach the app in order; what the firmware keeps does not.
+        for data in ([0x92, 60, 100], [0xFE], [0xF8], [0x82, 60, 0]):
+            board.output.send(board.mido.Message.from_bytes(data))
+        refused(board)
         logs = console.finish()
         report["input"], report["hold_s"] = logs, round(time.monotonic() - started, 1)
         assert report["hold_s"] < 3, f"leaving the app took {report['hold_s']} s"
         values = fields(logs[0])
+        assert (values["midi"], values["others"]) == (3, 0) and 0 < values["pitched"] <= 133, logs
         assert len(logs) == 1 and values["downs"] and values["downs"] == values["ups"], logs
         assert sorted((values["turns_up"], values["turns_down"])) == [0, 10], logs
         assert values["button"] == values["released"] == 1, logs

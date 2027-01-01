@@ -221,6 +221,7 @@ void reportAppRestart() {}
 void appKeyEvent(uint8_t, bool) {}
 void appEncoderTurn(int8_t) {}
 void appEncoderButton(bool) {}
+void appMidiMessage(uint8_t, uint8_t, uint8_t) {}
 void serviceAppCore1() {}
 extern "C" uint8_t __hb_wave_begin[1] = {};
 // The sampler's recordings, which the board keeps in the same region.

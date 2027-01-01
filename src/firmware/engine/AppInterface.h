@@ -28,7 +28,7 @@ extern "C" {
 
 #define HB_APP_MAGIC 0x50414248u /* "HBAP" */
 #define HB_APP_ABI_MAJOR 0
-#define HB_APP_ABI_MINOR 1
+#define HB_APP_ABI_MINOR 2
 #define HB_APP_BASE 0x20000100u
 #define HB_KEY_COUNT 140
 
@@ -38,6 +38,10 @@ extern "C" {
 #define HB_EVENT_TURN 3        /* value: +1 or -1 per encoder step, + is menu-down */
 #define HB_EVENT_BUTTON_DOWN 4 /* encoder button */
 #define HB_EVENT_BUTTON_UP 5
+/* A MIDI message to the HexBoard, as status | data1 << 8 | data2 << 16. Channel
+ * messages, and the clock's 0xF8, 0xFA, 0xFB and 0xFC; SysEx stays with the firmware.
+ * A note-on with velocity 0 is a note-off. */
+#define HB_EVENT_MIDI 6
 
 typedef struct HbEvent {
   uint16_t size;
@@ -82,6 +86,11 @@ typedef struct HbHost {
   /* A complete channel message of 2 or 3 bytes, to the user's MIDI outputs.
    * When the app ends, All Notes Off goes to every channel it played on. */
   void (*midi_send)(const uint8_t *message, uint32_t length);
+
+  /* The pitch of a key in the user's tuning, layout and transposition, in
+   * thousandths of a hertz: 440000 is A4. It stays the same while the app runs.
+   * 0 for the command buttons and for keys without a pitch. */
+  uint32_t (*key_pitch)(uint32_t key);
 } HbHost;
 
 /* At the start of every app image, at HB_APP_BASE. scripts/build_app.py fills

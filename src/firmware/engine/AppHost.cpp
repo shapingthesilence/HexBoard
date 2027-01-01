@@ -67,6 +67,11 @@ uint32_t hostKeyPosition(uint32_t key, int32_t* column, int32_t* row) {
   return !h[key].isCmd;
 }
 
+uint32_t hostKeyPitch(uint32_t key) {
+  if (key >= LED_COUNT || h[key].isCmd) return 0;
+  return static_cast<uint32_t>(std::clamp(h[key].frequency * 1000.0f, 0.0f, 4.0e9f) + 0.5f);
+}
+
 void hostScreenClear() { u8g2.clearBuffer(); }
 void hostScreenText(int32_t x, int32_t y, const char* text, uint32_t large) {
   if (!text) return;
@@ -243,6 +248,7 @@ void launch() {
   host.screen_box = hostScreenBox;
   host.screen_show = hostScreenShow;
   host.midi_send = hostMidiSend;
+  host.key_pitch = hostKeyPitch;
 
   exitRequested = false;
   audioPaused = true;
@@ -274,7 +280,7 @@ void launch() {
 }
 
 void sendEvent(uint8_t type, uint8_t key, int32_t value) {
-  screenTime = 0;
+  if (type != HB_EVENT_MIDI) screenTime = 0;  // A MIDI clock must not keep the screen on.
   if (!app->event || exitRequested) return;
   const HbEvent event = { sizeof(HbEvent), type, key, value, timer_hw->timerawl };
   app->event(&event);
@@ -291,6 +297,9 @@ void requestAppExit() { exitRequested = true; }
 void appKeyEvent(uint8_t key, bool down) { sendEvent(down ? HB_EVENT_KEY_DOWN : HB_EVENT_KEY_UP, key, 0); }
 void appEncoderTurn(int8_t steps) { sendEvent(HB_EVENT_TURN, 0, steps); }
 void appEncoderButton(bool down) { sendEvent(down ? HB_EVENT_BUTTON_DOWN : HB_EVENT_BUTTON_UP, 0, 0); }
+void appMidiMessage(uint8_t status, uint8_t data1, uint8_t data2) {
+  sendEvent(HB_EVENT_MIDI, 0, status | data1 << 8 | data2 << 16);
+}
 
 bool serviceAppHost() {
   if (appRequested) {

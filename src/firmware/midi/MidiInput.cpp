@@ -88,7 +88,11 @@ uint8_t midiDataLengthForStatus(uint8_t status) {
 }
 
 void processIncomingChannelMessage(uint8_t status, uint8_t data1, uint8_t data2, bool delegatedMode) {
-  if (delegatedMode || appRunning()) {
+  if (appRunning()) {
+    appMidiMessage(status, data1, data2);
+    return;
+  }
+  if (delegatedMode) {
     return;
   }
 
@@ -114,7 +118,12 @@ void dispatchIncomingSysEx(MidiInputParser& parser, bool delegatedMode) {
 }
 
 void processIncomingRealtimeMessage(uint8_t value, bool delegatedMode) {
-  if (delegatedMode || appRunning()) {
+  if (appRunning()) {
+    const bool clock = value == 0xF8 || (value >= 0xFA && value <= 0xFC);
+    if (clock) appMidiMessage(value, 0, 0);
+    return;
+  }
+  if (delegatedMode) {
     return;
   }
   // The MIDI parser only forwards realtime status bytes; Sequencer mode owns
