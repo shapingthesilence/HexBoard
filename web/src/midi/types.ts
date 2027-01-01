@@ -6,14 +6,6 @@ export interface MidiTransport {
   subscribe(listener: MidiMessageListener): () => void;
 }
 
-export interface MidiPortSummary {
-  id: string;
-  name: string;
-  manufacturer?: string;
-  type: "input" | "output";
-  state?: string;
-}
-
 export interface WebMidiMessageEvent {
   data: Uint8Array;
   timeStamp?: number;

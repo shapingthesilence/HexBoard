@@ -1,6 +1,5 @@
 import type {
   MidiMessageListener,
-  MidiPortSummary,
   MidiTransport,
   WebMidiAccess,
   WebMidiInput,
@@ -30,23 +29,6 @@ async function requestMidiAccess(sysex: boolean): Promise<WebMidiAccess> {
     throw new Error("Web MIDI is not available in this browser");
   }
   return requestMIDIAccess.call(navigator, { sysex });
-}
-
-export function listMidiPorts(access: WebMidiAccess): MidiPortSummary[] {
-  return [
-    ...Array.from(access.inputs.values()).map((port) => summarizePort(port)),
-    ...Array.from(access.outputs.values()).map((port) => summarizePort(port))
-  ];
-}
-
-function summarizePort(port: WebMidiInput | WebMidiOutput): MidiPortSummary {
-  return {
-    id: port.id,
-    name: port.name ?? port.id,
-    manufacturer: port.manufacturer,
-    type: port.type,
-    state: port.state
-  };
 }
 
 export class WebMidiTransport implements MidiTransport {

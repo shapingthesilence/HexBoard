@@ -1,4 +1,4 @@
-import { ObjectType, type ObjectTypeValue } from "./constants.ts";
+import type { ObjectTypeValue } from "./constants.ts";
 import {
   assertByte,
   encodeFloat32LE,
@@ -81,10 +81,6 @@ export function tlvU16LE(tag: number, value: number): TlvRecord {
 
 export function tlvI16LE(tag: number, value: number): TlvRecord {
   return tlv(tag, bytesFromNumbers(encodeInt16LE(value)));
-}
-
-export function tlvU32LE(tag: number, value: number): TlvRecord {
-  return tlv(tag, bytesFromNumbers(encodeU32LE(value)));
 }
 
 export function tlvI32LE(tag: number, value: number): TlvRecord {
@@ -192,9 +188,4 @@ export function createCommonRecords(input: {
     records.push(tlvText(CommonTlv.Tags, input.tags.join(",")));
   }
   return records;
-}
-
-export function objectTypeName(objectType: ObjectTypeValue): string {
-  const entry = Object.entries(ObjectType).find(([, value]) => value === objectType);
-  return entry?.[0] ?? `Object ${objectType}`;
 }

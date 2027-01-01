@@ -64,10 +64,6 @@ export function matches(condition: Condition, where: MenuWhere, onBoard = false)
   });
 }
 
-export function sameWhere(a: MenuWhere | null, b: MenuWhere | null): boolean {
-  return Boolean(a && b) && JSON.stringify(a) === JSON.stringify(b);
-}
-
 // A short, readable place: "Synth › Edit sound", "Sound editor › Filter › Cutoff 1.4kHz".
 export function describeWhere(where: MenuWhere): string {
   const quick = ["Synth", "Tuning", "Layout", "Scale", "Setup", "Colors"];

@@ -110,15 +110,6 @@ export function encodeFloat32LE(value: number): number[] {
   return Array.from(bytes);
 }
 
-export function decodeFloat32LE(bytes: ArrayLike<number>, offset = 0): number {
-  const encoded = new Uint8Array(4);
-  for (let index = 0; index < encoded.length; index += 1) {
-    assertByte(bytes[offset + index], `float32[${index}]`);
-    encoded[index] = bytes[offset + index];
-  }
-  return new DataView(encoded.buffer).getFloat32(0, true);
-}
-
 export function encodeU16LE(value: number): number[] {
   assertIntegerRange(value, 0, 0xffff, "u16");
   return [value & 0xff, (value >> 8) & 0xff];

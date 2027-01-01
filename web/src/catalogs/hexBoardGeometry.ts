@@ -1,6 +1,5 @@
 export const HEXBOARD_VISIBLE_KEY_COUNT = 140;
 export const HEXBOARD_COLUMN_COUNT = 10;
-export const HEXBOARD_VISIBLE_ROW_COUNT = 14;
 export const HEXBOARD_COMMAND_INDICES = [0, 20, 40, 60, 80, 100, 120] as const;
 
 export type HexBoardKeyRole = "note" | "command";
@@ -53,15 +52,6 @@ export function hexBoardKeyByIndex(index: number, keys = hexBoardGeometry): HexB
     throw new Error(`Unknown HexBoard key index ${index}`);
   }
   return key;
-}
-
-export function vectorLayoutDistances(key: HexBoardKey, center: HexBoardKey): { acrossDistance: number; upRightDistance: number } {
-  const distCol = key.coordCol - center.coordCol;
-  const distRow = key.coordRow - center.coordRow;
-  return {
-    acrossDistance: (distCol + distRow) / 2,
-    upRightDistance: -distRow
-  };
 }
 
 export function computeVectorLayoutSteps(key: HexBoardKey, layout: VectorLayoutModel, keys = hexBoardGeometry): number {

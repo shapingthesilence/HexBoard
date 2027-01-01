@@ -5,7 +5,6 @@ import { resolveLessonKeys, type LessonKey, type KeyLight } from "./majorScale.t
 import type { CourseLesson, KeyCue } from "./beginnerCourse.ts";
 
 export const courseFormat = "hexboard.course.v4";
-export const courseLibraryKey = "hexboard.learn.courses.v2";
 export const maxCourseBytes = 2_000_000;
 export interface UserCourse {
   format: typeof courseFormat;
