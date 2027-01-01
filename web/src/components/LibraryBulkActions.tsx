@@ -88,7 +88,7 @@ export function LibraryBulkActions({
 }
 
 /** Asks before deleting the selected items, naming them. Cancel has focus, so Enter keeps them. */
-function DeleteSelectedDialog({ deletion, onCancel, onDelete }: { deletion: LibraryBulkDeletion; onCancel: () => void; onDelete: () => void }) {
+export function DeleteSelectedDialog({ deletion, onCancel, onDelete }: { deletion: LibraryBulkDeletion; onCancel: () => void; onDelete: () => void }) {
   const { names, noun, plural } = deletion;
   const { shown, more } = deletionPreview(names);
   const what = deletionCount(names.length, noun, plural);

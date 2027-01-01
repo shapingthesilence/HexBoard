@@ -1,7 +1,7 @@
 /* Links an app for the engine region; see src/firmware/engine/AppInterface.h.
  * One contiguous image: header, code, constants, initialized data. The firmware
  * copies it to the base and zeroes __hb_zero_start to __hb_zero_end. */
-MEMORY { REGION (rwx) : ORIGIN = 0x20000100, LENGTH = 192K }
+MEMORY { REGION (rwx) : ORIGIN = 0x20000100, LENGTH = 81920 } /* kPcmBytes, the region's guaranteed size */
 
 SECTIONS {
   .image : {

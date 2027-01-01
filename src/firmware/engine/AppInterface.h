@@ -12,7 +12,12 @@
  *
  * Compatibility: append new host functions and raise the minor version. Changing
  * or reordering anything raises the major version. While the major version is 0,
- * the minor version must match exactly too. */
+ * the minor version must match exactly too. The header fields up to app_version
+ * never move, so any board can name and remove any app.
+ *
+ * Limits: code, data and zeroed data take at most 81,920 bytes together. start,
+ * tick, event and stop run on Core 0's 4 KiB stack, which has no guard: keep all
+ * their locals below about 2 KB and put buffers in `memory`. */
 
 #include <stddef.h>
 #include <stdint.h>

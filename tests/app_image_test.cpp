@@ -60,6 +60,15 @@ int main() {
     assert(check(std::vector<uint8_t>(image.begin(), image.begin() + i)) != Error::None);
   }
 
+  // A file's header is checked before the rest of it is read.
+  assert(AppImage::checkHeader(image.data(), image.size(), REGION, info) == Error::None);
+  assert(AppImage::checkHeader(image.data(), image.size() - 4, REGION, info) == Error::Size);
+  for (size_t i = 0; i < AppImage::kHeaderBytes; ++i) {
+    auto damaged = image;
+    damaged[i] ^= 0x10;
+    assert(AppImage::checkHeader(damaged.data(), damaged.size(), REGION, info) != Error::None);
+  }
+
   // Correct checksums do not excuse a bad header.
   assert(changed([](auto& i) { put32(i, 0, 1); }) == Error::Magic);
   assert(changed([](auto& i) { put32(i, 4, 1); }) == Error::Version);
@@ -70,6 +79,8 @@ int main() {
   assert(changed([](auto& i) { put32(i, 20, HB_APP_BASE + 4); }) == Error::Base);
   assert(changed([](auto& i) { i[48] = 0; }) == Error::Name);
   assert(changed([](auto& i) { std::fill_n(i.begin() + 48, 32, 'x'); }) == Error::Name);
+  assert(changed([](auto& i) { i[50] = 7; }) == Error::Name);                               // not shown safely
+  assert(changed([](auto& i) { i[50] = 0xC3; }) == Error::Name);
   assert(changed([](auto& i) { put32(i, 84, 0); }) == Error::Entry);                       // start missing
   assert(changed([](auto& i) { put32(i, 88, HB_APP_BASE + 220); }) == Error::Entry);       // not Thumb code
   assert(changed([](auto& i) { put32(i, 92, HB_APP_BASE + 9); }) == Error::Entry);         // inside the header

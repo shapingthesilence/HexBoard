@@ -4,8 +4,8 @@ An app is a small program, such as a game, that runs on the original HexBoard in
 place of the sound engine. While it runs it has the engine region, about 83 KB of
 RAM, and can use Core 1. Leaving it restores the synth or sampler.
 
-Apps are compiled into the firmware. The image format also allows loading one from
-a file, but installing apps through Sync is not implemented.
+An app is built into the firmware or installed as a file through HexBoard Sync. Both
+use the same image and appear together in `Settings` > `Apps`.
 
 [`AppInterface.h`](../src/firmware/engine/AppInterface.h) is the contract and
 documents every function. [`apps/echo`](../apps/echo/echo.cpp) is a complete example.
@@ -27,6 +27,42 @@ fills in sizes and checksums, and embeds it. The build fails if an app is too
 large, has static constructors, or needs something outside itself.
 
 An app folder needs no change to firmware source, settings keys or the menu.
+
+## Make An Installable App
+
+```sh
+python3 scripts/build_app.py <folder>
+```
+
+This writes `build/apps/<name>.hbapp` without a firmware build; the folder may be
+anywhere. It needs this repository and the Arduino RP2040 core, whose compiler it
+finds itself. Install the file with **Apps** in HexBoard Sync, and share the same file.
+
+- Give the app its own random `object_id` and keep it: the board replaces the
+  installed app with the same ID. An ID of a built-in app is refused.
+- Raise `app_version` for each release, and name the interface version the script
+  prints: the app runs only on firmware with the same one.
+- Code, data and zeroed data may take 81,920 bytes together.
+- `start`, `tick`, `event` and `stop` run on Core 0's 4 KiB stack, which has no
+  guard. Keep their locals below about 2 KB in all and put buffers in `memory`.
+
+## Installed Apps
+
+`engine/AppStore.cpp` keeps each image in `/apps/<object id>.hbapp`. The file's own
+header is the only record of it: there is no index, and starting up does not read the
+folder. Up to 16 can be installed.
+
+- An upload is complete and checked before one rename makes it the installed app, so
+  losing power leaves the old version or the new one.
+- Anything with MIDI access can install or replace an app, so the board adds one byte
+  to the end of each file it installs. Picking such an app, marked `New` in the menu,
+  only removes that byte and says `Press again to start`.
+- Starting reads the file straight into the engine region and checks it there. If the
+  read or the checksum fails, the app never runs and the sound engine returns.
+- An app with a built-in app's object id cannot be installed. If a firmware update
+  builds in an app that was installed, the menu offers the built-in one.
+- An app made for another interface version stays listed, marked `Update`, and can be
+  updated or removed.
 
 ## Lifecycle
 
@@ -60,17 +96,22 @@ brightness and current limit.
   start delegated control is answered as busy too.
 
 Apps are native code without memory protection. A faulty one can crash the board
-or damage saved data, so build in only source you have read.
+or damage saved data, so build in only source you have read and install only apps
+you trust. Installing never runs an app: only choosing it on the board does, twice
+the first time.
 
 ## Compatibility
 
 An app image records the interface version it was built for. While the major
-version is 0 the firmware accepts only an exact match. Afterwards, new functions
-are appended and raise the minor version; any other change raises the major one.
+version is 0 the firmware accepts only an exact match, so a firmware update that
+changes the interface needs updated apps too. Afterwards, new functions are appended
+and raise the minor version; any other change raises the major one. The header fields
+up to `app_version` never move, so any firmware can name and remove any app.
 
 ## Test
 
-`python3 scripts/test_host.py` checks image validation and plays Echo against a
+`python3 scripts/test_host.py` checks image validation, cuts the power at every step
+of installing, updating and removing on a simulated flash chip, and plays Echo against a
 stand-in host table. Copy `tests/echo_app_test.cpp` to test an app the same way.
 
 To test the app host on a connected board, build in the test apps, install that
@@ -81,11 +122,15 @@ make APPS="apps/echo apps/tests/core1 apps/tests/audio apps/tests/input apps/tes
 python scripts/test_apps.py
 ```
 
+On a normal build, run `python3 scripts/build_app.py apps/tests/*` and add
+`--install build/apps` instead. The script then uploads the test apps as Sync does,
+checks every refusal, and removes them afterwards.
+
 It starts and stops apps from both sound engines and checks that the engine and
 free heap return, exercises keys, encoder and the exit hold, and hangs an app to
 confirm the restart. It changes the current sound. Never release a build that
 contains `apps/tests`.
 
-On the USB serial port, `HBAPP 0` to `HBAPP 9` starts an app by its menu position
-and `HBAPP -` stops it. The board reports `HBAPP started=`, `HBAPP log=`,
+On the USB serial port, `HBAPP 0` to `HBAPP 9` starts an app by its position
+in Sync's list and `HBAPP -` stops it. The board reports `HBAPP started=`, `HBAPP log=`,
 `HBAPP error=` and `HBAPP stopped`.

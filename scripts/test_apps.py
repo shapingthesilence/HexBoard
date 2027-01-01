@@ -11,6 +11,12 @@ that the same engine comes back with steady free heap. Then it checks real key,
 encoder and exit-hold handling, that Sync is refused while an app runs, and that
 an app which never returns restarts the board into the synth.
 
+With --install build/apps, the test apps come from files instead, and a normal
+build is enough. It uploads them through Sync, checks listing, updating, every
+refusal and the second press a new app needs, runs the same tests, and removes them:
+
+    python3 scripts/build_app.py apps/tests/*
+
 Changes the current sound and, with AutoSave, the saved one: back up first.
 Requires pyserial, mido and python-rtmidi.
 """
@@ -18,15 +24,19 @@ import argparse
 import json
 from pathlib import Path
 import re
+import struct
 import sys
 import time
 
+import build_app
 from classic_board import find
 from compact_sampler import Board, number
 import test_sampler_engine as sampler
 
 CORE1, AUDIO, INPUT, HANG = 1, 2, 3, 4
 NAMES = {CORE1: "Test core1", AUDIO: "Test audio", INPUT: "Test input", HANG: "Test hang"}
+APP, BUILT_IN, CAN_RUN = 0x0F, 1, 2
+POSITION = {app: app for app in NAMES}  # In the board's list; HBAPP starts by position.
 
 
 class Console:
@@ -46,13 +56,18 @@ class Console:
     def start(self, app):
         self.port.reset_input_buffer()
         self.pending = b""
-        self.port.write(f"HBAPP {app}\n".encode())
+        self.asked = False  # Whether the board wanted a second press.
+        self.port.write(f"HBAPP {POSITION[app]}\n".encode())
         deadline = time.monotonic() + 5
         while True:
             line = self.line(deadline)
             if line == "HBAPP error=busy":  # Sync keeps the screen briefly after a transfer.
                 time.sleep(.2)
-                self.port.write(f"HBAPP {app}\n".encode())
+                self.port.write(f"HBAPP {POSITION[app]}\n".encode())
+                continue
+            if line == "HBAPP error=new" and not self.asked:  # An installed app's first start asks again.
+                self.asked = True
+                self.port.write(f"HBAPP {POSITION[app]}\n".encode())
                 continue
             if line.startswith("HBAPP error"):
                 raise RuntimeError(f"{NAMES[app]}: {line}")
@@ -97,6 +112,75 @@ def delegated_answer(board):
     raise AssertionError("No answer to a delegated control request while an app ran")
 
 
+def catalog(board):
+    """The board's app interface and its apps, in menu order."""
+    body = board.read(16383, APP)
+    major, minor, memory, limit, _ = struct.unpack_from("<HHIHH", body)
+    assert memory == 81920 and limit == 16, body[:12]
+    rows = []
+    for handle, flags, identity in struct.iter_unpack("<HH84s", body[12:]):
+        rows.append(dict(handle=handle, flags=flags, id=identity[32:48], name=identity[48:80].split(b"\0")[0].decode(),
+                         version=int.from_bytes(identity[80:], "little"), crc=identity[24:28]))
+    return (major, minor), rows
+
+
+def versioned(image, interface=None, **changes):
+    """The image with other header fields and correct checksums."""
+    fields = list(build_app.HEADER.unpack_from(image))
+    fields[1:3] = interface or fields[1:3]
+    for name, value in changes.items():
+        fields[{"object_id": 9, "name": 10, "version": 11}[name]] = value
+    return build_app.finish(build_app.HEADER.pack(*fields) + image[build_app.HEADER.size:], fields[5])
+
+
+def rejection(action):
+    try:
+        action()
+    except RuntimeError as error:
+        return int(str(error).rsplit(" ", 1)[1])
+    raise AssertionError("The board accepted what it must refuse")
+
+
+def install(board, folder):
+    """Uploads the test apps, after checking every way to refuse one."""
+    images = {app: (folder / f"{NAMES[app][5:]}.hbapp").read_bytes() for app in NAMES}
+    interface, before = catalog(board)
+    builtin = next(row for row in before if row["flags"] & BUILT_IN)
+    image = images[INPUT]
+    send = lambda body, flags=2: board.upload(body, flags, APP)
+    broken = bytearray(image)
+    broken[-1] ^= 1
+    refusals = {
+        "apply": (13, lambda: send(image, 3)),
+        "dry_run": (13, lambda: send(image, 10)),
+        "other_interface": (12, lambda: send(versioned(image, (interface[0], interface[1] + 1)))),
+        "too_large": (3, lambda: send(bytes(90000))),
+        "damaged_code": (6, lambda: send(bytes(broken))),
+        "not_an_app": (13, lambda: send(bytes(4000))),
+        "extra_byte": (13, lambda: send(image + bytes(1))),
+        "built_in_id": (10, lambda: send(versioned(image, object_id=builtin["id"]))),
+        "read_app": (11, lambda: board.read(builtin["handle"], APP)),
+        "delete_built_in": (10, lambda: board.request(0x29, [APP, *number(builtin["handle"], 2), 0], 6)),
+        "delete_missing": (11, lambda: board.request(0x29, [APP, *number(0x1000, 2), 0], 6)),
+    }
+    for name, (error, action) in refusals.items():
+        assert rejection(action) == error, f"{name}: expected error {error}"
+    assert catalog(board)[1] == before, "a refused app changed the list"
+    for app, body in images.items():
+        send(versioned(body, version=7))
+        send(body)
+        row, = (row for row in catalog(board)[1] if row["name"] == NAMES[app])
+        assert row["flags"] == CAN_RUN and row["version"] == 1, f"{row}: the update did not replace version 7"
+        assert row["crc"] == body[24:28], f"{NAMES[app]}: another image is stored"
+
+
+def remove(board):
+    for name in NAMES.values():  # Handles move when one is removed, so list each time.
+        row = next((row for row in catalog(board)[1] if row["name"] == name and not row["flags"] & BUILT_IN), None)
+        if row:
+            board.request(0x29, [APP, *number(row["handle"], 2), 0], 6)
+
+
 def check_core1(values):
     assert values["bytes"] > 60000 and values["passes"] and values["core1_passes"], values
     assert not values["errors"], values
@@ -111,10 +195,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--port", default="HexBoard virtual-cable")
     parser.add_argument("--cycles", type=int, default=25, help="Runs of each app from each engine")
+    parser.add_argument("--install", type=Path, metavar="FOLDER", help="Install the test apps from .hbapp files")
     parser.add_argument("--output", type=Path, default=Path("build/stability/apps.json"))
     args = parser.parse_args()
     board, console, report, row = Board(args.port), Console(), {"passed": False}, None
     try:
+        if args.install:
+            install(board, args.install)
+        for position, listed in enumerate(catalog(board)[1]):
+            POSITION.update({app: position for app, name in NAMES.items() if name == listed["name"]})
+        if args.install:
+            for asked in (True, False):
+                console.start(CORE1)
+                console.finish()
+                assert console.asked == asked, f"asked for a second press: {console.asked}"
         wavetable = sampler.wavetable_sound(board)
         board.upload(sampler.sound(board.status()["pcm_bytes"]))
         row = next(r for r in board.sounds() if r["id"] == sampler.OBJECT_ID)
@@ -177,6 +271,8 @@ def main():
             if row:
                 sampler.apply_preset(board, wavetable)
                 board.request(0x29, [sampler.PRESET, *number(row["handle"], 2), 0], 6)
+            if args.install:
+                remove(board)
         finally:
             board.close()
             args.output.parent.mkdir(parents=True, exist_ok=True)

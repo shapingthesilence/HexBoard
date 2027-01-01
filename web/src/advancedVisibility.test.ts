@@ -9,6 +9,11 @@ describe('unreleased Advanced navigation',()=>{
       expect(visibleLocation(location,true)).toBe(location);
     }
   });
+  it('keeps Apps to the original HexBoard',()=>{
+    const location: AppLocation={view:'apps'};
+    expect(visibleLocation(location,false)).toBe(location);
+    expect(visibleLocation(location,true)).toEqual({view:'layouts'});
+  });
   it('preserves original HexBoard views and Learn details',()=>{
     for(const location of [{view:'layouts'},{view:'synth'},{view:'learn',page:'course',courseId:'course'}] as AppLocation[])
       expect(visibleLocation(location,false)).toBe(location);

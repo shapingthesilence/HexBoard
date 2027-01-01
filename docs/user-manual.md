@@ -648,8 +648,9 @@ controls the played-note display described above.
 #### Apps
 
 `Apps` lists small programs, such as games, that use the HexBoard in place of the
-synth. Press the encoder on one to start it. MIDI playing, the synth, the menus and
-HexBoard Sync are unavailable until you leave.
+synth. Some are built in; install, update and remove others with HexBoard Sync. Press
+the encoder on one to start it. MIDI playing, the synth, the menus and HexBoard Sync
+are unavailable until you leave.
 
 To leave an app, hold the encoder button for about `1.5` seconds. Your sound and
 settings return as they were. Turn on Auto-save, or save your profile, before
@@ -659,6 +660,15 @@ starting an app if you have changes to keep.
 sequence, then press the same areas in the same order. Each area is one large
 button: use one finger or several. Each round adds
 one step. Press the encoder to start over. The best round is kept until you leave.
+
+| Beside an app | Meaning |
+| --- | --- |
+| `New` | Installed or replaced since you last picked it. The first press shows `New or changed app`; press again to start it |
+| `Update` | It does not match your firmware. Select it to see whether to update the app or the HexBoard |
+| `Damaged` | It cannot start. Install it again with HexBoard Sync |
+
+Install only apps you trust: an app can change anything saved on the HexBoard. If you
+see `New` and did not install or update that app, delete it with HexBoard Sync.
 
 If an app stops responding, HexBoard restarts by itself within a few seconds and
 shows `App stopped responding`.
@@ -818,12 +828,13 @@ Important factory defaults include:
 ## Updating Firmware
 
 Use `HexBoard_Factory.uf2` for a factory installation. It erases all saved
-settings, presets, wavetables, tunings, layouts, and sequences, then installs a
-complete factory library. Use `HexBoard_Update.uf2` to update firmware without
+settings, presets, wavetables, tunings, layouts, sequences, and installed apps, then
+installs a complete factory library. Use `HexBoard_Update.uf2` to update firmware without
 changing your library. Settings from version 32 onward are preserved through supported migrations;
 new options receive their defaults. Older unsupported or damaged settings may
 return to defaults. Compatible presets, wavetables, tunings, and sequences
-remain available.
+remain available. Installed apps stay too, but some may need a newer version before
+they run again. HexBoard Sync shows which ones.
 
 If stored content cannot be read after an update, HexBoard continues with safe
 defaults and reports the affected item under `Settings` -> `Advanced` ->

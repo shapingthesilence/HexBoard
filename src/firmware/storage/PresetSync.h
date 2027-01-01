@@ -8,6 +8,7 @@
 
 constexpr uint8_t PRESET_SYNC_OBJECT_TYPE_COMPACT_SAMPLER = 0x0E;
 constexpr uint32_t PRESET_SYNC_CAP_COMPACT_SAMPLER = 1u << 24;
+constexpr uint8_t PRESET_SYNC_OBJECT_TYPE_APP = 0x0F;
 
 constexpr uint8_t PRESET_SYNC_FAMILY = 0x10;
 constexpr uint8_t PRESET_SYNC_MAJOR = 1;

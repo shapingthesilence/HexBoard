@@ -9,6 +9,7 @@
 #include "../midi/DelegatedControl.h"
 #include "../synth/SynthAudio.h"
 #include "../engine/AppHost.h"
+#include "../engine/AppStore.h"
 #include "BuiltinGeometry.h"
 #include "PresetSync.h"
 #include "Settings.h"
@@ -742,6 +743,27 @@ uint8_t presetSyncSendSamplerSound(uint16_t transactionId, uint16_t handle) {
   return 0;
 }
 
+// The app catalog: the app interface, memory and app limit of this board, then a
+// handle, flags and the identity of each app. Apps themselves cannot be read.
+static uint8_t presetSyncSendAppCatalog(uint16_t transactionId, uint16_t handle) {
+  if (handle != PRESET_SYNC_NEW_OBJECT_HANDLE) return PRESET_SYNC_ERROR_OBJECT_MISSING;
+  // A limit of 0 says that the storage is not available.
+  std::vector<uint8_t> body = { HB_APP_ABI_MAJOR & 0xFF, HB_APP_ABI_MAJOR >> 8, HB_APP_ABI_MINOR & 0xFF, HB_APP_ABI_MINOR >> 8,
+                                APP_MAX_BYTES & 0xFF, APP_MAX_BYTES >> 8 & 0xFF, APP_MAX_BYTES >> 16 & 0xFF, 0,
+                                fileSystemExists ? INSTALLED_APP_MAX_COUNT : uint8_t{0}, 0, 0, 0 };
+  visitApps([](void* context, uint16_t handle, const AppRecord& app) {
+    auto& body = *static_cast<std::vector<uint8_t>*>(context);
+    const bool canRun = app.state == AppState::Ready || app.state == AppState::New;
+    const uint8_t start[] = { static_cast<uint8_t>(handle), static_cast<uint8_t>(handle >> 8),
+                              static_cast<uint8_t>((handle >= BUILTIN_APP_HANDLE ? 1 : 0) | (canRun ? 2 : 0)), 0 };
+    body.insert(body.end(), start, start + sizeof(start));
+    body.insert(body.end(), app.identity, app.identity + sizeof(app.identity));
+    return true;
+  }, &body);
+  presetSyncSendRawObject(transactionId, PRESET_SYNC_OBJECT_TYPE_APP, handle, 1, 0, std::move(body));
+  return 0;
+}
+
 void presetSyncHandleReadRequest(uint16_t transactionId, const uint8_t* payload, size_t payloadLength) {
   if (payloadLength != 4) {
     presetSyncSendNack(transactionId, PRESET_SYNC_MSG_READ_REQ, PRESET_SYNC_ERROR_BAD_LENGTH);
@@ -753,14 +775,16 @@ void presetSyncHandleReadRequest(uint16_t transactionId, const uint8_t* payload,
   }
   uint8_t objectType = payload[0];
   if (!isPresetSyncSupportedObjectType(objectType)
+      && objectType != PRESET_SYNC_OBJECT_TYPE_APP
       && !(HEXBOARD_ENABLE_SAMPLER && objectType == PRESET_SYNC_OBJECT_TYPE_COMPACT_SAMPLER)
       && objectType != PRESET_SYNC_OBJECT_TYPE_GEOMETRY_BUNDLE) {
     presetSyncSendNack(transactionId, PRESET_SYNC_MSG_READ_REQ, PRESET_SYNC_ERROR_BAD_OBJECT_TYPE);
     return;
   }
   uint16_t handle = presetSyncDecodeU14(payload + 1);
-  if (objectType == PRESET_SYNC_OBJECT_TYPE_COMPACT_SAMPLER) {
-    const uint8_t error = presetSyncSendSamplerSound(transactionId, handle);
+  if (objectType == PRESET_SYNC_OBJECT_TYPE_COMPACT_SAMPLER || objectType == PRESET_SYNC_OBJECT_TYPE_APP) {
+    const uint8_t error = objectType == PRESET_SYNC_OBJECT_TYPE_APP
+      ? presetSyncSendAppCatalog(transactionId, handle) : presetSyncSendSamplerSound(transactionId, handle);
     if (error) presetSyncSendNack(transactionId, PRESET_SYNC_MSG_READ_REQ, error);
     return;
   }
@@ -887,7 +911,8 @@ void presetSyncHandleWriteBegin(uint16_t transactionId, const uint8_t* payload, 
     presetSyncSendNack(transactionId, PRESET_SYNC_MSG_WRITE_BEGIN, PRESET_SYNC_ERROR_VALIDATION_FAILED); return;
   }
   if ((objectType == PRESET_SYNC_OBJECT_TYPE_GEOMETRY_BUNDLE
-       || objectType == PRESET_SYNC_OBJECT_TYPE_GEOMETRY_ORDER)
+       || objectType == PRESET_SYNC_OBJECT_TYPE_GEOMETRY_ORDER
+       || objectType == PRESET_SYNC_OBJECT_TYPE_APP)
       && (handle != PRESET_SYNC_NEW_OBJECT_HANDLE
           || !(writeFlags & PRESET_SYNC_WRITE_SAVE_TO_FLASH)
           || (writeFlags & (PRESET_SYNC_WRITE_APPLY_TO_RUNTIME | PRESET_SYNC_WRITE_DRY_RUN)))) {
@@ -922,7 +947,8 @@ void presetSyncHandleWriteBegin(uint16_t transactionId, const uint8_t* payload, 
   }
   if (objectType == PRESET_SYNC_OBJECT_TYPE_SYNTH_WAVETABLE
       || objectType == PRESET_SYNC_OBJECT_TYPE_COMPACT_SAMPLER
-      || objectType == PRESET_SYNC_OBJECT_TYPE_GEOMETRY_BUNDLE) {
+      || objectType == PRESET_SYNC_OBJECT_TYPE_GEOMETRY_BUNDLE
+      || objectType == PRESET_SYNC_OBJECT_TYPE_APP) {
     if (!presetSyncCreateWriteTempFile(presetSyncWriteTransfer)) {
       presetSyncCancelWriteTransfer();
       presetSyncSendNack(transactionId, PRESET_SYNC_MSG_WRITE_BEGIN, PRESET_SYNC_ERROR_STORAGE_FULL);
@@ -1035,8 +1061,11 @@ void presetSyncHandleWriteCommit(uint16_t transactionId, const uint8_t* payload,
     return;
   }
 
-  if (presetSyncWriteTransfer.objectType == PRESET_SYNC_OBJECT_TYPE_COMPACT_SAMPLER) {
-    const uint8_t error = presetSyncWriteTransfer.streamRawToFile
+  if (presetSyncWriteTransfer.objectType == PRESET_SYNC_OBJECT_TYPE_COMPACT_SAMPLER
+      || presetSyncWriteTransfer.objectType == PRESET_SYNC_OBJECT_TYPE_APP) {
+    const uint8_t error = presetSyncWriteTransfer.objectType == PRESET_SYNC_OBJECT_TYPE_APP
+      ? installApp(presetSyncWriteTransfer.streamRawPath)
+      : presetSyncWriteTransfer.streamRawToFile
       ? storeSamplerSoundObjectFile(presetSyncWriteTransfer.streamRawPath, presetSyncWriteTransfer.handle, commitFlags)
       : PRESET_SYNC_ERROR_VALIDATION_FAILED;
     presetSyncCancelWriteTransfer();
@@ -1212,7 +1241,7 @@ void presetSyncHandleDelete(uint16_t transactionId, const uint8_t* payload, size
     return;
   }
   uint8_t objectType = payload[0];
-  if (!isPresetSyncSupportedObjectType(objectType)) {
+  if (!isPresetSyncSupportedObjectType(objectType) && objectType != PRESET_SYNC_OBJECT_TYPE_APP) {
     presetSyncSendNack(transactionId, PRESET_SYNC_MSG_DELETE_REQ, PRESET_SYNC_ERROR_BAD_OBJECT_TYPE);
     return;
   }
@@ -1253,6 +1282,15 @@ void presetSyncHandleDelete(uint16_t transactionId, const uint8_t* payload, size
         return;
       }
       requestUserGeometryMenuRebuild();
+    }
+  } else if (objectType == PRESET_SYNC_OBJECT_TYPE_APP) {
+    AppRecord app;
+    const uint8_t error = !findApp(handle, app) ? PRESET_SYNC_ERROR_OBJECT_MISSING
+      : handle >= BUILTIN_APP_HANDLE ? PRESET_SYNC_ERROR_WRITE_PROTECTED
+      : !(deleteFlags & 0x01) && !removeInstalledApp(app.objectId()) ? PRESET_SYNC_ERROR_STORAGE_FULL : 0;
+    if (error) {
+      presetSyncSendNack(transactionId, PRESET_SYNC_MSG_DELETE_REQ, error);
+      return;
     }
   } else {
     if (handle >= synthWavetables.size() || !synthWavetables[handle].valid) {

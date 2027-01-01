@@ -2578,3 +2578,11 @@ button:focus-visible, summary:focus-visible, input:focus-visible, select:focus-v
   .topBar .tabs { gap: 0; }
   .topBar .tabs button { padding-inline: 4px; font-size: .75rem; }
 }
+
+/* Apps page */
+.appsView { margin-top: 8px; max-width: 760px; }
+.appsView .appProblem { margin: 4px 0 0; color: var(--warning); }
+.appDetails { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; }
+.appDetails dt { color: var(--text-soft); }
+.appDetails dd { margin: 0; overflow-wrap: anywhere; }
+.appsView .modalPanel progress { width: 60%; accent-color: var(--brand); }

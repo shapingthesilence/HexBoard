@@ -163,8 +163,6 @@ Each step ends with a working release candidate and removes the code it replaces
    game that takes the engine slot. Freeze interface version 1 only after all four.
 5. **Publish an app template.** One folder, a short manifest, an example and a
    guide. Contributors should not need to edit files outside their app's folder.
-6. **Consider installable apps.** Sync would copy an app to LittleFS, and the host
-   would check its version and CRC, then load it into the region.
 
 The shared core can proceed beside steps 2–5, one module at a time.
 Switch both boards to each module before starting the next.
@@ -185,13 +183,10 @@ slot. That still delivers the easier structure, without the reclaimed memory.
 
 ## Installable Apps: Limits
 
-Installed apps must fit code and data in the region, about 83 KB, because files in
-LittleFS cannot be executed in place. Running from RAM also avoids the slow flash.
-
-They would be native code with no protection between an app and the firmware. A bad
-app could crash the board or damage saved data. A watchdog can return to the synth
-after a hang, but it cannot make untrusted code safe. Apps built into a firmware
-image avoid the loader and are enough for step 5.
+Sync installs apps as files ([Apps](apps.md#installed-apps)). They must fit code and
+data in 81,920 bytes of the region, because files in LittleFS cannot be executed in
+place. They are native code with no protection between an app and the firmware: a
+watchdog returns to the synth after a hang, but cannot make untrusted code safe.
 
 ## Decisions
 
@@ -199,8 +194,8 @@ Made by Jared on December 31, 2026:
 
 1. **License.** Advanced code may be carried into this repository under GPLv3.
    Pushing it here publishes it, so confirm before the first push.
-2. **Apps.** They are first for people who build firmware. Installing them through
-   Sync comes later, but interface version 1 must already allow it.
+2. **Apps.** They are first for people who build firmware, and can be installed
+   through Sync. Interface version 1 must keep allowing that.
 3. **Timing.** This work does not wait for 2.1. The sampler is its first user,
    because the synth's fixed RAM is what limits the sampler today.
 4. **Features.** Nothing in the current version may be lost. LED color dithering

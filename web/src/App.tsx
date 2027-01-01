@@ -13,6 +13,7 @@ const SynthContext = lazy(() => import("./views/SynthContext.tsx").then(module =
 const TuningLayoutEditor = lazy(() => import("./views/TuningLayoutEditor.tsx").then(module => ({ default: module.TuningLayoutEditor })));
 const SketchbookView = lazy(() => import("./advanced/sketchbook/SketchbookView.tsx").then(module => ({ default: module.SketchbookView })));
 const Learn = lazy(() => import("./views/Learn.tsx").then(module => ({ default: module.Learn })));
+const AppsView = lazy(() => import("./apps/AppsView.tsx").then(module => ({ default: module.AppsView })));
 const ManualView = lazy(() => import("./manual/ManualView.tsx").then(module => ({ default: module.ManualView })));
 type ThemeMode = "light" | "dark";
 
@@ -26,6 +27,7 @@ const views: Array<{ key: ViewKey; label: string }> = [
     key: "synth",
     label: "Synth Editor"
   },
+  { key: "apps", label: "Apps" },
   { key: "manual", label: "Manual" },
 ];
 
@@ -96,6 +98,8 @@ export function App() {
         return advancedConnected ? <SketchbookView key={transport.label} transport={transport} /> : null;
       case "synth":
         return <SynthContext transport={transport} hello={deviceHello} />;
+      case "apps":
+        return <AppsView transport={transport} connected={deviceHello !== null && !(transport instanceof MockMidiTransport)} />;
       case "manual":
         return <ManualView transport={transport} boardConnected={advancedConnected} />;
     }
@@ -112,7 +116,7 @@ export function App() {
           <h1><span className="orbitWordmark">HexBoard</span> <span className="syncLabel">Sync</span></h1>
         </div>
         <nav className="tabs" aria-label="Main views">
-          {[...views, ...(advancedConnected ? [{ key: "sketchbook" as const, label: "Sketchbook" }, { key: "calibration" as const, label: "Calibration" }] : [])].map((view) => (
+          {[...views.filter(view => !(advancedConnected && view.key === "apps")), ...(advancedConnected ? [{ key: "sketchbook" as const, label: "Sketchbook" }, { key: "calibration" as const, label: "Calibration" }] : [])].map((view) => (
             <button
               key={view.key}
               className={view.key === activeView ? "active" : ""}

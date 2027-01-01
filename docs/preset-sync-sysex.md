@@ -411,6 +411,7 @@ Capability flags:
 | `14` | Atomic geometry-bundle file writes |
 | `15` | Live synth wavetable selection |
 | `16` | Scoped geometry object lists |
+| `24` | Classic sampler sounds |
 
 Example hello request, transaction `1`, host max packed chunk `128`, no required
 flags:
@@ -469,6 +470,8 @@ handle.
 | `0x0B` | `SynthWavetable` | Editable wavetable catalog handle, `0..31` |
 | `0x0C` | `GeometryBundle` | Complete `.hgb` file transfer; writes use `NEW_OBJECT`, reads use the tuning-root handle |
 | `0x0D` | `GeometryOrder` | Write-only complete `/geometry_order.dat` transfer; always uses `NEW_OBJECT` |
+| `0x0E` | `CompactSampler` | Sampler sound; see [Classic Compact Sampler](#classic-compact-sampler) |
+| `0x0F` | `App` | Installed or built-in app; see [Apps](#apps) |
 
 Factory tunings, layouts, scales, and color maps live in `/geometry/*.hgb`, use
 stable object IDs, and are editable or erasable like other catalog records.
@@ -1431,6 +1434,50 @@ or device preset storage. The shared app owns its browser preset schema in
 `web/src/advanced/synth/schema.ts` and uses the normal MidiTransport. The wire
 contract and audio handoff are owned by
 [Advanced web-control protocol](../../HexBoard_Advanced/docs/web-control-protocol.md#physical-synth-editor-over-sysex).
+
+## Apps
+
+Object type `0x0F` is an app image, as `scripts/build_app.py` writes it
+([Apps](apps.md)). No capability bit announces it: firmware without apps answers a
+read of this type with `BadObjectType`. Apps are not in `OBJECT_LIST` answers.
+
+**Catalog.** A read of handle `0x3FFF` returns this object, schema 1.0, all integers
+little-endian. Any other handle is `ObjectMissing`: apps cannot be read back.
+
+| Offset | Size | Content |
+| --- | --- | --- |
+| 0 | 2 + 2 | This board's app interface, major and minor |
+| 4 | 4 | Bytes an app may use, 81,920 |
+| 8 | 2 | Most apps that can be installed, 16; 0 when the storage is not available |
+| 10 | 2 | 0 |
+| 12 | 88 each | Built-in apps, then installed ones |
+
+Each record is a 16-bit handle, 16-bit flags (bit 0 built in, bit 1 this firmware can
+run it) and the first 84 bytes of the app's header, up to `app_version`. The flags come
+from the header; the code is checked only on installing and starting. The object id of
+an installed app is its file's, and an unreadable name becomes `Unknown app`. An
+installed app with a built-in app's id is listed, but the board never starts it.
+Built-in handles start at `0x2000`. An installed app's handle is its position, which
+changes when an app is installed or removed: read the catalog again after a change.
+
+**Write.** Handle `0x3FFF`, schema 1.0, flags exactly `SaveToFlash`. The object streams
+into the temporary file. Commit checks the header and the stored bytes, then replaces
+the app with the same object id in one step, or adds it. The first time somebody picks
+it on the board after that, the board asks for a second press.
+
+**Delete.** Any installed app.
+
+| Error | Cause |
+| --- | --- |
+| `BadLength` | Larger than 81,920 bytes; refused before any data |
+| `SchemaMismatch` | Made for another app interface |
+| `ValidationFailed` | Not an app image, or other write flags |
+| `BadCrc` | Its code does not match its checksum |
+| `WriteProtected` | The object id or handle belongs to a built-in app |
+| `StorageFull` | No space for both versions, or 16 apps are installed |
+
+No message starts an app: that takes somebody at the board. Everything but
+`HELLO_REQ` is `Busy` while one runs.
 
 ## Classic Compact Sampler
 

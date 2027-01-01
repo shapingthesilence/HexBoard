@@ -1,6 +1,5 @@
 #include "AppHost.h"
 
-#include <BuiltinApps.h>
 #include "hardware/structs/nvic.h"
 #include "hardware/sync.h"
 #include "hardware/watchdog.h"
@@ -20,12 +19,11 @@
 #include "../synth/CompactSamplerCodec.h"
 #include "../synth/SynthAudio.h"
 #include "AppImage.h"
+#include "AppStore.h"
 #include "EngineRegion.h"
 
 std::atomic<bool> appRunningFlag{false};
 
-// The linker makes the region at least kPcmBytes.
-static_assert(LARGEST_BUILTIN_APP_BYTES <= CompactSampler::kPcmBytes, "A built-in app does not fit the engine region");
 static_assert(HB_APP_BASE == ENGINE_REGION_ADDRESS, "Apps are linked for the engine region's address");
 static_assert(HB_KEY_COUNT == LED_COUNT, "Apps see every key with a light");
 
@@ -39,7 +37,8 @@ HbHost host = {};
 std::atomic<uint32_t> stopRequested{0};
 // Core 0 hands this to Core 1, which clears it after the app has returned.
 std::atomic<void (*)()> core1Entry{nullptr};
-int16_t requestedApp = -1;
+uint8_t requestedApp[AppImage::kObjectIdBytes];
+bool appRequested = false;
 bool exitRequested = false;
 bool audioPaused = false;
 uint16_t midiChannels = 0;
@@ -120,6 +119,13 @@ void stopLeftoverHardware() {
   }
 }
 
+// The sound engine and the user's sound, after an app or one that did not load.
+void restoreSynth() {
+  appRunningFlag.store(false, std::memory_order_release);
+  reloadSynthEngine();
+  if (endAudioPause()) setAudioOutputMuteTarget(false);
+}
+
 void finish() {
   stopRequested.store(1, std::memory_order_release);
   // Code that never returns stops here until the watchdog restarts the board.
@@ -130,9 +136,7 @@ void finish() {
   stopLeftoverHardware();
   watchdog_disable();
 
-  appRunningFlag.store(false, std::memory_order_release);
-  reloadSynthEngine();
-  if (endAudioPause()) setAudioOutputMuteTarget(false);
+  restoreSynth();
   for (byte channel = 1; channel <= 16; ++channel) {
     if (midiChannels & (1u << (channel - 1))) withMIDI([&](auto& M) { M.sendControlChange(123, 0, channel); });
   }
@@ -152,36 +156,66 @@ const char* launchProblem() {
   return nullptr;
 }
 
-void launch(uint8_t index) {
-  if (const char* problem = launchProblem()) {
-    Serial.print("HBAPP error="); Serial.println(problem);
-    return;
+// Puts the requested app in the region in place of the sound engine, or says why
+// not and leaves the engine as it was. Not inlined, so the file and its record
+// leave Core 0's small stack before the app runs.
+__attribute__((noinline)) bool loadRequestedApp(AppImage::Info& info) {
+  AppSource source;
+  const bool found = openApp(requestedApp, source);
+  if (found && source.app.state == AppState::New) {
+    // Any page with MIDI access can install or replace an app, so somebody at the
+    // board agrees to each new image once before it can run.
+    source.file.close();
+    acceptInstalledApp(source.app);
+    Serial.println("HBAPP error=new");
+    notice("New or changed app", "Press again to start");
+    return false;
   }
-  const BuiltinApp& source = builtinApps[index];
-  AppImage::Info info;
-  const AppImage::Error error = AppImage::check(source.image, source.bytes, engineRegionBytes(), info);
-  if (error != AppImage::Error::None) {
-    Serial.print("HBAPP error=image_"); Serial.println(static_cast<int>(error));
-    notice("App cannot run", "on this version");
-    return;
+  if (!found || source.app.state != AppState::Ready) {
+    Serial.print("HBAPP error=image_"); Serial.println(found ? static_cast<int>(source.app.state) : 0);
+    if (!found) notice("App was removed", "");
+    else if (source.app.state == AppState::NeedsNewerFirmware) notice("Update HexBoard", "to use this app");
+    else if (source.app.state == AppState::NeedsUpdate) notice("Update this app", "with HexBoard Sync");
+    else notice("App is damaged", "Install it again");
+    return false;
   }
-  // Nothing is saved while an app runs, and a hung app restarts the board.
-  if (autoSave && settingsDirty) saveCurrentSettingsForStartup();
   panicStopOutput();
   dismissCommandWheelOverlay();
   if (!beginAudioPause()) {
     if (endAudioPause()) setAudioOutputMuteTarget(false);
     Serial.println("HBAPP error=audio");
     notice("Synth is busy", "Try again");
-    return;
+    return false;
   }
   unloadSynthEngine();
   appRunningFlag.store(true, std::memory_order_release);
   auto* region = reinterpret_cast<uint8_t*>(ENGINE_REGION_ADDRESS);
-  memcpy(region, source.image, info.imageBytes);
+  if (source.image) memcpy(region, source.image, source.bytes);
+  const bool loaded = source.image || source.file.read(region, source.bytes) == source.bytes;
+  source.file = File();  // An app gets the same free heap however it was stored.
+  // Checked where it will run, so nothing can change between check and use.
+  if (!loaded || AppImage::check(region, source.bytes, APP_MAX_BYTES, info) != AppImage::Error::None) {
+    restoreSynth();
+    Serial.println("HBAPP error=load");
+    notice("App is damaged", "Install it again");
+    return false;
+  }
   memset(region + info.imageBytes, 0, engineRegionBytes() - info.imageBytes);
   __dsb();
   __isb();
+  return true;
+}
+
+void launch() {
+  if (const char* problem = launchProblem()) {
+    Serial.print("HBAPP error="); Serial.println(problem);
+    return;
+  }
+  // Nothing is saved while an app runs, and a hung app restarts the board.
+  if (autoSave && settingsDirty) saveCurrentSettingsForStartup();
+  AppImage::Info info;
+  if (!loadRequestedApp(info)) return;
+  auto* region = reinterpret_cast<uint8_t*>(ENGINE_REGION_ADDRESS);
 
   const size_t used = (info.imageBytes + info.zeroBytes + 7) & ~size_t{7};
   host = {};
@@ -220,7 +254,7 @@ void launch(uint8_t index) {
 
   watchdog_enable(WATCHDOG_MILLIS, true);
   const int32_t result = app->start(&host);
-  Serial.print("HBAPP started="); Serial.println(appName(index));
+  Serial.print("HBAPP started="); Serial.println(app->name);
   if (result != 0) {
     Serial.print("HBAPP error=start_"); Serial.println(static_cast<int>(result));
     finish();
@@ -244,12 +278,10 @@ void sendEvent(uint8_t type, uint8_t key, int32_t value) {
 }
 }  // namespace
 
-uint8_t appCount() { return BUILTIN_APP_COUNT; }
-const char* appName(uint8_t index) {
-  return index < BUILTIN_APP_COUNT ? reinterpret_cast<const char*>(builtinApps[index].image + AppImage::kNameOffset) : "";
-}
-void requestApp(uint8_t index) {
-  if (index < BUILTIN_APP_COUNT && !appRunning()) requestedApp = index;
+void requestApp(const uint8_t* objectId) {
+  if (appRunning()) return;
+  memcpy(requestedApp, objectId, sizeof(requestedApp));
+  appRequested = true;
 }
 void requestAppExit() { exitRequested = true; }
 
@@ -258,10 +290,9 @@ void appEncoderTurn(int8_t steps) { sendEvent(HB_EVENT_TURN, 0, steps); }
 void appEncoderButton(bool down) { sendEvent(down ? HB_EVENT_BUTTON_DOWN : HB_EVENT_BUTTON_UP, 0, 0); }
 
 bool serviceAppHost() {
-  if (requestedApp >= 0) {
-    const uint8_t index = static_cast<uint8_t>(requestedApp);
-    requestedApp = -1;
-    launch(index);
+  if (appRequested) {
+    appRequested = false;
+    launch();
   }
   if (!appRunning()) return false;
   watchdog_update();

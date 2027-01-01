@@ -1,3 +1,4 @@
+#include "../engine/AppStore.h"
 #include "../FirmwareModule.h"
 #include <memory>
 #include <new>
@@ -865,6 +866,8 @@ size_t presetSyncMaxRawObjectBytesForType(uint8_t objectType) {
       return GEOMETRY_BUNDLE_MAX_RAW_BYTES;
     case PRESET_SYNC_OBJECT_TYPE_GEOMETRY_ORDER:
       return PRESET_SYNC_MAX_GEOMETRY_ORDER_BYTES;
+    case PRESET_SYNC_OBJECT_TYPE_APP:
+      return APP_MAX_BYTES;
     default:
       return 0;
   }

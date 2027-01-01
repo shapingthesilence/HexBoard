@@ -12,6 +12,7 @@
 #include "../menu/PlayedNotesOverlay.h"
 #include "../menu/SynthPresetMenu.h"
 #include "../menu/SynthWavetableMenu.h"
+#include "../menu/AppsMenu.h"
 #include "../midi/DelegatedControl.h"
 #include "../midi/ExternalMidiLedState.h"
 #include "../midi/MidiInput.h"
@@ -162,6 +163,7 @@ void hexboardLoop() {        // run on first core
   serviceSynthPresetMenuRebuild();
   serviceSynthPresetMenuAudition();
   serviceSynthWavetableMenuRebuild();
+  if (!displayNoticeOwnsUi) serviceAppsMenu();
   serviceUserGeometryMenuRebuild();
   serviceUserGeometryMenuAudition();
   restoreMenuAfterDelegatedControl();

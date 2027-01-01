@@ -92,6 +92,7 @@ export const ErrorCode = {
 
 export const ObjectType = {
   CompactSampler: 0x0e,
+  App: 0x0f,
   DeviceProfile: 0x01,
   ActiveSnapshot: 0x02,
   UserTuning: 0x03,

@@ -1,4 +1,5 @@
 #include "../engine/AppHost.h"
+#include "AppsMenu.h"
 #include "../FirmwareModule.h"
 #include "../app/DiagnosticsTiming.h"
 #include "../app/PlatformCommon.h"
@@ -211,6 +212,8 @@ const char* presetSyncTransferObjectLabel(uint8_t objectType) {
       return "Color map";
     case PRESET_SYNC_OBJECT_TYPE_EXPLICIT_BUTTON_MAP:
       return "Button map";
+    case PRESET_SYNC_OBJECT_TYPE_APP:
+      return "App";
     default:
       return "Object";
   }
@@ -632,8 +635,8 @@ GEMPage menuPageSynthPresetLoad("Sounds", menuPageSynth);
 GEMItem menuGotoSynthPresetLoad(synthPresetMenuLabel, menuPageSynthPresetLoad);
 GEMPage menuPageOptions("Settings", menuPageMain);
 GEMItem menuGotoOptions("Settings", menuPageOptions);
-GEMPage menuPageApps("Apps", menuPageOptions);
-GEMItem menuGotoApps("Apps", menuPageApps);
+// Opens a list, like the launchers above, without a page of its own.
+GEMItem menuGotoApps("Apps", menuPageOptions);
 GEMPage menuPageAdvanced("Advanced", menuPageOptions);
 GEMItem menuGotoAdvanced("Advanced", menuPageAdvanced);
 GEMPage menuPageStorageStatus("Storage Status", menuPageAdvanced);
@@ -2999,6 +3002,8 @@ bool handleVirtualListLauncherKey(byte keyCode) {
     openSynthPresetSaveMenu();
   } else if (currentItem == &menuGotoSynthWavetableLoad) {
     openSynthWavetableLoadMenu();
+  } else if (currentItem == &menuGotoApps) {
+    openAppsMenu();
   } else {
     return false;
   }
@@ -3384,15 +3389,10 @@ void populateStorageStatusMenuPage() {
   }
 }
 
-void startAppFromMenu(GEMCallbackData callbackData) { requestApp(callbackData.valByte); }
-
 void setupAdvancedMenuPage() {
   menuPageOptions.addMenuItem(menuItemShiftColor);
   menuPageOptions.addMenuItem(menuItemDisplayPlayedNotes);
-  for (uint8_t index = 0; index < appCount(); ++index) {
-    menuPageApps.addMenuItem(*new GEMItem(appName(index), startAppFromMenu, index));
-  }
-  if (appCount()) menuPageOptions.addMenuItem(menuGotoApps);
+  menuPageOptions.addMenuItem(menuGotoApps);
   menuPageOptions.addMenuItem(menuGotoAdvanced);
   menuPageAdvanced.addMenuItem(menuItemVersion);
   menuPageAdvanced.addMenuItem(menuItemHardware);

@@ -80,10 +80,11 @@ and `TRANSFER_END` so firmware can pace object transfers.
 ## Navigation
 
 `src/navigation.ts` owns hash routes for the main modes and Learn sections:
-`#/layouts`, `#/synth`, `#/learn/practice`, `#/learn/courses`,
+`#/layouts`, `#/synth`, `#/apps`, `#/learn/practice`, `#/learn/courses`,
 `#/learn/progress`, `#/manual`, and connected-only `#/calibration`. The Calibration tab and
 workspace require an actual Advanced Hello identity; offline/original-board
-connections fall back to layouts for that route. Learn's section, stable course ID, and stable lesson ID are
+connections fall back to layouts for that route. `#/apps` does so with an Advanced
+connected. Learn's section, stable course ID, and stable lesson ID are
 saved as JSON in localStorage, separately from the URL. Course and lesson
 changes update that saved location without adding browser history. Explicit
 section links take priority over the saved section while retaining the saved
@@ -113,6 +114,7 @@ without a 404 fallback. Dialogs and course-editor previews do not change the URL
 | `animation.ts` | Visible animation scheduling, capped at 60 updates per second, with hidden/offscreen suspension |
 | `views/Learn.tsx`, `learn/` | Tuning-aware scale practice, lazy device library, beat grading, delegated sessions, and LED hints |
 | `manual/` | The HexBoard Advanced Manual: lessons and reference on a simulated board, or coached on a connected one ([below](#hexboard-advanced-manual)). `manual/generated/` is written only by the Advanced firmware's `make manual-export` |
+| `apps/` | `.hbapp` file checks, the original HexBoard's app catalog, and the Apps page. `fakeAppBoard.ts` is a test board |
 | `advanced/calibration/` | Connected-only Hall, velocity, pressure and diagnostic workflow; scoped SysEx client, validated records and charts |
 | `advanced/synth/` | Shared sampler import/editing tools and Classic compact target; Advanced engine editors, factory banks and typed clients |
 | `catalogs/layoutKey.ts` | Shared generated/manual layout pitch resolution |

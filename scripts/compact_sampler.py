@@ -109,11 +109,11 @@ class Board:
             if page >= integer(p[3:5]):
                 return rows
 
-    def upload(self, body, flags=3):
-        """Stores a .hexsound (flags 2 save, 3 save and play)."""
+    def upload(self, body, flags=3, kind=0x0e):
+        """Stores an object, a .hexsound by default (flags 2 save, 3 save and play)."""
         crc = zlib.crc32(body)
         transfer = 1
-        self.request(0x24, [0x0e, *number(16383, 2), *number(transfer, 2), 1, 0, *number(len(body), 4), *number(crc, 5), *number(96, 2), flags], 6)
+        self.request(0x24, [kind, *number(16383, 2), *number(transfer, 2), 1, 0, *number(len(body), 4), *number(crc, 5), *number(96, 2), flags], 6)
         try:
             index = 0
             for offset in range(0, len(body), 96):
@@ -129,11 +129,11 @@ class Board:
                 pass  # Rejected commits may already have discarded the transfer.
             raise
 
-    def read(self, handle):
-        """The sampler sound at a synth preset handle, as a .hexsound."""
+    def read(self, handle, kind=0x0e):
+        """An object's bytes, by default the sampler sound at a synth preset handle."""
         self.transaction = self.transaction % 16000 + 1
         transaction = self.transaction
-        self.send(0x22, [0x0e, *number(handle, 2), 0], transaction)
+        self.send(0x22, [kind, *number(handle, 2), 0], transaction)
         kind, p = self.receive(transaction)
         if kind != 0x23:
             raise RuntimeError('Missing read begin')

@@ -1545,6 +1545,27 @@ sound file** saves that sound as a `.hexsound` file. Samples opened with
 See [Classic sampler](compact-sampler.md) for supported sources, eight-voice and
 sample memory limits, loop behavior, conversion and device controls.
 
+## Apps
+
+**Apps** lists the programs on an original HexBoard: the ones built into its firmware
+and the ones you installed. It is hidden while a HexBoard Advanced is connected.
+
+- **Install app…** opens an `.hbapp` file from the app's author. Sync checks the file
+  and shows its version and size before you confirm. A file for an app that is already
+  installed updates or replaces it. The synth is silent during the transfer.
+- An app is program code with full control of the HexBoard. Sync cannot tell who made
+  it or what it does, so install only files you trust.
+- Start apps on the board, under `Settings` > `Apps`; Sync cannot start one. The first
+  time after installing or updating, the board asks you to press again.
+- **Delete** removes an installed app. Built-in apps change only with the firmware.
+
+If the cable comes out or the power fails, the HexBoard keeps the earlier version or
+the complete new one. Connect again to see which, and repeat the installation if needed.
+
+After a firmware update, an app that no longer fits stays in the list with the reason.
+Install a newer version or delete it. Sync does not copy apps from the board, so keep
+the `.hbapp` files: they are your backup.
+
 ## Sample Tuning And Automatic Loops
 
 Classic and Advanced share **Sample → Tune & analyze** in the Sampler workspace. See

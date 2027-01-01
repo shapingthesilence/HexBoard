@@ -72,10 +72,16 @@ function decodeIncomingPresetSyncFrame(bytes: ArrayLike<number>): PresetSyncFram
   return decodePresetSyncFrame(bytes);
 }
 
+/** The board answered with a NACK, so nothing is left running. */
+export class PresetSyncRefusal extends Error {
+  readonly errorCode: number;
+  constructor(message: string, errorCode: number) { super(message); this.errorCode = errorCode; }
+}
+
 function describeNack(frame: PresetSyncFrame): Error {
   const nack = decodeNackPayload(frame.payload);
   const errorName = presetSyncErrorNames.get(nack.errorCode) ?? `Error ${nack.errorCode}`;
-  return new Error(`HexBoard rejected ${messageName(nack.message)}: ${errorName}`);
+  return new PresetSyncRefusal(`HexBoard rejected ${messageName(nack.message)}: ${errorName}`, nack.errorCode);
 }
 
 function messageName(message: number): string {
@@ -102,6 +108,13 @@ export class PresetSyncClient {
   }
   /** A Classic sampler sound with its instrument (`.hexsound`), by preset handle. */
   async readSamplerSound(handle: number) { return this.readObject(ObjectType.CompactSampler, handle); }
+
+  /** Built-in and installed apps, with the app interface and limits of this firmware. */
+  async readAppCatalog(): Promise<Uint8Array> { return this.readObject(ObjectType.App, NEW_OBJECT_HANDLE); }
+  async deleteApp(handle: number): Promise<void> { await this.deleteObject(ObjectType.App, handle); }
+  async sendAppInstall(body: Uint8Array, onProgress?: TransferProgressCallback): Promise<number[][]> {
+    return this.sendObjectWriteConfirmed({ objectType: ObjectType.App, body, writeFlags: WriteFlag.SaveToFlash, onProgress });
+  }
 
   async calibration(command: 0 | 1 | 2 = 0): Promise<{ state: number; validKeys: number; totalKeys: number }> {
     const frame = await this.requestFrame(MessageType.CalibrationRequest, [command], candidate => candidate.message === MessageType.CalibrationResponse);

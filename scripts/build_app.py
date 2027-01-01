@@ -1,17 +1,19 @@
 #!/usr/bin/env python3
-"""Compile HexBoard apps and embed them in the firmware.
+"""Compile HexBoard apps.
 
-    build_app.py --compiler .../arm-none-eabi-g++ --output build/apps apps/echo
+    python3 scripts/build_app.py my-app
 
-Each app is a folder of C and C++ files that define one HbAppHeader (see
+writes build/apps/my-app.hbapp, which HexBoard Sync installs. Each app is a folder
+of C and C++ files that define one HbAppHeader (see
 src/firmware/engine/AppInterface.h). It is linked on its own at the engine
-region's fixed address, never against the firmware. Writes NAME.hbapp, the image
-a loader copies into that region, and BuiltinApps.h, which holds every image.
-The Makefile runs this before the firmware is compiled.
+region's fixed address, never against the firmware. With --embed this also writes
+BuiltinApps.h, which holds every image, for the firmware build.
 """
 import argparse
+import os
 from pathlib import Path
 import re
+import shutil
 import struct
 import subprocess
 import sys
@@ -22,8 +24,21 @@ ROOT = Path(__file__).resolve().parent.parent
 BASE = 0x20000100
 HEADER = struct.Struct("<IHHIIIIII16s32sI6I32s")
 FLAGS = ["-mcpu=cortex-m0plus", "-mthumb", "-Os", "-ffunction-sections", "-fdata-sections",
-         "-fno-common", "-Wall", "-Wextra", "-Werror", "-I", "src/firmware/engine"]
+         "-fno-common", "-Wall", "-Wextra", "-Werror", "-Wframe-larger-than=1024", "-I", "src/firmware/engine"]
 CXX_FLAGS = ["-std=gnu++17", "-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics", "-fno-use-cxa-atexit"]
+
+
+def find_compiler():
+    """The newest that the Arduino RP2040 core installed, as the firmware build uses, else the one on PATH."""
+    home = Path.home()
+    roots = [home / "Library/Arduino15", home / ".arduino15", Path(os.environ.get("LOCALAPPDATA", home)) / "Arduino15"]
+    found = [path for root in roots
+             for path in root.glob("packages/rp2040/tools/pqt-gcc/*/bin/arm-none-eabi-g++*") if path.suffix in ("", ".exe")]
+    newest = max(found, key=lambda path: [int(part) for part in re.findall(r"\d+", path.parts[-3])[:3]], default=None)
+    compiler = newest or shutil.which("arm-none-eabi-g++")
+    if not compiler:
+        raise SystemExit("No arm-none-eabi-g++ found. Install the Arduino RP2040 core (see README.md), or pass --compiler.")
+    return Path(compiler)
 
 
 def finish(image, zero_bytes):
@@ -38,7 +53,7 @@ def build(folder, compiler, work):
     sources = sorted(path for path in folder.iterdir() if path.suffix in (".c", ".cpp"))
     if not sources:
         raise SystemExit(f"{folder}: no C or C++ files")
-    tool = str(compiler)[: -len("g++")]
+    tool = re.sub(r"g\+\+(\.exe)?$", "", str(compiler))
     objects = []
     for source in sources:
         objects.append(work / f"{folder.name}-{source.name}.o")
@@ -63,6 +78,9 @@ def build(folder, compiler, work):
     image = binary.read_bytes()
     if len(image) < HEADER.size or symbols["__hb_image_end"] != BASE + len(image):
         raise SystemExit(f"{folder}: no HbAppHeader in the image")
+    fields = HEADER.unpack_from(image)
+    if not re.fullmatch(rb"[ -~]+\0+", fields[10]) or not any(fields[9]):
+        raise SystemExit(f"{folder}: the header needs an ASCII name of 1 to 31 characters and its own object_id")
     return finish(image, symbols["__hb_zero_end"] - symbols["__hb_image_end"])
 
 
@@ -89,19 +107,28 @@ def embed(images):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--compiler", required=True, type=Path, help="arm-none-eabi-g++")
-    parser.add_argument("--output", required=True, type=Path)
+    parser.add_argument("--compiler", type=Path, help="arm-none-eabi-g++; found automatically when left out")
+    parser.add_argument("--output", type=Path, default=ROOT / "build/apps")
+    parser.add_argument("--embed", action="store_true", help="also write BuiltinApps.h for the firmware build")
     parser.add_argument("apps", nargs="*", type=Path)
     args = parser.parse_args()
+    compiler = args.compiler or find_compiler()
     args.output.mkdir(parents=True, exist_ok=True)
     images = []
     with tempfile.TemporaryDirectory() as work:
         for folder in args.apps:
-            folder = (ROOT / folder).resolve()
-            images.append(build(folder, args.compiler, Path(work)))
-            write_if_changed(args.output / f"{folder.name}.hbapp", images[-1])
-            print(f"App {folder.name}: {len(images[-1])} bytes")
-    write_if_changed(args.output / "BuiltinApps.h", embed(images))
+            folder = (folder if folder.is_dir() else ROOT / folder).resolve()
+            try:
+                images.append(build(folder, compiler, Path(work)))
+            except subprocess.CalledProcessError:
+                raise SystemExit(f"{folder}: not built; the tools' messages are above")
+            path = args.output / f"{folder.name}.hbapp"
+            write_if_changed(path, images[-1])
+            fields = HEADER.unpack_from(images[-1])
+            print(f"{path}: {fields[10].rstrip(bytes(1)).decode()} version {fields[11]}, app interface {fields[1]}.{fields[2]}, "
+                  f"{len(images[-1])} bytes, {len(images[-1]) + fields[5]} in memory")
+    if args.embed:
+        write_if_changed(args.output / "BuiltinApps.h", embed(images))
     return 0
 
 

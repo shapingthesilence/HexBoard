@@ -11,10 +11,9 @@ extern std::atomic<bool> appRunningFlag;
 // Always inlined: the key scan runs from RAM and must not call into flash.
 __attribute__((always_inline)) inline bool appRunning() { return appRunningFlag.load(std::memory_order_relaxed); }
 
-uint8_t appCount();
-const char* appName(uint8_t index);
 // Starts the app on the next main loop pass, outside the caller's menu or parser.
-void requestApp(uint8_t index);
+// Only the Apps menu and the USB serial port call this: Sync cannot start an app.
+void requestApp(const uint8_t* objectId);
 void requestAppExit();
 // Main loop. Returns true while an app runs and nothing else may.
 bool serviceAppHost();
