@@ -273,32 +273,6 @@ void metronomeModeChanged() {
   resetMetronomeState();
 }
 
-void updateArpeggiatorTiming() {
-  uint32_t bpm = synthBPM;
-  if (bpm == 0) {
-    bpm = 1;
-  }
-  uint32_t division = arpeggiatorDivision;
-  if (division == 0) {
-    division = 1;
-  }
-
-  const uint64_t wholeNoteMicros = (240000000ULL + (bpm / 2)) / bpm;  // four quarter notes in microseconds
-  arpeggiateLength = (wholeNoteMicros + (division / 2)) / division;
-  if (arpeggiateLength == 0) {
-    arpeggiateLength = 1;
-  }
-  updateMetronomeTiming();
-}
-
-void updateArpeggiatorDirection() {
-  if (arpeggiatorDirection >= ARP_DIRECTION_COUNT) {
-    arpeggiatorDirection = ARP_DIRECTION_UP;
-  }
-  arpeggiatorSequenceCursor = 0;
-}
-
-
 static __attribute__((always_inline)) inline AudioOutputLevels finishSynthMix(
     byte destination, int32_t mix, uint32_t envSum, byte voices, uint8_t profileFlags,
     int32_t metronomeSample, bool metronomeAudible) {

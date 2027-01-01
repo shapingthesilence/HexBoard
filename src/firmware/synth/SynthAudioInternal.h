@@ -118,7 +118,6 @@ constexpr byte SYNTH_PREVIEW_SLOT_START = FIRST_FLAG_BUTTON_INDEX + 1;
 constexpr byte SYNTH_PREVIEW_SLOT_COUNT = BTN_COUNT - SYNTH_PREVIEW_SLOT_START;
 constexpr uint8_t releaseRetryLimit = 2;
 constexpr uint8_t releaseRetryDelayLoops = 2;
-constexpr uint16_t ARPEGGIATOR_SEQUENCE_MAX = BTN_COUNT * 2;
 
 struct AudioOutputLevels {
   uint16_t piezo = 0;
@@ -321,15 +320,6 @@ extern uint32_t synthLfoPhaseIncrement;
 extern volatile uint16_t metronomeBeepSamplesRemaining;
 extern volatile uint32_t metronomeBeepPhaseIncrement;
 extern uint32_t metronomeBeepPhase;
-extern byte arpeggiatingNow;
-extern uint64_t arpeggiateTime;
-extern uint64_t arpeggiateLength;
-extern std::array<byte, BTN_COUNT> arpeggiatorHeldNotes;
-extern uint8_t arpeggiatorHeldNoteCount;
-extern std::array<byte, ARPEGGIATOR_SEQUENCE_MAX> arpeggiatorSequence;
-extern uint16_t arpeggiatorSequenceLength;
-extern uint16_t arpeggiatorSequenceCursor;
-extern uint32_t arpeggiatorRandomState;
 
 extern SynthModulationAmounts synthBaseModulationCache;
 extern std::array<SynthVoiceRenderCache, POLYPHONY_LIMIT> synthVoiceRenderCaches;

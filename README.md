@@ -28,6 +28,7 @@ factory development, sequencer contracts, and proposed designs.
 - `AGENTS.md`: AI agent and contributor instructions, including documentation update requirements
 - `HexBoard.ino`: root Arduino sketch with only lifecycle wrappers
 - `src/firmware/`: primary firmware implementation modules
+- `core/`: portable C++ shared with other boards
 - `factory-library/`: source synth presets, wavetables, tuning bundles, and factory-image configuration
 - `web/`: isolated Vite/React companion app for preset-sync workflows
 - `docs/`: user, developer, protocol, and workflow documentation

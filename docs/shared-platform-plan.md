@@ -122,8 +122,8 @@ Two constraints need explicit handling:
 
 ## Shared Core
 
-Put it in this repository as an Arduino library folder, `core/`. Both builds pass
-it with `arduino-cli --library`. Advanced pins a commit, as it already does for Sync.
+It lives in this repository's `core/` folder, which each build adds to its include
+path. Advanced will pin a commit, as it already does for Sync.
 
 Core code is plain C++17 with no Arduino headers, globals, allocation or file
 access. Each board supplies key count, capacities and RAM placement at compile
@@ -131,7 +131,7 @@ time. Host tests run the same source for both boards' configurations.
 
 | Feature | Approach | Watch for |
 | --- | --- | --- |
-| Arpeggiator | Share Advanced's 32-step engine first | 2,360 bytes; hard-codes 133 keys |
+| Arpeggiator | Share the scheduler, `core/Arpeggiator.h`; Classic uses it | Advanced's step patterns, repeats and external clock need a layer above it |
 | Tuning, layout, scale resolution | Share the math and decoding, with capacities per board | Advanced's resolved state is 14,912 bytes, twice that with staging |
 | Dynamic JI | Share if it fits; its header already targets Classic | Floating point, and the RP2040 has no FPU |
 | Protocol, packing and content codecs | Share validation and encoding | Keep released formats readable |
@@ -166,9 +166,8 @@ Each step ends with a working release candidate and removes the code it replaces
 6. **Consider installable apps.** Sync would copy an app to LittleFS, and the host
    would check its version and CRC, then load it into the region.
 
-The shared core can proceed beside steps 2–5, one module at a time. Start with the
-arpeggiator because it is small and
-self-contained. Switch both boards to each module before starting the next.
+The shared core can proceed beside steps 2–5, one module at a time.
+Switch both boards to each module before starting the next.
 
 ### Gates
 

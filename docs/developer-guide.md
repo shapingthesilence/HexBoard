@@ -144,6 +144,11 @@ maintains audio timing and quality.
 
 ## Source Map
 
+Paths are below `src/firmware/`, except `core/`.
+
+- `core/` in the repository root: plain C++17 shared with other boards, with no
+  Arduino headers, globals or allocation. `Arpeggiator.h` owns the held keys, play
+  order, and step and gate timing. Each board supplies the clock and its voices.
 - `app/`: lifecycle, platform helpers, defaults, and diagnostics
 - `config/`: compile-time feature flags
 - `hardware/`: board constants, matrix state, buttons, rotary, LEDs, animations
@@ -152,7 +157,8 @@ maintains audio timing and quality.
   runtime state
 - `tuning/`: tuning math, tables, Dynamic JI
 - `synth/`: public synth API, audio transport, renderer, oscillators, envelopes,
-  modulation, voices, arpeggiator, and metronome
+  modulation, voices, and metronome. `SynthVoiceAllocation.cpp` owns the one
+  arpeggiator instance, which also lists the held keys for the mono modes
 - `storage/`: settings, persistent models, catalogs, factory rescue geometry,
   preset sync, and storage health
 - `engine/`: the fixed RAM region shared by sound engines and apps, and the

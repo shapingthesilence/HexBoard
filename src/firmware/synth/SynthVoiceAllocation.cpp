@@ -2,6 +2,9 @@
 #include "../sequencer/SequencerTransport.h"
 #include "../midi/NoteDispatch.h"
 
+#define ARPEGGIATOR_CODE __not_in_flash("arpeggiator_core")
+#include <Arpeggiator.h>
+
 SynthChannelQueue synthChQueue;
 std::array<std::atomic<bool>, POLYPHONY_LIMIT> channelInUse = {};
 std::array<std::atomic<uint32_t>, POLYPHONY_LIMIT> voiceGenerations;
@@ -24,17 +27,11 @@ std::atomic<bool> flashWriteInProgress = false;
 std::array<uint8_t, POLYPHONY_LIMIT> releaseRetries = {};
 std::array<uint8_t, POLYPHONY_LIMIT> releaseRetryCountdown = {};
 
-byte arpeggiatingNow = UNUSED_NOTE;
-uint64_t arpeggiateTime = 0;
-static bool arpGateOpen = false;
 static bool monoHandoffPortamento = false;
-uint64_t arpeggiateLength = 62500;
-std::array<byte, BTN_COUNT> arpeggiatorHeldNotes = {};
-uint8_t arpeggiatorHeldNoteCount = 0;
-std::array<byte, ARPEGGIATOR_SEQUENCE_MAX> arpeggiatorSequence = {};
-uint16_t arpeggiatorSequenceLength = 0;
-uint16_t arpeggiatorSequenceCursor = 0;
-uint32_t arpeggiatorRandomState = 0xA341316Cu;
+// The key sounding in a mono or arpeggiated mode.
+static byte arpeggiatingNow = UNUSED_NOTE;
+// Mono modes use only its list of held keys.
+static hexcore::Arpeggiator<BTN_COUNT> arpeggiator;
 
 namespace {
 
@@ -204,172 +201,11 @@ void RAM_FUNC(beginEnvelopeRelease)(uint8_t channel) {
 
 // USE THIS IN MONO OR ARPEG MODE ONLY
 
-int RAM_FUNC(arpeggiatorHeldIndex)(byte x) {
-  for (uint8_t i = 0; i < arpeggiatorHeldNoteCount; ++i) {
-    if (arpeggiatorHeldNotes[i] == x) {
-      return i;
-    }
-  }
-  return -1;
-}
-
-void RAM_FUNC(clearArpeggiatorHeldNotes)() {
-  arpeggiatorHeldNoteCount = 0;
-  arpeggiatorSequenceLength = 0;
-  arpeggiatorSequenceCursor = 0;
-}
-
-void RAM_FUNC(registerArpeggiatorNoteOff)(byte x) {
-  int index = arpeggiatorHeldIndex(x);
-  if (index < 0) {
-    return;
-  }
-  for (uint8_t i = static_cast<uint8_t>(index); i + 1 < arpeggiatorHeldNoteCount; ++i) {
-    arpeggiatorHeldNotes[i] = arpeggiatorHeldNotes[i + 1];
-  }
-  --arpeggiatorHeldNoteCount;
-  if (arpeggiatorHeldNoteCount == 0) {
-    arpeggiatorSequenceCursor = 0;
-  }
-}
-
-void RAM_FUNC(registerArpeggiatorNoteOn)(byte x) {
+void RAM_FUNC(holdArpeggiatorKey)(byte x) {
   if (x >= BTN_COUNT || h[x].isCmd || h[x].note >= 128) {
     return;
   }
-  registerArpeggiatorNoteOff(x);
-  if (arpeggiatorHeldNoteCount < BTN_COUNT) {
-    arpeggiatorHeldNotes[arpeggiatorHeldNoteCount++] = x;
-  }
-}
-
-bool RAM_FUNC(arpeggiatorPitchComesBefore)(byte left, byte right) {
-  if (h[left].frequency < h[right].frequency) {
-    return true;
-  }
-  if (h[left].frequency > h[right].frequency) {
-    return false;
-  }
-  if (h[left].midiNoteIndex < h[right].midiNoteIndex) {
-    return true;
-  }
-  if (h[left].midiNoteIndex > h[right].midiNoteIndex) {
-    return false;
-  }
-  if (h[left].timePressed != h[right].timePressed) {
-    return h[left].timePressed < h[right].timePressed;
-  }
-  return left < right;
-}
-
-void RAM_FUNC(appendArpeggiatorSequenceNote)(byte note) {
-  if (arpeggiatorSequenceLength < ARPEGGIATOR_SEQUENCE_MAX) {
-    arpeggiatorSequence[arpeggiatorSequenceLength++] = note;
-  }
-}
-
-void RAM_FUNC(sortArpeggiatorSequenceByPitch)(bool descending) {
-  for (uint16_t i = 1; i < arpeggiatorSequenceLength; ++i) {
-    byte value = arpeggiatorSequence[i];
-    uint16_t j = i;
-    while (j > 0) {
-      bool comesBefore = arpeggiatorPitchComesBefore(value, arpeggiatorSequence[j - 1]);
-      if (descending) {
-        comesBefore = arpeggiatorPitchComesBefore(arpeggiatorSequence[j - 1], value);
-      }
-      if (!comesBefore) {
-        break;
-      }
-      arpeggiatorSequence[j] = arpeggiatorSequence[j - 1];
-      --j;
-    }
-    arpeggiatorSequence[j] = value;
-  }
-}
-
-void RAM_FUNC(buildArpeggiatorSequence)() {
-  arpeggiatorSequenceLength = 0;
-  if (arpeggiatorHeldNoteCount == 0) {
-    arpeggiatorSequenceCursor = 0;
-    return;
-  }
-
-  switch (arpeggiatorDirection) {
-    case ARP_DIRECTION_ORDER_PLAYED:
-      for (uint8_t i = 0; i < arpeggiatorHeldNoteCount; ++i) {
-        appendArpeggiatorSequenceNote(arpeggiatorHeldNotes[i]);
-      }
-      break;
-    case ARP_DIRECTION_REVERSE_PLAYED:
-      for (uint8_t i = arpeggiatorHeldNoteCount; i > 0; --i) {
-        appendArpeggiatorSequenceNote(arpeggiatorHeldNotes[i - 1]);
-      }
-      break;
-    case ARP_DIRECTION_DOWN:
-    case ARP_DIRECTION_DOWN_UP:
-      for (uint8_t i = 0; i < arpeggiatorHeldNoteCount; ++i) {
-        appendArpeggiatorSequenceNote(arpeggiatorHeldNotes[i]);
-      }
-      sortArpeggiatorSequenceByPitch(true);
-      if (arpeggiatorDirection == ARP_DIRECTION_DOWN_UP && arpeggiatorSequenceLength > 2) {
-        for (uint16_t i = arpeggiatorSequenceLength - 2; i > 0; --i) {
-          appendArpeggiatorSequenceNote(arpeggiatorSequence[i]);
-        }
-      }
-      break;
-    case ARP_DIRECTION_UP_DOWN:
-    case ARP_DIRECTION_UP:
-    default:
-      for (uint8_t i = 0; i < arpeggiatorHeldNoteCount; ++i) {
-        appendArpeggiatorSequenceNote(arpeggiatorHeldNotes[i]);
-      }
-      sortArpeggiatorSequenceByPitch(false);
-      if (arpeggiatorDirection == ARP_DIRECTION_UP_DOWN && arpeggiatorSequenceLength > 2) {
-        for (uint16_t i = arpeggiatorSequenceLength - 2; i > 0; --i) {
-          appendArpeggiatorSequenceNote(arpeggiatorSequence[i]);
-        }
-      }
-      break;
-  }
-
-  if (arpeggiatorSequenceCursor >= arpeggiatorSequenceLength) {
-    arpeggiatorSequenceCursor = 0;
-  }
-}
-
-void RAM_FUNC(setArpeggiatorCursorAfter)(byte note) {
-  if (arpeggiatorDirection == ARP_DIRECTION_RANDOM) {
-    return;
-  }
-  buildArpeggiatorSequence();
-  for (uint16_t i = 0; i < arpeggiatorSequenceLength; ++i) {
-    if (arpeggiatorSequence[i] == note) {
-      arpeggiatorSequenceCursor = static_cast<uint16_t>(i + 1);
-      return;
-    }
-  }
-}
-
-byte RAM_FUNC(findNewestHeldNote)() {
-  return arpeggiatorHeldNoteCount == 0 ? UNUSED_NOTE : arpeggiatorHeldNotes[arpeggiatorHeldNoteCount - 1];
-}
-
-byte RAM_FUNC(findNextArpeggiatedNote)() {
-  if (arpeggiatorHeldNoteCount == 0) {
-    return UNUSED_NOTE;
-  }
-  if (arpeggiatorDirection == ARP_DIRECTION_RANDOM) {
-    arpeggiatorRandomState = (arpeggiatorRandomState * 1664525u) + 1013904223u + static_cast<uint32_t>(runTime);
-    return arpeggiatorHeldNotes[(arpeggiatorRandomState >> 16) % arpeggiatorHeldNoteCount];
-  }
-
-  buildArpeggiatorSequence();
-  if (arpeggiatorSequenceLength == 0) {
-    return UNUSED_NOTE;
-  }
-  byte nextNote = arpeggiatorSequence[arpeggiatorSequenceCursor];
-  arpeggiatorSequenceCursor = static_cast<uint16_t>(arpeggiatorSequenceCursor + 1);
-  return nextNote;
+  arpeggiator.hold(x);
 }
 
 void RAM_FUNC(replaceMonoSynthWith)(byte x, bool retriggerEnvelope = true, bool allowPortamento = false, bool forceRetrigger = false) {
@@ -434,8 +270,7 @@ void RAM_FUNC(resetSynthFreqs)() {
     h[i].synthCh = 0;
   }
   arpeggiatingNow = UNUSED_NOTE;
-  arpGateOpen = false;
-  clearArpeggiatorHeldNotes();
+  arpeggiator.clear();
   resetSynthPreviewSlots();
   if (isPolyPlaybackMode(playbackMode)) {
     uint8_t voiceLimit = currentSynthVoiceLimit();
@@ -477,7 +312,7 @@ bool RAM_FUNC(startSynthPreviewNote)(int16_t pitchSteps,
   h[slot].jiFrequencyMultiplier = 1.0f;
 
   trySynthNoteOn(static_cast<byte>(slot));
-  if (h[slot].synthCh == 0 && !(isArpPlaybackMode(playbackMode) && arpeggiatorHeldIndex(static_cast<byte>(slot)) >= 0)) {
+  if (h[slot].synthCh == 0 && !(isArpPlaybackMode(playbackMode) && arpeggiator.holds(static_cast<byte>(slot)))) {
     clearSynthPreviewSlot(slot);
     return false;
   }
@@ -749,61 +584,72 @@ void RAM_FUNC(startPolySynthNote)(byte x) {
   sendToLog("popped " + std::to_string(channel) + " off the synth queue");
 }
 
-void RAM_FUNC(closeArpeggiatorGate)() {
-  if (!arpGateOpen) return;
-  arpGateOpen = false;
-  if (playbackMode == SYNTH_POLY_ARPEGGIO) {
-    if (arpeggiatingNow < BTN_COUNT && h[arpeggiatingNow].synthCh) {
-      beginEnvelopeRelease(h[arpeggiatingNow].synthCh - 1);
-      h[arpeggiatingNow].synthCh = 0;
+// How the arpeggiator orders, starts and ends notes on this board.
+struct ArpeggiatorVoices {
+  static bool RAM_FUNC(before)(byte left, byte right) {
+    if (h[left].frequency < h[right].frequency) {
+      return true;
     }
-    arpeggiatingNow = UNUSED_NOTE;
-  } else {
-    replaceMonoSynthWith(UNUSED_NOTE);
+    if (h[left].frequency > h[right].frequency) {
+      return false;
+    }
+    if (h[left].midiNoteIndex != h[right].midiNoteIndex) {
+      return h[left].midiNoteIndex < h[right].midiNoteIndex;
+    }
+    if (h[left].timePressed != h[right].timePressed) {
+      return h[left].timePressed < h[right].timePressed;
+    }
+    return left < right;
   }
-}
 
-void RAM_FUNC(startArpeggiatorStep)(byte x) {
-  closeArpeggiatorGate();
-  arpeggiateTime = runTime;
-  if (x == UNUSED_NOTE) return;
-  if (playbackMode == SYNTH_POLY_ARPEGGIO) {
-    startPolySynthNote(x);
-    arpeggiatingNow = x;
-  } else {
-    replaceMonoSynthWith(x, true, false, true);
+  static void RAM_FUNC(start)(byte x) {
+    if (playbackMode == SYNTH_POLY_ARPEGGIO) {
+      startPolySynthNote(x);
+      arpeggiatingNow = x;
+    } else {
+      replaceMonoSynthWith(x, true, false, true);
+    }
   }
-  arpGateOpen = true;
-}
+
+  static void RAM_FUNC(stop)() {
+    if (playbackMode == SYNTH_POLY_ARPEGGIO) {
+      if (arpeggiatingNow < BTN_COUNT && h[arpeggiatingNow].synthCh) {
+        beginEnvelopeRelease(h[arpeggiatingNow].synthCh - 1);
+        h[arpeggiatingNow].synthCh = 0;
+      }
+      arpeggiatingNow = UNUSED_NOTE;
+    } else {
+      replaceMonoSynthWith(UNUSED_NOTE);
+    }
+  }
+};
+static ArpeggiatorVoices arpeggiatorVoices;
 
 void RAM_FUNC(trySynthNoteOn)(byte x) {
   if (playbackMode == SYNTH_OFF) return;
   if (isArpPlaybackMode(playbackMode)) {
     if (!h[x].MIDIch && !pressedKeyIDs.contains(x)) return;
-    const bool first = arpeggiatorHeldNoteCount == 0;
-    registerArpeggiatorNoteOn(x);
-    if (first) {
-      startArpeggiatorStep(x);
-      setArpeggiatorCursorAfter(x);
-    }
+    const bool first = arpeggiator.empty();
+    holdArpeggiatorKey(x);
+    if (first) arpeggiator.begin(x, runTime, arpeggiatorVoices);
   } else if (isPolyPlaybackMode(playbackMode)) {
     startPolySynthNote(x);
   } else if (h[x].MIDIch || pressedKeyIDs.contains(x)) {
-    registerArpeggiatorNoteOn(x);
+    holdArpeggiatorKey(x);
     replaceMonoSynthWith(x, playbackMode != SYNTH_MONO_LEGATO, true);
   }
 }
 
 void RAM_FUNC(trySynthNoteOff)(byte x) {
   if (isArpPlaybackMode(playbackMode)) {
-    registerArpeggiatorNoteOff(x);
-    if (arpeggiatingNow == x || arpeggiatorHeldNoteCount == 0) closeArpeggiatorGate();
+    arpeggiator.release(x);
+    if (arpeggiatingNow == x || arpeggiator.empty()) arpeggiator.closeGate(arpeggiatorVoices);
     return;
   }
   if (playbackMode && !isPolyPlaybackMode(playbackMode)) {
-    registerArpeggiatorNoteOff(x);
+    arpeggiator.release(x);
     if (arpeggiatingNow == x) {
-      byte nextNote = findNewestHeldNote();
+      const byte nextNote = arpeggiator.empty() ? UNUSED_NOTE : arpeggiator.newest();
       if (playbackMode == SYNTH_MONO_LEGATO) {
         replaceMonoSynthWith(nextNote, false, true);
       } else {
@@ -872,11 +718,30 @@ void RAM_FUNC(arpeggiate)() {
     return;
   }
   if (isArpPlaybackMode(playbackMode)) {
-    const uint64_t elapsed = runTime - arpeggiateTime;
-    const uint64_t gateLength = (arpeggiateLength * arpeggiatorNoteLength) / 100;
-    if (arpGateOpen && elapsed >= gateLength) closeArpeggiatorGate();
-    if (arpeggiatorHeldNoteCount && elapsed >= arpeggiateLength) {
-      startArpeggiatorStep(findNextArpeggiatedNote());
-    }
+    arpeggiator.setGate(arpeggiatorNoteLength);  // Menus and Sync write it directly.
+    arpeggiator.service(runTime, arpeggiatorVoices);
   }
+}
+
+void updateArpeggiatorTiming() {
+  uint32_t bpm = synthBPM;
+  if (bpm == 0) {
+    bpm = 1;
+  }
+  uint32_t division = arpeggiatorDivision;
+  if (division == 0) {
+    division = 1;
+  }
+
+  const uint64_t wholeNoteMicros = (240000000ULL + (bpm / 2)) / bpm;  // four quarter notes in microseconds
+  arpeggiator.setStep(static_cast<uint32_t>((wholeNoteMicros + (division / 2)) / division));
+  updateMetronomeTiming();
+}
+
+void updateArpeggiatorDirection() {
+  if (arpeggiatorDirection >= ARP_DIRECTION_COUNT) {
+    arpeggiatorDirection = ARP_DIRECTION_UP;
+  }
+  // ArpeggiatorOrder has the values of ARP_DIRECTION_*.
+  arpeggiator.setOrder(static_cast<hexcore::ArpeggiatorOrder>(arpeggiatorDirection));
 }
