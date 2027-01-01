@@ -36,7 +36,6 @@ ENTRIES = {
     "initializeSynthPitchModLookup": {"synthPitchModNegativeQ16ByQ4", "synthPitchModPositiveQ16ByQ4"},
     "initializeSynthFxModScaleLookup": {"synthFxModScaleByDepth"},
     "loadSelectedSynthWavetable": {"resetSynthRenderCaches"},
-    "applyParsedSynthWavetableToRuntime": {"resetSynthRenderCaches"},
     "applyParsedSynthWavetableFileToRuntime": {"resetSynthRenderCaches"},
     "readBasicWavetableAnchorSample": {"readTriangleWaveSample", "readSquareWaveSample"},
     "rebuildActiveSynthWavetableFixedMipsFromBase": {"activeSynthWavetableMipFrame"},

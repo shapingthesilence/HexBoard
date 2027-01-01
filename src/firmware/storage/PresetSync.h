@@ -187,7 +187,6 @@ struct PresetSyncWriteTransfer {
   uint8_t schemaMinor = 0;
   uint32_t rawByteLength = 0;
   uint32_t objectCrc32 = 0;
-  uint16_t rawChunkSize = 0;
   uint8_t writeFlags = 0;
   uint32_t receivedBytes = 0;
   uint32_t expectedChunkIndex = 0;
@@ -224,9 +223,7 @@ struct ParsedSynthWavetableObject {
   uint8_t objectId[SYNTH_WAVETABLE_OBJECT_ID_LENGTH] = {};
   char name[SYNTH_WAVETABLE_NAME_LENGTH] = {};
   char folderPath[SYNTH_WAVETABLE_FOLDER_LENGTH] = {};
-  const uint8_t* samples = nullptr;
   size_t sampleLength = 0;
-  std::vector<uint8_t> sampleBytes;
   uint8_t mipLevelCount = 1;
   bool sawObjectId = false;
   bool sawSamples = false;
@@ -336,15 +333,12 @@ void applyCommittedGeometryAuditionSettings(uint8_t* profileSettings);
 bool loadUserGeometryBundleFromTuningSlot(uint16_t tuningIndex);
 std::vector<uint8_t> buildSynthPresetObjectBody(const SynthPresetSlot& preset);
 bool parseSynthPresetObjectBody(const std::vector<uint8_t>& body, SynthPresetSlot& preset, std::string& error);
-bool parseSynthWavetableObjectBody(const std::vector<uint8_t>& body, ParsedSynthWavetableObject& wavetable, std::string& error);
 bool parseSynthWavetableObjectFile(const char* bodyPath,
                                    ParsedSynthWavetableObject& wavetable,
                                    const char* sampleOutputPath,
                                    std::string& error);
 std::vector<uint8_t> buildSynthWavetableObjectPrefix(const SynthWavetableSlot& wavetable, size_t sampleLength);
-void applyParsedSynthWavetableToRuntime(const SynthWavetableSlot& wavetable, const uint8_t* samples, size_t sampleLength);
 bool applyParsedSynthWavetableFileToRuntime(const SynthWavetableSlot& wavetable, const char* samplePath, size_t sampleLength);
-bool saveParsedSynthWavetable(const ParsedSynthWavetableObject& wavetable);
 bool saveParsedSynthWavetableSampleFile(const ParsedSynthWavetableObject& wavetable, const char* samplePath);
 bool updateSynthWavetableMetadata(uint16_t handle, const ParsedSynthWavetableObject& parsed);
 size_t presetSyncMaxRawObjectBytesForType(uint8_t objectType);

@@ -189,127 +189,6 @@ bool parseSynthPresetObjectBody(const std::vector<uint8_t>& body, SynthPresetSlo
   return true;
 }
 
-bool parseSynthWavetableObjectBody(const std::vector<uint8_t>& body, ParsedSynthWavetableObject& wavetable, std::string& error) {
-  if (body.size() < 8 || body[0] != 'H' || body[1] != 'B' || body[2] != 'S' || body[3] != '1') {
-    error = "bad object magic";
-    return false;
-  }
-  if (body[4] != PRESET_SYNC_OBJECT_TYPE_SYNTH_WAVETABLE) {
-    error = "not synth wavetable";
-    return false;
-  }
-  if (body[5] != 1) {
-    error = "unsupported synth wavetable object schema";
-    return false;
-  }
-
-  wavetable = ParsedSynthWavetableObject{};
-  snprintf(wavetable.folderPath, sizeof(wavetable.folderPath), "%s", SYNTH_WAVETABLE_ROOT_FOLDER);
-  bool sawFrameCount = false;
-  bool sawSampleCount = false;
-  bool sawSamples = false;
-  size_t cursor = 8;
-  while (cursor < body.size()) {
-    if (cursor + 3 > body.size()) {
-      error = "truncated TLV header";
-      return false;
-    }
-    uint8_t tag = body[cursor++];
-    uint16_t length = static_cast<uint16_t>(body[cursor]) | (static_cast<uint16_t>(body[cursor + 1]) << 8);
-    cursor += 2;
-    if (cursor + length > body.size()) {
-      error = "truncated TLV value";
-      return false;
-    }
-    const uint8_t* value = body.data() + cursor;
-
-    switch (tag) {
-      case PRESET_SYNC_TLV_NAME:
-        copyPresetSyncText(wavetable.name, sizeof(wavetable.name), value, length);
-        break;
-      case PRESET_SYNC_TLV_OBJECT_ID:
-        if (length != sizeof(wavetable.objectId)) {
-          error = "bad object id length";
-          return false;
-        }
-        memcpy(wavetable.objectId, value, sizeof(wavetable.objectId));
-        wavetable.sawObjectId = true;
-        break;
-      case PRESET_SYNC_TLV_FOLDER_PATH:
-        copyPresetSyncText(wavetable.folderPath, sizeof(wavetable.folderPath), value, length);
-        if (!wavetable.folderPath[0]) {
-          snprintf(wavetable.folderPath, sizeof(wavetable.folderPath), "%s", SYNTH_WAVETABLE_ROOT_FOLDER);
-        }
-        break;
-      case PRESET_SYNC_TLV_WAVETABLE_FRAME_COUNT:
-        if (length != 1 || value[0] != SYNTH_WAVETABLE_FRAME_COUNT) {
-          error = "bad wavetable frame count";
-          return false;
-        }
-        sawFrameCount = true;
-        break;
-      case PRESET_SYNC_TLV_WAVETABLE_SAMPLE_COUNT: {
-        if (length != 2) {
-          error = "bad wavetable sample count length";
-          return false;
-        }
-        uint16_t sampleCount = static_cast<uint16_t>(value[0]) | (static_cast<uint16_t>(value[1]) << 8);
-        if (sampleCount != SYNTH_WAVE_SAMPLE_COUNT) {
-          error = "bad wavetable sample count";
-          return false;
-        }
-        sawSampleCount = true;
-        break;
-      }
-      case PRESET_SYNC_TLV_WAVETABLE_MIP_LEVELS:
-        if (length != 1 || value[0] < 1 || value[0] > SYNTH_WAVETABLE_MIP_LEVEL_COUNT) {
-          error = "bad wavetable mip level count";
-          return false;
-        }
-        wavetable.mipLevelCount = value[0];
-        break;
-      case PRESET_SYNC_TLV_WAVETABLE_SAMPLES:
-        if (length == 0 || wavetable.sampleBytes.size() + length > SYNTH_WAVETABLE_MIP_SAMPLE_BYTES) {
-          error = "bad wavetable sample data length";
-          return false;
-        }
-        wavetable.sampleBytes.insert(wavetable.sampleBytes.end(), value, value + length);
-        wavetable.sawSamples = true;
-        sawSamples = true;
-        break;
-      default:
-        break;
-    }
-
-    cursor += length;
-  }
-
-  if (sawSamples && (!sawFrameCount || !sawSampleCount || wavetable.sampleBytes.empty())) {
-    error = "missing required wavetable sample metadata";
-    return false;
-  }
-  if (sawSamples) {
-    wavetable.sampleLength = wavetable.sampleBytes.size();
-    if (!isSupportedSynthWavetableSampleLength(wavetable.sampleLength)) {
-      error = "bad wavetable sample data length";
-      return false;
-    }
-    uint8_t expectedMipLevels = wavetable.sampleLength == SYNTH_WAVETABLE_MIP_SAMPLE_BYTES
-      ? SYNTH_WAVETABLE_MIP_LEVEL_COUNT
-      : 1;
-    if (wavetable.mipLevelCount != expectedMipLevels) {
-      error = "wavetable mip level count does not match sample data";
-      return false;
-    }
-    wavetable.samples = wavetable.sampleBytes.data();
-  }
-  if (!wavetable.name[0]) {
-    error = "missing wavetable name";
-    return false;
-  }
-  return true;
-}
-
 bool presetSyncReadExact(File& f, uint8_t* output, size_t length) {
   return length == 0 || f.read(output, length) == length;
 }
@@ -599,19 +478,6 @@ std::vector<uint8_t> buildSynthWavetableObjectPrefix(const SynthWavetableSlot& w
   return body;
 }
 
-void applyParsedSynthWavetableToRuntime(const SynthWavetableSlot& wavetable, const uint8_t* samples, size_t sampleLength) {
-  if (compactSamplerActive() && !useCompactSamplerWavetableEngine()) return;
-  synthWaveTableLoadInProgress = true;
-  loadActiveSynthWavetableSamples(samples, sampleLength);
-  setCurrentSynthWavetableReference(wavetable.folderPath, wavetable.name);
-  currWave = WAVEFORM_BASIC_WAVETABLE;
-  settings[static_cast<uint8_t>(SettingKey::Waveform)] = WAVEFORM_BASIC_WAVETABLE;
-  snprintf(loadedSynthWavetableName, sizeof(loadedSynthWavetableName), "%s", currentSynthWavetableName);
-  snprintf(loadedSynthWavetableFolderPath, sizeof(loadedSynthWavetableFolderPath), "%s", currentSynthWavetableFolderPath);
-  resetSynthRenderCaches();
-  synthWaveTableLoadInProgress = false;
-}
-
 bool loadActiveSynthWavetableSamplesFromFile(const char* samplePath, size_t sampleLength) {
   if (!samplePath || !samplePath[0] || !isSupportedSynthWavetableSampleLength(sampleLength)) {
     return false;
@@ -703,50 +569,6 @@ bool synthWavetableNameCanUseSlot(const SynthWavetableSlot& wavetable, int slotI
   return true;
 }
 
-bool saveParsedSynthWavetable(const ParsedSynthWavetableObject& parsed) {
-  if (!fileSystemExists) {
-    sendToLog("File system not available.");
-    return false;
-  }
-  SynthWavetableSlot wavetable = {};
-  wavetable.valid = 1;
-  if (parsed.sawObjectId) {
-    memcpy(wavetable.objectId, parsed.objectId, sizeof(wavetable.objectId));
-  }
-  snprintf(wavetable.name, sizeof(wavetable.name), "%s", parsed.name);
-  snprintf(wavetable.folderPath, sizeof(wavetable.folderPath), "%s", parsed.folderPath);
-  normalizeSynthWavetableMetadata(wavetable, parsed.samples, parsed.sampleLength);
-  pruneMissingSynthWavetables();
-
-  if (findBuiltinSynthWavetableByName(wavetable.name) >= 0) {
-    sendToLog("Synth wavetable name is reserved by a built-in wavetable.");
-    return false;
-  }
-  int slotIndex = chooseSynthWavetableWriteSlot(wavetable);
-  if (slotIndex < 0) {
-    sendToLog("Synth wavetable library is full.");
-    return false;
-  }
-  if (!synthWavetableNameCanUseSlot(wavetable, slotIndex)) {
-    return false;
-  }
-
-  if (static_cast<size_t>(slotIndex) < synthWavetables.size()) {
-    removeSynthWavetableSampleFiles(synthWavetables[slotIndex]);
-  }
-  if (!writeSynthWavetableSampleFile(wavetable, parsed.samples, parsed.sampleLength)) {
-    return false;
-  }
-  if (static_cast<size_t>(slotIndex) == synthWavetables.size()) {
-    synthWavetables.push_back(wavetable);
-  } else {
-    synthWavetables[slotIndex] = wavetable;
-  }
-  save_synth_wavetables();
-  requestSynthWavetableMenuRebuild();
-  return true;
-}
-
 bool saveParsedSynthWavetableSampleFile(const ParsedSynthWavetableObject& parsed, const char* samplePath) {
   if (!fileSystemExists) {
     sendToLog("File system not available.");
@@ -764,7 +586,7 @@ bool saveParsedSynthWavetableSampleFile(const ParsedSynthWavetableObject& parsed
   }
   snprintf(wavetable.name, sizeof(wavetable.name), "%s", parsed.name);
   snprintf(wavetable.folderPath, sizeof(wavetable.folderPath), "%s", parsed.folderPath);
-  normalizeSynthWavetableMetadata(wavetable, nullptr, parsed.sampleLength);
+  normalizeSynthWavetableMetadata(wavetable);
   pruneMissingSynthWavetables();
 
   if (findBuiltinSynthWavetableByName(wavetable.name) >= 0) {

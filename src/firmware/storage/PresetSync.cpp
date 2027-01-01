@@ -927,7 +927,6 @@ void presetSyncHandleWriteBegin(uint16_t transactionId, const uint8_t* payload, 
   presetSyncWriteTransfer.schemaMinor = payload[6];
   presetSyncWriteTransfer.rawByteLength = rawByteLength;
   presetSyncWriteTransfer.objectCrc32 = presetSyncDecodeU35ToU32(payload + 11);
-  presetSyncWriteTransfer.rawChunkSize = presetSyncDecodeU14(payload + 16);
   presetSyncWriteTransfer.writeFlags = writeFlags;
   presetSyncWriteTransfer.receivedCrc32 = 0xFFFFFFFFu;
   if (writeFlags & PRESET_SYNC_WRITE_SAVE_TO_FLASH) {
@@ -1095,13 +1094,10 @@ void presetSyncHandleWriteCommit(uint16_t transactionId, const uint8_t* payload,
     }
   } else if (presetSyncWriteTransfer.objectType == PRESET_SYNC_OBJECT_TYPE_SYNTH_WAVETABLE) {
     ParsedSynthWavetableObject parsedWavetable;
-    bool parsed = presetSyncWriteTransfer.streamRawToFile
-      ? parseSynthWavetableObjectFile(presetSyncWriteTransfer.streamRawPath,
-                                      parsedWavetable,
-                                      PRESET_SYNC_WAVETABLE_SAMPLE_TEMP_FILE_PATH,
-                                      parseError)
-      : parseSynthWavetableObjectBody(presetSyncWriteTransfer.rawData, parsedWavetable, parseError);
-    if (!parsed) {
+    if (!parseSynthWavetableObjectFile(presetSyncWriteTransfer.streamRawPath,
+                                       parsedWavetable,
+                                       PRESET_SYNC_WAVETABLE_SAMPLE_TEMP_FILE_PATH,
+                                       parseError)) {
       sendToLog("Preset sync rejected synth wavetable: " + parseError);
       presetSyncCancelWriteTransfer();
       presetSyncSendNack(transactionId, PRESET_SYNC_MSG_WRITE_COMMIT, PRESET_SYNC_ERROR_VALIDATION_FAILED);
@@ -1113,9 +1109,7 @@ void presetSyncHandleWriteCommit(uint16_t transactionId, const uint8_t* payload,
         beginFlashSafeWrite();
         bool saved = false;
         if (parsedWavetable.sawSamples) {
-          saved = presetSyncWriteTransfer.streamRawToFile
-            ? saveParsedSynthWavetableSampleFile(parsedWavetable, PRESET_SYNC_WAVETABLE_SAMPLE_TEMP_FILE_PATH)
-            : saveParsedSynthWavetable(parsedWavetable);
+          saved = saveParsedSynthWavetableSampleFile(parsedWavetable, PRESET_SYNC_WAVETABLE_SAMPLE_TEMP_FILE_PATH);
         } else {
           saved = updateSynthWavetableMetadata(presetSyncWriteTransfer.handle, parsedWavetable);
         }
@@ -1136,16 +1130,10 @@ void presetSyncHandleWriteCommit(uint16_t transactionId, const uint8_t* payload,
         }
         snprintf(runtimeWavetable.name, sizeof(runtimeWavetable.name), "%s", parsedWavetable.name);
         snprintf(runtimeWavetable.folderPath, sizeof(runtimeWavetable.folderPath), "%s", parsedWavetable.folderPath);
-        normalizeSynthWavetableMetadata(runtimeWavetable, parsedWavetable.samples, parsedWavetable.sampleLength);
-        bool applied = presetSyncWriteTransfer.streamRawToFile
-          ? applyParsedSynthWavetableFileToRuntime(runtimeWavetable,
-                                                   PRESET_SYNC_WAVETABLE_SAMPLE_TEMP_FILE_PATH,
-                                                   parsedWavetable.sampleLength)
-          : (applyParsedSynthWavetableToRuntime(runtimeWavetable,
-                                                parsedWavetable.samples,
-                                                parsedWavetable.sampleLength),
-             true);
-        if (!applied) {
+        normalizeSynthWavetableMetadata(runtimeWavetable);
+        if (!applyParsedSynthWavetableFileToRuntime(runtimeWavetable,
+                                                    PRESET_SYNC_WAVETABLE_SAMPLE_TEMP_FILE_PATH,
+                                                    parsedWavetable.sampleLength)) {
           presetSyncCancelWriteTransfer();
           presetSyncSendNack(transactionId, PRESET_SYNC_MSG_WRITE_COMMIT, PRESET_SYNC_ERROR_VALIDATION_FAILED);
           return;

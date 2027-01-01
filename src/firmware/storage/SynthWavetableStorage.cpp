@@ -130,7 +130,7 @@ bool synthWavetableObjectIdIsEmpty(const SynthWavetableSlot& wavetable) {
   return true;
 }
 
-void generateSynthWavetableObjectId(SynthWavetableSlot& wavetable, const uint8_t* samples, size_t sampleLength) {
+void generateSynthWavetableObjectId(SynthWavetableSlot& wavetable) {
   uint32_t hash = 2166136261u;
   auto mixByte = [&](uint8_t value) {
     hash ^= value;
@@ -146,12 +146,6 @@ void generateSynthWavetableObjectId(SynthWavetableSlot& wavetable, const uint8_t
   for (const char* p = wavetable.name; *p; ++p) {
     mixByte(static_cast<uint8_t>(*p));
   }
-  if (samples) {
-    uint32_t sampleCrc = crc32(samples, sampleLength == 0 ? SYNTH_WAVETABLE_SAMPLE_BYTES : sampleLength);
-    for (uint8_t shift = 0; shift < 32; shift += 8) {
-      mixByte(static_cast<uint8_t>((sampleCrc >> shift) & 0xFF));
-    }
-  }
   for (size_t i = 0; i < sizeof(wavetable.objectId); ++i) {
     hash ^= static_cast<uint8_t>(i * 17u);
     hash *= 16777619u;
@@ -159,7 +153,7 @@ void generateSynthWavetableObjectId(SynthWavetableSlot& wavetable, const uint8_t
   }
 }
 
-void normalizeSynthWavetableMetadata(SynthWavetableSlot& wavetable, const uint8_t* samples, size_t sampleLength) {
+void normalizeSynthWavetableMetadata(SynthWavetableSlot& wavetable) {
   if (!wavetable.name[0]) {
     snprintf(wavetable.name, sizeof(wavetable.name), "Wavetable");
   }
@@ -170,7 +164,7 @@ void normalizeSynthWavetableMetadata(SynthWavetableSlot& wavetable, const uint8_
   wavetable.folderPath[sizeof(wavetable.folderPath) - 1] = '\0';
   normalizeSynthWavetableFolderPath(wavetable.folderPath, sizeof(wavetable.folderPath));
   if (synthWavetableObjectIdIsEmpty(wavetable)) {
-    generateSynthWavetableObjectId(wavetable, samples, sampleLength);
+    generateSynthWavetableObjectId(wavetable);
   }
   synthWavetableObjectIdToSamplePath(wavetable.objectId, wavetable.samplePath, sizeof(wavetable.samplePath));
 }
@@ -354,25 +348,6 @@ int chooseSynthWavetableWriteSlot(const SynthWavetableSlot& wavetable) {
     return static_cast<int>(synthWavetables.size());
   }
   return -1;
-}
-
-bool writeSynthWavetableSampleFile(const SynthWavetableSlot& wavetable, const uint8_t* samples, size_t sampleLength) {
-  if (!isSupportedSynthWavetableSampleLength(sampleLength)) {
-    sendToLog("Error: Unsupported wavetable sample length.");
-    return false;
-  }
-  File f = LittleFS.open(wavetable.samplePath, "w");
-  if (!f) {
-    sendToLog("Error: Unable to open wavetable sample file " + std::string(wavetable.samplePath) + ".");
-    return false;
-  }
-  size_t written = f.write(samples, sampleLength);
-  f.close();
-  if (written != sampleLength) {
-    sendToLog("Error: Incomplete wavetable sample file write.");
-    return false;
-  }
-  return true;
 }
 
 bool loadSynthWavetableFromCatalog(const char* name) {
