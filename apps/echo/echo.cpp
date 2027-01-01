@@ -1,7 +1,8 @@
 // Echo: repeat a growing sequence of lights and notes.
 //
 // The board is split into six pads. Each round plays the sequence with one more
-// step; press a key in the right pads, in order. The encoder button restarts.
+// step; press the right pads, in order. A pad is one large button: any number of
+// its keys pressed together count once. The encoder button restarts.
 #include "AppInterface.h"
 
 namespace {
@@ -12,6 +13,8 @@ constexpr uint32_t PAD_HUES[PADS] = { 0, 45, 120, 180, 240, 300 };
 constexpr uint32_t PAD_MILLIHERTZ[PADS] = { 261626, 293665, 329628, 391995, 440000, 523251 };
 constexpr uint32_t MISS_MILLIHERTZ = 92499;
 constexpr uint32_t NOBODY = PADS;
+// Fingers of one press land within this time, even if the first has already lifted.
+constexpr uint32_t SAME_PRESS_MICROS = 100000;
 
 enum class Phase : uint8_t { Pause, Show, Gap, Listen, Over, Won };
 
@@ -22,6 +25,9 @@ uint32_t sequence[LONGEST];
 uint32_t length, position, best, random;
 uint32_t litPad, litUntil;
 uint8_t padOfKey[HB_KEY_COUNT];  // PADS for the command buttons
+bool keyHeld[HB_KEY_COUNT];
+uint32_t keysHeld[PADS];
+uint32_t lastPress;
 
 // Written on Core 0, read by makeSound on Core 1. The count changes last.
 volatile uint32_t toneStep;
@@ -111,6 +117,7 @@ int32_t start(const HbHost* table) {
     const bool playable = host->key_position(key, &column, &row);
     padOfKey[key] = static_cast<uint8_t>(playable ? (row < 7 ? 0 : 3) + (column < 7 ? 0 : column < 14 ? 1 : 2) : PADS);
   }
+  lastPress = host->time_us() - SAME_PRESS_MICROS;
   newGame(host->time_us());
   return 0;
 }
@@ -140,12 +147,24 @@ void tick(uint32_t now) {
   }
 }
 
+// True when this key starts a new press of its pad.
+bool startsPress(const HbEvent* input) {
+  const bool down = input->type == HB_EVENT_KEY_DOWN;
+  if ((!down && input->type != HB_EVENT_KEY_UP) || input->key >= HB_KEY_COUNT) return false;
+  const uint32_t pad = padOfKey[input->key];
+  if (pad >= PADS || keyHeld[input->key] == down) return false;
+  keyHeld[input->key] = down;
+  if (!down) { --keysHeld[pad]; return false; }
+  if (keysHeld[pad]++ || input->time_us - lastPress < SAME_PRESS_MICROS) return false;
+  lastPress = input->time_us;
+  return true;
+}
+
 void event(const HbEvent* input) {
   const uint32_t now = input->time_us;
   if (input->type == HB_EVENT_BUTTON_UP) { newGame(now); return; }
-  if (input->type != HB_EVENT_KEY_DOWN || phase != Phase::Listen || input->key >= HB_KEY_COUNT) return;
+  if (!startsPress(input) || phase != Phase::Listen) return;
   const uint32_t pad = padOfKey[input->key];
-  if (pad >= PADS) return;
   if (pad != sequence[position]) {
     playTone(MISS_MILLIHERTZ);
     enter(Phase::Over, now);

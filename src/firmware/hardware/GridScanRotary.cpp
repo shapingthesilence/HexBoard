@@ -63,6 +63,7 @@ byte rotaryStateTable[8][4] = {
 };
 byte storeRotaryTurn = 0;
 bool rotaryButtonPressed = false;
+constexpr uint64_t APP_EXIT_HOLD_MICROS = 1500000ULL;
 constexpr uint64_t ROTARY_PANIC_HOLD_MICROS = 2000000ULL;  // 2 seconds
 uint64_t rotaryPressStart = 0;
 bool rotaryPanicLatched = false;
@@ -339,7 +340,7 @@ void dealWithRotary() {
       rotaryPanicSuppressClick = false;
       appEncoderButton(true);
     } else if (buttonPressed && rotaryPressStart != 0 && !rotaryPanicLatched
-               && runTime - rotaryPressStart >= DELEGATED_EXIT_HOLD_MICROS) {
+               && runTime - rotaryPressStart >= APP_EXIT_HOLD_MICROS) {
       requestAppExit();
       rotaryPanicLatched = true;
       rotaryPanicSuppressClick = true;

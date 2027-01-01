@@ -7,7 +7,7 @@
  *
  * An app replaces the sound engine in the engine region, a fixed block of RAM.
  * While it runs, the synth, sampler, sequencer, menus and saving are stopped.
- * Holding the encoder for five seconds always leaves the app. An app that stops
+ * Holding the encoder for 1.5 seconds always leaves the app. An app that stops
  * responding makes the HexBoard restart.
  *
  * Compatibility: append new host functions and raise the minor version. Changing

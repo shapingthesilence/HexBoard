@@ -35,7 +35,7 @@ void tick(uint32_t now) {
     number(line + 12, downs); number(line + 19, ups); number(line + 31, turnsUp);
     number(line + 45, turnsDown); number(line + 55, buttonDowns); number(line + 67, buttonUps);
     host->log(line);
-    override(ENCODER_BUTTON, LOW);  // The firmware must end the app after 5 s.
+    override(ENCODER_BUTTON, LOW);  // The firmware must end the app after 1.5 s.
     due = now + 8000000;
   } else host->log("input hold did not end the app");
 }

@@ -651,12 +651,13 @@ controls the played-note display described above.
 synth. Press the encoder on one to start it. MIDI playing, the synth, the menus and
 HexBoard Sync are unavailable until you leave.
 
-To leave an app, hold the encoder button for about `5` seconds. Your sound and
+To leave an app, hold the encoder button for about `1.5` seconds. Your sound and
 settings return as they were. Turn on Auto-save, or save your profile, before
 starting an app if you have changes to keep.
 
 `Echo` is a memory game. The keys form six colored areas. Watch and listen to the
-sequence, then press any key in the same areas in the same order. Each round adds
+sequence, then press the same areas in the same order. Each area is one large
+button: use one finger or several. Each round adds
 one step. Press the encoder to start over. The best round is kept until you leave.
 
 If an app stops responding, HexBoard restarts by itself within a few seconds and

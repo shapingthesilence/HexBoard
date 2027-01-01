@@ -44,15 +44,23 @@ uint32_t litNow() {
 }
 
 void run(uint32_t micros) { for (uint32_t i = 0; i < micros; i += 1000) { now += 1000; echoApp.tick(now); } }
-void press(uint32_t pad) {
-  for (uint32_t key = 0; key < HB_KEY_COUNT; ++key) if (padOfKey[key] == pad) {
-    HbEvent event = { sizeof(HbEvent), HB_EVENT_KEY_DOWN, static_cast<uint8_t>(key), 0, now };
-    echoApp.event(&event);
-    event.type = HB_EVENT_KEY_UP;
+void key(uint32_t pad, uint32_t finger, uint8_t type) {
+  for (uint32_t key = 0; key < HB_KEY_COUNT; ++key) if (padOfKey[key] == pad && finger-- == 0) {
+    const HbEvent event = { sizeof(HbEvent), type, static_cast<uint8_t>(key), 0, now };
     echoApp.event(&event);
     return;
   }
   assert(false);
+}
+
+// A hand of `fingers` keys: they land over 60 ms, and the first lifts early.
+void press(uint32_t pad, uint32_t fingers = 1) {
+  for (uint32_t finger = 0; finger < fingers; ++finger) {
+    key(pad, finger, HB_EVENT_KEY_DOWN);
+    if (finger == 0 && fingers > 2) { now += 10000; key(pad, 0, HB_EVENT_KEY_UP); }
+    if (fingers > 1) now += 50000 / fingers;
+  }
+  for (uint32_t finger = fingers > 2; finger < fingers; ++finger) key(pad, finger, HB_EVENT_KEY_UP);
 }
 
 // Watches the lights until it is the player's turn.
@@ -84,7 +92,7 @@ int main() {
     const auto steps = watch();
     assert(steps.size() == round);
     assert(std::equal(previous.begin(), previous.end(), steps.begin()));  // It grows; it never changes.
-    for (uint32_t pad : steps) { press(pad); run(50000); }
+    for (uint32_t pad : steps) { press(pad, 1 + round % 5); run(150000); }
     previous = steps;
   }
   assert(shown.find("You won") != std::string::npos && shown.find("Best 99") != std::string::npos);

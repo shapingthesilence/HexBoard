@@ -141,6 +141,7 @@ def main():
         started = time.monotonic()
         logs = console.finish()
         report["input"], report["hold_s"] = logs, round(time.monotonic() - started, 1)
+        assert report["hold_s"] < 3, f"leaving the app took {report['hold_s']} s"
         values = fields(logs[0])
         assert len(logs) == 1 and values["downs"] and values["downs"] == values["ups"], logs
         assert sorted((values["turns_up"], values["turns_down"])) == [0, 10], logs

@@ -51,7 +51,7 @@ brightness and current limit.
 ## What The Firmware Keeps Doing
 
 - It scans keys, decodes the encoder, drives the lights and screen, and services USB.
-- Holding the encoder button for five seconds leaves any app.
+- Holding the encoder button for 1.5 seconds leaves any app.
 - A watchdog restarts the board if the app does not return control for four
   seconds. The board then starts normally and shows `App stopped responding`.
 - The synth, sequencer, menus and saving are stopped. Unsaved settings are saved
