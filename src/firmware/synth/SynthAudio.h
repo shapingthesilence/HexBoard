@@ -21,6 +21,7 @@ void updateArpeggiatorDirection();
 void updateSynthPortamentoSettings();
 void updateSynthModulationParams();
 void initializeSynthWaveTables();
+void initializeSynthWavetableTables();
 void loadSelectedSynthWaveform();
 void loadSelectedSynthWavetable();
 void selectFallbackSynthWavetable();
@@ -39,8 +40,21 @@ void setupAudioDma();
 void serviceAudioDmaBuffers();
 void setAudioOutputMuteTarget(bool muted);
 bool audioOutputMuteSettled(bool muted);
-void quiesceAudioDmaForFlashWrite();
-void resumeAudioDmaAfterFlashWrite();
+// Core 0: fade out, stop Core 1's audio work and hold the outputs idle. Calls
+// nest. False means Core 1 did not stop in time: a flash save may continue, but
+// shared engine memory must not change. Always pair with endAudioPause(), which
+// restarts audio and returns true only when the outermost pause ends.
+bool beginAudioPause();
+bool endAudioPause();
+// Core 0, inside an audio pause. The engine region belongs to the caller from
+// unloadSynthEngine() until reloadSynthEngine() restores the current sound.
+void unloadSynthEngine();
+void reloadSynthEngine();
+// Rebuilds the wavetable engine in the region and loads the current wavetable.
+void loadWavetableEngine();
+// Replaces the synth's output with an app's samples; nullptr restores it. Change
+// it only inside an audio pause.
+void setAppAudioSource(void (*render)(int16_t* samples, uint32_t frames));
 void recomputePitchBendFactor();
 void RAM_FUNC(resetSynthRenderCaches)();
 void synthWaveformChanged();
@@ -70,12 +84,18 @@ bool RAM_FUNC(metronomeBrightnessSelected)();
 bool RAM_FUNC(metronomeSideButtonsSelected)();
 bool RAM_FUNC(metronomeVisualFlashActive)();
 
+// Everything here is read only by the wavetable engine, so a sampler instrument
+// may use all of it. Core 0 must not write it while the sampler is active, and
+// initializeSynthWavetableTables() must run before the wavetable engine resumes.
 struct SynthWavetableSamples {
   byte base[SYNTH_WAVETABLE_FRAME_COUNT][SYNTH_WAVE_SAMPLE_COUNT];
   byte mips[SYNTH_WAVETABLE_MIP_EXTRA_SAMPLE_BYTES];
+  uint8_t fxModScaleByDepth[128][128];
+  uint32_t pitchModPositiveQ16ByQ4[SYNTH_PITCH_MOD_RATIO_Q4_COUNT];
+  uint32_t pitchModNegativeQ16ByQ4[SYNTH_PITCH_MOD_RATIO_Q4_COUNT];
 };
 struct SynthPcmSamples {
-  int16_t frames[(SYNTH_WAVETABLE_SAMPLE_BYTES + SYNTH_WAVETABLE_MIP_EXTRA_SAMPLE_BYTES) / 2];
+  int16_t frames[sizeof(SynthWavetableSamples) / 2];
 };
 union SynthSampleWorkspace {
   SynthWavetableSamples wavetable;

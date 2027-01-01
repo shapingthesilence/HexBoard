@@ -69,7 +69,8 @@ Keep Node tooling inside `web/`; use `web/README.md` for app commands.
 | Core 0 setup | USB/MIDI, LittleFS loading, hardware detection, LEDs, OLED, menu, settings sync |
 | Core 0 loop | controls, notes, MIDI input, LEDs, display, menu, and auto-save |
 | Core 1 setup | PWM and DMA audio transport |
-| Core 1 loop | audio refill and rotary polling |
+| Core 1 loop | audio refill, or an app that has taken Core 1 |
+| Core 0 timer interrupt | rotary decoding |
 | PWM-paced DMA | rendered audio blocks to the active PWM compare register |
 
 Primary flow:
@@ -80,7 +81,7 @@ matrix -> readHexes()
        -> synth commands -> renderer -> DMA -> PWM
        -> LED state -> lightUpLEDs()
 
-rotary -> readKnob() on Core 1 -> dealWithRotary() on Core 0 -> GEM
+rotary -> 125 us timer interrupt on Core 0 -> dealWithRotary() -> GEM
 host SysEx -> delegated control or preset sync
 ```
 
@@ -154,6 +155,8 @@ maintains audio timing and quality.
   modulation, voices, arpeggiator, and metronome
 - `storage/`: settings, persistent models, catalogs, factory rescue geometry,
   preset sync, and storage health
+- `engine/`: the fixed RAM region shared by sound engines and apps, and the
+  [app host](apps.md)
 - `menu/`: GEM/OLED pages, overlays, and virtual catalog browsers
 - `sequencer/`: optional sequencer policy, playback, UI, files, and USB Backup
 
@@ -191,8 +194,8 @@ reference counts and hidden synth handles.
 
 `DelegatedControlState delegatedControlState` groups delegated colors, note
 maps, display requests, and active notes. Core 0 owns MIDI input, session
-transitions, note output, and rendering in both modes. Core 1 services audio
-and scans the encoder; it never polls MIDI. Drains are bounded and stop when
+transitions, note output, and rendering in both modes. Core 1 services only
+audio; it never polls MIDI. Drains are bounded and stop when
 the active mode changes. Mode transitions reset parser state without reopening
 USB or UART endpoints.
 
@@ -229,7 +232,8 @@ Startup coordinates both cores:
 4. Core 1 completes the LED fade and initializes audio DMA. Core 0 restores the
    sequencer and builds the storage-status menu, then waits for LED completion
    and performs the bounded audio-readiness wait.
-5. Core 0 opens the menu and releases normal runtime.
+5. Core 0 opens the menu, starts the encoder's timer interrupt, and reports a
+   restart caused by an app that stopped responding.
 
 The LED readiness/completion waits have no timeout; the audio transport wait is
 bounded to three seconds. The startup barriers are owned by `app/Runtime.cpp`. The splash publishes black
@@ -254,8 +258,8 @@ SysEx output services `tud_task()` under ownership only when its bounded FIFO
 retry needs to drain. Never hold that ownership while dispatching input to
 firmware handlers.
 
-Core 1 stays limited to audio DMA service and the RAM-resident allocation-free
-rotary decoder.
+Core 1 stays limited to audio DMA service, or the code of a running app. The
+RAM-resident, allocation-free rotary decoder runs in a Core 0 timer interrupt.
 
 Rotary inversion is:
 
@@ -436,7 +440,7 @@ owns `DMA_IRQ_0` on Core 0; audio owns `DMA_IRQ_1` on Core 1, so neither core
 services the other subsystem's DMA completion line.
 
 Rotary turns that navigate the GEM menu, virtual lists, or Sequencer UI are
-accepted only when the preceding display frame has completed. The Core 1 rotary
+accepted only when the preceding display frame has completed. The rotary
 decoder retains one pending direction while a frame is in flight. Note, MIDI,
 and audio work continue while the display transfer runs.
 
@@ -518,7 +522,8 @@ through the jack unless the piezo is chosen. V1.1 has no jack, so off leaves the
 onboard synth silent and 0 still means on. It is not a synth preset value.
 
 Active wavetables use a `16 × 512` base table and fixed mip levels. Their samples
-and sampler PCM share an exclusive 48 KiB sample workspace. Engine selection is
+and modulation lookup tables share an exclusive workspace with sampler PCM
+(`SynthSampleWorkspace`, 73,672 bytes). Engine selection is
 dispatched at the DMA buffer boundary; the sampler's preparation, rendering and
 limits are described in [Classic sampler](compact-sampler.md).
 `HEXBOARD_ENABLE_SAMPLER` (`config/FeatureFlags.h`, default 1 on development)
@@ -730,7 +735,7 @@ For a connected-board soak, install `mido`, `python-rtmidi`, and `pyserial` in a
 virtual environment, then run:
 
 ```sh
-python scripts/test_device_stability.py --serial /dev/cu.usbmodem101 --seconds 600
+python scripts/test_device_stability.py --serial "$(python scripts/classic_board.py find | cut -d" " -f1)" --seconds 600
 ```
 
 The runner verifies catalog reads by CRC, dry-runs object writes including 16 KiB
@@ -744,7 +749,7 @@ The default report is `build/stability/device.json`. A passing finite soak does
 not establish all physical-input, stack, audio, or power conditions.
 
 For repeated boot checks, run `python scripts/test_device_reboots.py --count 5`.
-It uses CDC's software BOOTSEL reset and `picotool reboot`, verifies the current
+It uses CDC's software BOOTSEL reset and `picotool`, verifies the current
 preset after each boot, and leaves the board in normal operation. It never
 loads an image or erases flash.
 
@@ -759,7 +764,7 @@ changed locally; the menu reflects host changes.
 
 ### Automated synth DSP workload
 
-Run `python3 scripts/test_synth_performance.py --serial /dev/cu.usbmodem101`
+Run `python3 scripts/test_synth_performance.py`
 with `pyserial` installed and firmware supporting `HBAUD`. This is an audible,
 68-second hardware test using the loaded wavetable and selected output. Select
 Poly, keep volume nonzero, release all keys and tails, and close other serial
@@ -794,8 +799,28 @@ voice counter. The render timer covers block generation; it does not measure
 end-to-end input latency, output spectrum, analog quality, or every other
 Core 1 task. No firmware timing limit is relaxed by this tool.
 
-Before flashing, save and verify full flash with `picotool save -a -v backup.bin`
-in BOOTSEL mode. A sequence-only USB Backup is not a complete filesystem backup.
+### Sampler engine and memory checks
+
+Run `python scripts/test_sampler_engine.py` with `mido` and `python-rtmidi`. It
+builds its own looped instrument from the pool size the board reports, so it
+needs no recordings. It stores and plays small sounds in quick succession, fills
+the whole pool, reads the sound back byte for byte, then reloads it between
+wavetable selections and checks that free heap is steady. It replaces the
+current sound; `--keep` leaves the full-pool sound playing for
+`test_synth_performance.py`.
+
+`python3 scripts/check_ram.py build/HexBoard.ino.map` lists static RAM by
+subsystem; `--min-heap` fails below a floor.
+`python3 scripts/check_renderer_code.py before.elf after.elf` lists every RAM
+function whose instructions changed, ignoring addresses. Use it when a change
+should move data without altering the renderer, then measure on hardware as well.
+
+Scripts that flash or use the serial port choose the original HexBoard by USB
+identity, because HexBoard Advanced can be connected at the same time. MIDI
+connections use the port name given by `--port` or `--midi`. Before flashing, save and verify full
+flash with `python scripts/classic_board.py backup backup.bin`, then install with
+`python scripts/classic_board.py update build/HexBoard_Update.uf2`. A
+sequence-only USB Backup is not a complete filesystem backup.
 Use the Update image to preserve storage; the Factory image erases it. Confirm
 storage preservation separately after the run.
 

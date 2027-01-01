@@ -1,6 +1,7 @@
 #include "CompactSampler.h"
 #include "CompactSamplerCodec.h"
 #include "SynthAudioInternal.h"
+#include "../engine/AppHost.h"
 #include "../menu/MenuAndDisplay.h"
 #include "../storage/Settings.h"
 #include "../storage/StorageHealth.h"
@@ -9,9 +10,6 @@
 #include "../storage/PresetSync.h"
 #include <memory>
 #include <new>
-
-std::atomic<bool> synthWorkspacePauseRequested{false};
-std::atomic<bool> synthWorkspacePauseAcknowledged{false};
 
 #if HEXBOARD_ENABLE_SAMPLER
 
@@ -30,6 +28,8 @@ struct Voice {
   uint8_t gain = 128;
 };
 Voice readers[POLYPHONY_LIMIT];
+// In RAM because Core 1 copies it when a note starts and must not read flash.
+const Voice RAM_FUNC(blankVoice) = {};
 std::atomic<int16_t> pendingRegions[POLYPHONY_LIMIT];
 std::atomic<uint32_t> pendingSteps[POLYPHONY_LIMIT];
 // Region envelope with the sound's "Smpl" overrides applied, prepared on Core 0
@@ -74,31 +74,12 @@ bool sourceIsEmpty(const uint8_t* source) {
   for (size_t i = 0; i < kSourceBytes; ++i) if (source[i]) return false;
   return true;
 }
-bool pauseWorkspace() {
-  if (!audioTransportReady.load(std::memory_order_acquire)) return true;
-  setAudioOutputMuteTarget(true);
-  const uint32_t start = micros();
-  while (!audioOutputMuteSettled(true) && uint32_t(micros() - start) < 30000) tight_loop_contents();
-  synthWorkspacePauseAcknowledged.store(false, std::memory_order_release);
-  synthWorkspacePauseRequested.store(true, std::memory_order_release);
-  const uint32_t wait = micros();
-  while (!synthWorkspacePauseAcknowledged.load(std::memory_order_acquire)) {
-    if (uint32_t(micros() - wait) > 100000) {
-      synthWorkspacePauseRequested.store(false, std::memory_order_release);
-      setAudioOutputMuteTarget(false); return false;
-    }
-  }
-  quiesceAudioDmaForFlashWrite();
-  return true;
-}
-void resumeWorkspace() {
-  if (!audioTransportReady.load(std::memory_order_acquire)) return;
-  synthWorkspacePauseRequested.store(false, std::memory_order_release);
-  resumeAudioDmaAfterFlashWrite();
-  setAudioOutputMuteTarget(false);
-}
+// Busy means Core 1 did not stop in time: nothing changed and the engine that
+// was loaded still plays. Unavailable means the instrument cannot be loaded.
+enum class LoadResult : uint8_t { Loaded, Busy, Unavailable };
+void resumeAudio() { if (endAudioPause()) setAudioOutputMuteTarget(false); }
 void RAM_FUNC(startReader)(unsigned i) {
-  Voice& v = readers[i]; v = Voice{};
+  Voice& v = readers[i]; v = blankVoice;
   v.zone = pendingRegions[i].load(std::memory_order_acquire);
   v.step = pendingSteps[i].load(std::memory_order_acquire);
   v.generation = voiceGenerations[i].load(std::memory_order_relaxed);
@@ -143,24 +124,29 @@ bool validateCompactSamplerInstrument(const char* path, uint32_t offset, uint32_
   return true;
 }
 
+void unloadCompactSampler() {
+  active.store(false, std::memory_order_release);
+  loadedValid = false;
+  for (unsigned i = 0; i < POLYPHONY_LIMIT; ++i) { readers[i] = blankVoice; resetEnvelopeState(envelopeStates[i]); clearPendingVoiceFreed(i); consumeEnvelopeCommand(i); }
+}
+
 namespace {
 // source nullptr loads the wavetable engine.
-bool loadInstrument(const uint8_t* source) {
+LoadResult loadInstrument(const uint8_t* source) {
+  if (appRunning()) return LoadResult::Busy;
   if (source ? loadedValid && compactSamplerActive() && memcmp(source, loadedSource, kSourceBytes) == 0
-             : !compactSamplerActive()) return true;
+             : !compactSamplerActive()) return LoadResult::Loaded;
   std::unique_ptr<CompactSampler::Directory> candidate;
   char path[SYNTH_PRESET_STORAGE_PATH_LENGTH] = {};
   uint32_t offset = 0, length = 0;
   if (source) {
     candidate.reset(new(std::nothrow) CompactSampler::Directory);
     if (!candidate || !fileSystemExists || !synthPresetInstrumentRange(source, path, sizeof(path), offset, length)
-        || !validateFile(path, offset, length, *candidate)) return false;
+        || !validateFile(path, offset, length, *candidate)) return LoadResult::Unavailable;
   }
-  if (!pauseWorkspace()) { failure(path, "sampler workspace pause timeout"); return false; }
-  resetSynthFreqs(); active.store(false, std::memory_order_release);
-  for (unsigned i = 0; i < POLYPHONY_LIMIT; ++i) { readers[i] = Voice{}; resetEnvelopeState(envelopeStates[i]); clearPendingVoiceFreed(i); consumeEnvelopeCommand(i); }
+  if (!beginAudioPause()) { resumeAudio(); failure(path, "sampler workspace pause timeout"); return LoadResult::Busy; }
+  unloadSynthEngine();
   bool ok = true;
-  loadedValid = false;
   if (candidate) {
     new (&synthSampleWorkspace.sampler) SynthPcmSamples;
     File f = LittleFS.open(path, "r");
@@ -182,13 +168,11 @@ bool loadInstrument(const uint8_t* source) {
     } else failure(path, "sampler load/readback CRC");
   }
   if (!active.load(std::memory_order_relaxed)) {
-    new (&synthSampleWorkspace.wavetable) SynthWavetableSamples;
-    loadedSynthWavetableName[0] = 0;
     if (!ok) selectFallbackSynthWavetable();
-    loadSelectedSynthWavetable();
+    loadWavetableEngine();
   }
-  resumeWorkspace();
-  return ok;
+  resumeAudio();
+  return ok ? LoadResult::Loaded : LoadResult::Unavailable;
 }
 }  // namespace
 
@@ -199,14 +183,15 @@ void reloadCompactSamplerSource(const uint8_t* sourceObjectId) {
 }
 
 bool useCompactSamplerWavetableEngine() {
-  if (!loadInstrument(nullptr)) return false;
+  if (loadInstrument(nullptr) != LoadResult::Loaded) return false;
   if (requestedName[0]) { requestCompactSampler("", nullptr); markSettingsDirty(); updateSynthMenuVisibility(); }
   return true;
 }
 // A sound whose instrument cannot be loaded plays the wavetable engine but
 // keeps its request, so saving it does not lose the instrument.
 void syncCompactSamplerSelection() {
-  if (requestedName[0] && !sourceIsEmpty(requestedSource) && loadInstrument(requestedSource)) return;
+  if (requestedName[0] && !sourceIsEmpty(requestedSource)
+      && loadInstrument(requestedSource) != LoadResult::Unavailable) return;
   loadInstrument(nullptr);
 }
 
@@ -286,7 +271,7 @@ int32_t RAM_FUNC(renderCompactSamplerMix)(uint32_t& envSum, uint8_t& voices, uin
         }
         break;
       case EnvelopeCommand::StartStealFade: synthStealFadeSamplesRemaining[i] = SYNTH_STEAL_FADE_SAMPLES; break;
-      case EnvelopeCommand::Reset: v = Voice{}; resetEnvelopeState(env); clearSynthStealFade(i); break;
+      case EnvelopeCommand::Reset: v = blankVoice; resetEnvelopeState(env); clearSynthStealFade(i); break;
       default: break;
     }
     if (!v.reader.ended && v.zone >= 0) {

@@ -15,6 +15,7 @@ import zlib
 
 REPOSITORY_ROOT = Path(__file__).resolve().parents[1]
 PERSISTENT_MODELS_HEADER = REPOSITORY_ROOT / "src/firmware/storage/PersistentDataModels.h"
+COMPACT_SAMPLER_CODEC = REPOSITORY_ROOT / "src/firmware/synth/CompactSamplerCodec.h"
 SETTING_KEYS_DEFINITION = REPOSITORY_ROOT / "src/firmware/storage/SettingKeys.inc.h"
 
 
@@ -51,6 +52,7 @@ PRESET_INDEX_DIRECTORY = "preset_index"
 SYNTH_PRESET_RECORD_WIDTH = 246
 SYNTH_PRESET_MAX_SAMPLER_COUNT = 128
 SYNTH_WAVETABLE_MAX_COUNT = 32
+COMPACT_SAMPLER_PCM_BYTES = int(re.search(r"kPcmBytes = (\d+);", COMPACT_SAMPLER_CODEC.read_text())[1])
 GEOMETRY_FACTORY_BUNDLE_MAX_COUNT = 64
 GEOMETRY_BUNDLE_RECORD_MAX_COUNT = 255
 GEOMETRY_LAYOUT_SCALE_MAX_COUNT = 32
@@ -709,8 +711,8 @@ def parse_compact_sampler(path: Path) -> str:
         raise fail(path, "sampler", "not an HBC1 Classic sampler instrument")
     total, frames, pcm_crc, metadata_crc, assets, zones, reserved = struct.unpack_from("<IIIIHHI", data, 8)
     metadata = 64 + assets * 32 + zones * 48
-    if (reserved or not 1 <= assets <= 16 or not 1 <= zones <= 32 or not 1 <= frames <= 24576
-            or total != len(data) or total != metadata + frames * 2 or total > 51264):
+    if (reserved or not 1 <= assets <= 16 or not 1 <= zones <= 32 or not 1 <= frames <= COMPACT_SAMPLER_PCM_BYTES // 2
+            or total != len(data) or total != metadata + frames * 2 or total > 64 + 16 * 32 + 32 * 48 + COMPACT_SAMPLER_PCM_BYTES):
         raise fail(path, "sampler", "header counts or sizes are invalid")
     if zlib.crc32(data[:20] + bytes(4) + data[24:metadata]) != metadata_crc:
         raise fail(path, "sampler", "metadata CRC mismatch")

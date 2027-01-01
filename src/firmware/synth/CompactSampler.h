@@ -27,6 +27,8 @@ void setCompactSamplerEnvelopeOverride(uint8_t mask);
 void syncCompactSamplerSelection();
 // Switches to the wavetable engine and makes it the current sound's engine.
 bool useCompactSamplerWavetableEngine();
+// Gives up the sample workspace inside an audio pause, keeping the request.
+void unloadCompactSampler();
 // Checks the HBC1 instrument stored at [offset, offset + length) of path and
 // copies its name (32 bytes with terminator).
 bool validateCompactSamplerInstrument(const char* path, uint32_t offset, uint32_t length, char* name, size_t capacity);
@@ -47,5 +49,6 @@ inline uint8_t compactSamplerEnvelopeOverride() { return 0; }
 inline void setCompactSamplerEnvelopeOverride(uint8_t) {}
 inline void syncCompactSamplerSelection() {}
 inline bool useCompactSamplerWavetableEngine() { return true; }
+inline void unloadCompactSampler() {}
 inline bool validateCompactSamplerInstrument(const char*, uint32_t, uint32_t, char*, size_t) { return false; }
 #endif

@@ -3,7 +3,7 @@ import {prepareCompactPatch,compactLimits,readCompactPatch} from "./compact.mjs"
 import {crc32,type Patch} from "./prepare.mjs";
 import {createElement} from "react";
 import {renderToStaticMarkup} from "react-dom/server";
-import {SamplerEditor} from "../SamplerEditor.tsx";
+import {SamplerEditor,resumableWork,type SamplerWork} from "../SamplerEditor.tsx";
 const patch=(length=111):Patch=>({name:"Synthetic compact",assets:[{channels:[Float32Array.from({length},(_,i)=>.3*Math.sin(i*.1))],rate:22050,rootMidi:60,mode:3,loopStart:3,loopEnd:length-5}],zones:[{asset:0,lowMidi:0,highMidi:128,attack:5,release:100}]});
 describe("Classic sampler",()=>{
  it("preserves native samples, odd loop endpoints and independent rate",async()=>{
@@ -25,6 +25,15 @@ describe("Classic sampler",()=>{
   expect(r.residentBytes).toBeGreaterThan(48000); // Use the budget instead of throwing half of it away.
   expect(a.rate).toBeGreaterThan(22050*.8);
  });
+ it("keeps more of the source on a board with a larger pool",async()=>{
+  const p=patch(60001),small=await prepareCompactPatch(p),large=await prepareCompactPatch(p,undefined,73672);
+  expect(small.residentBytes).toBeLessThanOrEqual(49152);
+  expect(large.residentBytes).toBeGreaterThan(72000);expect(large.residentBytes).toBeLessThanOrEqual(73672);
+  expect(large.auditionPatch!.assets[0].rate).toBeGreaterThan(small.auditionPatch!.assets[0].rate*1.4);
+  expect(readCompactPatch(large.bytes).assets[0].channels[0].length).toBe(large.residentBytes/2);
+  const huge=large.bytes.slice();new DataView(huge.buffer).setUint32(12,compactLimits.maxPcmBytes/2+1,true);
+  expect(()=>readCompactPatch(huge)).toThrow(/bounds/);
+ },20000);
  it("protects high notes instead of exporting an almost silent reduction",async()=>{
   const p=patch(200000);p.assets[0]={channels:[Float32Array.from({length:200000},(_,i)=>.4*Math.sin(2*Math.PI*1760*i/44100))],rate:44100,rootMidi:93,mode:0};
   await expect(prepareCompactPatch(p)).rejects.toThrow(/sample RAM at the protected rates.*48 KiB/);
@@ -58,9 +67,18 @@ describe("Classic sampler",()=>{
  });
  it("uses the shared editor with only Classic-supported workflows",()=>{
   const html=renderToStaticMarkup(createElement(SamplerEditor,{target:"classic"}));
-  for(const s of ["Add recordings or sound file","Save / export","48 KiB","conversion updates automatically","Send to HexBoard","Persistent browser audition","Sample key and velocity regions"])expect(html).toContain(s);
+  for(const s of ["Add recordings or sound file","Save / export","conversion updates automatically","Send to HexBoard","Persistent browser audition","Sample key and velocity regions"])expect(html).toContain(s);
   for(const s of ["KW upright","Patch response","Fast lift","Room reverb","SD · long recordings"])expect(html).not.toContain(s);
   expect(html).not.toContain('class="sampler-editing"');expect(html).not.toContain("Prepare instrument");
   expect(html).toContain('accept=".sf2,.sf3,.sfz,.wav,.hbs,.hbc,.hexsound"');
+ });
+ it("continues an edit after the board reconnects, and only that edit",async()=>{
+  const sound={name:"Stored",folderPath:"/",presetBody:new Uint8Array(),instrument:(await prepareCompactPatch(patch())).bytes};
+  const held:SamplerWork={opened:sound,soundTarget:sound,presetName:"",presetFolder:"Sampler",patch:{...patch(),name:"Edited before unplugging"},template:"instrument",history:[patch()],redo:[]};
+  const html=(opened:typeof sound)=>renderToStaticMarkup(createElement(SamplerEditor,{target:"classic",sound:opened,work:{current:held}}));
+  expect(html(sound)).toContain("Edited before unplugging");
+  // Opening a sound again, even the same one, makes a new request and loads what is stored.
+  expect(html({...sound})).not.toContain("Edited before unplugging");
+  expect(resumableWork(held,{...sound})).toBeUndefined();expect(resumableWork(held,undefined)).toBeUndefined();expect(resumableWork(undefined,sound)).toBeUndefined();
  });
 });

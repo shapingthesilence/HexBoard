@@ -69,14 +69,17 @@ survive firmware-only updates.
 | Resource | Limit |
 | --- | --- |
 | Voice slots, including releases | 8 |
-| Mono signed PCM16 sample pool | 49,152 bytes / 24,576 frames |
+| Mono signed PCM16 sample pool | 73,672 bytes / 36,836 frames |
 | Recordings per sound | 16 |
 | Non-overlapping pitch/velocity regions | 32 |
-| Sampler sounds (each holds its samples) | 128 of the 512 sounds |
+| Sampler sounds (each holds its samples) | 128 of the 512 sounds; about 90 if every one fills the pool |
 
 Recordings are shared by voices. File size also includes bounded metadata;
-the maximum complete file is 51,264 bytes. Original low sample rates are retained
-when possible. Oversized instruments first discard unreachable data after
+the maximum complete file is 75,784 bytes. Earlier development firmware has a
+49,152-byte pool. The board reports its size, and Sync converts to fit the
+connected board; a saved sound file is sized for that board too. Sync refuses to
+send a sound larger than the board's pool: open it with **Edit samples** and send
+it again to refit it. Original low sample rates are retained when possible. Oversized instruments first discard unreachable data after
 continuous loops, keeping loop-until-release tails. Each recording receives its
 own minimum rate, based on its root pitch and measured frequency content. The
 remaining RAM is allocated without repeated rate-halving, and each recording is
@@ -84,7 +87,7 @@ resampled once. Odd sustain loops retain their periodic pitch through reduction.
 Stereo mixing protects against phase cancellation. Modest reduction loss is
 corrected with peak headroom; requested normalization happens after filtering.
 
-Conversion stops if preserving tone requires more than 48 KiB or measured signal
+Conversion stops if preserving tone requires more than the sample pool or measured signal
 loss exceeds the accepted limit. The error gives a RAM estimate or names the
 recording: trim long recordings, reduce the map or choose a smaller preset. A
 large bank's disk size is not its selected instrument's decoded sample size.
@@ -124,8 +127,11 @@ vibrato step is recomputed only then or when its pitch changes, so eight voices
 cost about 2% of the render budget more than without vibrato (911 µs versus
 895 µs per 64-sample block, budget 1,572 µs, measured with
 `test_synth_performance.py`). `CompactSamplerCodec.h` contains the bounded, host-testable
-format validator and sample reader. `SynthSampleWorkspace` overlaps the existing
-48 KiB active wavetable data with sampler PCM; it does not add another PCM pool.
+format validator and sample reader. `SynthSampleWorkspace` overlaps sampler PCM
+with the active wavetable and the lookup tables only the wavetable engine reads
+(modulation depth scaling and pitch ratios); it does not add another PCM pool.
+Returning to the wavetable engine rebuilds those tables before audio resumes.
+Settings code must not write anything in the workspace while the sampler plays.
 Engine choice is dispatched once per 64-sample buffer. Both engines share the
 same inlined output stage, mute ramps, DMA and output caps.
 

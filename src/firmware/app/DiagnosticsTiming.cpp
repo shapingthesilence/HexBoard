@@ -2,6 +2,7 @@
 #include "DiagnosticsTiming.h"
 #include "PlatformCommon.h"
 #include "SerialDebugCommand.h"
+#include "../engine/AppHost.h"
 #include "../menu/MenuAndDisplay.h"
 #include "../sequencer/SequencerUsbBackup.h"
 #include "../synth/SynthAudio.h"
@@ -86,6 +87,14 @@ void serviceSerialDebugCommands() {
     }
     if (command == SerialDebugCommandParser::AudioTestStop) {
       stopSynthPerformanceTest();
+      continue;
+    }
+    if (command == SerialDebugCommandParser::AppStop) {
+      requestAppExit();
+      continue;
+    }
+    if (command >= SerialDebugCommandParser::AppStart) {
+      requestApp(static_cast<uint8_t>(command - SerialDebugCommandParser::AppStart));
       continue;
     }
     if (command >= 0) {

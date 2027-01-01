@@ -1,4 +1,4 @@
-// Host-only preparation for Classic's shared 48 KiB PCM workspace.
+// Host-only preparation for Classic's shared PCM workspace.
 import { resample } from "./prepare.mjs";
 
 const hz = midi => 440 * 2 ** ((midi - 69) / 12);
@@ -112,7 +112,7 @@ export function fitCompactRecordings(source, budget, warnings, progress) {
     const plans = extra => assets.map((a, i) => plan(a, floors[i] + (1 - floors[i]) * extra));
     const count = p => p.reduce((sum, a) => sum + a.frames, 0);
     const minimum = count(plans(0));
-    if (minimum > budget) throw Error(`This recording map needs about ${Math.ceil(minimum * 2 / 1024)} KiB of sample RAM at the protected rates; Classic has 48 KiB. Trim long recordings or use fewer recordings / a smaller preset. Conversion stopped before making the sound muffled or nearly silent.`);
+    if (minimum > budget) throw Error(`This recording map needs about ${Math.ceil(minimum * 2 / 1024)} KiB of sample RAM at the protected rates; Classic has ${Math.round(budget * 2 / 1024)} KiB. Trim long recordings or use fewer recordings / a smaller preset. Conversion stopped before making the sound muffled or nearly silent.`);
     let low = 0, high = 1;
     for (let i = 0; i < 28; ++i) { const mid = (low + high) / 2; if (count(plans(mid)) <= budget) low = mid; else high = mid; }
     const allocation = plans(low);

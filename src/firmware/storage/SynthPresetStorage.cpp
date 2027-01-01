@@ -729,11 +729,10 @@ void beginFlashSafeWrite() {
   }
   ++flashSafeWriteDepth;
   showFlashSaveScreen();
-  setAudioOutputMuteTarget(true);
-  waitForAudioOutputMute(true);
-  delayMicroseconds(AUDIO_DMA_BUFFER_MICROS * 2);
+  // The save goes ahead even if Core 1 did not stop in time: the flash driver
+  // parks it, and the worst result is a click.
+  beginAudioPause();
   flashWriteInProgress.store(true, std::memory_order_release);
-  quiesceAudioDmaForFlashWrite();
 }
 
 void endFlashSafeWrite() {
@@ -744,11 +743,13 @@ void endFlashSafeWrite() {
   if (flashSafeWriteDepth > 0) {
     return;
   }
-  resumeAudioDmaAfterFlashWrite();
+  const bool audioRestarted = endAudioPause();
   delayMicroseconds(AUDIO_DMA_BUFFER_MICROS * 2);
   flashWriteInProgress.store(false, std::memory_order_release);
-  setAudioOutputMuteTarget(false);
-  waitForAudioOutputMute(false);
+  if (audioRestarted) {
+    setAudioOutputMuteTarget(false);
+    waitForAudioOutputMute(false);
+  }
   closeFlashSaveScreen();
 }
 

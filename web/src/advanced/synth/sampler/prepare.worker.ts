@@ -60,7 +60,7 @@ self.onmessage = async (event: MessageEvent) => {
     const progress = (value: Progress) => self.postMessage({ progress: value });
     const patch = request.patch as Patch;
     const result = request.target === "classic"
-      ? await prepareCompactPatch(patch, progress)
+      ? await prepareCompactPatch(patch, progress, request.pool)
       : await preparePatch({ ...patch, storage: "streaming" }, progress);
     self.postMessage({ progress: { label: "Checking converted loop tuning…", asset: 0, total: 1, level: 0 } });
     const decoded = request.target === "classic" ? readCompactPatch(result.bytes) : readBank(result.bytes, { loopWindows: true });

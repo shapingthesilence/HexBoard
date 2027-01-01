@@ -14,9 +14,12 @@ int main() {
   assert(command(parser, "HBAUD 1") == SerialDebugCommandParser::AudioTestStart);
   assert(command(parser, "HBAUD 0\r") == SerialDebugCommandParser::AudioTestStop);
   assert(command(parser, "HBAUD 2") == SerialDebugCommandParser::AudioTestPiezo);
+  for (int app = 0; app <= 9; ++app)
+    assert(command(parser, "HBAPP " + std::to_string(app)) == SerialDebugCommandParser::AppStart + app);
+  assert(command(parser, "HBAPP -") == SerialDebugCommandParser::AppStop);
   for (int flags = 0; flags <= 15; ++flags)
     assert(command(parser, "HBDBG " + std::to_string(flags)) == flags);
-  for (const char* invalid : {"HBDBG", "HBDBG -1", "HBDBG 16", "HBDBG 99", "HBDBG 1x", "HBDBG 0 0", "HELLO"})
+  for (const char* invalid : {"HBDBG", "HBDBG -1", "HBDBG 16", "HBDBG 99", "HBDBG 1x", "HBDBG 0 0", "HBAPP", "HBAPP 10", "HBAPP x", "HELLO"})
     assert(command(parser, invalid) == SerialDebugCommandParser::NoCommand);
   assert(command(parser, "HBDBG 13\r") == 13);
   std::mt19937 random(123);

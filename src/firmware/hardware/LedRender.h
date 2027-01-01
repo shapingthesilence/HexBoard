@@ -33,3 +33,7 @@ void RAM_FUNC(resetVelocityLEDs)();
 void RAM_FUNC(resetWheelLEDs)();
 LedColor RAM_FUNC(applyNotePixelColor)(byte x);
 void lightUpLEDs();
+// Lights owned by a running app, outside the keyboard's own frame.
+void setDirectLight(byte pixel, LedHsv color);
+void clearDirectLights();
+void showDirectLights();

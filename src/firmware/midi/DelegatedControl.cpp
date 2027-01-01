@@ -1,6 +1,7 @@
 #include "../FirmwareModule.h"
 #include "DelegatedControl.h"
 #include "MidiTransport.h"
+#include "../engine/AppHost.h"
 #include "../app/DiagnosticsTiming.h"
 #include "../app/PlatformCommon.h"
 #include "../hardware/GridState.h"
@@ -135,6 +136,10 @@ void processSessionEnter(const uint8_t* data, unsigned int len) {
   if (len < 5 || data[0] != sessionProtocolVersion) return;
   const uint32_t token = decodeSessionToken(data + 1);
   if (token == 0) return;
+  if (appRunning()) {
+    sendSessionStatus(token, 2);  // Busy: the app has the keys and lights.
+    return;
+  }
   if (delegatedControlState.active) {
     if (sessionToken == token) sendSessionStatus(token, 1);
     else sendSessionStatus(token, 2);  // Busy: another host owns the surface.
@@ -274,7 +279,12 @@ bool processIncomingSysEx(const uint8_t* data, const unsigned int len) {
   if (processPresetSyncSysEx(data, len)) {
     return true;
   }
-  if (len >= 9 && data[0] == 0xF0 && data[len - 1] == 0xF7 && data[1] == 0x7D && data[2] == SYSEX_DELEGATED_SESSION_ENTER) {
+  const bool sessionEnter =
+      len >= 9 && data[0] == 0xF0 && data[len - 1] == 0xF7 && data[1] == 0x7D && data[2] == SYSEX_DELEGATED_SESSION_ENTER;
+  if (appRunning() && !sessionEnter) {
+    return true;  // Delegated control would take the keys from the app.
+  }
+  if (sessionEnter) {
     processSessionEnter(data + 3, len - 4);
     return true;
   }

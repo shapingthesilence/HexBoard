@@ -2,13 +2,16 @@ import { crc32 } from "./prepare.mjs";
 import { monoRecording, fitCompactRecordings } from "./compactAudio.mjs";
 import { trimRecording, crossfadeRecording, defaults, defaultPerformance } from "./encode.mjs";
 
-export const compactLimits = Object.freeze({ pcmBytes: 49152, assets: 16, zones: 32, voices: 8 });
+// pcmBytes is the sample pool every Classic sampler has, and the default for a
+// conversion. Newer firmware reports a larger pool; readers accept any pool up to
+// maxPcmBytes, where the firmware's 16-bit frame position ends.
+export const compactLimits = Object.freeze({ pcmBytes: 49152, maxPcmBytes: 2 * (65536 - 64), assets: 16, zones: 32, voices: 8 });
 const hz = (midi) => 440 * 2 ** ((midi - 69) / 12);
 export function readCompactPatch(bytes) {
   if (!(bytes instanceof Uint8Array) || bytes.length < 64) throw Error("Incomplete Classic sampler sound.");
   const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength), assets = [], zones = [];
   const count=v.getUint16(24,true), regions=v.getUint16(26,true), frames=v.getUint32(12,true), metadata=64+count*32+regions*48;
-  if (String.fromCharCode(...bytes.subarray(0,4))!=="HBC1" || v.getUint16(4,true)!==1 || v.getUint16(6,true)!==64 || !count || count>16 || !regions || regions>32 || frames*2>49152 || bytes.length!==metadata+frames*2 || v.getUint32(8,true)!==bytes.length) throw Error("Invalid Classic instrument bounds.");
+  if (String.fromCharCode(...bytes.subarray(0,4))!=="HBC1" || v.getUint16(4,true)!==1 || v.getUint16(6,true)!==64 || !count || count>16 || !regions || regions>32 || frames*2>compactLimits.maxPcmBytes || bytes.length!==metadata+frames*2 || v.getUint32(8,true)!==bytes.length) throw Error("Invalid Classic instrument bounds.");
   const checked=Uint8Array.from(bytes.subarray(0,metadata)), stored=v.getUint32(20,true);checked.fill(0,20,24);
   if(crc32(checked)!==stored||crc32(bytes.subarray(metadata))!==v.getUint32(16,true))throw Error("Classic sampler checksum failed.");
   let end=0;
@@ -22,7 +25,8 @@ export function readCompactPatch(bytes) {
   }
   return {name:new TextDecoder().decode(bytes.subarray(32,64)).split("\0")[0],assets,zones,settings:{...defaults,space:0,pressure:0,pressureGain:0},performance:defaultPerformance()};
 }
-export async function prepareCompactPatch(patch, progress = () => {}) {
+/** pool: sample bytes on the target board. */
+export async function prepareCompactPatch(patch, progress = () => {}, pool = compactLimits.pcmBytes) {
   if (!patch?.assets?.length) throw Error("Add a recording first.");
   const warnings = [], settings = { ...defaults, ...patch.settings };
   if (!patch.zones?.length || patch.zones.length > compactLimits.zones) throw Error("Classic requires 1–32 mapped regions.");
@@ -37,7 +41,7 @@ export async function prepareCompactPatch(patch, progress = () => {}) {
     return monoRecording(a, warnings);
   });
   const sourceBytes = assets.reduce((n, a) => n + a.channels[0].length * 2, 0);
-  assets = fitCompactRecordings(assets, compactLimits.pcmBytes / 2, warnings, progress);
+  assets = fitCompactRecordings(assets, Math.floor(Math.min(pool, compactLimits.maxPcmBytes) / 2), warnings, progress);
   warnings.push("Classic uses mono linear interpolation and eight shared voice slots. Tone filters, pressure, room reverb and patch response/arp recall are omitted; board tuning, bends and arpeggiator remain available.");
   const zones = patch.zones.map(z => {
     if (z.key !== undefined || z.fixed || z.roundRobin || z.choke) throw Error("Classic currently supports pitched sounds. Remove fixed-key, round-robin and choke mappings.");

@@ -971,3 +971,7 @@ void RAM_FUNC(lightUpLEDs)() {
   }
   strip.show();
 }
+
+void setDirectLight(byte pixel, LedHsv color) { strip.setPixelColor(pixel, getLEDcode(color)); }
+void clearDirectLights() { strip.clear(); }
+void showDirectLights() { strip.show(); }

@@ -108,8 +108,9 @@ F0 7D 0A t3 t2 t1 t0 F7
 ```
 
 Status `1` acknowledges an active session, `0` reports its end, and `2` reports
-busy. Fresh entry is rejected while any visible key is held or another host
-owns the surface, including a legacy host. Repeating entry with the active
+busy. Fresh entry is rejected while any visible key is held, an [app](apps.md) is
+running, or another host owns the surface, including a legacy host. Other delegated
+commands are ignored while an app runs. Repeating entry with the active
 token is idempotent: notes and LEDs are preserved. Fresh entry stops existing
 MIDI/synth output and resets the raw button map before ACK.
 

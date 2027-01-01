@@ -338,7 +338,7 @@ Common error codes:
 | `0x05` | `BadChecksum` | Chunk checksum mismatch |
 | `0x06` | `BadCRC` | Whole-object CRC mismatch |
 | `0x07` | `UnexpectedChunk` | Chunk index or offset is not the next expected value |
-| `0x08` | `Busy` | Another transfer or flash write is active |
+| `0x08` | `Busy` | Another transfer or flash write is active, or an app is running (`HELLO_REQ` is still answered) |
 | `0x09` | `StorageFull` | Not enough device storage |
 | `0x0A` | `WriteProtected` | Factory or read-only object cannot be changed |
 | `0x0B` | `ObjectMissing` | Requested object does not exist |
@@ -1462,7 +1462,7 @@ Object type `0x0e` is a **sampler sound**: one sound with its instrument, in the
 | 0 | 4 | `HXS1` |
 | 4 | 2 | Synth preset object body length *n*, little-endian (1–2048) |
 | 6 | *n* | Synth preset object body (`HBS1`, type `0x07`, the TLVs above) |
-| 6 + *n* | to the end | HBC1 instrument (below), at most 51,264 bytes |
+| 6 + *n* | to the end | HBC1 instrument (below), at most 2,112 bytes plus the board's sample pool |
 
 Writes use the existing WRITE_BEGIN / DATA_CHUNK / TRANSFER_END / WRITE_COMMIT
 exchange, schema 1.0, with handle `0x3FFF`. Flags must include SaveToFlash (2);
@@ -1486,7 +1486,9 @@ OBJECT_MISSING; send it as object `0x0e` instead.
 ### HBC1 File Layout
 
 All integers are little-endian; floats are IEEE binary32. PCM is mono signed
-PCM16 with no padding between recordings. The PCM pool is at most 49,152 bytes.
+PCM16 with no padding between recordings. The PCM must
+fit the sample pool the board reports in message `0x37` (73,672 bytes in current
+firmware, 49,152 in earlier development builds).
 Header, asset and region records have sizes 64, 32 and 48 bytes respectively.
 The maximum counts are 16 assets and 32 regions. Metadata occupies exactly
 `64 + assetCount*32 + regionCount*48` bytes, immediately followed by PCM.

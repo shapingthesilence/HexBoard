@@ -3,9 +3,9 @@
 import argparse
 import json
 from pathlib import Path
-import subprocess
 import time
 
+from classic_board import enter_bootsel, find, leave_bootsel
 from test_device_stability import Device
 
 
@@ -19,9 +19,8 @@ def snapshot(midi, port):
 
 
 def main():
-    import serial
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--serial", default="/dev/cu.usbmodem101")
+    parser.add_argument("--board", help="USB serial number when several are connected")
     parser.add_argument("--midi", default="HexBoard virtual-cable")
     parser.add_argument("--count", type=int, default=5)
     parser.add_argument("--output", type=Path, default=Path("build/stability/reboots.json"))
@@ -30,20 +29,14 @@ def main():
         parser.error("--count must be positive")
     report = {"passed": False, "boots_checked": 0}
     try:
-        before = snapshot(args.midi, args.serial)
+        board = find(args.board)
+        before = snapshot(args.midi, board.device)
         for iteration in range(args.count):
-            with serial.Serial(args.serial, 1200, write_timeout=3) as connection:
-                connection.dtr = False
-            deadline = time.monotonic() + 10
-            while time.monotonic() < deadline:
-                result = subprocess.run(["picotool", "reboot"], capture_output=True, text=True, timeout=3)
-                if result.returncode == 0:
-                    break
-                time.sleep(0.2)
-            else:
-                raise TimeoutError("Software BOOTSEL reset did not complete")
+            enter_bootsel(board)
+            leave_bootsel(board.serial_number)
             time.sleep(5)
-            assert snapshot(args.midi, args.serial) == before, "Active preset changed across boot"
+            board = find(board.serial_number)
+            assert snapshot(args.midi, board.device) == before, "Active preset changed across boot"
             report["boots_checked"] = iteration + 1
             print(f"PASS boot {iteration + 1}/{args.count}; current preset CRC and contents preserved", flush=True)
         report["passed"] = True

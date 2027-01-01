@@ -1,9 +1,6 @@
 #include "SynthAudioInternal.h"
 #include "ModWheelAmount.h"
 
-uint8_t synthFxModScaleByDepth[128][128] = {};
-uint32_t synthPitchModPositiveQ16ByQ4[SYNTH_PITCH_MOD_RATIO_Q4_COUNT] = {};
-uint32_t synthPitchModNegativeQ16ByQ4[SYNTH_PITCH_MOD_RATIO_Q4_COUNT] = {};
 
 uint16_t synthModValueQ8 = 0;
 uint32_t synthVibratoPhase = 0;
@@ -841,7 +838,8 @@ void RAM_FUNC(addSynthTargetAmount)(uint8_t target,
   *destination = clampSynthModAccumulator(static_cast<int16_t>(*destination + amount));
 }
 
-constexpr uint32_t RAM_FUNC(SYNTH_PITCH_MOD_POSITIVE_Q16)[128] = {
+// Read only on Core 0 while filling the lookup tables, so these stay in flash.
+constexpr uint32_t SYNTH_PITCH_MOD_POSITIVE_Q16[128] = {
   65536, 66982, 68461, 69972, 71516, 73095, 74708, 76357,
   78042, 79765, 81525, 83325, 85164, 87043, 88965, 90928,
   92935, 94986, 97083, 99226, 101416, 103654, 105942, 108280,
@@ -860,7 +858,7 @@ constexpr uint32_t RAM_FUNC(SYNTH_PITCH_MOD_POSITIVE_Q16)[128] = {
   899976, 919840, 940142, 960893, 982101, 1003777, 1025932, 1048576
 };
 
-constexpr uint32_t RAM_FUNC(SYNTH_PITCH_MOD_NEGATIVE_Q16)[128] = {
+constexpr uint32_t SYNTH_PITCH_MOD_NEGATIVE_Q16[128] = {
   65536, 64121, 62736, 61381, 60056, 58759, 57490, 56249,
   55034, 53845, 52683, 51545, 50432, 49343, 48277, 47235,
   46215, 45217, 44240, 43285, 42350, 41436, 40541, 39665,

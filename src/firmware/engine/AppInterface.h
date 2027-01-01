@@ -1,0 +1,124 @@
+#ifndef HEXBOARD_APP_INTERFACE_H
+#define HEXBOARD_APP_INTERFACE_H
+
+/* The contract between HexBoard firmware and an app. Plain C with no firmware
+ * includes: apps are compiled and linked on their own, and reach the firmware
+ * only through the HbHost table that start() receives.
+ *
+ * An app replaces the sound engine in the engine region, a fixed block of RAM.
+ * While it runs, the synth, sampler, sequencer, menus and saving are stopped.
+ * Holding the encoder for five seconds always leaves the app. An app that stops
+ * responding makes the HexBoard restart.
+ *
+ * Compatibility: append new host functions and raise the minor version. Changing
+ * or reordering anything raises the major version. While the major version is 0,
+ * the minor version must match exactly too. */
+
+#include <stddef.h>
+#include <stdint.h>
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+#define HB_APP_MAGIC 0x50414248u /* "HBAP" */
+#define HB_APP_ABI_MAJOR 0
+#define HB_APP_ABI_MINOR 1
+#define HB_APP_BASE 0x20000100u
+#define HB_KEY_COUNT 140
+
+/* Event types. */
+#define HB_EVENT_KEY_DOWN 1    /* key: 0-139 */
+#define HB_EVENT_KEY_UP 2
+#define HB_EVENT_TURN 3        /* value: +1 or -1 per encoder step, + is menu-down */
+#define HB_EVENT_BUTTON_DOWN 4 /* encoder button */
+#define HB_EVENT_BUTTON_UP 5
+
+typedef struct HbEvent {
+  uint16_t size;
+  uint8_t type;
+  uint8_t key;
+  int32_t value;
+  uint32_t time_us;
+} HbEvent;
+
+/* Everything here stays valid until stop() returns. Call the functions from
+ * Core 0 (start, tick, event, stop) unless marked "either core". */
+typedef struct HbHost {
+  uint16_t size;
+  uint16_t abi_major, abi_minor;
+  uint8_t hardware_version; /* 11 for V1.1, 12 for V1.2 */
+  uint8_t key_count;
+  uint16_t screen_width, screen_height;
+  uint32_t sample_rate; /* audio_block samples per second */
+  uint32_t seed;        /* different on every start */
+  void *memory;         /* zeroed RAM after the app, aligned to 8 bytes */
+  uint32_t memory_bytes;
+
+  uint32_t (*time_us)(void);        /* either core */
+  uint32_t (*stop_requested)(void); /* either core: core1_run must return soon */
+  void (*exit)(void);               /* leave the app after this call returns */
+  void (*log)(const char *text);    /* one line on the USB serial port */
+
+  /* Lights: hue 0-359, saturation and brightness 0-255. The lights change
+   * together after the current tick or event, at the user's brightness. */
+  void (*set_light)(uint32_t key, uint32_t hue, uint32_t saturation, uint32_t brightness);
+  /* Hexagonal position. Keys two columns apart in a row are neighbors; keys one
+   * row and one column apart are too. Returns 0 for the seven command buttons. */
+  uint32_t (*key_position)(uint32_t key, int32_t *column, int32_t *row);
+
+  /* Screen: draw a whole picture, then show it. Text is 6 pixels wide per
+   * character, or 10 when large, and y is its baseline. */
+  void (*screen_clear)(void);
+  void (*screen_text)(int32_t x, int32_t y, const char *text, uint32_t large);
+  void (*screen_box)(int32_t x, int32_t y, int32_t width, int32_t height, uint32_t lit);
+  void (*screen_show)(void);
+
+  /* A complete channel message of 2 or 3 bytes, to the user's MIDI outputs.
+   * When the app ends, All Notes Off goes to every channel it played on. */
+  void (*midi_send)(const uint8_t *message, uint32_t length);
+} HbHost;
+
+/* At the start of every app image, at HB_APP_BASE. scripts/build_app.py fills
+ * in the sizes and checksums. */
+typedef struct HbAppHeader {
+  uint32_t magic;
+  uint16_t abi_major, abi_minor;
+  uint32_t header_bytes;
+  uint32_t image_bytes; /* this header, code and initialized data */
+  uint32_t zero_bytes;  /* zeroed data that follows the image */
+  uint32_t base;
+  uint32_t image_crc;   /* CRC-32 of the image after this header */
+  uint32_t header_crc;  /* CRC-32 of this header with header_crc as 0 */
+  uint8_t object_id[16];
+  char name[32];
+  uint32_t app_version;
+
+  int32_t (*start)(const HbHost *host); /* 0 when ready to run */
+  void (*tick)(uint32_t now_us);        /* repeatedly; return within milliseconds */
+  void (*event)(const HbEvent *event);  /* optional */
+  void (*stop)(void);                   /* optional; Core 1 has already left */
+  /* At most one of these. audio_block makes the sound: it writes `frames` mono
+   * samples in the time they take to play, normally on Core 1. core1_run has
+   * Core 1 to itself, without sound, until it returns. Neither may allocate
+   * memory, lock, mask interrupts or call anything in flash. */
+  void (*audio_block)(int16_t *samples, uint32_t frames);
+  void (*core1_run)(void);
+  uint32_t reserved[8]; /* 0 */
+} HbAppHeader;
+
+/* Every app defines one: HB_APP(myApp) = { HB_APP_MAGIC, ... }; */
+#ifdef __arm__
+#define HB_APP(variable) \
+  extern const HbAppHeader variable; \
+  __attribute__((section(".hb_app_header"), used)) const HbAppHeader variable
+#else /* compiled for a test on a computer */
+#define HB_APP(variable) \
+  extern const HbAppHeader variable; \
+  const HbAppHeader variable
+#endif
+
+#ifdef __cplusplus
+}
+#endif
+#endif

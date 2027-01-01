@@ -1178,6 +1178,10 @@ void presetSyncHandleSynthWavetableSelect(uint16_t transactionId, const uint8_t*
     return;
   }
 
+  if (compactSamplerActive() && !useCompactSamplerWavetableEngine()) {
+    presetSyncSendNack(transactionId, PRESET_SYNC_MSG_SYNTH_WAVETABLE_SELECT, PRESET_SYNC_ERROR_BUSY);
+    return;
+  }
   setCurrentSynthWavetableReference(folderPath, name);
   currWave = WAVEFORM_BASIC_WAVETABLE;
   settings[static_cast<uint8_t>(SettingKey::Waveform)] = WAVEFORM_BASIC_WAVETABLE;

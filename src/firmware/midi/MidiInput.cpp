@@ -4,6 +4,7 @@
 #include "MidiInput.h"
 #include "MidiTransport.h"
 #include "../app/DiagnosticsTiming.h"
+#include "../engine/AppHost.h"
 #include "../hardware/GridState.h"
 #include "../sequencer/SequencerMode.h"
 
@@ -87,7 +88,7 @@ uint8_t midiDataLengthForStatus(uint8_t status) {
 }
 
 void processIncomingChannelMessage(uint8_t status, uint8_t data1, uint8_t data2, bool delegatedMode) {
-  if (delegatedMode) {
+  if (delegatedMode || appRunning()) {
     return;
   }
 
@@ -113,7 +114,7 @@ void dispatchIncomingSysEx(MidiInputParser& parser, bool delegatedMode) {
 }
 
 void processIncomingRealtimeMessage(uint8_t value, bool delegatedMode) {
-  if (delegatedMode) {
+  if (delegatedMode || appRunning()) {
     return;
   }
   // The MIDI parser only forwards realtime status bytes; Sequencer mode owns

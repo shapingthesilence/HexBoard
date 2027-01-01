@@ -8,9 +8,11 @@
 // HBC1: bounded, native-rate mono PCM16. No Arduino or storage dependencies.
 namespace CompactSampler {
 constexpr unsigned kHeader = 64, kAsset = 32, kZone = 48;
-constexpr unsigned kAssets = 16, kZones = 32, kPcmBytes = 49152;
+constexpr unsigned kAssets = 16, kZones = 32, kPcmBytes = 73672;
 constexpr unsigned kMetadata = kHeader + kAssets * kAsset + kZones * kZone;
 constexpr unsigned kFileBytes = kMetadata + kPcmBytes;
+// A reader position is Q16.16 and can pass the end by one step of 64 frames.
+static_assert(kPcmBytes / 2 + 64 <= 65536, "Sampler pool exceeds the reader position");
 inline uint16_t u16(const uint8_t* p) { return p[0] | (uint16_t(p[1]) << 8); }
 inline uint32_t u32(const uint8_t* p) { return u16(p) | (uint32_t(u16(p + 2)) << 16); }
 inline float f32(const uint8_t* p) { uint32_t n = u32(p); float f; memcpy(&f, &n, 4); return f; }
@@ -82,7 +84,7 @@ inline uint32_t vibratoStep(uint32_t step, int32_t amount) {
   return bent < 1 ? 1u : (uint32_t(bent) > 64u * 65536u ? 64u * 65536u : uint32_t(bent));
 }
 
-// Core 1 owns readers. Q16.16 positions are bounded by the 24,576-frame pool.
+// Core 1 owns readers. Q16.16 positions are bounded by the pool size.
 struct Reader {
   uint32_t position = 0;
   bool ended = true, released = false;

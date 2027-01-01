@@ -88,6 +88,33 @@ describe("PresetSyncClient", () => {
     expect(Array.from(transport.sentMessages[0])).toEqual(frame);
   });
 
+  it("reports live previews that the board refuses, and nothing else", async () => {
+    const transport = new MockMidiTransport();
+    const client = new PresetSyncClient(transport);
+    const errors: string[] = [];
+    const stop = client.watchLiveRefusals((error) => errors.push(error.message));
+    const refuse = (bytes: ArrayLike<number>, error = 0x08) => {
+      const frame = decodePresetSyncFrame(bytes);
+      transport.emit(encodeDefaultPresetSyncFrame(MessageType.Nack, frame.transactionId, [frame.message, error, 0, 0, 0, 0]));
+    };
+
+    refuse(await client.sendReadRequest(ObjectType.SynthPreset, 1));
+    expect(errors).toEqual([]);
+    refuse(await client.sendSynthParameterPreview(59, 1));
+    refuse(await client.sendSynthWavetableSelect(SynthWavetableSelector.BuiltIn, 1));
+    const preset = createSynthPresetObject({ objectId: deterministicObjectId("refused"), name: "Refused", folderPath: "", values: {} });
+    (await client.sendSynthPresetPreview(preset)).forEach((frame, index) => refuse(frame, index ? 0x07 : 0x08));
+    expect(errors).toEqual([
+      "HexBoard rejected SynthParamSet: Busy",
+      "HexBoard rejected SynthWavetableSelect: Busy",
+      "HexBoard rejected WriteBegin: Busy"
+    ]);
+
+    stop();
+    refuse(await client.sendSynthParameterPreview(59, 2));
+    expect(errors).toHaveLength(3);
+  });
+
   it("sends a save synth preset transfer with apply and flash flags", async () => {
     const transport = new MockMidiTransport();
     const client = new PresetSyncClient(transport);

@@ -42,6 +42,8 @@ const DEFAULT_RAW_CHUNK_SIZE = 64;
 const DEFAULT_RESPONSE_TIMEOUT_MS = 5000;
 const READ_OBJECT_INACTIVITY_TIMEOUT_MS = 15000;
 const FLASH_WRITE_RESPONSE_TIMEOUT_MS = 15000;
+// More than the frames of one live sound; older answers no longer matter.
+const MAX_LIVE_TRANSACTIONS = 256;
 const TRANSFER_ABORT_REASON_TIMEOUT = 0x01;
 const TRANSFER_ABORT_REASON_CLIENT_ERROR = 0x02;
 
@@ -83,6 +85,8 @@ function messageName(message: number): string {
 export class PresetSyncClient {
   private transactionId = 1;
   private transferId = 1;
+  // Transaction to the live preview it belongs to, oldest first.
+  private readonly liveTransactions = new Map<number, object>();
   private readonly transport: MidiTransport;
 
   private wideGeometry=false;
@@ -220,6 +224,8 @@ export class PresetSyncClient {
     writeFlags?: number;
     rawChunkSize?: number;
     onProgress?: TransferProgressCallback;
+    /** Report a refusal to watchLiveRefusals. */
+    live?: boolean;
   }): Promise<number[][]> {
     const handle = input.handle ?? NEW_OBJECT_HANDLE;
     const schemaMajor = input.schemaMajor ?? 1;
@@ -229,6 +235,7 @@ export class PresetSyncClient {
     const objectCrc32 = crc32(input.body);
     const transferId = this.nextTransfer();
     const frames: number[][] = [];
+    const live = input.live ? {} : undefined;
     input.onProgress?.({ direction: "upload", objectType: input.objectType, transferredBytes: 0, totalBytes: input.body.length });
 
     frames.push(await this.send(
@@ -243,7 +250,8 @@ export class PresetSyncClient {
         objectCrc32,
         rawChunkSize,
         writeFlags
-      })
+      }),
+      live
     ));
 
     let chunkIndex = 0;
@@ -256,7 +264,8 @@ export class PresetSyncClient {
           chunkIndex,
           rawOffset: offset,
           rawData
-        })
+        }),
+        live
       ));
       input.onProgress?.({
         direction: "upload",
@@ -267,7 +276,7 @@ export class PresetSyncClient {
       chunkIndex += 1;
     }
 
-    frames.push(await this.send(MessageType.TransferEnd, encodeTransferEndPayload(transferId, chunkIndex)));
+    frames.push(await this.send(MessageType.TransferEnd, encodeTransferEndPayload(transferId, chunkIndex), live));
     frames.push(await this.send(
       MessageType.WriteCommit,
       encodeWriteCommitPayload({
@@ -275,7 +284,8 @@ export class PresetSyncClient {
         rawByteLength: input.body.length,
         objectCrc32,
         commitFlags: writeFlags
-      })
+      }),
+      live
     ));
 
     return frames;
@@ -363,6 +373,22 @@ export class PresetSyncClient {
     }
   }
 
+  /** Live previews do not wait for an answer. This reports the ones the board
+   *  refuses, for example while an app is running on it, with the first reason:
+   *  the rest of a refused sound fails only because its start did. */
+  watchLiveRefusals(listener: (error: Error) => void): () => void {
+    const reported = new WeakSet<object>();
+    return this.transport.subscribe((bytes) => {
+      let frame: PresetSyncFrame | null = null;
+      try { frame = decodeIncomingPresetSyncFrame(bytes); }
+      catch { return; /* Another reader reports damaged frames. */ }
+      const preview = frame?.message === MessageType.Nack ? this.liveTransactions.get(frame.transactionId) : undefined;
+      if (!frame || !preview || reported.has(preview)) return;
+      reported.add(preview);
+      listener(describeNack(frame));
+    });
+  }
+
   async sendSynthPresetPreview(preset: EncodedCatalogObject): Promise<number[][]> {
     return this.sendObjectWrite({
       objectType: ObjectType.SynthPreset,
@@ -370,7 +396,8 @@ export class PresetSyncClient {
       handle: NEW_OBJECT_HANDLE,
       schemaMajor: preset.schemaMajor,
       schemaMinor: preset.schemaMinor,
-      writeFlags: WriteFlag.ApplyToRuntime
+      writeFlags: WriteFlag.ApplyToRuntime,
+      live: true
     });
   }
 
@@ -381,7 +408,7 @@ export class PresetSyncClient {
     if (!Number.isInteger(value) || value < 0 || value > 0xff) {
       throw new RangeError("value must be a byte");
     }
-    return this.send(MessageType.SynthParamSet, [1, settingKey, value & 0x7f, (value >> 7) & 0x01]);
+    return this.send(MessageType.SynthParamSet, [1, settingKey, value & 0x7f, (value >> 7) & 0x01], {});
   }
 
   async sendSynthWavetableSelect(selector: number, index: number): Promise<number[]> {
@@ -391,7 +418,7 @@ export class PresetSyncClient {
     if (!Number.isInteger(index) || index < 0 || index >= NEW_OBJECT_HANDLE) {
       throw new RangeError("index must be a valid 14-bit wavetable index");
     }
-    return this.send(MessageType.SynthWavetableSelect, [selector, ...encodeU14(index)]);
+    return this.send(MessageType.SynthWavetableSelect, [selector, ...encodeU14(index)], {});
   }
 
   async sendSynthPresetSave(preset: EncodedCatalogObject): Promise<number[][]> {
@@ -529,8 +556,15 @@ export class PresetSyncClient {
     });
   }
 
-  private async send(message: number, payload: number[]): Promise<number[]> {
+  private async send(message: number, payload: number[], live?: object): Promise<number[]> {
     const transaction = this.nextTransaction();
+    if (live) {
+      this.liveTransactions.delete(transaction);
+      this.liveTransactions.set(transaction, live);
+      if (this.liveTransactions.size > MAX_LIVE_TRANSACTIONS) {
+        this.liveTransactions.delete(this.liveTransactions.keys().next().value!);
+      }
+    }
     const frame = encodeDefaultPresetSyncFrame(message, transaction, payload);
     await this.transport.send(frame);
     return frame;

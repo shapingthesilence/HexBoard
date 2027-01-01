@@ -1,3 +1,4 @@
+#include "../engine/AppHost.h"
 #include "../FirmwareModule.h"
 #include "../app/DiagnosticsTiming.h"
 #include "../app/PlatformCommon.h"
@@ -631,6 +632,8 @@ GEMPage menuPageSynthPresetLoad("Sounds", menuPageSynth);
 GEMItem menuGotoSynthPresetLoad(synthPresetMenuLabel, menuPageSynthPresetLoad);
 GEMPage menuPageOptions("Settings", menuPageMain);
 GEMItem menuGotoOptions("Settings", menuPageOptions);
+GEMPage menuPageApps("Apps", menuPageOptions);
+GEMItem menuGotoApps("Apps", menuPageApps);
 GEMPage menuPageAdvanced("Advanced", menuPageOptions);
 GEMItem menuGotoAdvanced("Advanced", menuPageAdvanced);
 GEMPage menuPageStorageStatus("Storage Status", menuPageAdvanced);
@@ -3381,9 +3384,15 @@ void populateStorageStatusMenuPage() {
   }
 }
 
+void startAppFromMenu(GEMCallbackData callbackData) { requestApp(callbackData.valByte); }
+
 void setupAdvancedMenuPage() {
   menuPageOptions.addMenuItem(menuItemShiftColor);
   menuPageOptions.addMenuItem(menuItemDisplayPlayedNotes);
+  for (uint8_t index = 0; index < appCount(); ++index) {
+    menuPageApps.addMenuItem(*new GEMItem(appName(index), startAppFromMenu, index));
+  }
+  if (appCount()) menuPageOptions.addMenuItem(menuGotoApps);
   menuPageOptions.addMenuItem(menuGotoAdvanced);
   menuPageAdvanced.addMenuItem(menuItemVersion);
   menuPageAdvanced.addMenuItem(menuItemHardware);

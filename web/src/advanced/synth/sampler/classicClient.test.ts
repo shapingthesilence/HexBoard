@@ -3,19 +3,28 @@ import {MockMidiTransport} from "../../../midi/mockTransport.ts";
 import {ClassicSamplerClient,instrumentNameFromHbc,newSamplerSound} from "./classicClient.ts";
 import {decodePresetSyncFrame,decodeDataChunkPayload,encodeDefaultPresetSyncFrame,encodeAckFrame,MessageType,WriteFlag} from "../../../protocol/index.ts";
 import {decodeHexSound,hexSoundTitle} from "../../../catalogs/hexSound.ts";
+import {compactLimits} from "./compact.mjs";
 import {CommonTlv,decodeObjectBody} from "../../../protocol/tlv.ts";
 
+const u21=(n:number)=>[n>>14&127,n>>7&127,n&127];
 class Device extends MockMidiTransport {
   pending = false;
   chunks = 0;
   rejectCommit = false;
+  pool = 0; // 0: the board refuses the sampler question
+  busy = 0;
   override async send(bytes:ArrayLike<number>) {
     await super.send(bytes);
     const frame=decodePresetSyncFrame(bytes);
     expect(this.pending).toBe(false);this.pending=true;
     setTimeout(()=>{
       this.pending=false;
-      if(frame.message===MessageType.WriteCommit&&this.rejectCommit) {
+      if(frame.message===MessageType.CompactSamplerRequest) {
+        this.emit(this.pool&&!this.busy
+          ?encodeDefaultPresetSyncFrame(MessageType.CompactSamplerResponse,frame.transactionId,[0,127,16,32,...u21(this.pool),0,0,0,0,0])
+          :encodeDefaultPresetSyncFrame(MessageType.Nack,frame.transactionId,[frame.message,5,0,0,0,0]));
+        if(this.busy)--this.busy;
+      } else if(frame.message===MessageType.WriteCommit&&this.rejectCommit) {
         this.emit(encodeDefaultPresetSyncFrame(MessageType.Nack,frame.transactionId,[frame.message,13,0,0,0,0]));
       } else {
         if(frame.message===MessageType.WriteBegin)this.chunks=0;
@@ -52,6 +61,25 @@ describe("Classic sampler sounds",()=>{
   expect(begin.payload[18]).toBe(WriteFlag.SaveToFlash|WriteFlag.ApplyToRuntime);
   expect(transport.chunks).toBeGreaterThan(1);
   expect(frames.at(-1)!.message).toBe(MessageType.WriteCommit);
+ });
+ it("uses the pool the board reports, and never guesses when it cannot answer",async()=>{
+  const larger=new Device();larger.pool=73672;larger.busy=1;
+  const client=new ClassicSamplerClient(larger);
+  expect(await client.samplePool(3,1)).toBe(73672);
+  const asked=larger.sentMessages.length;expect(await client.samplePool()).toBe(73672);expect(larger.sentMessages.length).toBe(asked);
+  const busy=new Device();busy.pool=73672;busy.busy=2;
+  const waiting=new ClassicSamplerClient(busy);
+  await expect(waiting.samplePool(2,1)).rejects.toThrow();
+  expect(await waiting.samplePool(1)).toBe(73672);
+ });
+ it("refuses a sound larger than the board's pool before sending any of it",async()=>{
+  const large=instrument("Large");new DataView(large.buffer).setUint32(12,73672/2,true);
+  const sound=newSamplerSound(large,{name:"Large",folderPath:""}).sound;
+  const small=new Device();small.pool=49152;
+  await expect(new ClassicSamplerClient(small).sendSound(sound)).rejects.toThrow(/72 KiB.*up to 48 KiB/);
+  expect(small.sentMessages.map(m=>decodePresetSyncFrame(m).message)).not.toContain(MessageType.WriteBegin);
+  const big=new Device();big.pool=73672;
+  await new ClassicSamplerClient(big).sendSound(sound);expect(big.chunks).toBeGreaterThan(1);
  });
  it("reports rejected sounds and aborts their transfer",async()=>{
   const transport=new Device();transport.rejectCommit=true;

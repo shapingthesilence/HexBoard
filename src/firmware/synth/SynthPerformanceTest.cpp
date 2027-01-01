@@ -1,4 +1,5 @@
 #include "SynthAudioInternal.h"
+#include "../engine/AppHost.h"
 #include "../sequencer/SequencerMode.h"
 #include "../sequencer/SequencerUsbBackup.h"
 #include "../storage/PresetSync.h"
@@ -45,7 +46,7 @@ bool keysDown() {
 }
 
 bool unavailable() {
-  return keysDown() || delegatedControlState.active || sequencerModeActive()
+  return keysDown() || appRunning() || delegatedControlState.active || sequencerModeActive()
       || sequencer::isUsbBackupActive() || presetSyncWriteTransfer.active
       || presetSyncReadTransfer.active || playbackMode != SYNTH_POLY
       || !synthRuntimeReady.load(std::memory_order_acquire)

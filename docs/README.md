@@ -23,6 +23,7 @@ Describe screen details only when needed to find a control or understand its use
 | [Developer guide](developer-guide.md) | Firmware architecture, ownership, runtime, settings/storage, risks, and edit recipes |
 | [Sample tuning](sampler-tuning.md) | Shared tuning analysis, reference audition and loop suggestions |
 | [Sampler roadmap](sampler-roadmap.md) | Proposed future modulation/effects; explicitly unimplemented |
+| [Apps](apps.md) | Writing, building and testing apps, and what the firmware guarantees them |
 | [Classic sampler](compact-sampler.md) | Sample conversion, capacity, engine ownership, and verification |
 | [Delegated control](delegated-control.md) | Host takeover protocol and runtime gates |
 | [Preset sync](preset-sync-sysex.md) | Implemented transfer protocol, capabilities, and object schemas |
@@ -46,9 +47,10 @@ proposed learning milestones.
 The [curriculum](curriculum.md) separates included courses from planned content.
 
 [Architecture proposals](architecture-proposals.md) describe unimplemented
-refactors for review. The [sampler presets plan](sampler-presets-plan.md)
-records the now-implemented sampler sounds and larger library, with
-measurements. [Preset-sync extensions](preset-sync-proposals.md) contain
+refactors for review. The [shared platform plan](shared-platform-plan.md)
+covers the remaining steps toward more app memory and code shared with Advanced.
+The [sampler presets plan](sampler-presets-plan.md) records the now-implemented
+sampler sounds and larger library, with measurements. [Preset-sync extensions](preset-sync-proposals.md) contain
 unimplemented protocol designs. Neither is a supported product contract.
 
 Repository contribution and verification rules live in [AGENTS.md](../AGENTS.md).

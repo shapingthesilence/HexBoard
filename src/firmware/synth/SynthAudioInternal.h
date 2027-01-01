@@ -110,9 +110,6 @@ constexpr uint16_t METRONOME_BEEP_SAMPLE_COUNT =
 constexpr uint32_t METRONOME_BEEP_NORMAL_INCREMENT = audioPhaseIncrementFromHz(1200);
 constexpr uint32_t METRONOME_BEEP_ACCENT_INCREMENT = audioPhaseIncrementFromHz(1800);
 
-constexpr int16_t SYNTH_PITCH_MOD_Q4_SCALE = 16;
-constexpr int16_t SYNTH_PITCH_MOD_MAX_Q4 = 127 * SYNTH_PITCH_MOD_Q4_SCALE;
-constexpr uint16_t SYNTH_PITCH_MOD_RATIO_Q4_COUNT = (SYNTH_PITCH_MOD_MAX_Q4 / 2) + 1;
 constexpr uint16_t SYNTH_STEAL_FADE_SAMPLES = 64;
 constexpr int16_t NO_SYNTH_OWNER = -1;
 // Hidden matrix slots after the hardware-detection flag are borrowed for
@@ -207,16 +204,22 @@ struct SynthWavetableMipSelection {
   uint8_t brightBlend;
 };
 
+// Inside synthSampleWorkspace; valid only while the wavetable engine is loaded.
+extern uint8_t synthFxModScaleByDepth[128][128];
+extern uint32_t synthPitchModPositiveQ16ByQ4[SYNTH_PITCH_MOD_RATIO_Q4_COUNT];
+extern uint32_t synthPitchModNegativeQ16ByQ4[SYNTH_PITCH_MOD_RATIO_Q4_COUNT];
+
 extern byte audioD;
 extern volatile uint16_t audioOutputMuteGainQ8;
 extern volatile uint16_t audioOutputMuteTargetQ8;
 extern uint16_t synthPiezoAmplitude;
+// An app's audio_block while it makes the sound, else nullptr.
+extern std::atomic<void (*)(int16_t* samples, uint32_t frames)> appAudioSource;
+void RAM_FUNC(renderAppAudio)(uint32_t* buffer, byte destination);
 extern volatile byte headphoneVolumeGain;
 extern volatile byte piezoVolumeGain;
 
 extern byte synthVibratoSine[SYNTH_WAVE_SAMPLE_COUNT];
-extern std::atomic<bool> synthWorkspacePauseRequested;
-extern std::atomic<bool> synthWorkspacePauseAcknowledged;
 extern std::array<byte, SYNTH_PREVIEW_SLOT_COUNT> synthPreviewVelocityForSlot;
 extern uint32_t synthRenderGenerations[POLYPHONY_LIMIT];
 #if HEXBOARD_ENABLE_SAMPLER
@@ -228,9 +231,6 @@ inline int32_t renderCompactSamplerMix(uint32_t&, uint8_t&, uint8_t&) { return 0
 #endif
 extern volatile uint8_t activeSynthWaveFrameCount;
 extern uint16_t synthWavetableFramePositionByAmount[128];
-extern uint8_t synthFxModScaleByDepth[128][128];
-extern uint32_t synthPitchModPositiveQ16ByQ4[SYNTH_PITCH_MOD_RATIO_Q4_COUNT];
-extern uint32_t synthPitchModNegativeQ16ByQ4[SYNTH_PITCH_MOD_RATIO_Q4_COUNT];
 
 extern std::array<EnvelopeState, POLYPHONY_LIMIT> envelopeStates;
 extern std::array<std::array<EnvelopeState, POLYPHONY_LIMIT>, SYNTH_FX_ENVELOPE_COUNT> effectEnvelopeStates;

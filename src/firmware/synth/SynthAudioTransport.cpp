@@ -1,4 +1,5 @@
 #include "SynthAudioInternal.h"
+#include "AudioPause.h"
 
 #include "hardware/pwm.h"  // library of code to access the processor's built in pulse wave modulation features
 #include "hardware/irq.h"  // library of code to let you interrupt code execution to run something of higher priority
@@ -230,7 +231,7 @@ volatile bool audioDmaBufferReady[2] = { false, false };
 volatile bool audioDmaBufferFree[2] = { true, true };
 volatile uint8_t audioDmaActiveBuffer = 0;
 volatile uint32_t audioDmaUnderrunCount = 0;
-volatile bool audioDmaPausedForFlashWrite = false;
+AudioPauseGate audioPause;
 // A pending completion from the previous route must not restart DMA while the
 // stopped transport is being configured and primed for its new destination.
 volatile bool audioDmaReconfiguring = false;
@@ -329,7 +330,7 @@ void RAM_FUNC(audioDmaIrqHandler)() {
   const uint32_t completed = 1u << audioDmaChannel;
   if (!(dma_hw->ints1 & completed)) return;
   dma_hw->ints1 = completed;
-  if (audioDmaPausedForFlashWrite || audioDmaReconfiguring) {
+  if (audioPause.requested() || audioDmaReconfiguring) {
     return;
   }
 
@@ -370,7 +371,8 @@ void RAM_FUNC(fillAudioDmaBuffer)(uint8_t bufferIndex, byte destination) {
   uint8_t maxVoices = 0;
   uint8_t combinedFlags = 0;
   uint32_t* buffer = audioDmaBuffers[bufferIndex];
-  if (compactSamplerActive()) fillSynthSamples<true>(buffer, destination, maxVoices, combinedFlags);
+  if (appAudioSource.load(std::memory_order_relaxed)) renderAppAudio(buffer, destination);
+  else if (compactSamplerActive()) fillSynthSamples<true>(buffer, destination, maxVoices, combinedFlags);
   else fillSynthSamples<false>(buffer, destination, maxVoices, combinedFlags);
   if (profileStart) {
     recordAudioBufferProfileSample(profileStart, maxVoices, combinedFlags);
@@ -390,28 +392,6 @@ void stopAudioDma() {
   audioDmaBufferFree[0] = true;
   audioDmaBufferFree[1] = true;
   idlePhysicalAudioOutputs();
-}
-
-void quiesceAudioDmaForFlashWrite() {
-  audioDmaPausedForFlashWrite = true;
-  __dmb();
-  if (audioDmaChannel >= 0) {
-    dma_channel_abort(audioDmaChannel);
-    dma_hw->ints1 = 1u << audioDmaChannel;
-  }
-  audioDmaBufferReady[0] = false;
-  audioDmaBufferReady[1] = false;
-  audioDmaBufferFree[0] = true;
-  audioDmaBufferFree[1] = true;
-  idlePhysicalAudioOutputs();
-}
-
-void resumeAudioDmaAfterFlashWrite() {
-  if (audioDmaChannel >= 0) {
-    startAudioDmaForDestination(selectedAudioDmaDestination());
-  }
-  __dmb();
-  audioDmaPausedForFlashWrite = false;
 }
 
 void startAudioDmaForDestination(byte destination) {
@@ -444,15 +424,7 @@ void startAudioDmaForDestination(byte destination) {
 }
 
 void RAM_FUNC(serviceAudioDmaBuffers)() {
-  if (synthWorkspacePauseRequested.load(std::memory_order_acquire)) {
-    synthWorkspacePauseAcknowledged.store(true, std::memory_order_release);
-    return;
-  }
-  synthWorkspacePauseAcknowledged.store(false, std::memory_order_release);
-  if (audioDmaChannel < 0) {
-    return;
-  }
-  if (audioDmaPausedForFlashWrite) {
+  if (audioPause.hold() || audioDmaChannel < 0) {
     return;
   }
 
@@ -467,6 +439,36 @@ void RAM_FUNC(serviceAudioDmaBuffers)() {
       fillAudioDmaBuffer(bufferIndex, destination);
     }
   }
+}
+
+bool beginAudioPause() {
+  constexpr uint32_t MUTE_TIMEOUT_MICROS = 24000;
+  constexpr uint32_t STOP_TIMEOUT_MICROS = 100000;
+  // Before this flag is set Core 1 only draws the boot animation. Afterwards it
+  // may be starting the transport, and answers once that is done.
+  const bool audioStarted = synthRuntimeReady.load(std::memory_order_acquire);
+  if (!audioPause.nested() && audioStarted) {
+    setAudioOutputMuteTarget(true);
+    const uint32_t start = micros();
+    while (!audioOutputMuteSettled(true) && micros() - start < MUTE_TIMEOUT_MICROS) {
+      delayMicroseconds(AUDIO_DMA_BUFFER_MICROS);
+    }
+    delayMicroseconds(AUDIO_DMA_BUFFER_MICROS * 2);  // Play out the faded buffers.
+  }
+  const bool outermost = audioPause.begin();
+  const uint32_t start = micros();
+  while (audioStarted && !audioPause.acknowledged() && micros() - start < STOP_TIMEOUT_MICROS) {
+    tight_loop_contents();
+  }
+  if (outermost) stopAudioDma();
+  return !audioStarted || audioPause.acknowledged();
+}
+
+bool endAudioPause() {
+  if (!audioPause.end()) return false;
+  if (audioDmaChannel >= 0) startAudioDmaForDestination(selectedAudioDmaDestination());
+  audioPause.release();
+  return true;
 }
 
 void setupAudioDmaTimer() {

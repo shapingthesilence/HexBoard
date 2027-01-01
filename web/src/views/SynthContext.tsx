@@ -1,11 +1,11 @@
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { boardForHello, canEditConnectedSynth, hasAdvancedDevice } from "../midi/boardContext.ts";
 import { MockMidiTransport } from "../midi/mockTransport.ts";
 import type { MidiTransport } from "../midi/types.ts";
 import { initialPreset } from "../advanced/synth/schema.ts";
 import { CapabilityFlag } from "../protocol/index.ts";
 import type { HelloResponsePayload } from "../protocol/index.ts";
-import type { SamplerSoundTarget } from "../advanced/synth/SamplerEditor.tsx";
+import type { SamplerSoundTarget, SamplerWork } from "../advanced/synth/SamplerEditor.tsx";
 
 const SamplerEditor = lazy(() => import("../advanced/synth/SamplerEditor.tsx").then(module => ({ default: module.SamplerEditor })));
 const SynthPresetLibrary = lazy(() => import("./SynthPresetLibrary.tsx").then(module => ({ default: module.SynthPresetLibrary })));
@@ -25,6 +25,9 @@ export function SynthContext({ transport, hello }: { transport: MidiTransport; h
   const [classicTab, setClassicTab] = useState<"wavetable" | "sampler">("wavetable");
   // The sampler sound whose samples are open in the sampler editor.
   const [instrumentSound, setInstrumentSound] = useState<SamplerSoundTarget>();
+  const samplerWork = useRef<SamplerWork | undefined>(undefined);
+  const showSampler = (sound?: SamplerSoundTarget) => { samplerWork.current = undefined; setInstrumentSound(sound); setClassicTab("sampler"); };
+  const leaveSampler = () => { samplerWork.current = undefined; setInstrumentSound(undefined); setClassicTab("wavetable"); };
   const offlineTransport = useMemo(() => new MockMidiTransport(), []);
   // With no board connected, an Advanced owner can edit either board's sounds; the choice is remembered.
   const [offlineBoard, setOfflineBoard] = useState<"classic" | "advanced">(() => offlineAdvanced(browserStore()).chosen ? "advanced" : "classic");
@@ -46,7 +49,7 @@ export function SynthContext({ transport, hello }: { transport: MidiTransport; h
       <button type="button" aria-pressed={offlineBoard === "advanced"} onClick={() => chooseOfflineBoard("advanced")}>HexBoard Advanced</button>
       <span>Connect a board to hear them; the editor then follows the board.</span></div>}
     <Suspense fallback={<p role="status">Opening synth editor…</p>}>
-    {offline && offlineBoard === "advanced" ? <AdvancedSynthEditor engines sampler key="offline-advanced"/> : physical ? <AdvancedSynthEditor sampler={Boolean(hello && (hello.capabilityFlags & CapabilityFlag.AdvancedSampler))} engines={Boolean(hello && (hello.capabilityFlags & CapabilityFlag.AdvancedSynthEngines))} key={`${transport.label}:${initialPreset.format}`} transport={connectedPhysical ? transport : undefined} /> : board.synth && <>{classicTab === "sampler" && hello && (hello.capabilityFlags & CapabilityFlag.CompactSampler) ? <SamplerEditor target="classic" transport={transport} sound={instrumentSound} onBack={() => { setClassicTab("wavetable"); setInstrumentSound(undefined); }}/> : <SynthPresetLibrary key={board.synth} transport={canEditConnectedSynth(hello) ? transport : offlineTransport} onEditInstrument={hello && (hello.capabilityFlags & CapabilityFlag.CompactSampler) ? (sound) => { setInstrumentSound(sound); setClassicTab("sampler"); } : undefined} onNewSamplerSound={hello && (hello.capabilityFlags & CapabilityFlag.CompactSampler) ? () => { setInstrumentSound(undefined); setClassicTab("sampler"); } : undefined} />}</>}
+    {offline && offlineBoard === "advanced" ? <AdvancedSynthEditor engines sampler key="offline-advanced"/> : physical ? <AdvancedSynthEditor sampler={Boolean(hello && (hello.capabilityFlags & CapabilityFlag.AdvancedSampler))} engines={Boolean(hello && (hello.capabilityFlags & CapabilityFlag.AdvancedSynthEngines))} key={`${transport.label}:${initialPreset.format}`} transport={connectedPhysical ? transport : undefined} /> : board.synth && <>{classicTab === "sampler" && hello && (hello.capabilityFlags & CapabilityFlag.CompactSampler) ? <SamplerEditor target="classic" transport={transport} sound={instrumentSound} work={samplerWork} onBack={leaveSampler}/> : <SynthPresetLibrary key={board.synth} transport={canEditConnectedSynth(hello) ? transport : offlineTransport} onEditInstrument={hello && (hello.capabilityFlags & CapabilityFlag.CompactSampler) ? showSampler : undefined} onNewSamplerSound={hello && (hello.capabilityFlags & CapabilityFlag.CompactSampler) ? () => showSampler() : undefined} />}</>}
     </Suspense>
   </>;
 }

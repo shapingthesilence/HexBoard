@@ -614,14 +614,8 @@ AudioOutputLevels RAM_FUNC(renderAudioOutputLevels)(byte destination) {
             resetEnvelopeState(effectEnvelopeStates[envelopeIndex][i]);
             resetCachedEffectEnvelopeModValue(envelopeIndex, i);
           }
-          synth[i].increment = 0;
-          synth[i].targetIncrement = 0;
-          synth[i].counter = 0;
-          clearSynthPortamento(i);
-          channelInUse[i].store(false, std::memory_order_relaxed);
-          voiceGenerations[i].store(0, std::memory_order_relaxed);
-          synthVoiceStartTimes[i] = 0;
-          synthVoiceReleaseTimes[i] = 0;
+          // Core 0 cleared the frequency and ownership before it asked for this
+          // reset, and may already have given the voice to a new note.
           break;
         }
         case EnvelopeCommand::None:
@@ -831,4 +825,42 @@ void setupSynthOutputs() {
   setSynthMasterVolumeControl(static_cast<byte>(velWheel.curValue));
   setupSynth(PIEZO_PIN, PIEZO_SLICE);
   setupSynth(AJACK_PIN, AJACK_SLICE);
+}
+
+std::atomic<void (*)(int16_t* samples, uint32_t frames)> appAudioSource{nullptr};
+
+void setAppAudioSource(void (*render)(int16_t* samples, uint32_t frames)) {
+  appAudioSource.store(render, std::memory_order_release);
+}
+
+// One DMA buffer of an app's 16-bit samples, at the user's volume on the
+// selected output.
+void RAM_FUNC(renderAppAudio)(uint32_t* buffer, byte destination) {
+  static int16_t samples[AUDIO_DMA_BUFFER_SAMPLE_COUNT];
+  appAudioSource.load(std::memory_order_acquire)(samples, AUDIO_DMA_BUFFER_SAMPLE_COUNT);
+  const int32_t gain = static_cast<int32_t>(synthMasterVolumeGain)
+      * (destination == AUDIO_PIEZO ? piezoVolumeGain : headphoneVolumeGain);
+  constexpr uint8_t SCALE_SHIFT = 14 + 16 - PWM_BITS;  // Two gains of 127 and 16-bit samples.
+  int32_t peak = 0;
+  for (int16_t& value : samples) {
+    value = static_cast<int16_t>((value * gain + (1 << (SCALE_SHIFT - 1))) >> SCALE_SHIFT);
+    peak = std::max<int32_t>(peak, value < 0 ? -value : value);
+  }
+  // The piezo rests at zero, so its midpoint rises with the signal: quickly
+  // enough not to clip the start, then falling too slowly to hear.
+  const int32_t midpoint = std::min<int32_t>(peak, PWM_MID);
+  for (uint16_t i = 0; i < AUDIO_DMA_BUFFER_SAMPLE_COUNT; ++i) {
+    AudioOutputLevels levels;
+    if (destination == AUDIO_PIEZO) {
+      const int32_t amplitude = synthPiezoAmplitude;
+      if (amplitude < midpoint) synthPiezoAmplitude = static_cast<uint16_t>(amplitude + ((midpoint - amplitude + 7) >> 3));
+      else if (amplitude > midpoint && (i & 15) == 0) synthPiezoAmplitude = static_cast<uint16_t>(amplitude - 1);
+      levels.piezo = static_cast<uint16_t>(std::clamp<int32_t>(synthPiezoAmplitude + samples[i], 0,
+                                                               std::min<int32_t>(2 * synthPiezoAmplitude, PWM_WRAP)));
+    } else {
+      levels.jack = static_cast<uint16_t>(std::clamp<int32_t>(PWM_MID + samples[i], 0, PWM_WRAP));
+    }
+    applyAudioOutputMute(levels, destination);
+    buffer[i] = static_cast<uint32_t>(destination == AUDIO_PIEZO ? levels.piezo : levels.jack) << AUDIO_PWM_CC_LEVEL_SHIFT;
+  }
 }

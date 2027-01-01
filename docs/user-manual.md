@@ -406,9 +406,10 @@ sampler sound with its samples inside it (in `Sampler` unless you choose
 another folder). Each sampler sound holds its own samples, so copying or
 sharing the sound takes them along, and deleting the sound deletes
 them. `Save Sound` and `Save as new` on the HexBoard copy the playing samples
-into the saved sound. The HexBoard holds up to 128 sampler sounds. In the
-`Sounds` list, the diamond on the right marks the loaded sound. Sync edits
-sampler sounds with the same controls as the board.
+into the saved sound. The HexBoard holds up to 128 sampler sounds, or about 90 if
+every one fills the sample memory. In the `Sounds` list, the diamond on the right
+marks the loaded sound. Sync edits sampler sounds with the same controls as the
+board.
 
 With a sampler sound loaded, the `Synth` page shows `Smpl: <name>` (fixed by
 the sound), and hides the wavetable, `WT Pos`, `Wheel FX`, `FX Env` and `LFO`
@@ -622,6 +623,7 @@ How it behaves:
 - `Mod Wheel`
 - `ColorByKey`
 - `DisplayNotes`
+- `Apps`
 - `Advanced`
 
 The first ten rows control how HexBoard talks to external MIDI gear and music
@@ -642,6 +644,23 @@ command-button wheels move. Speed choices run from `TooSlow`, `Turtle`, `Slow`,
 `ColorByKey` makes palette-derived color modes follow the selected musical key.
 When it is off, their color origin remains anchored to C. `DisplayNotes`
 controls the played-note display described above.
+
+#### Apps
+
+`Apps` lists small programs, such as games, that use the HexBoard in place of the
+synth. Press the encoder on one to start it. MIDI playing, the synth, the menus and
+HexBoard Sync are unavailable until you leave.
+
+To leave an app, hold the encoder button for about `5` seconds. Your sound and
+settings return as they were. Turn on Auto-save, or save your profile, before
+starting an app if you have changes to keep.
+
+`Echo` is a memory game. The keys form six colored areas. Watch and listen to the
+sequence, then press any key in the same areas in the same order. Each round adds
+one step. Press the encoder to start over. The best round is kept until you leave.
+
+If an app stops responding, HexBoard restarts by itself within a few seconds and
+shows `App stopped responding`.
 
 #### Advanced
 

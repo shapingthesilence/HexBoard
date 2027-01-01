@@ -1543,7 +1543,7 @@ sound file** saves that sound as a `.hexsound` file. Samples opened with
 **Edit samples** replace the samples in their sound instead.
 
 See [Classic sampler](compact-sampler.md) for supported sources, eight-voice and
-48 KiB limits, loop behavior, conversion and device controls.
+sample memory limits, loop behavior, conversion and device controls.
 
 ## Sample Tuning And Automatic Loops
 

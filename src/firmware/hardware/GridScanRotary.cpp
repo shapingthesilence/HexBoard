@@ -1,7 +1,10 @@
 #include "../FirmwareModule.h"
+#include "hardware/irq.h"
+#include "hardware/timer.h"
 #include "CommandButtons.h"
 #include "GridState.h"
 #include "HardwareConfig.h"
+#include "../engine/AppHost.h"
 #include "../app/DiagnosticsTiming.h"
 #include "../app/PlatformCommon.h"
 #include "../app/RuntimeDefaults.h"
@@ -43,7 +46,7 @@
     on the direction of the turn.
 
     The variable rotaryState stores all of this
-    data and refreshes it each loop of the 2nd processor.
+    data and refreshes it on each timer sample.
       Value    Meaning
       0, 4     Knob is in neutral state
       1, 2, 3  CCW turn state 1, 2, 3
@@ -51,6 +54,10 @@
       8, 16    Completed turn CCW, CW
   */
 byte rotaryState = 0;
+// Well under the few milliseconds between phase changes of a fast turn.
+constexpr uint32_t ROTARY_SAMPLE_MICROS = 125;
+// Above the default, so USB and display work cannot delay a sample for long.
+constexpr uint8_t ROTARY_IRQ_PRIORITY = 0x40;
 byte rotaryStateTable[8][4] = {
   { 0, 5, 1, 0 }, { 2, 0, 1, 0 }, { 2, 3, 1, 0 }, { 2, 3, 0, 8 }, { 0, 5, 1, 0 }, { 6, 5, 0, 0 }, { 6, 5, 7, 0 }, { 6, 0, 7, 16 }
 };
@@ -90,6 +97,14 @@ void RAM_FUNC(readHexes)() {
         h[i].timePressed = runTime;  // log the time
       }
     }
+  }
+
+  if (appRunning()) {
+    for (byte i = 0; i < LED_COUNT; i++) {
+      if (h[i].btnState == BTN_STATE_NEWPRESS) appKeyEvent(i, true);
+      else if (h[i].btnState == BTN_STATE_RELEASED) appKeyEvent(i, false);
+    }
+    return;
   }
 
   // Keep the bottom button's normal wheel action while latching top-button
@@ -269,20 +284,78 @@ void setupRotary() {
   pinMode(ROT_PIN_B, INPUT_PULLUP);
   pinMode(ROT_PIN_C, INPUT_PULLUP);
 }
+namespace {
+uint8_t rotaryAlarm = 0;
+
 void RAM_FUNC(readKnob)() {
-  // Direct pin reads: digitalRead() lives in flash and this runs on the audio core.
+  // Direct pin reads: digitalRead() lives in flash and this runs in an interrupt.
   byte encoderPhase = (gpio_get(ROT_PIN_B) << 1) | gpio_get(ROT_PIN_A);
   rotaryState = rotaryStateTable[rotaryState & 7][encoderPhase];
   if (rotaryState & 24) {
     storeRotaryTurn = rotaryState;
   }
 }
+
+void RAM_FUNC(rotaryTimerIrqHandler)() {
+  timer_hw->intr = 1u << rotaryAlarm;
+  readKnob();
+  // An alarm fires only when the clock reaches it exactly, so one set in the
+  // past would be lost: schedule from now and check that it is still ahead.
+  uint32_t next;
+  do {
+    next = timer_hw->timerawl + ROTARY_SAMPLE_MICROS;
+    timer_hw->alarm[rotaryAlarm] = next;
+  } while (static_cast<int32_t>(timer_hw->timerawl - next) >= 0);
+}
+}  // namespace
+
+// The encoder has its own timer interrupt on Core 0, so it keeps working
+// whatever Core 1 is running.
+void startRotarySampling() {
+  rotaryAlarm = static_cast<uint8_t>(hardware_alarm_claim_unused(true));
+  const uint irq = TIMER_IRQ_0 + rotaryAlarm;
+  irq_set_exclusive_handler(irq, rotaryTimerIrqHandler);
+  irq_set_priority(irq, ROTARY_IRQ_PRIORITY);
+  hw_set_bits(&timer_hw->inte, 1u << rotaryAlarm);
+  irq_set_enabled(irq, true);
+  irq_set_pending(irq);  // The handler takes the first sample and sets the alarm safely.
+}
+void ignoreHeldRotaryButton() {
+  if (!rotaryButtonPressed) return;
+  rotaryPanicLatched = true;
+  rotaryPanicSuppressClick = true;
+}
 void dealWithRotary() {
-  if (delegatedControlState.active || presetSyncTransferActive || !commandEncoder) simulatedRotaryTurn = 0;
+  if (appRunning() || delegatedControlState.active || presetSyncTransferActive || !commandEncoder) simulatedRotaryTurn = 0;
   byte& turn = simulatedRotaryTurn != 0 ? simulatedRotaryTurn : storeRotaryTurn;
   bool buttonPressed = (digitalRead(ROT_PIN_C) == LOW);
   bool justPressed = (!rotaryButtonPressed && buttonPressed);
   bool justReleased = (rotaryButtonPressed && !buttonPressed);
+
+  if (appRunning()) {
+    if (justPressed) {
+      rotaryPressStart = runTime;
+      rotaryPanicLatched = false;
+      rotaryPanicSuppressClick = false;
+      appEncoderButton(true);
+    } else if (buttonPressed && rotaryPressStart != 0 && !rotaryPanicLatched
+               && runTime - rotaryPressStart >= DELEGATED_EXIT_HOLD_MICROS) {
+      requestAppExit();
+      rotaryPanicLatched = true;
+      rotaryPanicSuppressClick = true;
+    }
+    if (const byte completed = turn) {
+      turn = 0;  // First, so that a step made during the app's handler is kept.
+      appEncoderTurn((completed == 8) == rotaryInvert ? 1 : -1);
+    }
+    if (justReleased && !rotaryPanicSuppressClick) appEncoderButton(false);
+    if (!buttonPressed) {
+      rotaryPressStart = 0;
+      rotaryPanicLatched = false;
+    }
+    rotaryButtonPressed = buttonPressed;
+    return;
+  }
 
   if (delegatedControlState.active) {
     if (justPressed) {

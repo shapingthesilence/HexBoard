@@ -2,6 +2,7 @@
 #include "DiagnosticsTiming.h"
 #include "PlatformCommon.h"
 #include "RuntimeDefaults.h"
+#include "../engine/AppHost.h"
 #include "../hardware/GridScanRotary.h"
 #include "../hardware/GridState.h"
 #include "../hardware/LedRender.h"
@@ -38,12 +39,9 @@
     runs on the second core.
 
     On the HexBoard, the second core is dedicated to
-    the timing-critical synth renderer and rotary input.
-    The outer loop refills audio buffers, services delegated
-    MIDI when active, and polls the rotary decoder.
+    the timing-critical synth renderer, or to an app.
   */
 namespace {
-std::atomic<bool> normalRuntimeReady = false;
 std::atomic<bool> bootLedAnimationReady = false;
 std::atomic<bool> normalLedFrameReady = false;
 std::atomic<bool> bootLedAnimationComplete = false;
@@ -114,7 +112,8 @@ void hexboardSetup() {
     sendToLog("Audio transport startup timed out; continuing with onboard synth disabled.");
   }
   menuHome();
-  normalRuntimeReady.store(true, std::memory_order_release);
+  startRotarySampling();
+  reportAppRestart();
 }
 void hexboardLoop() {        // run on first core
   timeTracker();     // Time tracking functions
@@ -122,6 +121,7 @@ void hexboardLoop() {        // run on first core
   servicePendingMPEChannelReleases();
   u8g2.serviceTransfer();
   serviceSerialDebugMessages();
+  if (serviceAppHost()) return;  // An app replaces everything below.
   bool presetSyncOwnsUi = servicePresetSyncTransfer();
   bool displayNoticeOwnsUi =
     !presetSyncOwnsUi && serviceDisplayNotice();
@@ -201,8 +201,6 @@ void hexboardSetup1() {  // set up on second core
 void RAM_FUNC(hexboardLoop1)() {
   while (true) {
     serviceAudioDmaBuffers();
-    if (normalRuntimeReady.load(std::memory_order_acquire)) {
-      readKnob();
-    }
+    serviceAppCore1();
   }
 }

@@ -1,6 +1,21 @@
 #include "SynthAudioInternal.h"
+#include "../engine/AppHost.h"
+#include "../engine/EngineRegion.h"
 
-SynthSampleWorkspace synthSampleWorkspace = {};
+SynthSampleWorkspace ENGINE_REGION synthSampleWorkspace;
+
+// The renderer's names for the lookup tables inside the workspace. Assembler
+// aliases keep each table a single address constant in the hot path; reaching
+// them through the union makes GCC add the offset at run time.
+static_assert(offsetof(SynthWavetableSamples, fxModScaleByDepth) == 0xC000);
+static_assert(offsetof(SynthWavetableSamples, pitchModPositiveQ16ByQ4) == 0x10000);
+static_assert(offsetof(SynthWavetableSamples, pitchModNegativeQ16ByQ4) == 0x10FE4);
+#define WORKSPACE_ALIAS(name, offset) \
+  __asm__(".global " #name "\n.type " #name ", %object\n.set " #name ", synthSampleWorkspace + " #offset)
+WORKSPACE_ALIAS(synthFxModScaleByDepth, 0xC000);
+WORKSPACE_ALIAS(synthPitchModPositiveQ16ByQ4, 0x10000);
+WORKSPACE_ALIAS(synthPitchModNegativeQ16ByQ4, 0x10FE4);
+#undef WORKSPACE_ALIAS
 byte synthVibratoSine[SYNTH_WAVE_SAMPLE_COUNT] = {};
 volatile bool synthWaveTableLoadInProgress = false;
 byte loadedSynthWaveform = 255;
@@ -299,11 +314,16 @@ void setActiveSynthWaveFrameCount(uint8_t frameCount) {
   activeSynthWaveFrameCount = boundedFrameCount;
 }
 
-void initializeSynthWaveTables() {
-  memcpy(synthVibratoSine, waveSineSource, SYNTH_WAVE_SAMPLE_COUNT);
-  initializeSynthDriveLookup();
+void initializeSynthWavetableTables() {
   initializeSynthFxModScaleLookup();
   initializeSynthPitchModLookup();
+}
+
+void initializeSynthWaveTables() {
+  memset(&synthSampleWorkspace, 0, sizeof(synthSampleWorkspace));
+  memcpy(synthVibratoSine, waveSineSource, SYNTH_WAVE_SAMPLE_COUNT);
+  initializeSynthDriveLookup();
+  initializeSynthWavetableTables();
   setActiveSynthWaveFrameCount(1);
   setActiveSynthWavetableMipLevelCount(1);
   resetSynthRenderCaches();
@@ -312,8 +332,25 @@ void initializeSynthWaveTables() {
   loadedSynthWavetableFolderPath[0] = '\0';
 }
 
+void loadWavetableEngine() {
+  new (&synthSampleWorkspace.wavetable) SynthWavetableSamples;
+  initializeSynthWavetableTables();
+  loadedSynthWavetableName[0] = '\0';
+  loadSelectedSynthWavetable();
+}
+
+void unloadSynthEngine() {
+  resetSynthFreqs();
+  unloadCompactSampler();
+}
+
+void reloadSynthEngine() {
+  loadWavetableEngine();
+  syncCompactSamplerSelection();
+}
+
 void loadSelectedSynthWavetable() {
-  if (compactSamplerActive()) return;
+  if (compactSamplerActive() || appRunning()) return;
   if (!currentSynthWavetableReferenceValid) {
     selectSynthWavetableForWaveform(currWave, false);
   }

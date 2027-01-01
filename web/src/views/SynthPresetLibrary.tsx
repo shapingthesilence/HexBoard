@@ -1117,6 +1117,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
   const latestPreviewMod = useRef(previewMod);
   const skipNextAutoSend = useRef(true);
   const lastPreviewIdentity = useRef("");
+  const liveRefusals = useRef(0);
   const pendingLiveSynthParam = useRef<{ key: EditableSynthValueKey; value: number } | null>(null);
 
   const draftKey = `${openedSource}:${preset.objectIdHex}`;
@@ -1142,6 +1143,12 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
   }
   const client = useMemo(() => new PresetSyncClient(transport), [transport]);
   const samplerClient = useMemo(() => new ClassicSamplerClient(transport, client), [client, transport]);
+  // The board is not playing this sound, so the next edit sends all of it.
+  useEffect(() => client.watchLiveRefusals((error) => {
+    liveRefusals.current += 1;
+    lastPreviewIdentity.current = "";
+    setSyncStatus(`Not previewing: ${error.message}`);
+  }), [client]);
 
   /** The instrument inside a sampler sound: read from the board for a board
    *  sound, else from the Browser Library, else from the board's copy. */
@@ -1926,7 +1933,9 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
     try {
       const resolved = await ensurePresetWavetableOnHexBoard(nextPreset);
       if (!resolved) return;
+      const refusals = liveRefusals.current;
       const frames = await client.sendSynthPresetPreview(encodeEditablePreset(resolved));
+      if (liveRefusals.current !== refusals) return;
       lastPreviewIdentity.current = nextPreset.objectIdHex;
       setLastFrameCount(frames.length);
       setSyncStatus("Previewing on HexBoard · not saved");

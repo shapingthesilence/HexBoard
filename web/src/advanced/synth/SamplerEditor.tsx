@@ -134,13 +134,26 @@ const bytes = (n: number) =>
  *  stay, and sending or saving keeps its name, folder and object id. */
 export interface SamplerSoundTarget { name: string; folderPath: string; presetBody: Uint8Array; instrument: Uint8Array }
 
-export function SamplerEditor({ transport, target = "advanced", sound, onBack }: { transport?: MidiTransport; target?: "advanced" | "classic"; sound?: SamplerSoundTarget; /** Returns to the sound library and editor this was opened from. */ onBack?: () => void }) {
+/** Work in progress, held by whatever opened the editor: losing the board closes
+ *  the editor, and reconnecting must continue the edit, not reload the sound. */
+export interface SamplerWork {
+  opened?: SamplerSoundTarget; soundTarget?: SamplerSoundTarget; presetName: string; presetFolder: string;
+  patch: Patch; template: string; history: Patch[]; redo: Patch[];
+}
+/** The held work, if it belongs to this opening of this sound. */
+export const resumableWork = (held: SamplerWork | undefined, sound: SamplerSoundTarget | undefined) =>
+  held && held.opened === sound ? held : undefined;
+
+export function SamplerEditor({ transport, target = "advanced", sound, work, onBack }: { transport?: MidiTransport; target?: "advanced" | "classic"; sound?: SamplerSoundTarget; work?: { current: SamplerWork | undefined }; /** Returns to the sound library and editor this was opened from. */ onBack?: () => void }) {
   const classic = target === "classic";
   const compactClient = useMemo(() => classic && transport ? new ClassicSamplerClient(transport) : undefined, [classic, transport]);
+  // Conversions fit the connected board, so they wait until it reports its size.
+  const [samplePool, setSamplePool] = useState<number>();
   // Classic: an instrument lives inside its sound. Sending makes or updates one sound.
-  const [soundTarget, setSoundTarget] = useState<SamplerSoundTarget | undefined>(sound);
-  const [presetName, setPresetName] = useState("");
-  const [presetFolder, setPresetFolder] = useState("Sampler");
+  const [resumed] = useState(() => resumableWork(work?.current, sound));
+  const [soundTarget, setSoundTarget] = useState<SamplerSoundTarget | undefined>(resumed ? resumed.soundTarget : sound);
+  const [presetName, setPresetName] = useState(resumed?.presetName ?? "");
+  const [presetFolder, setPresetFolder] = useState(resumed?.presetFolder ?? "Sampler");
   const [presetStatus, setPresetStatus] = useState("");
   const [preparationMessage, setPreparationMessage] = useState("");
   const [preparationError, setPreparationError] = useState("");
@@ -148,14 +161,14 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
   const fittedAudio = useRef<{ source: Patch; converted: Patch } | undefined>(undefined);
   const [auditionVersion, setAuditionVersion] = useState<"source" | "converted">("converted");
   const filename = (name: string) => samplerFilename(name).replace(/\.hbs$/, classic ? ".hbc" : ".hbs");
-  const [patch, setPatch] = useState<Patch>(empty),
-    [template, setTemplate] = useState("instrument"),
+  const [patch, setPatch] = useState<Patch>(() => resumed?.patch ?? empty()),
+    [template, setTemplate] = useState(resumed?.template ?? "instrument"),
     [selected, setSelected] = useState(0),
     [zoneIndex, setZoneIndex] = useState(0),
     [selectedKey, setSelectedKey] = useState(0),
     [slices, setSlices] = useState(16),
-    [history, setHistory] = useState<Patch[]>([]),
-    [redo, setRedo] = useState<Patch[]>([]),
+    [history, setHistory] = useState<Patch[]>(resumed?.history ?? []),
+    [redo, setRedo] = useState<Patch[]>(resumed?.redo ?? []),
     [busy, setBusy] = useState(""),
     [error, setError] = useState(""),
     [prepared, setPrepared] = useState<Prepared>(),
@@ -214,10 +227,29 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
   preview.current ??= new PatchPreview();
   source.current ??= new SourceAudition();
   useEffect(() => {
+    let alive = true;
+    setSamplePool(compactClient ? undefined : compactLimits.pcmBytes);
+    void (async () => {
+      // The library may still be reading sounds, which keeps the board busy.
+      while (alive && compactClient) {
+        try {
+          const pool = await compactClient.samplePool(1);
+          if (alive) setSamplePool(pool);
+          return;
+        } catch { await new Promise(resolve => setTimeout(resolve, 1000)); }
+      }
+    })();
+    return () => { alive = false; };
+  }, [compactClient]);
+  const preparedPool = useRef(samplePool);
+  useEffect(() => {
+    // A conversion made for another board's pool may not fit, or wastes space.
+    if (preparedPool.current !== samplePool) { preparedPool.current = samplePool; setPrepared(undefined); }
     if (!classic || !patch.assets.length) { setPreparationMessage(""); setPreparationError(""); return; }
     if (!patch.zones?.length || patch.zones.length > compactLimits.zones || new Set(patch.zones.map(z => z.asset)).size > compactLimits.assets) {
       setPreparationMessage(""); setPreparationError("Classic supports up to 16 recordings and 32 regions. Use fewer recordings or a smaller preset."); return;
     }
+    if (samplePool === undefined) { setPreparationMessage("Waiting for HexBoard…"); setPreparationError(""); return; }
     let alive = true, preparationWorker: Worker | undefined;
     setPreparationMessage("Updating sound…"); setPreparationError("");
     const timer = setTimeout(() => {
@@ -236,10 +268,10 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
         if (!alive || patchRef.current !== patch) return;
         preparationWorker?.terminate(); setPreparationMessage(""); setPreparationError(event.message);
       };
-      preparationWorker.postMessage({ operation: "prepare", patch, target: "classic" });
+      preparationWorker.postMessage({ operation: "prepare", patch, target: "classic", pool: samplePool });
     }, 250);
     return () => { alive = false; clearTimeout(timer); preparationWorker?.terminate(); };
-  }, [classic, patch, preparationRevision]);
+  }, [classic, patch, preparationRevision, samplePool]);
 
   useEffect(() => {
     let alive = true;
@@ -321,10 +353,14 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
   };
   // Opening a sound's instrument from Sounds.
   useEffect(() => {
-    if (!classic || !sound) return;
+    if (!classic || !sound || resumed?.opened === sound) return;
     setSoundTarget(sound);
     restore({ ...readCompactPatch(sound.instrument), report: [`Opened the samples of “${sound.name}”.`] });
   }, [sound]);
+  useEffect(() => {
+    if (!work || (sound && !resumed && !history.length)) return;  // The sound is not loaded yet.
+    work.current = { opened: sound, soundTarget, presetName, presetFolder, patch, template, history, redo };
+  }, [work, sound, soundTarget, presetName, presetFolder, patch, template, history, redo]);
   const restore = (p: ImportedPatch) => {
     preview.current!.clear();
     edit(p);
@@ -586,8 +622,9 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
     setBusy(classic ? "Preparing sound…" : "Preparing pitch protection…");
     setError("");
     try {
+      if (classic && samplePool === undefined) throw Error("HexBoard has not reported its sample RAM yet. Try again in a moment.");
       const result =
-        prepared ?? (await run<Prepared>({ operation: "prepare", patch, target }));
+        prepared ?? (await run<Prepared>({ operation: "prepare", patch, target, pool: samplePool }));
       if (patchRef.current !== preparingPatch) throw Error("The sound changed during preparation. Prepare it again before sending.");
       setPrepared(result);
       if (classic) setAuditionVersion("converted");
@@ -1279,8 +1316,8 @@ export function SamplerEditor({ transport, target = "advanced", sound, onBack }:
         <div>
           <strong>{prepared ? "Ready for HexBoard" : preparationMessage || "Add recordings to begin"}</strong>
           <p>{prepared
-            ? `${bytes(prepared.residentBytes)} of 48 KiB sample RAM · ${prepared.auditionPatch?.assets.length ?? 0} mono recordings`
-            : "48 KiB sample RAM · conversion updates automatically as you edit."}</p>
+            ? `${bytes(prepared.residentBytes)} of ${bytes(samplePool ?? prepared.residentBytes)} sample RAM · ${prepared.auditionPatch?.assets.length ?? 0} mono recordings`
+            : `${samplePool === undefined ? "" : `${bytes(samplePool)} sample RAM · `}conversion updates automatically as you edit.`}</p>
         </div>
         <div className="sampler-fields">
           {preparationError && <button disabled={!!busy} onClick={() => setPreparationRevision(value => value + 1)}>Retry conversion</button>}

@@ -71,7 +71,7 @@ def assess(metadata, phases, completed, max_cpu_percent):
 def main():
     import serial
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--serial', default='/dev/cu.usbmodem101')
+    parser.add_argument('--serial', help='CDC port (default: the one connected original HexBoard)')
     parser.add_argument('--piezo', action='store_true', help='Temporarily exercise piezo output; restores routing after the suite')
     parser.add_argument('--max-cpu-percent', type=float, default=100,
                         help='Fail at this peak load; use 90 to require 10%% render headroom')
@@ -79,6 +79,9 @@ def main():
     args = parser.parse_args()
     if not 0 < args.max_cpu_percent <= 100:
         parser.error('--max-cpu-percent must be in (0, 100]')
+    if args.serial is None:
+        from classic_board import find
+        args.serial = find().device
     report = {'passed': False, 'metadata': {}, 'phases': [], 'log': []}
     connection = None
     try:

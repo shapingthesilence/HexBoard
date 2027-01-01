@@ -8,6 +8,7 @@
 #include "../menu/SynthWavetableMenu.h"
 #include "../midi/DelegatedControl.h"
 #include "../synth/SynthAudio.h"
+#include "../engine/AppHost.h"
 #include "BuiltinGeometry.h"
 #include "PresetSync.h"
 #include "Settings.h"
@@ -1296,6 +1297,13 @@ bool processPresetSyncSysEx(const uint8_t* data, const unsigned int len) {
   }
   if (major != PRESET_SYNC_MAJOR) {
     presetSyncSendNack(transactionId, message, PRESET_SYNC_ERROR_UNSUPPORTED_PROTOCOL);
+    return true;
+  }
+  // An app has the sound engine's memory and saving is stopped.
+  if (appRunning() && message != PRESET_SYNC_MSG_HELLO_REQ) {
+    if (message != PRESET_SYNC_MSG_ACK && message != PRESET_SYNC_MSG_NACK) {
+      presetSyncSendNack(transactionId, message, PRESET_SYNC_ERROR_BUSY);
+    }
     return true;
   }
 

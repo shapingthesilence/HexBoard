@@ -201,8 +201,8 @@ Known gaps after Phase 5. None is implemented; each needs a decision first.
   by Phase 6: the instrument lives inside its sound.
 - **Wavetable sounds** still export their wavetable as a separate `.hexwav`.
 - **Fitting large SoundFont presets.** Sync's Instruments editor rejects most
-  General MIDI presets for Classic (over 16 recordings / 32 regions, or over
-  48 KiB). An automatic fit (one velocity layer, one stereo side, fewer key
+  General MIDI presets for Classic (over 16 recordings / 32 regions, or over the
+  board's sample pool). An automatic fit (one velocity layer, one stereo side, fewer key
   splits, trimmed tails) would make them importable; the comparison set used a
   scratch version that often fell back to a single recording.
 - **Inst stage values.** A stage set to `Inst` shows the sound's stored value
