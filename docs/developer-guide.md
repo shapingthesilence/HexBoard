@@ -397,8 +397,8 @@ Persistent stores:
 | `/presets/<0-F>/*.hsp` | `SynthPresetCatalog.cpp` | HSP v13; up to 512 atomic files, 32 folders, 32 presets per folder |
 | `/preset_index/` | `SynthPresetCatalog.cpp` | HPF v1 folder table and HPI v2 folder files; see below |
 | `/synth_wavetables.dat`, `/wt_*.wtb` | `SynthWavetableStorage.cpp` | up to 32 entries; base or six mip levels |
-| `/geometry/*.hgb` | `PresetSyncGeometry.cpp` | HGB v3/schema 2; up to 64 atomic bundles |
-| `/geometry_order.dat` | `PresetSyncGeometry.cpp` | small HGO v1 ordering override |
+| `/geometry/*.hgb` | `GeometryCatalog.cpp` | HGB v3/schema 2; up to 64 atomic bundles |
+| `/geometry_order.dat` | `GeometryCatalog.cpp` | small HGO v1 ordering override |
 | `/apps/*.hbapp` | `engine/AppStore.cpp` | up to 16 [installed apps](apps.md#installed-apps); files are the only record |
 | `/default_geometry.dat` | factory image | selected factory tuning reference |
 | `/Sequences` | `SequencerStorage.cpp` | optional `.hbseq` files and `.current` |

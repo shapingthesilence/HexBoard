@@ -67,11 +67,11 @@ under concurrent input; preserve asynchronous DMA and its IRQ ownership.
 
 ## 3. Separate Geometry Storage, Decoding, And Runtime Commit
 
-**Evidence:** [storage/PresetSyncGeometry.cpp](../src/firmware/storage/PresetSyncGeometry.cpp) owns HGB validation, catalog
-iteration, profile-reference resolution, TLV decoding, and mutation of tuning,
-layout, scale, color, and button runtime state. Its
-`loadUserGeometryBundleFromTuningSlot()` repeatedly finds and applies linked
-records. The tuning and layout apply paths both call `applyLayout()`; later
+**Evidence:** [storage/GeometryCatalog.cpp](../src/firmware/storage/GeometryCatalog.cpp) owns HGB validation and
+catalog iteration, `GeometrySelection.cpp` resolves profile references, and
+`GeometryRuntime.cpp` both decodes TLVs and changes tuning, layout, scale, color,
+and button runtime state. Its `loadUserGeometryBundleFromTuningSlot()` repeatedly
+finds and applies linked records. The tuning and layout apply paths both call `applyLayout()`; later
 records can fail after earlier runtime mutations.
 
 **Proposal:** Split three concrete responsibilities: a geometry store for files
