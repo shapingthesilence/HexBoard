@@ -651,7 +651,7 @@ void loadUserGeometryHandle(UserGeometryMenuKind kind, uint16_t handle) {
       persistBuiltinGeometrySelection(handle);
     }
     markSettingsDirty();
-    refreshMenuChoicesForCurrentTuning();
+    keepKeyInsideTuning();
     loadDeviceRotationFromCurrentLayout();
     applyDeviceDisplayRotation();
   }
@@ -740,7 +740,7 @@ void adjustScaleControl(void*, uint16_t index, int delta) {
   if (userGeometryVirtualKind != UserGeometryMenuKind::Scale || index != 0) return;
   if (!current.tuning().cycleLength) return;
   current.keyStepsFromA += delta;
-  showOnlyValidKeyChoices();
+  keepKeyInsideTuning();
   storeCurrentKeyStepsInSettings(current.keyStepsFromA);
   applyScale();
   markSettingsDirty();
@@ -1019,7 +1019,7 @@ void finishUserGeometryAudition() {
   if (!geometryAuditionStartedFromMenu) return;
   geometryAuditionStartedFromMenu = false;
   if (restoreGeometryAuditionCommitted()) {
-    refreshMenuChoicesForCurrentTuning();
+    keepKeyInsideTuning();
     updateLayoutAndRotate();
     requestUserGeometryMenuRebuild();
     refreshVirtualListLauncherLabels();
@@ -1043,7 +1043,7 @@ void auditionUserGeometryHandle(UserGeometryMenuKind kind, uint16_t handle) {
       loaded = loadUserGeometryScaleFromSlot(handle);
       break;
   }
-  if (loaded) refreshMenuChoicesForCurrentTuning();
+  if (loaded) keepKeyInsideTuning();
   if (deviceRotation != heldDeviceRotation) {
     deviceRotation = heldDeviceRotation;
     settings[static_cast<uint8_t>(SettingKey::DeviceRotation)] = deviceRotation;

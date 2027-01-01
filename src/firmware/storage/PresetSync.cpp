@@ -5,6 +5,7 @@
 #include "../app/Version.h"
 #include "../menu/GeometryMenu.h"
 #include "../menu/MenuAndDisplay.h"
+#include "../model/PitchAssignment.h"
 #include "../menu/MenuWhere.h"
 #include "../menu/SynthPresetMenu.h"
 #include "../menu/SynthWavetableMenu.h"
@@ -1188,7 +1189,7 @@ void presetSyncHandleWriteCommit(uint16_t transactionId, const uint8_t* payload,
         presetSyncSendNack(transactionId, PRESET_SYNC_MSG_WRITE_COMMIT, PRESET_SYNC_ERROR_VALIDATION_FAILED);
         return;
       }
-      refreshMenuChoicesForCurrentTuning();
+      keepKeyInsideTuning();
     }
 
   } else {

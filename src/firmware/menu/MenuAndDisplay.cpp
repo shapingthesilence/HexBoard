@@ -728,7 +728,6 @@ void universalSaveCallback(GEMCallbackData callbackData) {
     this procedure in full.
   */
 void changeTranspose();
-void changeKey();
 void rebootToBootloader();
 /*
     These GEMItems are read-only display items.
@@ -769,34 +768,7 @@ void loadProfileMenu(GEMCallbackData callbackData) {
   menuHome();
 }
 
-class RuntimeKeySpinner : public GEMSpinner {
-public:
-  RuntimeKeySpinner()
-    : GEMSpinner(GEMSpinnerBoundariesInt{ 1, -9, 2 }, GEM_LOOP) {}
 
-  void setRange(int minimum, int maximum) {
-    _boundaries.boundariesInt = { 1, minimum, maximum };
-    _length = maximum - minimum + 1;
-  }
-};
-
-class RuntimeKeySelect : public GEMSelect {
-public:
-  RuntimeKeySelect()
-    : GEMSelect(1, static_cast<SelectOptionInt*>(nullptr)) {}
-
-  void setOptions(byte length, SelectOptionInt* options) {
-    _length = length;
-    _options = options;
-  }
-};
-
-RuntimeKeySpinner spinnerCurrentKey;
-RuntimeKeySelect selectCurrentKey;
-std::vector<SelectOptionInt> currentKeyChoices;
-std::vector<std::array<char, TUNING_KEY_LABEL_LENGTH>> currentKeyChoiceLabels;
-GEMItem menuItemMainKey("Key", current.keyStepsFromA, selectCurrentKey, changeKey);
-GEMItem menuItemMainKeyNumeric("Key", current.keyStepsFromA, spinnerCurrentKey, changeKey);
 
 template <typename T, size_t Capacity>
 class StaticObjectPool {
@@ -2845,10 +2817,6 @@ bool handleVirtualListLauncherKey(byte keyCode) {
   return true;
 }
 
-void refreshMenuChoicesForCurrentTuning() {
-  showOnlyValidKeyChoices();
-}
-
 void rebuildRuntimeStateFromCurrentSelection() {
   updateLayoutAndRotate();
   refreshMidiRouting();
@@ -2912,53 +2880,6 @@ void rebootToBootloader() {
   clearLEDsAndWait();
   rp2040.rebootToBootloader();
 }
-/*
-    This procedure sets each key spinner menu item to be either
-    visible if the key names correspond to the current tuning,
-    or hidden if not.
-
-    It should run once after the key selectors are
-    generated, and then once any time the tuning changes.
-  */
-void showOnlyValidKeyChoices() {
-  const tuningDef& tuning = current.tuning();
-  uint16_t cycleLength = tuning.cycleLength;
-  if (cycleLength == 0 || cycleLength > MAX_SCALE_DIVISIONS) {
-    cycleLength = 1;
-  }
-  int minimum = userGeometryRuntime.active ? 0 : tuning.spanCtoA();
-  int maximum = minimum + cycleLength - 1;
-  while (current.keyStepsFromA < minimum) {
-    current.keyStepsFromA += cycleLength;
-  }
-  while (current.keyStepsFromA > maximum) {
-    current.keyStepsFromA -= cycleLength;
-  }
-  spinnerCurrentKey.setRange(minimum, maximum);
-  bool useLabelSelector = cycleLength <= UINT8_MAX;
-  if (useLabelSelector) {
-    currentKeyChoices.resize(cycleLength);
-    currentKeyChoiceLabels.resize(cycleLength);
-    for (uint16_t degree = 0; degree < cycleLength; ++degree) {
-      formatTuningDegreeLabel(tuning,
-                              degree,
-                              currentKeyChoiceLabels[degree].data(),
-                              currentKeyChoiceLabels[degree].size());
-      currentKeyChoices[degree] = {
-        currentKeyChoiceLabels[degree].data(),
-        userGeometryRuntime.active ? static_cast<int>(degree) : minimum + static_cast<int>(degree)
-      };
-    }
-    selectCurrentKey.setOptions(static_cast<byte>(cycleLength), currentKeyChoices.data());
-  } else {
-    std::vector<SelectOptionInt>().swap(currentKeyChoices);
-    std::vector<std::array<char, TUNING_KEY_LABEL_LENGTH>>().swap(currentKeyChoiceLabels);
-  }
-  menuItemMainKey.hide(!useLabelSelector);
-  menuItemMainKeyNumeric.hide(useLabelSelector);
-  sendToLog("menu: Key choices were updated.");
-}
-
 void updateLayoutAndRotate() {
   applyLayout();
   applyDeviceDisplayRotation();
@@ -2990,22 +2911,6 @@ void applyDeviceDisplayRotation() {
   }
 }
 /*
-    This procedure is run when the key is changed via the menu.
-    A key change results in a shift in the location of the
-    scale notes relative to the grid.
-    In this program, the only thing that occurs is that
-    the scale is reapplied to the grid.
-    The menu does not go home because the intent is to stay
-    on the scale/key screen.
-  */
-void changeKey() {  // when you change the key via the menu
-  // 1) Save the signed 16-bit tuning-relative key offset:
-  storeCurrentKeyStepsInSettings(current.keyStepsFromA);
-  markSettingsDirty();
-  // 2) Apply it:
-  applyScale();
-}
-/*
     This procedure was declared already and is being defined now.
     It's run when the transposition is changed via the menu.
     It sets the current transposition to the selected value.
@@ -3022,18 +2927,6 @@ void changeTranspose() {  // when you change the transpose via the menu
   assignPitches();
   applyScale();
   updateSynthWithNewFreqs();
-}
-
-void previewKey(GEMPreviewCallbackData previewData);
-void createKeyMenuItems() {
-  menuItemMainKey.setPreviewCallback(previewKey);
-  menuItemMainKeyNumeric.setPreviewCallback(previewKey);
-
-  showOnlyValidKeyChoices();
-}
-void previewKey(GEMPreviewCallbackData previewData) {
-  current.keyStepsFromA = previewData.previewValInt;
-  applyScale();
 }
 
 void createProfileMenuItems() {
@@ -3289,7 +3182,6 @@ void setupMenu() {
     */
   setupTuningMenuPage();
   setupLayoutMenuPage();
-  createKeyMenuItems();
   setupScalesMenuPage();
   createUserGeometryMenuItems();
   setupMainSynthPresetLoadMenuItem();

@@ -139,7 +139,7 @@ void syncSettingsToRuntime(bool redrawMenu) {
 
   // Now *apply* them to the engine/UI:
   applyGeometryRuntimeFromStorage();
-  refreshMenuChoicesForCurrentTuning();
+  keepKeyInsideTuning();
   rebuildUserGeometryMenuItems();
   rebuildRuntimeStateFromCurrentSelection();
   if (programChange > 0) {

@@ -299,14 +299,8 @@ Mapping order:
 
 `Flip L/R` preserves physical button 65 as the mirror center.
 
-| Function | Use |
-| --- | --- |
-| `applyScale()` | key, scale, lock, transpose, or membership changes |
-| `assignPitches()` | transpose or pitch math without position changes; also run `applyScale()` for transpose |
-| `updateLayoutAndRotate()` | vectors, musical rotation, or mirrors |
-| `applyDeviceDisplayRotation()` | OLED/device orientation only |
-| `refreshMidiRouting()` | MPE, channel, or tuning-dependent routing |
-| `setLEDcolorCodes()` | palette, scale, brightness, or user color map |
+`model/PitchAssignment.h` lists which function to call after changing a layout, key,
+scale, transpose, tuning, MIDI routing or color.
 
 ## Settings And Persistence
 

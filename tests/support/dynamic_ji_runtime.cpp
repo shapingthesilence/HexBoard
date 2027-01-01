@@ -24,8 +24,8 @@ void reset(bool dynamic = true, bool bpm = false, byte limit = 41) {
   testReferenceHz = 440; testStepCents = 100;
   testPeriodCents = 1200; testCentsTable.clear();
   mpeLowestChannel = 2; mpeHighestChannel = 16; testChannelMask = 0xfffe;
-  MPEpitchBendsNeeded = 255; MPEpitchBendSemis = 48;
-  mpeChannelQueueActive = true; standardMidiMicrotonalActive = false;
+  MPEpitchBendSemis = 48;
+  mpeActive = true; standardMidiMicrotonalActive = false;
   testReleaseSucceeds = true; testMidiEvents.clear();
   syncDynamicJIRatioCandidates();
 }
@@ -289,7 +289,7 @@ void lifecycle() {
   reset(); h[0].note = UNUSED_NOTE; tryMIDInoteOn(0);
   require(pressedKeyIDs.size() == 0, "invalid note became anchor");
   // Non-MPE MIDI stays static while the synth still receives JI.
-  reset(); MPEpitchBendsNeeded = 1; setMidi(0, 60); setMidi(1, 64);
+  reset(); mpeActive = false; setMidi(0, 60); setMidi(1, 64);
   tryMIDInoteOn(0); tryMIDInoteOn(1);
   near(h[1].jiRetuneCents, 1200 * std::log2(1.25f) - 400);
   require(h[1].activeMidiNote == h[1].note && h[1].activePitchBend == h[1].bend,
@@ -303,7 +303,7 @@ void sharedNotes() {
   };
   // Two keys with one pitch on a shared channel are one note to the receiver:
   // it starts once and ends when the last of them is released.
-  reset(false); MPEpitchBendsNeeded = 1; mpeChannelQueueActive = false;
+  reset(false); mpeActive = false;
   setMidi(0, 60); setMidi(1, 60); setMidi(2, 64);
   tryMIDInoteOn(0); tryMIDInoteOn(1); tryMIDInoteOn(2);
   require(count(true, 60) == 1 && count(true, 64) == 1, "shared note started twice");

@@ -50,7 +50,7 @@ bool RAM_FUNC(releaseMidiNote)(byte channel, byte note) {
 }
 
 bool RAM_FUNC(keyUsesPooledMPEChannel)(byte channel) {
-  return mpeChannelQueueActive && channel >= mpeLowestChannel && channel <= mpeHighestChannel;
+  return mpeActive && channel >= mpeLowestChannel && channel <= mpeHighestChannel;
 }
 
 const UserGeometryChordAction* RAM_FUNC(findMappedChordAction)(uint8_t id) {
@@ -103,24 +103,16 @@ bool RAM_FUNC(resolveMappedTunedMidi)(int16_t pitchSteps,
     return false;
   }
   noteOut = nearestMidiNote(midiPitch);
-  if (MPEpitchBendsNeeded == 1) {
+  if (!mpeActive) {
     channelOut = isValidMidiChannel(defaultMidiChannel) ? defaultMidiChannel : MIDI_CHANNEL_MIN;
     return true;
   }
 
-  uint8_t availableChannels = mpePlayableChannelCount();
-  if (availableChannels == 0) {
+  channelOut = takeMPEChannel();
+  if (!channelOut) {
     return false;
   }
-  if (mpeChannelQueueActive) {
-    channelOut = takeMPEChannel();
-    if (!channelOut) {
-      return false;
-    }
-    releaseMidiChannelOut = true;
-  } else {
-    channelOut = static_cast<byte>(mpeLowestChannel + positiveMod(pitchSteps, availableChannels));
-  }
+  releaseMidiChannelOut = true;
   bendOut = pitchBendForMidiPitch(midiPitch, noteOut);
   return isValidMidiChannel(channelOut);
 }
@@ -142,7 +134,7 @@ void RAM_FUNC(startMappedMidiTone)(MappedButtonActiveTone& active,
     return;
   }
 
-  if (tuned && MPEpitchBendsNeeded != 1) {
+  if (tuned && mpeActive) {
     withMIDI([&](auto& M) { M.sendPerNotePitchBend(pitchBend, midiChannel); });
     if (extraMPE) {
       withMIDI([&](auto& M) {
@@ -291,26 +283,19 @@ void RAM_FUNC(tryMIDInoteOn)(byte x) {
     if (pressedKeyIDs.add(x)) {
       justIntonationRetune(x);
     }
-    if (MPEpitchBendsNeeded == 1) {
+    if (!mpeActive) {
       if (standardMidiMicrotonalActive) {
         h[x].MIDIch = h[x].mappedMidiChannel ? h[x].mappedMidiChannel : defaultMidiChannel;
       } else {
         h[x].MIDIch = defaultMidiChannel;
       }
     } else {
-      uint8_t availableChannels = mpePlayableChannelCount();
-      if (availableChannels == 0) {
-        sendToLog("No MPE channels configured; skipped MIDI note");
-      } else if (mpeChannelQueueActive) {
-        byte channel = takeMPEChannel();
-        if (!channel) {
-          sendToLog("MPE pool was empty so did not play a MIDI note");
-        } else {
-          h[x].MIDIch = channel;
-          sendToLog("Assigned MPE ch " + std::to_string(h[x].MIDIch) + " from pool");
-        }
+      byte channel = takeMPEChannel();
+      if (!channel) {
+        sendToLog("MPE pool was empty so did not play a MIDI note");
       } else {
-        h[x].MIDIch = static_cast<byte>(mpeLowestChannel + positiveMod(h[x].stepsFromC, availableChannels));
+        h[x].MIDIch = channel;
+        sendToLog("Assigned MPE ch " + std::to_string(h[x].MIDIch) + " from pool");
       }
     }
 
@@ -318,7 +303,7 @@ void RAM_FUNC(tryMIDInoteOn)(byte x) {
       prepareActiveMidiPitch(x);
       int16_t pitchBendValue = 0;
       // First, send the pitch bend (if applicable)
-      if (MPEpitchBendsNeeded != 1) {
+      if (mpeActive) {
         pitchBendValue = h[x].activePitchBend;
         withMIDI([&](auto& M) { M.sendPerNotePitchBend(pitchBendValue, h[x].MIDIch); });  // ch 1-16
         if (extraMPE) { // if the extra MPE messages are enabled

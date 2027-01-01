@@ -52,25 +52,16 @@ bool resolvePitchToMidi(
   }
   noteOut = nearestMidiNoteForPitch(midiPitch);
 
-  if (MPEpitchBendsNeeded == 1) {
+  if (!mpeActive) {
     channelOut = isValidMidiChannel(defaultMidiChannel) ? defaultMidiChannel : MIDI_CHANNEL_MIN;
     return true;
   }
 
-  uint8_t availableChannels = mpePlayableChannelCount();
-  if (availableChannels == 0) {
+  channelOut = takeMPEChannel();
+  if (!channelOut) {
     return false;
   }
-
-  if (mpeChannelQueueActive) {
-    channelOut = takeMPEChannel();
-    if (!channelOut) {
-      return false;
-    }
-    releaseMidiChannelOut = true;
-  } else {
-    channelOut = static_cast<byte>(mpeLowestChannel + positiveMod(pitchSteps, availableChannels));
-  }
+  releaseMidiChannelOut = true;
 
   bendOut = pitchBendForMidiPitch(midiPitch, noteOut);
   return isValidMidiChannel(channelOut);
@@ -90,7 +81,7 @@ bool startMidiNote(int16_t pitchSteps, byte velocity, SequencerMidiNoteHandle& h
     return false;
   }
 
-  if (MPEpitchBendsNeeded != 1) {
+  if (mpeActive) {
     withMIDI([&](auto& M) { M.sendPerNotePitchBend(pitchBend, midiChannel); });
     if (extraMPE) {
       withMIDI([&](auto& M) {

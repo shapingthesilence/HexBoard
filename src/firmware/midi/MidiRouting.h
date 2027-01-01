@@ -3,8 +3,12 @@
 #include "../FirmwareModule.h"
 #include "MidiTransport.h"
 
-extern byte MPEpitchBendsNeeded;
-extern bool mpeChannelQueueActive;
+// How played notes reach MIDI, chosen by resetTuningMIDI():
+//  - one channel: 12 EDO, or a tuning whose steps are all semitones;
+//  - standardMidiMicrotonalActive: one note number per tuning step, spread over
+//    several channels, for gear that does the retuning itself;
+//  - mpeActive: every note gets its own channel and pitch bend.
+extern bool mpeActive;
 
 uint8_t RAM_FUNC(mpePlayableChannelCount)();
 byte RAM_FUNC(takeMPEChannel)();

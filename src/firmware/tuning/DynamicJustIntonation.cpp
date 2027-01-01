@@ -347,7 +347,7 @@ int16_t pitchBendForMidiPitch(float midiPitch, byte midiNote) {
 void prepareActiveMidiPitch(byte x) {
   h[x].activeMidiNote = h[x].note;
   h[x].activePitchBend = h[x].bend;
-  if (MPEpitchBendsNeeded == 1) {
+  if (!mpeActive) {
     return;
   }
   // assignPitches() already chose the nearest note and residual bend for the

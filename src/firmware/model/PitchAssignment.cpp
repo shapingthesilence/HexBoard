@@ -159,6 +159,22 @@ void applyScale() {
   sendToLog("applyScale complete.");
 }
 
+void keepKeyInsideTuning() {
+  const tuningDef& tuning = current.tuning();
+  uint16_t cycleLength = tuning.cycleLength;
+  if (cycleLength == 0 || cycleLength > MAX_SCALE_DIVISIONS) {
+    cycleLength = 1;
+  }
+  int minimum = userGeometryRuntime.active ? 0 : tuning.spanCtoA();
+  int maximum = minimum + cycleLength - 1;
+  while (current.keyStepsFromA < minimum) {
+    current.keyStepsFromA += cycleLength;
+  }
+  while (current.keyStepsFromA > maximum) {
+    current.keyStepsFromA -= cycleLength;
+  }
+}
+
 void restoreDefaultVisibleButtonRoles() {
   for (byte i = 0; i < LED_COUNT; ++i) {
     h[i].isCmd = false;

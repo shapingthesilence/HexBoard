@@ -9,8 +9,7 @@
 #include "../model/ScalePalettePreset.h"
 
 uint16_t mpeChannelBitmap = 0;  // bitmap of available MPE channels (bit N = channel N+1)
-byte MPEpitchBendsNeeded;
-bool mpeChannelQueueActive = false;
+bool mpeActive = false;
 
 namespace {
 
@@ -329,27 +328,23 @@ void resetTuningMIDI() {
   bool mpeOptional = !forceMPE && !useDynamicJustIntonation && !useJustIntonationBPM;
 
   if (forceMPE) {
-    MPEpitchBendsNeeded = 255;
+    mpeActive = true;
   } else if (disableMPE) {
     standardMidiMicrotonalActive = !tuningIsStandardSemitone;
-    MPEpitchBendsNeeded = 1;
+    mpeActive = false;
   } else if (mpeOptional && tuningIsStandardSemitone) {
-    MPEpitchBendsNeeded = 1;  // Standard 12EDO, single-channel mode
+    mpeActive = false;  // Standard 12EDO, single-channel mode
   } else {
-    MPEpitchBendsNeeded = 255;  // Enables MPE mode when microtonal needs per-note pitch bends
+    mpeActive = true;  // Microtonal notes need their own pitch bends
   }
   clampMPEChannelRange();
 
-  uint8_t playableChannels = mpePlayableChannelCount();
-  if (playableChannels == 0) {
+  if (mpePlayableChannelCount() == 0) {
     mpeLowestChannel = MPE_CHANNEL_MIN;
     mpeHighestChannel = MPE_CHANNEL_MIN;
-    playableChannels = mpePlayableChannelCount();
   }
 
-  bool mpeEnabled = (MPEpitchBendsNeeded > 1);
-
-  if (mpeEnabled) {
+  if (mpeActive) {
     byte zoneSize = 0;
     if (mpeHighestChannel > 1) {
       zoneSize = static_cast<byte>(mpeHighestChannel - 1);
@@ -359,22 +354,16 @@ void resetTuningMIDI() {
     setMPEzone(1, 0);
   }
 
-  mpeChannelQueueActive = false;
   mpeChannelBitmap = 0;
   mpeAvailableChannelOrderCount = 0;
-
-  if (mpeEnabled) {
-    bool needsQueue = (MPEpitchBendsNeeded > playableChannels) || mpeLowPriorityMode;
-    mpeChannelQueueActive = needsQueue;
-    if (needsQueue) {
-      resetMPEChannelPool();
-    }
+  if (mpeActive) {
+    resetMPEChannelPool();
   }
   // Reset controllers and ensure every channel uses the appropriate pitch-bend range.
   for (byte i = MIDI_CHANNEL_MIN; i <= MIDI_CHANNEL_MAX; ++i) {
     withMIDI([&](auto& M) { M.sendControlChange(123, 0, i); });
     byte range = DEFAULT_PITCH_BEND_RANGE_SEMITONES;
-    if (mpeEnabled && i >= mpeLowestChannel && i <= mpeHighestChannel) {
+    if (mpeActive && i >= mpeLowestChannel && i <= mpeHighestChannel) {
       range = MPEpitchBendSemis;
     }
     setPitchBendRange(i, range);
@@ -382,7 +371,7 @@ void resetTuningMIDI() {
 }
 
 byte primaryMIDIChannel() {
-  if (MPEpitchBendsNeeded == 1 && isValidMidiChannel(defaultMidiChannel)) {
+  if (!mpeActive && isValidMidiChannel(defaultMidiChannel)) {
     return defaultMidiChannel;
   }
   return MIDI_CHANNEL_MIN;  // In MPE mode, channel 1 is the master channel.
