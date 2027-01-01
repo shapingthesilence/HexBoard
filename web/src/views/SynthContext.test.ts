@@ -6,7 +6,7 @@ import { MockMidiTransport } from "../midi/mockTransport.ts";
 import { CapabilityFlag, type HelloResponsePayload } from "../protocol/index.ts";
 import type { MidiTransport } from "../midi/types.ts";
 const advanced = { hardwareVersion: 0x20, capabilityFlags: CapabilityFlag.AdvancedPhysicalSynth } as HelloResponsePayload;
-const connected: MidiTransport = { label: "Connected main", send: async () => {}, subscribe: () => () => {} };
+const connected: MidiTransport = { label: "Connected main", connected: true, send: async () => {}, subscribe: () => () => {} };
 async function markup(props: Parameters<typeof SynthContext>[0]) {
   const stream = await renderToReadableStream(createElement(SynthContext, props));
   await stream.allReady;

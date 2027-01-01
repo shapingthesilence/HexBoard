@@ -4,7 +4,7 @@ import { createDefaultTuningBundle, encodeTuningBundle } from "../catalogs/layou
 import { decodePresetSyncFrame, encodeAckFrame, encodeDefaultPresetSyncFrame, MessageType } from "../protocol/index.ts";
 import type { MidiMessageListener, MidiTransport } from "./types.ts";
 class Transport implements MidiTransport {
-  label = "Advanced"; listeners = new Set<MidiMessageListener>(); messages: number[] = []; fail = false;
+  label = "Advanced"; connected = true; listeners = new Set<MidiMessageListener>(); messages: number[] = []; fail = false;
   subscribe(listener: MidiMessageListener) { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; }
   async send(bytes: ArrayLike<number>) {
     const f = decodePresetSyncFrame(bytes); this.messages.push(f.message);

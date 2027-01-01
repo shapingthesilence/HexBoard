@@ -1,6 +1,8 @@
 import type { MidiMessageListener, MidiTransport } from "./types.ts";
 
+/** Stands in while no HexBoard is connected, and in tests: it keeps what it is sent. */
 export class MockMidiTransport implements MidiTransport {
+  readonly connected: boolean = false;
   readonly label = "Mock device";
   readonly sentMessages: Uint8Array[] = [];
   private readonly listeners = new Set<MidiMessageListener>();

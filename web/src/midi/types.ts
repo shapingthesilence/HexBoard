@@ -2,6 +2,8 @@ export type MidiMessageListener = (bytes: Uint8Array, receivedAt?: number) => vo
 
 export interface MidiTransport {
   readonly label: string;
+  /** False while no HexBoard is connected: Sync then works on its own copies. */
+  readonly connected: boolean;
   send(bytes: ArrayLike<number>): Promise<void>;
   subscribe(listener: MidiMessageListener): () => void;
 }

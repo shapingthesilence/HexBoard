@@ -71,7 +71,6 @@ import {
   type ColorModeValue,
   type EncodedCatalogObject
 } from "../catalogs/index.ts";
-import { MockMidiTransport } from "../midi/mockTransport.ts";
 import { PresetSyncClient, type TransferProgress } from "../midi/presetSyncClient.ts";
 import type { MidiTransport } from "../midi/types.ts";
 import { crc32 } from "../protocol/crc32.ts";
@@ -1079,7 +1078,7 @@ function bytesEqual(left: Uint8Array, right: Uint8Array): boolean {
 }
 
 export function TuningLayoutEditor({ transport, deviceHello = null }: TuningLayoutEditorProps) {
-  const connected = !(transport instanceof MockMidiTransport);
+  const connected = transport.connected;
   const drafts = useEditorDrafts<TuningBundle>("hexboard-tuning-drafts-v1", (value): value is TuningBundle => {
     if (!value || typeof value !== "object" || !("objectIdHex" in value) || typeof value.objectIdHex !== "string") return false;
     try { parseTuningBundleLibrary([value]); return true; } catch { return false; }
@@ -1429,7 +1428,7 @@ export function TuningLayoutEditor({ transport, deviceHello = null }: TuningLayo
   }
 
   async function saveHexBoardGeometryOrder(entries: HexBoardGeometryBundleEntry[]) {
-    if (transport instanceof MockMidiTransport || !geometryBundleFilesSupported) return;
+    if (!transport.connected || !geometryBundleFilesSupported) return;
     setSyncBusy(true);
     try {
       const orderFile = encodeGeometryCatalogOrder(
@@ -1599,7 +1598,7 @@ export function TuningLayoutEditor({ transport, deviceHello = null }: TuningLayo
       return true;
     }
 
-    if (transport instanceof MockMidiTransport) {
+    if (!transport.connected) {
       setStatus("Connect HexBoard before updating a stored tuning bundle.");
       return false;
     }
@@ -2973,7 +2972,7 @@ export function TuningLayoutEditor({ transport, deviceHello = null }: TuningLayo
   }
 
   async function refreshHexBoardGeometryLibrary(successStatus = "Refreshed HexBoard Tuning Library") {
-    if (transport instanceof MockMidiTransport) {
+    if (!transport.connected) {
       setStatus("Connect HexBoard before refreshing the tuning library.");
       return;
     }
@@ -3000,7 +2999,7 @@ export function TuningLayoutEditor({ transport, deviceHello = null }: TuningLayo
     prefix = "Saved",
     options: { confirmOverwrite?: boolean; refresh?: boolean; apply?: boolean; updateActive?: boolean } = {}
   ): Promise<boolean> {
-    if (transport instanceof MockMidiTransport) {
+    if (!transport.connected) {
       setStatus("Connect HexBoard before saving a tuning bundle.");
       return false;
     }
@@ -3072,7 +3071,7 @@ export function TuningLayoutEditor({ transport, deviceHello = null }: TuningLayo
   }
 
   async function sendActiveBundlePreview(prefix = "Sent") {
-    if (transport instanceof MockMidiTransport) {
+    if (!transport.connected) {
       setStatus("Connect HexBoard before sending a tuning preview.");
       return;
     }
@@ -3095,7 +3094,7 @@ export function TuningLayoutEditor({ transport, deviceHello = null }: TuningLayo
   }
 
   useEffect(() => {
-    if (!liveSend || syncBusy || transport instanceof MockMidiTransport || !runtimeSendSupported) {
+    if (!liveSend || syncBusy || !transport.connected || !runtimeSendSupported) {
       return;
     }
     if (lastAutoSentGeometryKeyRef.current === liveSendKey) {
@@ -3114,7 +3113,7 @@ export function TuningLayoutEditor({ transport, deviceHello = null }: TuningLayo
   }, [liveSend, liveSendKey, runtimeSendSupported, syncBusy, transport]);
 
   async function verifyActiveBundleOnHexBoard() {
-    if (transport instanceof MockMidiTransport) {
+    if (!transport.connected) {
       setStatus("Connect HexBoard before verifying a tuning bundle.");
       return;
     }

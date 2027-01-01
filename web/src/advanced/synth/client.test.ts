@@ -17,6 +17,7 @@ import { PhysicalSynthEditor } from "./PhysicalSynthEditor.tsx";
 function payload() { return [17, 1, 2, ...encodeU21(131072), ...initialPreset.parameters.flatMap(encodeU21), ...initialPreset.routes.flatMap(v => encodeU21(v + 65536)), initialPreset.velocityEngine]; }
 class Transport implements MidiTransport {
   label = "Advanced test";
+  connected = true;
   listeners = new Set<MidiMessageListener>();
   sent: number[][] = [];
   tableAudioActive=false;tableCandidate=false;samplerBytes=0;samplerReceived=0;badSamplerOffset=false;respond = true;state = 1;sampleLoop:number[]|undefined;sampleReplyLength?:number;catalogReplies?:number[][];

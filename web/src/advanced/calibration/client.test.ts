@@ -9,6 +9,7 @@ import { PreviewBoard } from "./previewBoard.ts";
 
 class Board implements MidiTransport {
   label = "test";
+  connected = true;
   listeners = new Set<MidiMessageListener>();
   requests: number[][] = [];
   reply: string | null = "lab,ready\n";

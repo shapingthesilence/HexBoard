@@ -23,6 +23,6 @@ describe("Advanced content maintenance", () => {
   });
   it("does not use synth controls on the original board", async () => {
     const operation = vi.fn(async () => 3);
-    expect(await withAdvancedContentMaintenance({ label: "original", send: vi.fn(), subscribe: vi.fn() }, false, operation)).toBe(3);
+    expect(await withAdvancedContentMaintenance({ label: "original", connected: true, send: vi.fn(), subscribe: vi.fn() }, false, operation)).toBe(3);
   });
 });

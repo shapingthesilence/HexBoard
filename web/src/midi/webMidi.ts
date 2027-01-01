@@ -33,6 +33,7 @@ async function requestMidiAccess(sysex: boolean): Promise<WebMidiAccess> {
 
 export class WebMidiTransport implements MidiTransport {
   readonly label: string;
+  readonly connected = true;
   readonly hasInput: boolean;
   private readonly listeners = new Set<MidiMessageListener>();
   private readonly output: WebMidiOutput;

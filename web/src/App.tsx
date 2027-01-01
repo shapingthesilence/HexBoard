@@ -81,7 +81,7 @@ export function App() {
   const firmwareUpdate = useFirmwareUpdate(connection);
   const factorySounds = useFactorySounds(connection, transport, Boolean(firmwareUpdate.offer || firmwareUpdate.installing));
 
-  const advancedConnected = hasAdvancedDevice(deviceHello) && !(transport instanceof MockMidiTransport);
+  const advancedConnected = hasAdvancedDevice(deviceHello) && transport.connected;
   const activeView = visibleLocation(location, advancedConnected).view;
   useEffect(() => {
     if (visibleLocation(location, advancedConnected) !== location) navigate({ view: "layouts" }, true);
@@ -95,7 +95,7 @@ export function App() {
   const content = useMemo(() => {
     switch (activeView) {
       case "learn":
-        return <Learn connectionControl={<DeviceConnect connection={connection} placement="lesson" />} navigation={location.view === "learn" ? location : undefined} onNavigate={navigate} transport={transport} deviceHello={deviceHello} connected={deviceHello !== null && !(transport instanceof MockMidiTransport)} />;
+        return <Learn connectionControl={<DeviceConnect connection={connection} placement="lesson" />} navigation={location.view === "learn" ? location : undefined} onNavigate={navigate} transport={transport} deviceHello={deviceHello} connected={deviceHello !== null && transport.connected} />;
       case "layouts":
         return <TuningLayoutEditor transport={transport} deviceHello={deviceHello} />;
       case "calibration":
@@ -107,9 +107,9 @@ export function App() {
       case "synth":
         return <SynthContext transport={transport} hello={deviceHello} />;
       case "apps":
-        return <AppsView transport={transport} connected={deviceHello !== null && !(transport instanceof MockMidiTransport)} />;
+        return <AppsView transport={transport} connected={deviceHello !== null && transport.connected} />;
       case "manual":
-        return <ManualView transport={transport} connectedBoard={!deviceHello || transport instanceof MockMidiTransport ? null : boardForHello(deviceHello).id} />;
+        return <ManualView transport={transport} connectedBoard={deviceHello && transport.connected ? boardForHello(deviceHello).id : null} />;
     }
   }, [location, deviceHello, transport, navigate, connection, advancedConnected]);
   return (

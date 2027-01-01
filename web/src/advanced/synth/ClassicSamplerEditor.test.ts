@@ -12,7 +12,7 @@ import type { SourceEntry } from "./sampler/classic/sourceStore.ts";
 import { decodeHexSound } from "../../catalogs/hexSound.ts";
 
 const POOL = 81920;
-const transport: MidiTransport = { label: "Board", send: async () => {}, subscribe: () => () => {} };
+const transport: MidiTransport = { label: "Board", connected: true, send: async () => {}, subscribe: () => () => {} };
 const board = { pool: async () => POOL, library: async () => [], settings: async () => new Uint8Array(), send: async () => {} };
 const settled = async () => { for (let i = 0; i < 20; i++) await new Promise((resolve) => setTimeout(resolve)); };
 let note: Converted, kit: Converted;

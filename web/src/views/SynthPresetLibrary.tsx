@@ -34,7 +34,6 @@ import {
 import { createBasicShapesSamples } from "../catalogs/factoryWavetables.ts";
 import { SynthPreviewController, type SynthPreviewPatch, type SynthVoiceShapeListener } from "../audio/synthPreview.ts";
 import { SynthMidiPreview } from "../components/SynthMidiPreview.tsx";
-import { MockMidiTransport } from "../midi/mockTransport.ts";
 import { PresetSyncClient } from "../midi/presetSyncClient.ts";
 import type { MidiTransport } from "../midi/types.ts";
 import { WebMidiTransport } from "../midi/webMidi.ts";
@@ -976,7 +975,7 @@ function eventTargetAcceptsText(event: KeyboardEvent): boolean {
 }
 
 export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSound, openFirst }: SynthPresetLibraryProps) {
-  const connected = !(transport instanceof MockMidiTransport);
+  const connected = transport.connected;
   const drafts = useEditorDrafts<EditableSynthPreset>("hexboard-synth-drafts-v1", (value): value is EditableSynthPreset => {
     if (!isRecord(value) || typeof value.objectIdHex !== "string" || !/^[a-f0-9]{32}$/i.test(value.objectIdHex) || typeof value.name !== "string" || typeof value.folderPath !== "string" || typeof value.wavetableName !== "string" || typeof value.wavetableFolderPath !== "string" || !isRecord(value.values)) return false;
     return synthValueKeys.every(key => typeof (value.values as Record<string, unknown>)[key] === "number" && Number.isFinite((value.values as Record<string, unknown>)[key]));
@@ -1010,7 +1009,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
   const [wavetableDither, setWavetableDither] = useState(false);
   const [wavetableImportSource, setWavetableImportSource] = useState<WavetableImportSource | null>(null);
   const [autoSend, setAutoSend] = useState(false);
-  const [editorHydrated, setEditorHydrated] = useState(() => transport instanceof MockMidiTransport);
+  const [editorHydrated, setEditorHydrated] = useState(() => !transport.connected);
   const [libraryStorageError, setLibraryStorageError] = useState("");
   const [syncStatus, setSyncStatus] = useState("Ready");
   const [copyingPreviewWavetable, setCopyingPreviewWavetable] = useState(false);
@@ -1349,7 +1348,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
   }, []);
 
   useEffect(() => {
-    if (transport instanceof MockMidiTransport) {
+    if (!transport.connected) {
       setHexboardPresets([]);
       setHexboardWavetables([]);
       setEditorHydrated(true);
@@ -1782,7 +1781,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
       return false;
     }
 
-    if (transport instanceof MockMidiTransport || request.preset.deviceHandle === undefined) {
+    if (!transport.connected || request.preset.deviceHandle === undefined) {
       setHexboardPresets((current) => {
         const withoutConflict = conflict ? removePreset(current, conflict.objectIdHex) : current;
         return upsertPreset(withoutConflict, { ...nextPreset, deviceHandle: request.preset.deviceHandle });
@@ -1988,7 +1987,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
       const encodedPreset = encodeEditablePreset(normalized);
       // A sampler sound already on the board keeps its instrument; any other
       // sampler sound goes with its instrument as one .hexsound.
-      const samplerUpload = normalized.sampler && !(transport instanceof MockMidiTransport)
+      const samplerUpload = normalized.sampler && transport.connected
         && !(normalized.objectIdHex === nextPreset.objectIdHex
           && hexboardPresets.some((item) => item.objectIdHex === normalized.objectIdHex && item.sampler));
       let frames: number[][] = [];
@@ -1998,11 +1997,11 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
           progress: (sent, total) => setSyncStatus(`Copying ${normalized.name} · ${Math.round(sent / total * 100)}%`)
         });
       } else {
-        frames = transport instanceof MockMidiTransport
+        frames = !transport.connected
           ? await client.sendSynthPresetSave(encodedPreset)
           : await client.sendSynthPresetSaveConfirmed(encodedPreset);
       }
-      if (decision.replacedPreset && !(transport instanceof MockMidiTransport)) {
+      if (decision.replacedPreset && transport.connected) {
         await client.deleteSynthPresetsById([decision.replacedPreset.objectIdHex]);
       }
       setLastFrameCount(frames.length);
@@ -2011,7 +2010,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
         skipNextAutoSend.current = true;
         setPreset(clonePreset(normalized));
       }
-      if (transport instanceof MockMidiTransport) {
+      if (!transport.connected) {
         setHexboardPresets((current) => {
           const withoutReplaced = decision.replacedPreset
             ? removePreset(current, decision.replacedPreset.objectIdHex)
@@ -2097,11 +2096,11 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
     const normalized = decision.wavetable;
     try {
       const encodedWavetable = encodeEditableWavetable(normalized);
-      const frames = transport instanceof MockMidiTransport
+      const frames = !transport.connected
         ? await client.sendSynthWavetableImport(encodedWavetable)
         : await client.sendSynthWavetableImportConfirmed(encodedWavetable);
       setLastFrameCount(frames.length);
-      if (transport instanceof MockMidiTransport) {
+      if (!transport.connected) {
         setHexboardWavetables((current) => upsertWavetable(current, normalized));
         setSyncStatus(`${decision.overwritten ? "Overwrote" : prefix} ${normalized.name} in HexBoard Wavetables with ${frames.length} frame${frames.length === 1 ? "" : "s"}`);
       } else {
@@ -2118,7 +2117,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
     if (nextWavetable.samples) {
       return nextWavetable;
     }
-    if (transport instanceof MockMidiTransport || nextWavetable.deviceHandle === undefined) {
+    if (!transport.connected || nextWavetable.deviceHandle === undefined) {
       return nextWavetable;
     }
     setSyncStatus(`Reading ${nextWavetable.name} sample data from HexBoard...`);
@@ -2162,7 +2161,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
       return;
     }
 
-    if (transport instanceof MockMidiTransport || erasedWavetable.deviceHandle === undefined) {
+    if (!transport.connected || erasedWavetable.deviceHandle === undefined) {
       setHexboardWavetables((current) => removeWavetable(current, erasedWavetable.objectIdHex));
       setSyncStatus(`Erased ${erasedWavetable.name} from HexBoard Wavetables`);
       return;
@@ -2254,7 +2253,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
       return;
     }
 
-    if (transport instanceof MockMidiTransport || erasedPreset.deviceHandle === undefined) {
+    if (!transport.connected || erasedPreset.deviceHandle === undefined) {
       setHexboardPresets((current) => removePreset(current, erasedPreset.objectIdHex));
       setSyncStatus(`Deleted ${erasedPreset.name} from HexBoard Library`);
       return;
@@ -2434,7 +2433,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
         if (!saved) break;
         completed += 1;
       }
-      if (!(transport instanceof MockMidiTransport)) {
+      if (transport.connected) {
         await refreshHexBoardLibrary(`Copied ${completed}/${sources.length} selected presets to HexBoard`);
       }
       if (completed === sources.length) clearPresetSelection(space);
@@ -2456,7 +2455,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
       setSyncStatus(`Deleted ${what} from Browser Library`);
       return;
     }
-    if (transport instanceof MockMidiTransport) {
+    if (!transport.connected) {
       setHexboardPresets((current) => current.filter((candidate) => !ids.has(candidate.objectIdHex)));
       clearPresetSelection(space);
       setSyncStatus(`Deleted ${what} from HexBoard Library`);
@@ -2638,7 +2637,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
   }
 
   async function loadCurrentHexBoardPatch(isCancelled: () => boolean = () => false) {
-    if (transport instanceof MockMidiTransport) {
+    if (!transport.connected) {
       return false;
     }
     if (transport instanceof WebMidiTransport && !transport.hasInput) {
@@ -2671,7 +2670,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
   }
 
   async function refreshHexBoardLibrary(successStatus = "Refreshed HexBoard Library"): Promise<EditableSynthPreset[] | undefined> {
-    if (transport instanceof MockMidiTransport) {
+    if (!transport.connected) {
       setSyncStatus("Connect to see your saved sounds");
       return;
     }
@@ -2712,7 +2711,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
   }
 
   async function refreshHexBoardWavetables(successStatus = "Refreshed HexBoard Wavetables") {
-    if (transport instanceof MockMidiTransport) {
+    if (!transport.connected) {
       setSyncStatus("Connect to see your wavetables");
       return;
     }

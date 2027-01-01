@@ -47,7 +47,7 @@ describe('Dynamic JI on the HexBoard',()=>{
  });
  const connect=(answer:(data:number[])=>number[]|number|undefined)=>{
   const listeners=new Set<MidiMessageListener>(),sent:number[][]=[];
-  const transport:MidiTransport={label:'test',subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},async send(bytes){
+  const transport:MidiTransport={label:'test', connected: true,subscribe(fn){listeners.add(fn);return()=>listeners.delete(fn);},async send(bytes){
    const frame=decodePresetSyncFrame(bytes);sent.push(frame.payload.slice(1));const payload=answer(frame.payload.slice(1));
    queueMicrotask(()=>listeners.forEach(fn=>fn(Uint8Array.from(encodeDefaultPresetSyncFrame(Array.isArray(payload)?0x5f:7,frame.transactionId,Array.isArray(payload)?payload:[frame.message,payload??13,0,0,0,0])))));
   }} as MidiTransport;

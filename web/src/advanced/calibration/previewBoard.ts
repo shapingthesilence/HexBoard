@@ -19,6 +19,7 @@ const fresh = (engine: "threshold" | "fixed") => {
 const freshCurves = (): Record<"on" | "off", CurvePoint[]> => ({ on: DEFAULT_CURVES.on.map(p => ({ ...p })), off: DEFAULT_CURVES.off.map(p => ({ ...p })) });
 export class PreviewBoard implements MidiTransport {
   label = "Preview board";
+  readonly connected = true;
   private listeners = new Set<MidiMessageListener>();
   // A fresh board's curves, played as Sync draws them. A legacy board plays the
   // attack's 8 points alone.

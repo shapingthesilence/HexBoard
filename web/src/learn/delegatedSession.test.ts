@@ -6,6 +6,7 @@ import { lessonLedColor } from "./lessonColors.ts";
 
 class Transport implements MidiTransport {
   label = "Test board";
+  connected = true;
   listeners = new Set<MidiMessageListener>();
   sent: number[][] = [];
   send = vi.fn(async (bytes: ArrayLike<number>) => { this.sent.push(Array.from(bytes)); });

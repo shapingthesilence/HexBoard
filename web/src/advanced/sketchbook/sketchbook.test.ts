@@ -22,6 +22,7 @@ const events: SketchEvent[] = [
 // A board that answers like web_control.cpp's sketchRequest.
 class FakeBoard implements MidiTransport {
   readonly label = "fake";
+  readonly connected = true;
   private listeners = new Set<MidiMessageListener>();
   ideas = [{ id: 7, name: "Misty Heron", pending: true }, { id: 3, name: "Calm Fox", pending: false }];
   words: string[][] = [[...DEFAULT_ADJECTIVES], [...DEFAULT_NOUNS]];

@@ -32,10 +32,10 @@ export function SynthContext({ transport, hello }: { transport: MidiTransport; h
   // With no board connected, an Advanced owner can edit either board's sounds; the choice is remembered.
   const [offlineBoard, setOfflineBoard] = useState<"classic" | "advanced">(() => offlineAdvanced(browserStore()).chosen ? "advanced" : "classic");
   const chooseOfflineBoard = (next: "classic" | "advanced") => { setOfflineBoard(next); try { browserStore()?.setItem(offlineBoardKey, next); } catch { /* The choice still applies to this visit. */ } };
-  const offline = transport instanceof MockMidiTransport && offlineAdvanced(browserStore()).known;
-  hello = transport instanceof MockMidiTransport ? null : hello;
+  const offline = !transport.connected && offlineAdvanced(browserStore()).known;
+  hello = transport.connected ? hello : null;
   const board = boardForHello(hello);
-  const physical = hasAdvancedDevice(hello) && !(transport instanceof MockMidiTransport);
+  const physical = hasAdvancedDevice(hello) && transport.connected;
   const connectedPhysical = Boolean(physical && hello && (hello.capabilityFlags & CapabilityFlag.AdvancedPhysicalSynth));
   // Without a board a sampler sound can be made and saved to a file; a connected board has to have the sampler.
   const boardHasSampler = Boolean(hello && (hello.capabilityFlags & CapabilityFlag.CompactSampler));
