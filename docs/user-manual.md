@@ -361,7 +361,9 @@ Length sets when each note is released, as 1–100% of the step duration;
 Mono retriggers and arp voice replacements have a brief fade to reduce clicks. The arpeggiator sorts by the
 actual assigned note/frequency for `Up`, `Down`, `UpDown`, and `DownUp`; it can
 also follow `Played`, `RevPlay`, or `Random` order. `Played` means the order in
-which held notes were pressed, not the physical button numbers.
+which held notes were pressed, not the physical button numbers. A button mapped
+to a chord adds all of its notes to the arpeggio, as do notes the sequencer plays
+on the built-in synth. MIDI output still sends the chord's notes together.
 
 `WT:...` shows the currently loaded wavetable and opens its library.
 Basic Shapes is the built-in rescue table. Supplied factory wavetables appear

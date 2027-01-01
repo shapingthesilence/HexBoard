@@ -6,7 +6,8 @@
 namespace reference {
 
 constexpr uint16_t ARPEGGIATOR_SEQUENCE_MAX = BTN_COUNT * 2;
-uint64_t arpeggiateTime = 0;
+uint64_t arpeggiateTime = 0;  // When the last step was due.
+uint64_t arpeggiateNoteTime = 0;
 bool arpGateOpen = false;
 uint64_t arpeggiateLength = 62500;
 std::array<byte, BTN_COUNT> arpeggiatorHeldNotes = {};
@@ -46,7 +47,11 @@ void registerArpeggiatorNoteOff(byte x) {
 }
 
 void registerArpeggiatorNoteOn(byte x) {
-  if (x >= BTN_COUNT || h[x].isCmd || h[x].note >= 128) {
+  if (x >= BTN_COUNT || h[x].note >= 128) {
+    return;
+  }
+  const bool hiddenSlot = x >= SYNTH_PREVIEW_SLOT_START;
+  if (h[x].isCmd && !(hiddenSlot && isArpPlaybackMode(playbackMode))) {
     return;
   }
   registerArpeggiatorNoteOff(x);
@@ -200,7 +205,7 @@ void closeArpeggiatorGate() {
 
 void startArpeggiatorStep(byte x) {
   closeArpeggiatorGate();
-  arpeggiateTime = runTime;
+  arpeggiateNoteTime = runTime;
   if (x == UNUSED_NOTE) return;
   if (playbackMode == SYNTH_POLY_ARPEGGIO) {
     startPolySynthNote(x);
@@ -218,6 +223,7 @@ void trySynthNoteOn(byte x) {
     const bool first = arpeggiatorHeldNoteCount == 0;
     registerArpeggiatorNoteOn(x);
     if (first) {
+      arpeggiateTime = runTime;
       startArpeggiatorStep(x);
       setArpeggiatorCursorAfter(x);
     }
@@ -256,10 +262,11 @@ void arpeggiate() {
     return;
   }
   if (isArpPlaybackMode(playbackMode)) {
-    const uint64_t elapsed = runTime - arpeggiateTime;
     const uint64_t gateLength = (arpeggiateLength * arpeggiatorNoteLength) / 100;
-    if (arpGateOpen && elapsed >= gateLength) closeArpeggiatorGate();
-    if (arpeggiatorHeldNoteCount && elapsed >= arpeggiateLength) {
+    if (arpGateOpen && runTime - arpeggiateNoteTime >= gateLength) closeArpeggiatorGate();
+    if (arpeggiatorHeldNoteCount && runTime >= arpeggiateTime + arpeggiateLength) {
+      arpeggiateTime += arpeggiateLength;
+      if (runTime >= arpeggiateTime + arpeggiateLength) arpeggiateTime = runTime;  // Too late to catch up.
       startArpeggiatorStep(findNextArpeggiatedNote());
     }
   }

@@ -77,16 +77,21 @@ class Arpeggiator {
   // Plays the first key of a phrase at once. The key need not be held.
   template <class Voices>
   ARPEGGIATOR_CODE void begin(uint8_t key, uint64_t now, Voices& voices) {
+    stepStart_ = now;
     play(key, now, voices);
     if (!empty() && order_ != ArpeggiatorOrder::Random) position_ = 1;
   }
 
-  // A late call plays one step, and the next is timed from it.
+  // A step that plays late leaves the times of those after it, so the tempo
+  // holds. After a pause of a step or more, one step plays and the next is
+  // timed from it.
   template <class Voices>
   ARPEGGIATOR_CODE void service(uint64_t now, Voices& voices) {
+    if (gateOpen_ && now - noteStart_ >= gateMicros_) closeGate(voices);
     const uint64_t elapsed = now - stepStart_;
-    if (gateOpen_ && elapsed >= gateMicros_) closeGate(voices);
-    if (!empty() && elapsed >= stepMicros_) play(next(now, voices), now, voices);
+    if (empty() || elapsed < stepMicros_) return;
+    stepStart_ = elapsed - stepMicros_ < stepMicros_ ? stepStart_ + stepMicros_ : now;
+    play(next(now, voices), now, voices);
   }
 
   template <class Voices>
@@ -111,7 +116,7 @@ class Arpeggiator {
   template <class Voices>
   ARPEGGIATOR_CODE void play(uint8_t key, uint64_t now, Voices& voices) {
     closeGate(voices);
-    stepStart_ = now;
+    noteStart_ = now;
     gateOpen_ = true;
     voices.start(key);
   }
@@ -156,7 +161,8 @@ class Arpeggiator {
     }
   }
 
-  uint64_t stepStart_ = 0;
+  uint64_t stepStart_ = 0;  // when the last step was due
+  uint64_t noteStart_ = 0;  // when it played
   uint32_t stepMicros_ = 62500;
   uint32_t gateMicros_ = 62500;
   uint32_t random_ = 0xA341316Cu;

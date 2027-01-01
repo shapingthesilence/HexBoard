@@ -37,11 +37,12 @@ void startOver(const Player& play, uint64_t time, byte mode) {
   runTime = time;
   playbackMode = mode;
   for (Key& key : h) key = Key{};
+  for (int i = SYNTH_PREVIEW_SLOT_START; i < BTN_COUNT; ++i) h[i].isCmd = true;  // As setupGrid() leaves them.
   pressedKeyIDs.clear();
   for (auto& note : notes) note = {};
   delegatedControlState.active = false;
   arpeggiator = {};
-  reference::arpeggiateTime = 0;
+  reference::arpeggiateTime = reference::arpeggiateNoteTime = 0;
   reference::arpeggiatorRandomState = 0xA341316Cu;
   nextVoiceGeneration = 1;
   play.reset();
@@ -167,7 +168,7 @@ void check(const char* name, byte mode, const char* script, const char* want, ui
 void checkScripts() {
   constexpr byte MONO = SYNTH_ARPEGGIO, POLY = SYNTH_POLY_ARPEGGIO;
   check("Full length", MONO, "0length=100 0division=32 " CHORD,
-        "0+20 63000-20 63000+20 126000-20 126000+30 189000-30 189000+10 252000-10 252000+20 315000-20 315000+30", 320000);
+        "0+20 63000-20 63000+20 125000-20 125000+30 188000-30 188000+10 250000-10 250000+20 313000-20 313000+30", 320000);
   const char* orders[][2] = {
     { "0order=0 " CHORD, "0+20 63000-20 125000+20 188000-20 250000+30 313000-30 375000+10 438000-10 500000+20 563000-20 625000+30" },
     { "0order=1 " CHORD, "0+20 63000-20 125000+20 188000-20 250000+10 313000-10 375000+30 438000-30 500000+20 563000-20 625000+10" },
@@ -183,9 +184,11 @@ void checkScripts() {
   check("Keys released and pressed", POLY, CHORD "20000-20 300000-30 310000-10 320000+30",
         "0+20 20000-20 125000+30 188000-30 250000+10 310000-10 320000+30 383000-30 445000+30", 450000);
   check("Edits while playing", MONO, CHORD "20000length=80 140000bpm=240 300000order=1 420000bpm=60",
-        "0+20 100000-20 125000+20 175000-20 188000+30 238000-30 251000+10 301000-10 314000+30 364000-30 377000+20 577000-20 "
-        "627000+10 827000-10 877000+30", 900000);
+        "0+20 100000-20 125000+20 175000-20 188000+30 238000-30 250000+10 300000-10 313000+30 363000-30 375000+20 575000-20 "
+        "625000+10 825000-10 875000+30", 900000);
   check("Length shortened mid-note", POLY, "0+20 30000length=20 140000length=100", "0+20 30000-20 125000+20 250000-20 250000+20", 260000);
+  check("Short delay keeps the later steps in time", POLY, CHORD "230000pause=60000",
+        "0+20 63000-20 125000+20 188000-20 290000+30 353000-30 375000+10 438000-10 500000+20", 510000);
   check("Late loop plays one step", MONO, CHORD "130000pause=400000",
         "0+20 63000-20 125000+20 530000-20 530000+30 593000-30 655000+10", 660000);
   check("Retuned keys and equal pitch", POLY, CHORD "10000+50 130000retune10=500",
@@ -214,6 +217,9 @@ void checkScripts() {
         "0+20 5000~30 9000~10 30000~20 40000-20", 300000);
   check("Chord buttons and sequencer notes", POLY, "0note1=300 0note2=200 0note3=250 260000stop3 400000stop1 401000stop2",
         "0+141 63000-141 125000+143 188000-143 250000+141 313000-141 375000+142 401000-142", 500000);
+  check("Chord button beside a held key", POLY, "0+20 5000note1=200 5000note2=400 260000stop1 260000stop2",
+        "0+20 63000-20 125000+20 188000-20 250000+142 260000-142 375000+20", 380000);
+  check("Chord button in a mono mode", SYNTH_MONO_RETRIGGER, "0note1=300 0note2=200 50000stop1 60000stop2", "0+141 0+142 60000-142", 100000);
   check("Notes beside held keys", MONO, "0+20 5000note1=200 130000stop1", "0+20 63000-20 125000+20 188000-20 250000+20", 260000);
 
   // Longer than 32 signed bits, and a little longer than all 32.
@@ -351,6 +357,33 @@ void checkStepLengths() {
   }
 }
 
+// A minute of steps stays within one loop of the exact tempo, whatever the loop takes.
+void checkTempo() {
+  struct Voices {
+    uint32_t steps = 0;
+    bool before(uint8_t a, uint8_t b) { return a < b; }
+    void start(uint8_t) { ++steps; }
+    void stop() {}
+  };
+  std::mt19937 random(1);
+  for (uint32_t step : { 7353u, 31250u, 62500u, 125000u }) {
+    Voices voices;
+    hexcore::Arpeggiator<BTN_COUNT> arp;
+    arp.setStep(step);
+    arp.hold(1);
+    arp.begin(1, 0, voices);
+    for (uint64_t time = 0; time < 60000000; time += 300 + random() % 3000) {
+      const uint32_t before = voices.steps;
+      arp.service(time, voices);
+      if (voices.steps != before && time - uint64_t(before) * step > 3300) {
+        printf("Step %u of %u us came at %llu\n", before, step, static_cast<unsigned long long>(time));
+        exit(1);
+      }
+    }
+    assert(voices.steps >= 60000000 / step);
+  }
+}
+
 // Keys pressed from low to high are already in order for Up, so its first step
 // after any other order takes one comparison per key.
 void checkOrderChanges() {
@@ -381,6 +414,7 @@ void checkOrderChanges() {
 int main() {
   checkScripts();
   checkOrderChanges();
+  checkTempo();
   checkStepLengths();
   checkRandomPerformances();
 }

@@ -202,7 +202,9 @@ void RAM_FUNC(beginEnvelopeRelease)(uint8_t channel) {
 // USE THIS IN MONO OR ARPEG MODE ONLY
 
 void RAM_FUNC(holdArpeggiatorKey)(byte x) {
-  if (x >= BTN_COUNT || h[x].isCmd || h[x].note >= 128) {
+  // Chord buttons and the sequencer play on hidden slots, which are marked as commands.
+  const bool arpeggiatedSlot = x >= SYNTH_PREVIEW_SLOT_START && isArpPlaybackMode(playbackMode);
+  if (x >= BTN_COUNT || (h[x].isCmd && !arpeggiatedSlot) || h[x].note >= 128) {
     return;
   }
   arpeggiator.hold(x);
