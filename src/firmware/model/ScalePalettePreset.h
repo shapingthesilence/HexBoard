@@ -2,6 +2,7 @@
 
 #include "../FirmwareModule.h"
 #include "../app/PlatformCommon.h"
+#include "../hardware/LedHsv.h"
 #include "../tuning/Tuning.h"
 #include "Layout.h"
 
@@ -13,35 +14,12 @@ struct scaleDef {
 
 constexpr size_t SCALE_MEMBERSHIP_BYTES = (MAX_SCALE_DIVISIONS + 7) / 8;
 
-constexpr byte VALUE_BLACK = 0;
-constexpr byte VALUE_LOW = 80;
-constexpr byte VALUE_SHADE = 164;
-constexpr byte VALUE_NORMAL = 180;
-constexpr byte VALUE_FULL = 255;
-
-constexpr byte SAT_BW = 0;
-constexpr byte SAT_TINT = 32;
-constexpr byte SAT_DULL = 85;
-constexpr byte SAT_MODERATE = 120;
-constexpr byte SAT_VIVID = 255;
-
-constexpr float HUE_NONE = 0.0;
-constexpr float HUE_RED = 0.0;
-constexpr float HUE_ORANGE = 36.0;
-constexpr float HUE_YELLOW = 72.0;
-constexpr float HUE_LIME = 108.0;
-constexpr float HUE_GREEN = 144.0;
-constexpr float HUE_CYAN = 180.0;
-constexpr float HUE_BLUE = 216.0;
-constexpr float HUE_INDIGO = 252.0;
-constexpr float HUE_PURPLE = 288.0;
-constexpr float HUE_MAGENTA = 324.0;
-
 class colorDef {
 public:
   float hue;
   byte sat;
   byte val;
+  operator LedHsv() const { return {hue, sat, val}; }
   colorDef tint() {
     colorDef temp;
     temp.hue = this->hue;

@@ -6,6 +6,7 @@
 #include "../app/RuntimeDefaults.h"
 #include "../app/SettingsApply.h"
 #include "../app/Version.h"
+#include "../hardware/ColorModes.h"
 #include "../hardware/GridState.h"
 #include "../hardware/LedRender.h"
 #include "../hardware/LedTiming.h"
@@ -1539,8 +1540,15 @@ GEMItem menuItemSelectCC74value("CC 74 Value", CC74value, spinnerCC74Value, univ
                                 reinterpret_cast<void*>(&callbackInfoCC74));
 
 
-SelectOptionByte optionByteColor[] = { { "Rainbow", RAINBOW_MODE }, { "Diatonic", DIATONIC_COLOR_MODE }, { "Alt", ALTERNATE_COLOR_MODE }, { "Fifths", RAINBOW_OF_FIFTHS_MODE }, { "Piano", PIANO_COLOR_MODE }, { "Alt Piano", PIANO_ALT_COLOR_MODE }, { "Filament", PIANO_INCANDESCENT_COLOR_MODE }, { "Custom", CUSTOM_COLOR_MODE } };
-GEMSelect selectColor(sizeof(optionByteColor) / sizeof(SelectOptionByte), optionByteColor);
+// One line in the menu for each of ColorModes.cpp.
+SelectOptionByte* colorModeOptions() {
+  static SelectOptionByte options[COLOR_MODE_COUNT];
+  for (size_t i = 0; i < COLOR_MODE_COUNT; ++i) {
+    options[i] = { COLOR_MODES[i].name, COLOR_MODES[i].mode };
+  }
+  return options;
+}
+GEMSelect selectColor(COLOR_MODE_COUNT, colorModeOptions());
 PersistentCallbackInfo callbackInfoColorMode = {
   static_cast<uint8_t>(SettingKey::ColorMode),
   reinterpret_cast<void*>(&colorMode),

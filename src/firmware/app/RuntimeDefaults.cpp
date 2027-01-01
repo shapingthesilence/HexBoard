@@ -1,6 +1,7 @@
 #include "../FirmwareModule.h"
 #include "PlatformCommon.h"
 #include "RuntimeDefaults.h"
+#include "../hardware/ColorModes.h"
 #include "../hardware/LedTiming.h"
 #include "../storage/PersistentDataModels.h"
 #include "../synth/SynthDefaults.h"
@@ -119,7 +120,7 @@ byte synthLfoWave = SYNTH_LFO_WAVE_SINE;
 byte synthVibratoSpeed = SYNTH_VIBRATO_SPEED_DEFAULT;
 byte synthLfoSpeed = SYNTH_LFO_SPEED_DEFAULT;
 
-byte colorMode = RAINBOW_MODE;
+byte colorMode = ColorMode::Rainbow;
 bool bootAnimationEnabled = true;
 
 byte animationType = ANIMATE_BUTTON;

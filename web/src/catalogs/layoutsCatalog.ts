@@ -849,16 +849,6 @@ export function createExplicitButtonMap(input: ExplicitButtonMapInput): EncodedC
   });
 }
 
-export function createEmptyLayoutsDatCatalog(): LayoutsDatCatalog {
-  return {
-    tunings: [],
-    layouts: [],
-    scales: [],
-    scaleColorMaps: [],
-    explicitButtonMaps: []
-  };
-}
-
 function roleNameToByte(role: ButtonMapRoleName): number {
   switch (role) {
     case "note":
@@ -972,6 +962,11 @@ function positiveModulo(value: number, modulus: number): number {
   return ((Math.round(value) % safeModulus) + safeModulus) % safeModulus;
 }
 
+// As positiveModulo, keeping fractions: an octave need not be a whole number of steps.
+function positiveRemainder(value: number, modulus: number): number {
+  return ((value % modulus) + modulus) % modulus;
+}
+
 export function clampScaleDegreeColor(color: ScaleDegreeColor): ScaleDegreeColor {
   return {
     degree: Math.max(0, Math.round(color.degree)),
@@ -1039,7 +1034,7 @@ function stepCentsForPreview(cycleLength: number, periodCents: number | undefine
 function roundedKeyDegree(stepsFromC: number, cycleLength: number, periodCents: number | undefined): number {
   const stepCents = stepCentsForPreview(cycleLength, periodCents);
   const octaveSteps = 1200 / stepCents;
-  const semipaletteIndex = positiveModulo(stepsFromC, octaveSteps);
+  const semipaletteIndex = positiveRemainder(stepsFromC, octaveSteps);
   return (12 / octaveSteps) * semipaletteIndex;
 }
 
@@ -1122,6 +1117,14 @@ function diatonicColor(degree: number, cycleLength: number, stepCents: number): 
   return colorFromHsv(degree, HUE_BLUE + ((layer - 1) * 36), SAT_VIVID, Math.max(VALUE_SHADE, VALUE_NORMAL - ((layer - 1) * 16)));
 }
 
+// The same table as src/firmware/hardware/ColorModes.cpp, which explains it.
+const FIFTHS_MULTIPLIERS: Record<number, number> = {
+  9: 5, 11: 7, 13: 5, 17: 12, 19: 7, 20: 12, 22: 17, 24: 11, 31: 19, 41: 12, 43: 31, 46: 29, 53: 12, 58: 12, 72: 7, 80: 63, 87: 41
+};
+
+// How the board colors a note, for the picture on screen. The board's own rules
+// are in src/firmware/hardware/ColorModes.cpp; colorModes.test.ts compares them.
+// Brightness is raised for the screen, and Filament is an approximation.
 function colorForDefaultMode(input: {
   colorMode: number | undefined;
   customColor: ScaleDegreeColor;
@@ -1138,10 +1141,12 @@ function colorForDefaultMode(input: {
     case ColorMode.Alt:
       return fullBrightnessPreviewColor(alternateColor(input.degree, stepCents));
     case ColorMode.Fifths: {
-      const fifthSteps = Math.max(1, Math.round(FIFTH_CENTS / stepCents));
+      const octaveSteps = 1200 / stepCents;
+      const multiplier = FIFTHS_MULTIPLIERS[input.cycleLength] ?? FIFTH_CENTS / stepCents;
+      const position = positiveRemainder(positiveRemainder(input.stepsFromC, octaveSteps) * multiplier, octaveSteps);
       return fullBrightnessPreviewColor(colorFromHsv(
         input.degree,
-        360 * (positiveModulo(input.degree * fifthSteps, input.cycleLength) / input.cycleLength),
+        360 * (position / octaveSteps),
         SAT_VIVID,
         VALUE_NORMAL
       ));

@@ -4,6 +4,7 @@
 #include "../app/PlayActivity.h"
 #include "../app/RuntimeDefaults.h"
 #include "../app/SettingsApply.h"
+#include "../hardware/ColorModes.h"
 #include "../hardware/GridState.h"
 #include "../hardware/LedRender.h"
 #include "../hardware/LedTiming.h"

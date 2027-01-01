@@ -1,6 +1,7 @@
 #include "../FirmwareModule.h"
 #include "../app/DiagnosticsTiming.h"
 #include "../app/RuntimeDefaults.h"
+#include "../hardware/ColorModes.h"
 #include "../hardware/GridState.h"
 #include "../hardware/LedRender.h"
 #include "../model/PitchAssignment.h"
@@ -1575,7 +1576,7 @@ bool applyUserGeometryRuntimeScale(const GeometryObjectSlot& object) {
 
 bool applyUserGeometryRuntimeColorMap(const GeometryObjectSlot& object) {
   uint16_t cycleLength = 0;
-  uint8_t defaultColorMode = CUSTOM_COLOR_MODE;
+  uint8_t defaultColorMode = ColorMode::Custom;
   const uint8_t* degreeColors = nullptr;
   uint16_t degreeColorLength = 0;
   if (!presetSyncFindTlvU16LE(object.body, PRESET_SYNC_TLV_SCALE_COLOR_CYCLE_LENGTH, cycleLength)
@@ -1591,8 +1592,8 @@ bool applyUserGeometryRuntimeColorMap(const GeometryObjectSlot& object) {
   presetSyncFindTlvU8(object.body,
                       PRESET_SYNC_TLV_SCALE_COLOR_DEFAULT_COLOR_MODE,
                       defaultColorMode);
-  if (defaultColorMode > DIATONIC_COLOR_MODE) {
-    defaultColorMode = CUSTOM_COLOR_MODE;
+  if (defaultColorMode >= ColorMode::Count) {
+    defaultColorMode = ColorMode::Custom;
   }
   if (degreeColorLength > 0) {
     userGeometryRuntime.degreeColors.assign(degreeColors, degreeColors + degreeColorLength);

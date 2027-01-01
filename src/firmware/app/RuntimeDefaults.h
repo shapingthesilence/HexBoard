@@ -20,15 +20,6 @@ constexpr byte DYNAMIC_JI_RATIO_TABLE_31_LIMIT = 31;
 constexpr byte DYNAMIC_JI_RATIO_TABLE_37_LIMIT = 37;
 constexpr byte DYNAMIC_JI_RATIO_TABLE_41_LIMIT = 41;
 
-constexpr byte RAINBOW_MODE = 0;
-constexpr byte CUSTOM_COLOR_MODE = 1;
-constexpr byte ALTERNATE_COLOR_MODE = 2;
-constexpr byte RAINBOW_OF_FIFTHS_MODE = 3;
-constexpr byte PIANO_ALT_COLOR_MODE = 4;
-constexpr byte PIANO_COLOR_MODE = 5;
-constexpr byte PIANO_INCANDESCENT_COLOR_MODE = 6;
-constexpr byte DIATONIC_COLOR_MODE = 7;
-
 constexpr byte ANIMATE_BUTTON = 0;
 constexpr byte ANIMATE_STAR = 1;
 constexpr byte ANIMATE_SPLASH = 2;

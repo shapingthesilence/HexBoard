@@ -1,6 +1,7 @@
 #include "../FirmwareModule.h"
 #include "HardwareConfig.h"
 #include "LedRender.h"
+#include "ColorModes.h"
 #include "LedAnimations.h"
 #include "../app/DiagnosticsTiming.h"
 #include "../app/PlatformCommon.h"
@@ -36,38 +37,8 @@ constexpr byte USER_GEOMETRY_REST_COLOR_VALUE_MAX = VALUE_NORMAL;
 
 namespace {
 
-constexpr float HUE_CIRCLE_DEGREES = 360.0f;
-constexpr float OCTAVE_CENTS = 1200.0f;
-constexpr int PIANO_PITCH_CLASS_COUNT = 12;
-constexpr bool PIANO_BLACK_PITCH_CLASSES[PIANO_PITCH_CLASS_COUNT] = {
-  false, true, false, true, false, false,
-  true, false, true, false, true, false
-};
-constexpr float ALT_PIANO_WHITE_HUE = 30.0f;
-constexpr float ALT_PIANO_OPPOSITE_HUE_OFFSET = HUE_CIRCLE_DEGREES / 2.0f;
-constexpr float ALT_PIANO_DEVIATION_HUE_RANGE = HUE_CIRCLE_DEGREES / 2.0f;
-
-float positiveFloatMod(float value, float modulus) {
-  float result = fmodf(value, modulus);
-  return result < 0.0f ? result + modulus : result;
-}
-
 int colorOriginStepOffset() {
   return paletteBeginsAtKeyCenter ? current.keyStepsFromC() : 0;
-}
-
-float pianoPitchClassForColorSteps(int colorStepsFromOrigin, float tuningStepCents) {
-  float stepsPerOctave = OCTAVE_CENTS / tuningStepCents;
-  float stepsWithinOctave = positiveFloatMod(static_cast<float>(colorStepsFromOrigin), stepsPerOctave);
-  return PIANO_PITCH_CLASS_COUNT * stepsWithinOctave / stepsPerOctave;
-}
-
-int nearestPianoPitchClass(float pianoPitchClass) {
-  return positiveMod(static_cast<int>(roundf(pianoPitchClass)), PIANO_PITCH_CLASS_COUNT);
-}
-
-bool pianoPitchClassIsBlack(int pianoPitchClass) {
-  return PIANO_BLACK_PITCH_CLASSES[positiveMod(pianoPitchClass, PIANO_PITCH_CLASS_COUNT)];
 }
 
 }  // namespace
@@ -93,7 +64,8 @@ bool baseLedColorCacheValid[LED_COUNT] = {};
     my HexBoard outputs to a Munsell color chip book.
   */
 uint16_t transformHue(float hue) {
-  float degrees = positiveFloatMod(hue, 360.0f);
+  float degrees = fmodf(hue, 360.0f);
+  if (degrees < 0.0f) degrees += 360.0f;
   if (!perceptual) return static_cast<uint16_t>(degrees * (65536.0f / 360.0f));
   static uint16_t hueIn[] = {0,9,18,102,117,135,142,155,203,240,252,261,306,333,360};
   static uint16_t hueOut[] = {0,3640,5861,10922,12743,16384,21845,27306,32768,38229,43690,49152,54613,58254,65535};
@@ -101,79 +73,6 @@ uint16_t transformHue(float hue) {
   while (upper < 14 && degrees > hueIn[upper]) ++upper;
   float fraction = (degrees - hueIn[upper - 1]) / (hueIn[upper] - hueIn[upper - 1]);
   return hueOut[upper - 1] + fraction * (hueOut[upper] - hueOut[upper - 1]);
-}
-
-namespace incandescence {
-/*
-  const int fixed_shift = 16;
-  const int fixed_scale = (1 << fixed_shift);
-
-  constexpr int32_t lambda_r = 700*256;
-  constexpr int32_t lambda_g = 550*256;
-  constexpr int32_t lambda_b = 450*256;
-
-  constexpr uint32_t C1 = 374183; // W*m^2
-  constexpr uint32_t C2 = 14388;   // m*K
-
-  int32_t fixed_exp(int32_t x)
-  {
-    return (fixed_scale + x + ((x*x) >> 1) + ((x*x*x)/6));
-  }
-  int32_t planckRadiation(int32_t lambda, int32_t temp)
-  {
-    int32_t denom = (C2 / (lambda*temp >> fixed_shift));
-    return (C1 / (pow(lambda,5))) / (fixed_exp(denom));
-  }
-  */
-
-constexpr float lambda_r = 625e-9;  // average wavelengths of LED diodes
-constexpr float lambda_g = 525e-9;
-constexpr float lambda_b = 460e-9;
-
-constexpr float C1 = 3.74183e-16;  // W*m^2
-constexpr float C2 = 1.4388e-2;    // m*K
-
-constexpr float MIN_TEMPERATURE_KELVIN = 800.0f;
-constexpr float MAX_TEMPERATURE_KELVIN = 2400.0f;
-
-float planckRadiation(float lambda, float temp) {
-  return (C1 / (pow(lambda, 5))) / (exp(C2 / (lambda * temp)) - 1);
-}
-
-float getCoefficient(float lambda, float referenceTemperature) {
-  float radiation = planckRadiation(lambda, referenceTemperature);
-  return radiation / 256.0f;
-}
-
-LedHsv getColor(int32_t temp) {
-  float r = planckRadiation(lambda_r, temp);
-  float g = planckRadiation(lambda_g, temp);
-  float b = planckRadiation(lambda_b, temp);
-
-  float maxVal = max(max(r, g), b);
-
-  float minVal = min(min(r, g), b);
-  float delta = maxVal - minVal;
-  float h = 0, s = 0, v = 0;
-
-  if (delta > 0.00001) {
-    s = delta / maxVal;
-    if (maxVal == r) {
-      h = 60.0 * fmodf(((g - b) / delta), 6.0);
-      v = r / getCoefficient(lambda_r, MAX_TEMPERATURE_KELVIN);
-    } else if (maxVal == g) {
-      h = 60.0 * (((g - b) / delta) + 2.0);
-      v = g / getCoefficient(lambda_g, MAX_TEMPERATURE_KELVIN);
-    } else {
-      h = 60.0 * (((g - b) / delta) + 4.0);
-      v = b / getCoefficient(lambda_b, MAX_TEMPERATURE_KELVIN);
-    }
-    v = min(max(v, 0), 255);
-  }
-
-  if (h < 0.0) h += 360.0;
-  return LedHsv{ h, s * 255, v };
-}
 }
 
 namespace {
@@ -423,310 +322,48 @@ void finishBootLedSelfCheck() {
 
   fadeToNormalLedFrame();
 }
-/*
-    This function cycles through each button, and based on what color
-    palette is active, it calculates the LED color code in the palette,
-    plus its variations for being animated, played, or out-of-scale, and
-    stores it for recall during playback and animation. The color
-    codes remain in the object until this routine is called again.
-  */
-void setLEDcolorCodes() {
-  // ---- Diatonic MOS preparation (runs once per color refresh) ----
-  // Layer 0 = diatonic naturals (white), positive layers = sharp side
-  // (orange/warm), negative layers = flat side (blue/cool), equidistant = purple.
-  // The diatonic MOS is the 7-note scale generated by stacking best-fit fifths.
-  bool mosValid = false;
-  int diatonic[7] = {};
-  int cycleLength = current.tuning().cycleLength;
-  if (colorMode == DIATONIC_COLOR_MODE) {
-    float stepSize = current.tuning().stepSize;
-    // Best-fit fifth in steps
-    int g = (int)round(ratioToCents(1.5) / stepSize);
-    // Large and small steps of the diatonic MOS: 5L + 2s = N
-    // L = (2*g) mod N  (the whole tone, generated by two fifths reduced by octave)
-    int L = positiveMod(2 * g, cycleLength);
-    // s = (N - 5*L) / 2  (the remaining semitone)
-    int sRemainder = cycleLength - 5 * L;
-    bool evenDivision = (sRemainder >= 0) && (sRemainder % 2 == 0);
-    int s = evenDivision ? sRemainder / 2 : 0;
-    mosValid = evenDivision && (L != s) && (L > 0) && (s > 0);  // L>s = diatonic, L<s = antidiatonic, L==s = degenerate
-    if (mosValid) {
-      // Build the 7 diatonic positions using Ionian (major scale) pattern:
-      // C=0, D=L, E=2L, F=2L+s, G=3L+s, A=4L+s, B=5L+s
-      // Interval pattern: L L s L L L s
-      int intervals[7] = { L, L, s, L, L, L, s };
-      diatonic[0] = 0;  // C
-      for (int j = 1; j < 7; j++) {
-        diatonic[j] = diatonic[j - 1] + intervals[j - 1];
-      }
-    }
+// The Custom color mode: a tuning's painted colors, a button's own color over
+// them, or a built-in palette. Sets painted for colors that came with a tuning.
+static LedHsv customColor(byte button, const ColorNote& note, bool& painted) {
+  painted = false;
+  if (!userGeometryRuntime.active) {
+    return palette[current.tuningIndex].getColor(note.degree);
   }
-  // ---- End diatonic MOS preparation ----
+  if (userGeometryRuntime.buttonColorActive[button]) {
+    painted = true;
+    return userGeometryRuntime.buttonColor[button];
+  }
+  if (userGeometryRuntime.paletteActive) {
+    painted = true;
+    return userGeometryDegreeColor(note.degree, note.cycleLength);
+  }
+  return colorFunctionForMode(ColorMode::Rainbow)(note);
+}
 
+// Works out every button's colors: at rest, pressed, outside the scale and
+// animated. They are kept until this runs again, so call it after anything that
+// changes them (see PitchAssignment.h). The color modes are in ColorModes.cpp.
+void setLEDcolorCodes() {
+  const int cycleLength = current.tuning().cycleLength;
+  const float stepCents = current.tuning().stepSize;
+  LedHsv (*const colorForNote)(const ColorNote&) = colorFunctionForMode(colorMode);
   const int keyCenteredColorOffset = colorOriginStepOffset();
   for (byte i = 0; i < LED_COUNT; i++) {
     baseLedColorCacheValid[i] = false;
     if (!(h[i].isCmd)) {
+      const int steps = h[i].stepsFromC + current.transpose + keyCenteredColorOffset;
+      const ColorNote note = { steps, positiveMod(steps, cycleLength), cycleLength, stepCents };
+      bool painted = false;
       LedHsv setColor = { HUE_NONE, SAT_BW, VALUE_BLACK };
-      bool userGeometryColorApplied = false;
-      const int colorStepsFromOrigin = h[i].stepsFromC + current.transpose + keyCenteredColorOffset;
-      uint16_t paletteIndex = positiveMod(colorStepsFromOrigin, cycleLength);
-      if (userGeometryRuntime.active && userGeometryRuntime.paletteActive && colorMode == CUSTOM_COLOR_MODE) {
-        setColor = userGeometryDegreeColor(paletteIndex, cycleLength);
-        userGeometryColorApplied = true;
-      } else if (userGeometryRuntime.active && colorMode == CUSTOM_COLOR_MODE) {
-        setColor = { 360 * ((float)paletteIndex / (float)current.tuning().cycleLength), SAT_VIVID, VALUE_NORMAL };
-      } else {
-        switch (colorMode) {
-          case CUSTOM_COLOR_MODE:  // This mode sets the color based on the palettes defined above.
-            setColor = palette[current.tuningIndex].getColor(paletteIndex);
-            break;
-          case RAINBOW_MODE:  // This mode assigns the root note as red, and the rest as saturated spectrum colors across the rainbow.
-            setColor = { 360 * ((float)paletteIndex / (float)current.tuning().cycleLength), SAT_VIVID, VALUE_NORMAL };
-            break;
-          case RAINBOW_OF_FIFTHS_MODE:  // This mode assigns the root note as red, and the rest as saturated spectrum colors across the rainbow.
-            {
-            float stepSize = current.tuning().stepSize;
-            float octaveCycleLength = OCTAVE_CENTS / stepSize;  // Prevent non-octave coloring artifacts.
-            float octaveDegree = positiveFloatMod(static_cast<float>(colorStepsFromOrigin), octaveCycleLength);
-            float fifthSize = ((ratioToCents(3.0 / 2.0)) / stepSize);
-            float reverseFifth = fifthSize;
-            switch (current.tuning().cycleLength) {
-              case 17:
-                {
-                  reverseFifth = 12;
-                }
-                break;  // reverse hash of (10*x)%17=x where 10 steps is a 17EDO fifth
-              case 19:
-                {
-                  reverseFifth = 7;
-                }
-                break;  // reverse hash of (11*x)%19=x where 11 steps is a 19EDO fifth
-              case 22:
-                {
-                  reverseFifth = 17;
-                }
-                break;  // reverse hash of (13*x)%22=x where 13 steps is a 22EDO fifth
-              case 24:
-                {
-                  reverseFifth = 11;
-                }
-                break;  // hand-picked best-fit value. This tuning is very unruly
-              case 31:
-                {
-                  reverseFifth = 19;
-                }
-                break;  // reverse hash of (18*x)%31=x where 18 steps is a 31EDO fifth
-              case 41:
-                {
-                  reverseFifth = 12;
-                }
-                break;  // reverse hash of (24*x)%41=x where 24 steps is a 41EDO fifth
-              case 43:
-                {
-                  reverseFifth = 31;
-                }
-                break;  // reverse hash of (25*x)%43=x where 25 steps is a 43EDO fifth
-              case 46:
-                {
-                  reverseFifth = 29;
-                }
-                break;  // reverse hash of (27*x)%46=x where 27 steps is a 46EDO fifth
-              case 53:
-                {
-                  reverseFifth = 12;
-                }
-                break;  // reverse hash of (31*x)%53=x where 31 steps is a 53EDO fifth
-              case 58:
-                {
-                  reverseFifth = 12;
-                }
-                break;  // reverse hash for 29EDO (2 chains of 29 EDO fifths in 58 EDO)
-              case 72:
-                {
-                  reverseFifth = 7;
-                }
-                break;  // reverse hash for 12EDO (6 chains of 12 EDO fifths in 72 EDO)
-              case 80:
-                {
-                  reverseFifth = 63;
-                }
-                break;  // reverse hash of (47*x)%80=x where 47 steps is an 80EDO fifth
-              case 87:
-                {
-                  reverseFifth = 41;
-                }
-                break;  // A hand-picked value, seems to work. 46 also works
-              case 13:
-                {
-                  reverseFifth = 5;
-                }
-                break;  // A hand-picked value; 23 and 64 also work
-              case 9:
-                {
-                  reverseFifth = 5;
-                }
-                break;  // A hand-picked value
-              case 11:
-                {
-                  reverseFifth = 7;
-                }
-                break;  // reverse hash of (11*x)%19=x where 11 steps is a 19EDO equivalent fifth
-              case 20:
-                {
-                  reverseFifth = 12;
-                }
-                break;  // reverse hash for 17EDO(2 chains of 17 EDO fifths in 34 EDO equivalent)
-              default:
-                {
-                  reverseFifth = fifthSize;
-                }  // either the tuning has no fifths or scrambling colors using fifths works
-            }
-
-            float paletteIndexOfFifths = positiveFloatMod(octaveDegree * reverseFifth, octaveCycleLength);
-            setColor = {
-              HUE_CIRCLE_DEGREES * (paletteIndexOfFifths / octaveCycleLength),
-              SAT_VIVID,
-              VALUE_NORMAL
-            };
-          }
-          break;
-        case PIANO_ALT_COLOR_MODE:
-          {
-            float pianoPitchClass =
-              pianoPitchClassForColorSteps(colorStepsFromOrigin, current.tuning().stepSize);
-            float roundedPitchClass = roundf(pianoPitchClass);
-            int pitchClass = nearestPianoPitchClass(pianoPitchClass);
-            float deviationHue =
-              (roundedPitchClass - pianoPitchClass) * ALT_PIANO_DEVIATION_HUE_RANGE;
-            float baseHue = ALT_PIANO_WHITE_HUE
-                            + (pianoPitchClassIsBlack(pitchClass)
-                                 ? ALT_PIANO_OPPOSITE_HUE_OFFSET
-                                 : 0.0f);
-            setColor = {
-              positiveFloatMod(baseHue + deviationHue, HUE_CIRCLE_DEGREES),
-              SAT_VIVID,
-              VALUE_NORMAL
-            };
-          }
-          break;
-        case PIANO_COLOR_MODE:
-          {
-            float pianoPitchClass =
-              pianoPitchClassForColorSteps(colorStepsFromOrigin, current.tuning().stepSize);
-            int pitchClass = nearestPianoPitchClass(pianoPitchClass);
-            setColor = {
-              HUE_CIRCLE_DEGREES * pitchClass / PIANO_PITCH_CLASS_COUNT,
-              SAT_TINT,
-              pianoPitchClassIsBlack(pitchClass) ? VALUE_BLACK : VALUE_NORMAL
-            };
-          }
-          break;
-        case PIANO_INCANDESCENT_COLOR_MODE:
-          {
-            float pianoPitchClass =
-              pianoPitchClassForColorSteps(colorStepsFromOrigin, current.tuning().stepSize);
-            float roundedPitchClass = roundf(pianoPitchClass);
-            int pitchClass = nearestPianoPitchClass(pianoPitchClass);
-            float distanceFromPianoKey = fabsf(roundedPitchClass - pianoPitchClass);
-            float heat = pianoPitchClassIsBlack(pitchClass)
-                           ? distanceFromPianoKey
-                           : 1.0f - distanceFromPianoKey;
-            float temperature = sqrtf(heat)
-                                * (incandescence::MAX_TEMPERATURE_KELVIN
-                                   - incandescence::MIN_TEMPERATURE_KELVIN)
-                                + incandescence::MIN_TEMPERATURE_KELVIN;
-            setColor = incandescence::getColor(static_cast<int32_t>(roundf(temperature)));
-          }
-          break;
-          case ALTERNATE_COLOR_MODE:
-            {
-            // This mode assigns each note a color based on the interval it forms with the root note.
-            // This is an adaptation of an algorithm developed by Nicholas Fox and Kite Giedraitis.
-            float cents = current.tuning().stepSize * paletteIndex;
-            bool perf = 0;
-            float center = 0.0;
-            if (cents < 50) { perf = 1; center = 0.0; }
-            else if ((cents >= 50) && (cents < 250)) { center = 147.1; }
-            else if ((cents >= 250) && (cents < 450)) { center = 351.0; }
-            else if ((cents >= 450) && (cents < 600)) { perf = 1; center = 498.0; }
-            else if ((cents >= 600) && (cents <= 750)) { perf = 1; center = 702.0; }
-            else if ((cents > 750) && (cents <= 950)) { center = 849.0; }
-            else if ((cents > 950) && (cents <= 1150)) { center = 1053.0; }
-            else if ((cents > 1150) && (cents < 1250)) { perf = 1; center = 1200.0; }
-            else if ((cents >= 1250) && (cents < 1450)) { center = 1347.1; }
-            else if ((cents >= 1450) && (cents < 1650)) { center = 1551.0; }
-            else if ((cents >= 1650) && (cents < 1850)) { perf = 1; center = 1698.0; }
-            else if ((cents >= 1800) && (cents <= 1950)) { perf = 1; center = 1902.0; }
-            float offCenter = cents - center;
-            int16_t altHue = positiveMod((int)(150 + (perf * ((offCenter > 0) ? -72 : 72)) - round(1.44 * offCenter)), 360);
-            float deSaturate = perf * (abs(offCenter) < 20) * (1 - (0.02 * abs(offCenter)));
-            setColor = {
-              (float)altHue,
-              (byte)(255 - round(255 * deSaturate)),
-              (byte)(cents ? VALUE_SHADE : VALUE_NORMAL)
-            };
-            }
-            break;
-          case DIATONIC_COLOR_MODE:
-            {
-            uint16_t rawIndex = paletteIndex;
-            if (!mosValid) {
-              setColor.hue = 360.0f * ((float)paletteIndex / (float)cycleLength);
-              setColor.sat = SAT_VIVID;
-              setColor.val = VALUE_NORMAL;
-            } else {
-              int lowerIdx = 0;
-              for (int j = 6; j >= 0; --j) {
-                if (diatonic[j] <= rawIndex) {
-                  lowerIdx = j;
-                  break;
-                }
-              }
-              int upperIdx = (lowerIdx + 1) % 7;
-              int lowerPos = diatonic[lowerIdx];
-              int upperPos = (upperIdx == 0) ? cycleLength : diatonic[upperIdx];
-              int k = rawIndex - lowerPos;
-              int kFromUpper = upperPos - rawIndex;
-              bool equi = k != 0 && k == kFromUpper;
-              int layer = k == 0 ? 0 : (k <= kFromUpper ? k : -kFromUpper);
-              if (layer == 0) {
-                setColor.hue = HUE_NONE;
-                setColor.sat = SAT_BW;
-                setColor.val = VALUE_NORMAL;
-              } else if (equi) {
-                setColor.hue = HUE_PURPLE;
-                setColor.sat = SAT_DULL;
-                setColor.val = VALUE_NORMAL;
-              } else if (layer > 0) {
-                float hue = fmodf(360.0f + HUE_ORANGE - (float)(layer - 1) * 36.0f, 360.0f);
-                byte val = (byte)max((int)VALUE_SHADE, (int)VALUE_NORMAL - (layer - 1) * 16);
-                setColor.hue = hue;
-                setColor.sat = SAT_VIVID;
-                setColor.val = val;
-              } else {
-                int absLayer = -layer;
-                float hue = fmodf(HUE_BLUE + (float)(absLayer - 1) * 36.0f, 360.0f);
-                byte val = (byte)max((int)VALUE_SHADE, (int)VALUE_NORMAL - (absLayer - 1) * 16);
-                setColor.hue = hue;
-                setColor.sat = SAT_VIVID;
-                setColor.val = val;
-              }
-              }
-            }
-            break;
-          default:
-            break;
-        }
-      }
-      if (userGeometryRuntime.active && userGeometryRuntime.buttonColorActive[i] && colorMode == CUSTOM_COLOR_MODE) {
-        setColor = userGeometryRuntime.buttonColor[i];
-        userGeometryColorApplied = true;
+      if (colorMode == ColorMode::Custom) {
+        setColor = customColor(i, note, painted);
+      } else if (colorForNote) {
+        setColor = colorForNote(note);
       }
       baseLedColorCache[i] = setColor;
       baseLedColorCacheValid[i] = true;
       LedHsv restColor = setColor;
-      if (userGeometryColorApplied && restColor.val > USER_GEOMETRY_REST_COLOR_VALUE_MAX) {
+      if (painted && restColor.val > USER_GEOMETRY_REST_COLOR_VALUE_MAX) {
         restColor.val = USER_GEOMETRY_REST_COLOR_VALUE_MAX;
       }
       restColor.val = scaleLedLevel(restColor.val, ledRestBrightness);
@@ -845,7 +482,7 @@ LedColor RAM_FUNC(applyNotePixelColor)(byte x) {
     return h[x].LEDcodeAnim;
   }
   bool hasDirectColorOverride = userGeometryRuntime.active
-                                && colorMode == CUSTOM_COLOR_MODE
+                                && colorMode == ColorMode::Custom
                                 && userGeometryRuntime.buttonColorActive[x];
   if (h[x].note == UNUSED_NOTE && !hasDirectColorOverride) {
     return h[x].LEDcodeOff;
