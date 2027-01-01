@@ -879,9 +879,14 @@ Docs-only changes require `git diff --check`, not a firmware compile.
 
 Sync's `web/src/advanced/synth/sampler/prepare.mjs` and encoder own pure sampler
 preparation for the browser and Advanced command-line tools. Advanced resolves
-this checkout with `WEB_SOURCE`; do not maintain another editable copy. Keep one
-shared authoring model/editor, explicit Classic/Advanced conversion and transport,
-and separate native engines for their different memory and timing budgets.
+this checkout with `WEB_SOURCE`; do not maintain another editable copy. Classic's
+automatic conversion is separate, in `sampler/classic/`, and its screen is
+`ClassicSamplerEditor.tsx`. Both models share the patch format, file import and the
+detailed editor (`SamplerEditor.tsx`), with explicit conversion and transport for
+each, and separate native engines for their different memory and timing budgets.
+Sync's Classic preview repeats the firmware's sampler arithmetic in
+`sampler/classic/board.mjs`; change both together. See
+[Classic sampler](compact-sampler.md#board-preview).
 Language-specific validators remain at trust boundaries; browser-produced files
 must pass native codec tests. HBC1 and HBS2-v3 are current unreleased formats;
 regenerate obsolete sampler data instead of adding runtime migration chains.

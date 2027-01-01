@@ -551,7 +551,9 @@ export function mappedSoundFont(patch) {
   const samples = [];
   const time = (ms) =>
     ms <= 0 ? -32768 : Math.round(1200 * Math.log2(ms / 1000));
-  for (const z of patch.zones.filter((z) => !z.roundRobin)) {
+  // A recording of fewer than four frames, such as an empty placeholder, has nothing to play.
+  const isEmpty = ({ channels, start = 0, end = channels[0].length }) => end - start < 4;
+  for (const z of patch.zones.filter((z) => !z.roundRobin && !isEmpty(patch.assets[z.asset]))) {
     const a = trimRecording(patch.assets[z.asset]),
       root = Math.round(a.rootMidi);
     for (let channel = 0; channel < a.channels.length; channel++) {
@@ -612,7 +614,8 @@ export function mappedSoundFont(patch) {
   return bank;
 }
 
-export async function importSFZ(path, files, progress = () => {}) {
+/** keepLayers: return recordings that sound together as overlapping regions instead of rendering them into one. */
+export async function importSFZ(path, files, progress = () => {}, { keepLayers = false } = {}) {
   const regions = sfzRegions(await expandSFZ(path, files)),
     assets = [],
     zones = [],
@@ -735,7 +738,7 @@ export async function importSFZ(path, files, progress = () => {}) {
     report: [...report],
     provenance: path,
   };
-  if (overlap) {
+  if (overlap && !keepLayers) {
     const baked = await bakeSoundFont(mappedSoundFont(patch), 0, progress);
     return {
       ...baked,

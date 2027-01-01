@@ -1576,7 +1576,7 @@ export function TuningLayoutEditor({ transport, deviceHello = null }: TuningLayo
       setStatus(`Saving ${normalizedName} in ${folderLabel(normalizedFolderPath)}`);
       await geometryMaintenance(() => client.sendGeometryBundleSaveConfirmed(encoded.bundleFile, setTransferProgress));
       if (conflict) {
-        await geometryMaintenance(() => client.deleteGeometryObject(ObjectType.UserTuning, conflict.deviceHandle));
+        await geometryMaintenance(() => client.deleteTuningsById([conflict.objectIdHex]));
       }
       await refreshHexBoardGeometryLibrary(
         `${conflict ? "Replaced existing tuning and updated" : "Updated"} ${normalizedName} in HexBoard Library`
@@ -1716,11 +1716,11 @@ export function TuningLayoutEditor({ transport, deviceHello = null }: TuningLayo
     let deleted = 0;
     try {
       await geometryMaintenance(async () => {
-        for (const entry of entries) {
-          setStatus(`Deleting tuning ${deleted + 1}/${entries.length}: ${entry.name}`);
-          await client.deleteGeometryObject(ObjectType.UserTuning, entry.deviceHandle);
+        setStatus(`Deleting ${entries.length === 1 ? entries[0].name : `${entries.length} tunings`}`);
+        await client.deleteTuningsById(entries.map((entry) => entry.objectIdHex), () => {
           deleted += 1;
-        }
+          setStatus(`Deleted ${deleted} of ${entries.length}`);
+        });
       });
       clearGeometrySelection(space);
     } catch (error) {
@@ -2916,7 +2916,7 @@ export function TuningLayoutEditor({ transport, deviceHello = null }: TuningLayo
       )) {
         return;
       }
-      await geometryMaintenance(() => client.deleteGeometryObject(ObjectType.UserTuning, entry.deviceHandle));
+      await geometryMaintenance(() => client.deleteTuningsById([entry.objectIdHex]));
       await refreshHexBoardGeometryLibrary(`Deleted ${entry.name} from HexBoard`);
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "Failed to delete HexBoard tuning bundle");
@@ -2996,7 +2996,7 @@ export function TuningLayoutEditor({ transport, deviceHello = null }: TuningLayo
       setStatus(`Saving ${sanitizedBundle.tuning.name}`);
       await geometryMaintenance(() => client.sendGeometryBundleSaveConfirmed(encoded.bundleFile, setTransferProgress));
       if (conflict && currentEntry) {
-        await geometryMaintenance(() => client.deleteGeometryObject(ObjectType.UserTuning, conflict.deviceHandle));
+        await geometryMaintenance(() => client.deleteTuningsById([conflict.objectIdHex]));
       }
       if (applySupported) {
         setStatus(`Applying ${sanitizedBundle.tuning.name}`);

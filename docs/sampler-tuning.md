@@ -1,24 +1,24 @@
 # Sample Tuning And Loop Suggestions
 
-Sync's Sampler has three linked workspaces on Classic and Advanced: **Sample**
+Sync's Sampler has three linked workspaces, on Classic in
+[Detailed editing](web-app-guide.md#detailed-editing): **Sample**
 for trim, pitch and loops, **Map** for pitch/velocity regions or HexBoard key
 assignments, and **Sound** for envelopes, tone, expression and room. Selection,
 waveform zoom and audition stay available when changing workspace.
 
-**Setup** (instrument setup) is an optional, single sheet available before importing or
+On Advanced, **Setup** (instrument setup) is an optional, single sheet available before importing or
 at any later time. Starting points suggest natural/compact sustain design or
 Kit/Slices mapping. Sustain design does not replace authored loops automatically.
 Choose 2, 4 or 8 cycles for compact design. Advanced's held voices (1–16) and
 extra release slots (0–4) are saved in HBS and enforced by browser audition and
-current audio firmware; defaults remain 16+4. Classic retains its eight-voice
-profile. Reducing voices stops old audition voices when applied. It reduces
+current audio firmware; defaults remain 16+4. Reducing voices stops old audition voices when applied. It reduces
 reader/filter work, not the preallocated renderer's SRAM footprint.
 
 The channel choice keeps source channels or explicitly mixes stereo to mono;
 Undo retains the previous PCM. Advanced preserves stereo in paged banks on SD and internal flash. Stereo doubles sample bytes and channel processing; configured
 voices and device qualification determine the useful performance profile.
 Setup also offers optional gentle/pressure vibrato starting points; Keep authored
-motion preserves imported regions. Sound has **Envelope**, **Touch & release** (Advanced), **Motion**
+motion preserves imported regions. On Advanced, Sound has **Envelope**, **Touch & release**, **Motion**
 and **Room** pages. See [motion and room](sampler-motion.md).
 
 The Setup button summarizes voices, channels, room and motion. It does not
@@ -129,6 +129,6 @@ Imports accept high-clarity source estimates with up to 25 cents of measured var
 
 The main view shows the original musical note, playback mode, level, editing controls and loop duration. Compact mode shows assumed cycles and loop duration because they affect waveform design. Sample rate, raw frame counts, Hz, seam scores and periodicity statistics are in **Details**, **Exact trim & waveform display**, or analysis measurement details. The analysis result defaults to the detected note and whether it varies. Precise measurements remain available for tuning, seam work and troubleshooting; they are not presented as guaranteed musical correctness.
 
-In Classic's **Optimize** dialog, sample-rate reduction offers conservative filtering before downsampling. A Blackman-windowed sinc filter removes high harmonics with a transition band below the new Nyquist frequency. Preview original and reduced audio before applying. For loops, the exact new native rate follows the rounded loop length to preserve repetition pitch. Classic stores this reduced PCM and native rate directly, saving sample RAM. Advanced's current fixed-rate export does not offer this control, because simple downsampling followed by upsampling would not provide that storage saving.
+In Classic's **Reduce size…** dialog, sample-rate reduction offers conservative filtering before downsampling. A Blackman-windowed sinc filter removes high harmonics with a transition band below the new Nyquist frequency. Preview original and reduced audio before applying. For loops, the exact new native rate follows the rounded loop length to preserve repetition pitch. Classic stores this reduced PCM and native rate directly, saving sample RAM. Advanced's current fixed-rate export does not offer this control, because simple downsampling followed by upsampling would not provide that storage saving.
 
 Method background: [McLeod and Wyvill, A Smarter Way to Find Pitch](https://citeseerx.ist.psu.edu/document?doi=60dd4c01f687858a5fbf6c021920c56247bcf2db&repid=rep1&type=pdf). The browser implementation combines normalized correlation with the existing conservative refinement; it is not a neural model or a full pYIN implementation.

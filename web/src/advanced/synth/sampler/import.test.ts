@@ -303,6 +303,33 @@ describe("Sampler source conversion", () => {
     expect(p.zones![0].lowMidi).toBe(59.5);
     expect(p.zones![0].highMidi).toBe(60.5);
   }, 30000);
+  it("keeps SFZ layers apart only when asked", async () => {
+    const files = new Map([
+      [
+        "layers.sfz",
+        new File(
+          [
+            "<group> key=C4 loop_mode=no_loop <region> sample=a.wav <region> sample=b.wav volume=-6 <region> key=D4 sample=a.wav",
+          ],
+          "layers.sfz",
+        ),
+      ],
+      ["a.wav", new File([wave()], "a.wav")],
+      ["b.wav", new File([wave()], "b.wav")],
+    ]);
+    const apart = await importSFZ("layers.sfz", files, undefined, { keepLayers: true });
+    expect(apart.assets.map((a) => a.name)).toEqual(["a", "b", "a"]);
+    expect(apart.zones!.map((z) => z.lowMidi)).toEqual([59.5, 59.5, 61.5]);
+    expect(apart.zones![1].gain).toBeCloseTo(10 ** (-6 / 20));
+    // The default, which Advanced uses, still renders them, and the option changes nothing else.
+    const rendered = await importSFZ("layers.sfz", files);
+    expect(rendered.report.join(" ")).toContain("Simultaneous SFZ");
+    expect(await importSFZ("layers.sfz", files, undefined, {})).toEqual(rendered);
+    files.set("layers.sfz", new File(["<region> sample=a.wav key=C4 <region> sample=b.wav key=D4"], "layers.sfz"));
+    expect(await importSFZ("layers.sfz", files, undefined, { keepLayers: true })).toEqual(
+      await importSFZ("layers.sfz", files),
+    );
+  }, 30000);
   it("uses release velocity and separate sustain-pedal damping", () => {
     expect(
       releaseSeconds(

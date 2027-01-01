@@ -15,6 +15,8 @@ export function validateRIFF(bytes: ArrayBuffer): void;
 export function openSoundFont(
   bytes: ArrayBuffer,
 ): Promise<{ bank: BasicSoundBank; presets: PresetChoice[] }>;
+/** A bank with the patch as its only preset. */
+export function mappedSoundFont(patch: Patch): BasicSoundBank;
 export function directSoundFont(
   bank: BasicSoundBank,
   id: number,
@@ -42,4 +44,5 @@ export function importSFZ(
   path: string,
   files: Map<string, File>,
   progress?: (p: { label: string }) => void,
+  options?: { keepLayers?: boolean },
 ): Promise<ImportedPatch>;

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { deterministicObjectId } from "../catalogs/objectId.ts";
+import { deterministicObjectId, objectIdToHex } from "../catalogs/objectId.ts";
 import {
   GeometryObjectSchemaVersion,
   createDefaultTuningBundle,
@@ -12,7 +12,7 @@ import { createSynthWavetableObject, SYNTH_WAVETABLE_SAMPLE_BYTES } from "../cat
 import { crc32 } from "../protocol/crc32.ts";
 import {
   CapabilityFlag,
-  encodeU14,encodeU21,pack8To7,decodeReadBeginPayload,
+  decodeU14,encodeU14,encodeU21,pack8To7,decodeReadBeginPayload,
   MessageType,
   ObjectType,
   SynthWavetableSelector,
@@ -329,6 +329,41 @@ describe("PresetSyncClient", () => {
     await expect(request).resolves.toEqual([]);
   });
 
+  // How the board numbers its objects: presets by folder and place in it, tunings by the records of all those before them.
+  const numbering = {
+    SynthPreset: (library: string[][]) => library.flatMap((names, slot) => names.map((name, place) => ({ name, handle: 256 * slot + place }))),
+    UserTuning: (library: string[][]) => {
+      let next = 0;
+      return library.flat().map((name) => { const handle = next; next += 1 + name.length; return { name, handle }; });
+    },
+  };
+  it.each(["SynthPreset", "UserTuning"] as const)("deletes just the objects meant, although each deletion moves those behind it: %s", async (type) => {
+    const objectType = ObjectType[type];
+    let library = [["Cello", "Flute", "Harp", "Oboe", "Viola"], ["Kit", "Bells"]];
+    const transport = new MockMidiTransport();
+    transport.send = async (bytes) => {
+      const { message, transactionId, payload } = decodePresetSyncFrame(bytes);
+      const rows = numbering[type](library);
+      if (message === MessageType.DeleteRequest) {
+        expect(payload[0]).toBe(objectType);
+        const { name } = rows.find(({ handle }) => handle === decodeU14(payload, 1))!;
+        library = library.map((names) => names.filter((other) => other !== name));
+        queueMicrotask(() => transport.emit(encodeAckFrame(transactionId, MessageType.DeleteRequest)));
+      } else queueMicrotask(() => transport.emit(encodeDefaultPresetSyncFrame(MessageType.ObjectListResponse, transactionId, [
+        objectType, 0, 0, 1, 0, rows.length, ...rows.flatMap(({ name, handle }) => {
+          const id = pack8To7(deterministicObjectId(name));
+          return [objectType, ...encodeU14(handle), 0, 1, 0, id.length, ...id, 1, 47, name.length, ...new TextEncoder().encode(name)];
+        })
+      ])));
+    };
+    const idOf = (name: string) => objectIdToHex(deterministicObjectId(name));
+    const meant = ["Cello", "Kit", "Flute", "Gone before"].map(idOf), gone: string[] = [];
+    const client = new PresetSyncClient(transport);
+    await (type === "SynthPreset" ? client.deleteSynthPresetsById(meant, (id) => gone.push(id)) : client.deleteTuningsById(meant, (id) => gone.push(id)));
+    expect(library).toEqual([["Harp", "Oboe", "Viola"], ["Bells"]]);
+    expect(gone.sort()).toEqual([...meant].sort());
+  });
+
   it("reads a complete geometry bundle with byte progress", async () => {
     const transport = new MockMidiTransport();
     const client = new PresetSyncClient(transport);
@@ -462,7 +497,10 @@ it('reads and deletes a high Advanced handle without truncation',async()=>{
  t.emit(encodeDefaultPresetSyncFrame(MessageType.AdvancedReadBegin,request.transactionId,begin));expect(decodeAckPayload(decodePresetSyncFrame(t.sentMessages.at(-1)!).payload).message).toBe(MessageType.AdvancedReadBegin);
  t.emit(encodeDefaultPresetSyncFrame(MessageType.DataChunk,request.transactionId,encodeDataChunkPayload({transferId:7,chunkIndex:0,rawOffset:0,rawData:raw})));
  t.emit(encodeDefaultPresetSyncFrame(MessageType.TransferEnd,request.transactionId,encodeTransferEndPayload(7,1)));await expect(reading).resolves.toEqual(raw);
- const deleting=c.deleteGeometryObject(3,65280),remove=decodePresetSyncFrame(t.sentMessages.at(-1)!);expect(remove.message).toBe(MessageType.AdvancedDeleteRequest);expect(remove.payload).toEqual([3,...encodeU21(65280),0]);t.emit(encodeAckFrame(remove.transactionId,MessageType.AdvancedDeleteRequest));await deleting;
+ const deleting=c.deleteTuningsById([objectIdToHex(new Uint8Array(16).fill(1))]),list=decodePresetSyncFrame(t.sentMessages.at(-1)!);
+ t.emit(encodeDefaultPresetSyncFrame(MessageType.AdvancedObjectListResponse,list.transactionId,[3,0,0,0,1,1,3,...encodeU21(65280),1,2,0,19,...pack8To7(new Uint8Array(16).fill(1)),0,1,65]));
+ await vi.waitFor(()=>expect(decodePresetSyncFrame(t.sentMessages.at(-1)!).message).toBe(MessageType.AdvancedDeleteRequest));
+ const remove=decodePresetSyncFrame(t.sentMessages.at(-1)!);expect(remove.payload).toEqual([3,...encodeU21(65280),0]);t.emit(encodeAckFrame(remove.transactionId,MessageType.AdvancedDeleteRequest));await deleting;
 });
 it('supports 256-entry Advanced order files while preserving the original limit',()=>{
  const ids=Array.from({length:256},(_,i)=>deterministicObjectId(`Library ${i}`));const bytes=encodeGeometryCatalogOrder(ids,true);expect(Array.from(bytes.slice(0,8))).toEqual([72,71,79,2,0,1,0,0]);expect(bytes).toHaveLength(4108);expect(()=>encodeGeometryCatalogOrder(ids)).toThrow(/64/);expect(()=>encodeGeometryCatalogOrder([...ids,deterministicObjectId('overflow')],true)).toThrow(/256/);

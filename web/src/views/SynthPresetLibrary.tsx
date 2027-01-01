@@ -40,6 +40,9 @@ import type { MidiTransport } from "../midi/types.ts";
 import { WebMidiTransport } from "../midi/webMidi.ts";
 import { crc32 } from "../protocol/crc32.ts";
 import { HEXBOARD_PRESET_NAME_MAX_BYTES, hexboardPresetCapacityProblem } from "../catalogs/hexboardPresetCapacity.ts";
+import {
+  builtInWavetableFolder, clampUtf8Bytes, decodeDeviceFolderPath, deviceFolderMaxBytes, encodeDeviceFolderPath, normalizeDisplayFolderPath, rootFolderPath
+} from "../catalogs/deviceFolder.ts";
 import { SynthWavetableSelector, type ObjectListRecord } from "../protocol/index.ts";
 import { CommonTlv, decodeObjectBody, textFromBytes } from "../protocol/tlv.ts";
 import { EditorBar, EditorBarFavorite, EditorBarField, NewFolderForm, SaveState } from "../components/EditorBar.tsx";
@@ -58,7 +61,8 @@ export { wheelAmountByteToPercent, wheelAmountPercentToByte } from "./classicSyn
 import { ClassicKnob, ClassicSoundEditor } from "./classicSynth/ClassicSoundEditor.tsx";
 import { ClassicSamplerSoundEditor } from "./classicSynth/ClassicSamplerSoundEditor.tsx";
 import { ClassicSamplerClient } from "../advanced/synth/sampler/classicClient.ts";
-import type { SamplerSoundTarget } from "../advanced/synth/SamplerEditor.tsx";
+import type { SamplerSoundTarget } from "../advanced/synth/classicSampler/soundFile.ts";
+import { sourceStore } from "../advanced/synth/sampler/classic/sourceStore.ts";
 import { decodeHexSound, encodeHexSound, HEXSOUND_EXTENSION } from "../catalogs/hexSound.ts";
 import { deleteBrowserInstrument, readBrowserInstrument, writeBrowserInstrument } from "../catalogs/samplerInstrumentStore.ts";
 
@@ -68,6 +72,8 @@ interface SynthPresetLibraryProps {
   onEditInstrument?: (sound: SamplerSoundTarget) => void;
   /** Starts a new sampler sound in the sampler editor, when the board has the sampler engine. */
   onNewSamplerSound?: () => void;
+  /** The sound of the HexBoard to open once its library is read, by object id. */
+  openFirst?: string;
 }
 
 type LibrarySpace = "computer" | "hexboard";
@@ -141,11 +147,9 @@ const synthWavetableFoldersStorageKey = "hexboard.synthWavetableFolders.v1";
 const presetFileFormat = "hexboard.synthPreset.v1";
 const presetLibraryFileFormat = "hexboard.synthPresetLibrary.v1";
 const wavetableFileFormat = "hexboard.synthWavetable.v1";
-const builtInWavetableFolder = "/Built In";
 const factoryWavetableFolder = "/";
 const basicWavetableName = "Basic Shapes";
 const deviceNameMaxBytes = 31;
-const deviceFolderMaxBytes = 47;
 const defaultPreset: EditableSynthPreset = {
   objectIdHex: objectIdToHex(deterministicObjectId("Soft String Pad")),
   name: "Soft String Pad",
@@ -224,7 +228,6 @@ const initialComputerPresets: EditableSynthPreset[] = [
   }
 ];
 
-const rootFolderPath = "/";
 const defaultFolders = [rootFolderPath];
 const defaultUserWavetableFolder = rootFolderPath;
 
@@ -349,17 +352,6 @@ function wavetableReferenceFromOptionValue(value: string): { folderPath: string;
   return normalizeWavetableReference(folderPath, name);
 }
 
-function normalizeDisplayFolderPath(folderPath: string): string {
-  const trimmed = folderPath.trim();
-  if (!trimmed || trimmed === rootFolderPath) {
-    return rootFolderPath;
-  }
-  if (trimmed === builtInWavetableFolder) {
-    return builtInWavetableFolder;
-  }
-  return clampUtf8Bytes(trimmed.replace(/^\/+/, ""), deviceFolderMaxBytes);
-}
-
 function normalizeWavetableReference(folderPath: string | undefined, name: string | undefined) {
   return {
     folderPath: normalizeDisplayFolderPath(folderPath ?? builtInWavetableFolder),
@@ -373,24 +365,6 @@ function normalizedPresetName(name: string): string {
 
 function normalizedWavetableName(name: string): string {
   return clampUtf8Bytes(name.trim() || "Wavetable", deviceNameMaxBytes);
-}
-
-function clampUtf8Bytes(value: string, maxBytes: number): string {
-  const encoder = new TextEncoder();
-  if (encoder.encode(value).length <= maxBytes) {
-    return value;
-  }
-  let output = "";
-  let used = 0;
-  for (const char of value) {
-    const bytes = encoder.encode(char).length;
-    if (used + bytes > maxBytes) {
-      break;
-    }
-    output += char;
-    used += bytes;
-  }
-  return output.trim() || value.slice(0, 1);
 }
 
 function presetSaveKey(preset: EditableSynthPreset): string {
@@ -424,48 +398,9 @@ function normalizedPresetForSave(preset: EditableSynthPreset): EditableSynthPres
   };
 }
 
-function encodeDeviceFolderPath(folderPath: string): string {
-  const normalized = normalizeDisplayFolderPath(folderPath);
-  if (normalized === rootFolderPath) {
-    return rootFolderPath;
-  }
-  const encoded = normalized
-    .replace(/%/g, "%25")
-    .replace(/\//g, "%2F")
-    .replace(/\\/g, "%5C");
-  return trimPartialPercentEscape(clampUtf8Bytes(encoded, deviceFolderMaxBytes));
-}
-
-function trimPartialPercentEscape(value: string): string {
-  const lastPercentIndex = value.lastIndexOf("%");
-  if (lastPercentIndex >= 0 && value.length - lastPercentIndex < 3) {
-    return value.slice(0, lastPercentIndex).trim() || rootFolderPath;
-  }
-  return value;
-}
-
 function encodeDeviceWavetableFolderPath(folderPath: string): string {
   const normalized = normalizeDisplayFolderPath(folderPath);
   return normalized === builtInWavetableFolder ? normalized : encodeDeviceFolderPath(normalized);
-}
-
-function decodeDeviceFolderPath(folderPath: string): string {
-  const normalized = normalizeDisplayFolderPath(folderPath);
-  if (normalized === rootFolderPath) {
-    return rootFolderPath;
-  }
-  return normalized.replace(/%(25|2f|2F|5c|5C)/g, (match) => {
-    switch (match.toUpperCase()) {
-      case "%25":
-        return "%";
-      case "%2F":
-        return "/";
-      case "%5C":
-        return "\\";
-      default:
-        return match;
-    }
-  });
 }
 
 function comparePresets(left: EditableSynthPreset, right: EditableSynthPreset): number {
@@ -1040,7 +975,7 @@ function eventTargetAcceptsText(event: KeyboardEvent): boolean {
     || target.tagName === "SELECT";
 }
 
-export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSound }: SynthPresetLibraryProps) {
+export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSound, openFirst }: SynthPresetLibraryProps) {
   const connected = !(transport instanceof MockMidiTransport);
   const drafts = useEditorDrafts<EditableSynthPreset>("hexboard-synth-drafts-v1", (value): value is EditableSynthPreset => {
     if (!isRecord(value) || typeof value.objectIdHex !== "string" || !/^[a-f0-9]{32}$/i.test(value.objectIdHex) || typeof value.name !== "string" || typeof value.folderPath !== "string" || typeof value.wavetableName !== "string" || typeof value.wavetableFolderPath !== "string" || !isRecord(value.values)) return false;
@@ -1126,6 +1061,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
   const deviceSaved = connected && savedDeviceContent[preset.objectIdHex] === JSON.stringify(exportPreset(preset));
   const latestPreset = useRef(preset);
   latestPreset.current = preset;
+  const presetAtStart = useRef(preset);
   useEffect(() => { drafts.remember(draftKey, preset, draftBase); }, [draftKey, preset, draftBase]);
   useEffect(() => { setSavedDeviceContent({}); lastPreviewIdentity.current = ""; setAutoSend(false); }, [transport]);
   function discardPresetDraft() {
@@ -1427,7 +1363,9 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
     const hydrateTimer = window.setTimeout(() => void (async () => {
       setEditorHydrated(true);
       if (!cancelled) {
-        await refreshHexBoardLibrary("Loaded HexBoard Library");
+        const first = (await refreshHexBoardLibrary("Loaded HexBoard Library"))?.find(({ objectIdHex }) => objectIdHex === openFirst);
+        // Not once the player has opened or changed a sound, such as before a reconnect.
+        if (first && !cancelled && latestPreset.current === presetAtStart.current) openPreset("hexboard", first);
         await refreshHexBoardWavetables("Loaded HexBoard Wavetables");
       }
     })(), 0);
@@ -1865,10 +1803,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
         request.preset.deviceHandle
       );
       if (conflict) {
-        if (conflict.deviceHandle === undefined) {
-          throw new Error(`Cannot replace ${conflict.name}: its HexBoard handle is unavailable`);
-        }
-        await client.deleteSynthPreset(conflict.deviceHandle);
+        await client.deleteSynthPresetsById([conflict.objectIdHex]);
       }
       setLastFrameCount(frames.length);
       await refreshHexBoardLibrary(
@@ -2068,10 +2003,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
           : await client.sendSynthPresetSaveConfirmed(encodedPreset);
       }
       if (decision.replacedPreset && !(transport instanceof MockMidiTransport)) {
-        if (decision.replacedPreset.deviceHandle === undefined) {
-          throw new Error(`Cannot replace ${decision.replacedPreset.name}: its HexBoard handle is unavailable`);
-        }
-        await client.deleteSynthPreset(decision.replacedPreset.deviceHandle);
+        await client.deleteSynthPresetsById([decision.replacedPreset.objectIdHex]);
       }
       setLastFrameCount(frames.length);
       setSavedDeviceContent(current => ({ ...current, [normalized.objectIdHex]: JSON.stringify(exportPreset(normalized)) }));
@@ -2298,6 +2230,11 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
     }
   }
 
+  /** Forgets the original of a sampler sound deleted from the HexBoard, unless this browser's library still has the sound. */
+  function forgetOriginal(deleted: EditableSynthPreset) {
+    if (deleted.sampler && !computerPresets.some((candidate) => candidate.objectIdHex === deleted.objectIdHex)) void sourceStore.remove(deleted.objectIdHex);
+  }
+
   function downloadFromHexBoard(nextPreset: EditableSynthPreset) {
     void saveToComputer(nextPreset, "Copied");
   }
@@ -2323,8 +2260,11 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
       return;
     }
 
-    void client.deleteSynthPreset(erasedPreset.deviceHandle)
-      .then(() => refreshHexBoardLibrary(`Deleted ${erasedPreset.name} from HexBoard Library`))
+    void client.deleteSynthPresetsById([erasedPreset.objectIdHex])
+      .then(() => {
+        forgetOriginal(erasedPreset);
+        return refreshHexBoardLibrary(`Deleted ${erasedPreset.name} from HexBoard Library`);
+      })
       .catch((error) => setSyncStatus(error instanceof Error ? error.message : "Failed to delete HexBoard preset"));
   }
 
@@ -2525,11 +2465,12 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
     setBulkPresetBusy(true);
     let deleted = 0;
     try {
-      for (const source of sources) {
-        setSyncStatus(`Deleting sound ${deleted + 1}/${sources.length}: ${source.name}`);
-        if (source.deviceHandle !== undefined) await client.deleteSynthPreset(source.deviceHandle);
+      setSyncStatus(`Deleting ${what}...`);
+      await client.deleteSynthPresetsById([...ids], (objectIdHex) => {
+        forgetOriginal(sources.find((source) => source.objectIdHex === objectIdHex)!);
         deleted += 1;
-      }
+        setSyncStatus(`Deleted ${deleted} of ${sources.length}`);
+      });
       clearPresetSelection(space);
       await refreshHexBoardLibrary(`Deleted ${what} from HexBoard Library`);
     } catch (error) {
@@ -2729,7 +2670,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
     }
   }
 
-  async function refreshHexBoardLibrary(successStatus = "Refreshed HexBoard Library") {
+  async function refreshHexBoardLibrary(successStatus = "Refreshed HexBoard Library"): Promise<EditableSynthPreset[] | undefined> {
     if (transport instanceof MockMidiTransport) {
       setSyncStatus("Connect to see your saved sounds");
       return;
@@ -2759,6 +2700,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
       } else {
         setSyncStatus(`${successStatus}: ${presets.length} preset${presets.length === 1 ? "" : "s"}`);
       }
+      return presets;
     } catch (error) {
       const message = error instanceof Error ? error.message : "Failed to refresh HexBoard Library";
       setSyncStatus(
@@ -2912,6 +2854,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
       <EditorBar
         itemLabel="Sound"
         library={{ open: libraryOpen, onOpen: () => setLibraryOpen(true) }}
+        browse={onNewSamplerSound ? <button type="button" title="Make a sound from a SoundFont or recordings" onClick={onNewSamplerSound}>New sampler sound</button> : undefined}
         identity={<>
           <EditorBarField label="Name" grow>
             <input value={preset.name} maxLength={HEXBOARD_PRESET_NAME_MAX_BYTES} onChange={(event) => updatePresetName(event.target.value)} />

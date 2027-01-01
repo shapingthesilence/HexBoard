@@ -116,7 +116,7 @@ without a 404 fallback. Dialogs and course-editor previews do not change the URL
 | `manual/` | The HexBoard Advanced Manual: lessons and reference on a simulated board, or coached on a connected one ([below](#hexboard-advanced-manual)). `manual/generated/` is written only by the Advanced firmware's `make manual-export` |
 | `apps/` | `.hbapp` file checks, the original HexBoard's app catalog, and the Apps page. `fakeAppBoard.ts` is a test board |
 | `advanced/calibration/` | Connected-only Hall, velocity, pressure and diagnostic workflow; scoped SysEx client, validated records and charts |
-| `advanced/synth/` | Shared sampler import/editing tools and Classic compact target; Advanced engine editors, factory banks and typed clients |
+| `advanced/synth/` | Classic sampler screen, shared sampler import/editing tools; Advanced engine editors, factory banks and typed clients |
 | `catalogs/layoutKey.ts` | Shared generated/manual layout pitch resolution |
 
 ## Learning and Course Authoring
@@ -442,14 +442,27 @@ input state only. Joystick and Expression routes remain editable Web sources.
 
 Engine-switch progress uses measured main-USB load-to-playable timings: about 3.5 seconds into SkyBow at eight voices. The bar finishes only after the device reports DAC and patch readiness.
 
-Classic sampler authoring reuses `advanced/synth/SamplerEditor.tsx` with
-`target="classic"`. `sampler/compact.mjs` is the bounded native-rate export
-backend; `classicClient.ts` adapts the standard ACK-paced preset-sync transport.
-Advanced preparation and its device client remain independent target backends.
-Use `sampler-preview.html?target=classic` with the development server for offline
-workflow checks. See [Classic sampler](../docs/compact-sampler.md) for runtime
+`advanced/synth/ClassicSamplerEditor.tsx` is the Classic sampler screen, loaded when
+it is first opened. Its parts are in `classicSampler/`: `desk.ts` holds the open file,
+every sound's edits and history, conversion and sending, without React, and outlives
+the screen, also unfinished Detailed editing; `sendPlan.ts` decides names, folders and replacements; `words.ts` holds
+what the user reads about a conversion. Connect the board before opening a sound
+of its library, or the sound is fitted to the offline size.
+
+`sampler/classic/` owns the automatic conversion, its worker, the board preview and
+the store of originals. `sampler/compact.mjs` is the only HBC1 encoder and
+`classicClient.ts` adapts the standard ACK-paced preset-sync transport. Advanced
+preparation and its device client remain independent. `SamplerEditor.tsx` with
+`target="classic"` is the Classic screen's Detailed editing: it gets a converted
+patch and returns an edited one. It opens no SoundFonts and sends nothing to the board.
+See [Classic sampler](../docs/compact-sampler.md) for the conversion and runtime
 limits and [preset sync](../docs/preset-sync-sysex.md#classic-compact-sampler) for
 the negotiated capability and format.
+
+To check the Classic screen without a board, open the app and choose **New sampler
+sound**. `sampler-preview.html` opens the Advanced editor alone, and with
+`?target=classic` an empty Detailed editing. Keep personal SoundFonts out of tests
+and fixtures; `sampler/classic/testAudio.ts` generates audio.
 
 `sampler/SamplerWaveform.tsx` and `loopEditing.ts` own the shared zoom, frame
 controls, stereo seam measurements and length-preserving snap/match operations.

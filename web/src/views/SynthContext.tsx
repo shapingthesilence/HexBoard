@@ -1,13 +1,13 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { boardForHello, canEditConnectedSynth, hasAdvancedDevice } from "../midi/boardContext.ts";
 import { MockMidiTransport } from "../midi/mockTransport.ts";
 import type { MidiTransport } from "../midi/types.ts";
 import { initialPreset } from "../advanced/synth/schema.ts";
 import { CapabilityFlag } from "../protocol/index.ts";
 import type { HelloResponsePayload } from "../protocol/index.ts";
-import type { SamplerSoundTarget, SamplerWork } from "../advanced/synth/SamplerEditor.tsx";
+import type { SamplerSoundTarget } from "../advanced/synth/classicSampler/soundFile.ts";
 
-const SamplerEditor = lazy(() => import("../advanced/synth/SamplerEditor.tsx").then(module => ({ default: module.SamplerEditor })));
+const ClassicSamplerEditor = lazy(() => import("../advanced/synth/ClassicSamplerEditor.tsx").then(module => ({ default: module.ClassicSamplerEditor })));
 const SynthPresetLibrary = lazy(() => import("./SynthPresetLibrary.tsx").then(module => ({ default: module.SynthPresetLibrary })));
 const AdvancedSynthEditor = lazy(() => import("../advanced/synth/AdvancedSynthEditor.tsx").then(module => ({ default: module.AdvancedSynthEditor })));
 
@@ -23,11 +23,11 @@ export function rememberAdvancedSeen(store: OfflineStore | undefined) { try { st
 export function SynthContext({ transport, hello }: { transport: MidiTransport; hello: HelloResponsePayload | null }) {
   // Sounds are the home view; the sampler editor opens from a sampler sound or New sampler sound.
   const [classicTab, setClassicTab] = useState<"wavetable" | "sampler">("wavetable");
-  // The sampler sound whose samples are open in the sampler editor.
+  // The sampler sound to open in the sampler editor, or none for a new one.
   const [instrumentSound, setInstrumentSound] = useState<SamplerSoundTarget>();
-  const samplerWork = useRef<SamplerWork | undefined>(undefined);
-  const showSampler = (sound?: SamplerSoundTarget) => { samplerWork.current = undefined; setInstrumentSound(sound); setClassicTab("sampler"); };
-  const leaveSampler = () => { samplerWork.current = undefined; setInstrumentSound(undefined); setClassicTab("wavetable"); };
+  /** The sound sent last from there, by object id, which the library opens with. */
+  const [sentSound, setSentSound] = useState<string>();
+  const showSampler = (sound?: SamplerSoundTarget) => { setInstrumentSound(sound); setClassicTab("sampler"); };
   const offlineTransport = useMemo(() => new MockMidiTransport(), []);
   // With no board connected, an Advanced owner can edit either board's sounds; the choice is remembered.
   const [offlineBoard, setOfflineBoard] = useState<"classic" | "advanced">(() => offlineAdvanced(browserStore()).chosen ? "advanced" : "classic");
@@ -37,6 +37,9 @@ export function SynthContext({ transport, hello }: { transport: MidiTransport; h
   const board = boardForHello(hello);
   const physical = hasAdvancedDevice(hello) && !(transport instanceof MockMidiTransport);
   const connectedPhysical = Boolean(physical && hello && (hello.capabilityFlags & CapabilityFlag.AdvancedPhysicalSynth));
+  // Without a board a sampler sound can be made and saved to a file; a connected board has to have the sampler.
+  const boardHasSampler = Boolean(hello && (hello.capabilityFlags & CapabilityFlag.CompactSampler));
+  const offersSampler = !hello || boardHasSampler;
   useEffect(() => { if (physical) rememberAdvancedSeen(browserStore()); }, [physical]);
   return <>
     {hello && <p className="synthContextNote">
@@ -49,7 +52,9 @@ export function SynthContext({ transport, hello }: { transport: MidiTransport; h
       <button type="button" aria-pressed={offlineBoard === "advanced"} onClick={() => chooseOfflineBoard("advanced")}>HexBoard Advanced</button>
       <span>Connect a board to hear them; the editor then follows the board.</span></div>}
     <Suspense fallback={<p role="status">Opening synth editor…</p>}>
-    {offline && offlineBoard === "advanced" ? <AdvancedSynthEditor engines sampler key="offline-advanced"/> : physical ? <AdvancedSynthEditor sampler={Boolean(hello && (hello.capabilityFlags & CapabilityFlag.AdvancedSampler))} engines={Boolean(hello && (hello.capabilityFlags & CapabilityFlag.AdvancedSynthEngines))} key={`${transport.label}:${initialPreset.format}`} transport={connectedPhysical ? transport : undefined} /> : board.synth && <>{classicTab === "sampler" && hello && (hello.capabilityFlags & CapabilityFlag.CompactSampler) ? <SamplerEditor target="classic" transport={transport} sound={instrumentSound} work={samplerWork} onBack={leaveSampler}/> : <SynthPresetLibrary key={board.synth} transport={canEditConnectedSynth(hello) ? transport : offlineTransport} onEditInstrument={hello && (hello.capabilityFlags & CapabilityFlag.CompactSampler) ? showSampler : undefined} onNewSamplerSound={hello && (hello.capabilityFlags & CapabilityFlag.CompactSampler) ? () => showSampler() : undefined} />}</>}
+    {offline && offlineBoard === "advanced" ? <AdvancedSynthEditor engines sampler key="offline-advanced"/> : physical ? <AdvancedSynthEditor sampler={Boolean(hello && (hello.capabilityFlags & CapabilityFlag.AdvancedSampler))} engines={Boolean(hello && (hello.capabilityFlags & CapabilityFlag.AdvancedSynthEngines))} key={`${transport.label}:${initialPreset.format}`} transport={connectedPhysical ? transport : undefined} /> : board.synth && <>{classicTab === "sampler"
+      ? <ClassicSamplerEditor transport={boardHasSampler ? transport : undefined} problem={offersSampler ? undefined : "The sampler needs newer firmware on this HexBoard. Update it to send this sound. Save file keeps it until then."} sound={instrumentSound} onBack={(sent) => { setSentSound(sent); setClassicTab("wavetable"); }}/>
+      : <SynthPresetLibrary key={board.synth} openFirst={sentSound} transport={canEditConnectedSynth(hello) ? transport : offlineTransport} onEditInstrument={offersSampler ? showSampler : undefined} onNewSamplerSound={offersSampler ? () => showSampler() : undefined} />}</>}
     </Suspense>
   </>;
 }

@@ -159,10 +159,8 @@ not justify several sounds per instrument, and one file is what people share.
   are preset JSON naming an `.hbc` beside it; the generator appends it to the
   sound file. Wavetable sounds keep their JSON export for now; embedding the
   wavetable in a shared file is a later step.
-- **Sync app.** **Send to HexBoard** in Instruments creates or updates a sound.
-  A sampler sound's editor offers **Edit instrument**, which opens its
-  instrument in Instruments; sending it back replaces the instrument in that
-  sound. **New sampler sound** and the instrument library list are gone.
+- **Sync app.** The sampler creates a sound or replaces the samples of one. A
+  sampler sound's editor opens its samples there with **Edit samples**.
 - **Existing boards.** Sampler formats are unreleased, so no maintained
   migration. The development board was converted once (instruments and sounds
   exported, old files removed, firmware flashed, 31 sounds re-sent with their
@@ -170,13 +168,6 @@ not justify several sounds per instrument, and one file is what people share.
 - **Stack.** The sampler-sound commit runs deep in the SysEx handler on Core
   0's 4 KiB stack. The first build overflowed it and froze the board; the
   preset copies and copy buffer now live on the heap or in static storage.
-- **Comparison set.** 48 General MIDI programs from FluidR3 and MuseScore
-  General (both MIT) were converted with the Sync converter and installed as
-  `FR3 …` / `MS …` pairs in `Compare Keys`, `Compare Strings` and `Compare
-  Winds Synth`: 83 of 96 fit. Neither bank fits Classic as is (velocity
-  layers and stereo pairs give 50–130 regions), so a scratch step kept one
-  layer and one side and thinned key splits until the RAM check passed; most
-  ended with one recording for the whole range.
 
 ## Verification
 
@@ -192,24 +183,15 @@ not justify several sounds per instrument, and one file is what people share.
 
 ## Not Yet Done
 
-Known gaps after Phase 5. None is implemented; each needs a decision first.
+None of these is implemented; each needs a decision first.
 
 - **Factory instruments.** The factory build can ship instruments and sampler
   sounds, but `factory-library/` has none, so a fresh board has no sampler
   sounds. Needs freely licensed source recordings (see Open Questions).
-- **Renamed or deleted instruments, sharing, delete warning speed.** Solved
-  by Phase 6: the instrument lives inside its sound.
 - **Wavetable sounds** still export their wavetable as a separate `.hexwav`.
-- **Fitting large SoundFont presets.** Sync's Instruments editor rejects most
-  General MIDI presets for Classic (over 16 recordings / 32 regions, or over the
-  board's sample pool). An automatic fit (one velocity layer, one stereo side, fewer key
-  splits, trimmed tails) would make them importable; the comparison set used a
-  scratch version that often fell back to a single recording.
-- **Inst stage values.** A stage set to `Inst` shows the sound's stored value
-  on its knob, not the envelope the instrument actually uses. Sync could read
-  the instrument file to show its real values.
-- **Untested by ear.** Preview on HexBoard and Live preview for sampler sounds
-  in Sync.
+- **`Smpl` stage values.** A stage set to `Smpl` leaves its knob in the
+  sound editor at the sound's stored value, not at the envelope its samples use. Sync could read
+  the instrument to show its real values.
 
 ## Open Questions
 

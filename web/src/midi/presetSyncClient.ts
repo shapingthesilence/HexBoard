@@ -35,6 +35,7 @@ import {
   type HelloResponsePayload,
   type PresetSyncFrame
 } from "../protocol/index.ts";
+import { objectIdToHex } from "../catalogs/objectId.ts";
 import type { EncodedCatalogObject } from "../catalogs/types.ts";
 import type { MidiTransport } from "./types.ts";
 
@@ -199,19 +200,33 @@ export class PresetSyncClient {
     return this.readSynthPreset(NEW_OBJECT_HANDLE);
   }
 
-  async deleteSynthPreset(handle: number): Promise<void> {
-    await this.deleteObject(ObjectType.SynthPreset, handle);
+  /** Deletes presets by object id. onDelete hears of each once it is gone. */
+  async deleteSynthPresetsById(objectIdsHex: readonly string[], onDelete?: (objectIdHex: string) => void): Promise<void> {
+    await this.deleteById(ObjectType.SynthPreset, await this.listSynthPresets(), objectIdsHex, onDelete);
+  }
+
+  /** Deletes tunings with their layouts by object id. onDelete hears of each once it is gone. */
+  async deleteTuningsById(objectIdsHex: readonly string[], onDelete?: (objectIdHex: string) => void): Promise<void> {
+    await this.deleteById(ObjectType.UserTuning, await this.listGeometryObjects(ObjectType.UserTuning, 8), objectIdsHex, onDelete);
+  }
+
+  /**
+   * A handle is a place in the library: deleting one moves those behind it, and the board can change its library by
+   * itself. So the handles are read first, and used from the last to the first. Objects that were not there any more
+   * count as deleted.
+   */
+  private async deleteById(objectType: number, library: readonly ObjectListRecord[], objectIdsHex: readonly string[], onDelete: (objectIdHex: string) => void = () => {}): Promise<void> {
+    const handles = new Map(library.map(({ objectId, handle }) => [objectIdToHex(objectId), handle]));
+    const ordered = [...new Set(objectIdsHex)].sort((a, b) => (handles.get(b) ?? -1) - (handles.get(a) ?? -1));
+    for (const objectIdHex of ordered) {
+      const handle = handles.get(objectIdHex);
+      if (handle !== undefined) await this.deleteObject(objectType, handle);
+      onDelete(objectIdHex);
+    }
   }
 
   async deleteSynthWavetable(handle: number): Promise<void> {
     await this.deleteObject(ObjectType.SynthWavetable, handle);
-  }
-
-  async deleteGeometryObject(objectType: number, handle: number): Promise<void> {
-    if (!this.isGeometryObjectType(objectType)) {
-      throw new Error("Unsupported geometry object type");
-    }
-    await this.deleteObject(objectType, handle);
   }
 
   private async deleteObject(objectType: number, handle: number): Promise<void> {

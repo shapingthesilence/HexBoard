@@ -1055,16 +1055,16 @@ A sampler sound holds its samples, so copying it between the HexBoard and
 Browser Library, exporting it or importing it always takes them
 along. **Export file** saves a sampler sound as one `.hexsound` file to share;
 a library export of several sounds embeds each sound's samples; import accepts both.
-With a sampler-capable HexBoard connected, the library offers **New wavetable
-sound** and **New sampler sound**; the latter opens the sampler editor, where
-**Send to HexBoard** saves the sound. The sound
-editor offers what the board offers: Playback, an **Amp envelope** whose
+**New sampler sound**, in the editor bar and in the library, opens the
+[sampler](#classic-sampler), where you make a sound from a SoundFont or recordings.
+It needs no HexBoard, but is hidden while a connected one has no sampler. The sound
+editor of a sampler sound offers what the board offers: Playback, an **Amp envelope** whose
 stages start at `Smpl` (each sample's own values), **Vibrato** (`Wheel
 amount`, `Vibrato speed`) and **Drive**. Turning a stage replaces it for the
-whole sound; tick `Smpl` to restore it. **Edit samples** opens the
-sound's samples in the sampler editor; sending from there replaces them in that
-sound, and **← Sounds** returns. The browser can't play sampler sounds, so the test keyboard is hidden;
-**Preview on HexBoard** works once the sound is saved on the HexBoard. The
+whole sound; tick `Smpl` to restore it. **Edit samples** opens the sound in the
+sampler, which can also play it in the browser. The sound editor itself can't, so
+its test keyboard is hidden; **Preview on HexBoard** works once the sound is saved on
+the HexBoard. The
 Browser Library keeps samples in the browser's IndexedDB storage.
 
 Preset names are limited to 23 characters, the length the HexBoard's preset
@@ -1485,7 +1485,10 @@ travel under the device's **Settings → Pedal setup**.
 
 ## Sampler Loop Editing
 
-Use the Sampler workspaces: **Sample** for trim, pitch, PCM editing and loops; **Map** for regions or physical key assignments; **Sound** for envelopes, tone and response. A fixed audition dock stays visible; in Kit/Slices it shows the assigned pads. Tuning and loop suggestions stay inline; PCM repair and instrument setup use focused dialogs. **Setup** chooses sustain design, Advanced voices/tails, source channels and room enable, and its button summarizes the current choices. See [tiny-loop editing and audition](sampler-tuning.md#tiny-periodic-loops-and-pcm-edits).
+This section is about Advanced's Sampler and Classic's
+[Detailed editing](#detailed-editing). You rarely need it on Classic, where Sync makes the loops.
+
+Use the Sampler workspaces: **Sample** for trim, pitch, PCM editing and loops; **Map** for regions or physical key assignments; **Sound** for envelopes and, on Advanced, tone and response. A fixed audition dock stays visible; in Advanced's Kit/Slices it shows the assigned pads. Tuning and loop suggestions stay inline; PCM repair and instrument setup use focused dialogs. On Advanced, **Setup** chooses sustain design, voices/tails, source channels and room enable, and its button summarizes the current choices. See [tiny-loop editing and audition](sampler-tuning.md#tiny-periodic-loops-and-pcm-edits).
 
 Classic and Advanced share the same waveform and loop tools. WAV imports keep
 their native sample rate and frame positions until export. **Zoom to loop** fits
@@ -1529,21 +1532,162 @@ set the final hardware accuracy.
 
 ## Classic Sampler
 
-Classic sounds use one of two engines, Wavetable or Sampler, and share one
-library. With updated Classic firmware connected, **New sampler sound** in the
-library or **Edit samples** on a sampler sound opens the sampler editor;
-**← Sounds** returns to the library and sound editor. The sampler editor shares Advanced's import, waveform, loop and region tools
-with controls limited to Classic playback. Import and edits automatically
-prepare the Classic conversion. Compare original and converted recordings, then
-use **Send to HexBoard**. Region ADSR is in Mapping with sliders, exact
-time/percent fields and selected/all-region editing. Review size and sound
-changes before copying to the board. **Send to HexBoard** saves the
-sampler sound (name and folder fields beside it) and plays it; **Save
-sound file** saves that sound as a `.hexsound` file. Samples opened with
-**Edit samples** replace the samples in their sound instead.
+The sampler turns a SoundFont or your own recordings into a sound for an original
+HexBoard. Sync fits the sound into the board's memory by itself.
 
-See [Classic sampler](compact-sampler.md) for supported sources, eight-voice and
-sample memory limits, loop behavior, conversion and device controls.
+1. In the Synth editor, choose **New sampler sound**.
+2. Choose **Open SoundFont or WAV…** and pick a file. Its first sound opens, ready
+   to play.
+3. Click another sound in the list, or type in **Find a sound…**.
+4. Change what you like, then choose **Send to HexBoard**. The sound is saved there
+   and ready to play.
+
+You can do all of this without a HexBoard except sending. Sync then makes sounds for the
+HexBoard you connected last, or small enough for any, and fits them again when you connect
+yours. **Save file** keeps the open sound as a `.hexsound` file until you can send it. Your work stays while you use other
+parts of Sync, also in Detailed editing. Closing or reloading the page drops what you
+have not sent, so the browser asks first.
+
+### What You Can Open
+
+- A SoundFont (`.sf2`, `.sf3`) or a `.dls` file.
+- An SFZ instrument: choose **SFZ folder…** and the whole folder it came in. Its
+  recordings have to be WAV files.
+- One or more WAV recordings, which become one sound. Sync finds their notes from the
+  file, the sound or the file name. Several recordings without a note, such as drum hits,
+  become a kit. Several recordings of the same note count as soft and hard playing.
+- A `.hexsound` file.
+
+You can also drop files or a folder on the page. Sync opens one SoundFont at a time.
+Opening another drops changes that you have not sent, and asks first.
+
+### Hear It
+
+Play with the keys or drum pads at the foot of the page, the computer keys
+`A W S E D…`, or your HexBoard (**HexBoard keys**). Until you send the sound, your
+HexBoard also plays its own current one, so turn it down if you hear both. Once it has
+exactly this sound, it plays and the page stays silent.
+
+Under **Hear**, **HexBoard** is what your HexBoard will play. **Original** is the file before
+Sync fitted it, at about the same loudness. Originals from SoundFonts play one note at a
+time. **Hear changes** plays a note of the **HexBoard** version whenever something changes.
+
+The preview plays like the HexBoard's headphone jack in Poly mode. It leaves out the
+wheels, the arpeggiator and the mono modes.
+
+### What Changed To Fit
+
+A HexBoard holds far less sound than most SoundFonts use. **What changed to fit** lists
+what Sync did, such as using fewer recordings or making the sound less bright. It opens by
+itself when you may hear a loss. HexBoard keys always play at full strength, so soft and
+hard versions of a note become one.
+
+Every sound has the same room to itself. **Uses …% of the room for one sound** shows how
+much of it this one takes; a full one is fine.
+
+### Shape The Whole Sound
+
+| Control | What it does |
+| --- | --- |
+| **Volume** | Sounds start at matching levels. Go up to 12 dB quieter or 3 dB louder. |
+| **Tone** | Darker or brighter. |
+| **Fade in** | A softer start, up to 2 s. |
+| **Ring after release** | How long notes sound after you let go. A recording that ends cannot ring longer. |
+| **Fine tune**, **Octave** | Move all notes. |
+| **While a key is held** | **As recorded**; **Keep sounding** holds the note for as long as you press; **Fade away** lets it die in the time you choose. |
+| **Main notes** | Gives the notes you play most the most memory. The others still play, less faithfully. |
+
+**Keep sounding** and **Main notes** fit the sound again, which can take a few seconds. You
+can keep playing meanwhile. **Undo** and **Redo** cover every change to a sound, and **Reset
+all** puts every control back and removes single-note fixes.
+
+If a control says it is *Set to … in this sound's Amp envelope*, that setting in the sound
+editor replaces it. Choose **Use this control instead** to change that.
+
+### Drum Kits
+
+A kit shows its drums by name; press one to hear it. Untick the drums you don't need, or
+choose **Basic 10** for the ones most beats use. The button shows a smaller number when the
+kit lacks some of them. Fewer drums sound closer to the original. The keys of the others are
+silent. Kits have no **Fine tune**, **Octave**, **Main notes** or **Keep sounding**.
+
+### Fix One Note
+
+Play the note that sounds wrong, then choose **Quieter**, **Louder**, **Flatter** or
+**Sharper** under **Fix one note**. Neighboring keys often use the same recording and change
+with it; the text below the buttons says which.
+
+### Send To HexBoard
+
+**Name** has room for 23 characters. Sounds from a SoundFont or SFZ folder go in a folder
+named after it, and loose recordings in `Sampler`; change **Folder** if you like. If the
+folder already has a sound with that name, Sync asks whether to replace it or keep both.
+
+A sound you sent or opened from your HexBoard shows **Update on HexBoard**. This replaces it
+there and keeps its other settings, such as Drive. **Send as a new sound** leaves the old one
+alone.
+
+To send several sounds, tick them in the list and choose **Send … ticked sounds**. Sync adds
+a number when two have the same name, and continues in another folder when one is full (32
+sounds). Sounds that fail stay ticked, with the reason, and the others are still sent.
+**Stop** ends after the current sound. A HexBoard holds up to 128 sampler sounds, or about 90
+large ones. When it is full, Sync stops and says how many were sent; the rest stay ticked.
+
+**← Sounds** goes back to the sound editor, which opens the sound you sent last.
+
+### Change It Later
+
+Choose the sound in the library, then **Edit samples**. This browser keeps the original
+files of sounds you sent, up to 200 MB, and drops those you sent longest ago. With the
+original, every control is where you left it. Without it, Sync opens the recordings from
+your HexBoard: you can still shape them, but lost detail can't come back. **Open the
+original file** brings it back if you have the file, and **SFZ folder…** does for an SFZ
+instrument; the controls then start fresh. If the file has no sound of that name, or several,
+pick the right one in the list. It is then sent as a new sound.
+
+Keep your SoundFonts and recordings. Clearing the browser's data deletes its copies, and a
+`.hexsound` file holds only the fitted sound.
+
+### Detailed Editing
+
+**Detailed editing…** opens the fitted sound's recordings, loops, key ranges and envelopes
+one by one, with up to 16 recordings and 32 key ranges. You can add WAV recordings there.
+
+- **1 · Sample**: trim, pitch and [loops](#sampler-loop-editing). **Reduce size…** saves memory.
+- **2 · Map**: which keys each recording plays.
+- **3 · Sound**: **Region ADSR** for the envelopes. **Edit all regions** changes them together,
+  and **Copy ADSR to all** copies the selected one.
+
+You can leave this page and come back to it unfinished; only going back adds your edits to
+the sound. **← Back to simple controls** takes your edits along. **Keep sounding**, **Main notes** and
+the choice of drums are then off, because they would undo those edits. **Start over from the
+original** drops the edits and turns them on again; Undo brings the edits back.
+
+If the edits no longer fit, the page says what to do: shorten a recording or remove one.
+**← Back without these edits** leaves them out. The keys here sound slightly different from the
+HexBoard; go back to hear exactly what it plays.
+
+### If It Does Not Sound Right
+
+| You hear | Try |
+| --- | --- |
+| A big piano or orchestra sounds dull or uneven | **Main notes** for the octaves you play |
+| A large SFZ set sounds far from the original | **Main notes**, or a smaller set. Large sets lose the most. |
+| A kit sounds rough or its drums sound alike | Keep fewer drums |
+| A long note turns into a quiet, steady tone, or never ends | **Fade away** |
+| A note stops while you hold it | **Keep sounding** |
+| Organs or strings from a `.dls` file die away | **Keep sounding** |
+| Notes end differently after you let go | **Ring after release**. The HexBoard fades in a straight line, so endings are never quite the same. |
+| A slow pad or electric piano pulses | **Main notes**, or another version of the sound. Some still pulse. |
+
+- *This sound is silent*: its recordings have nothing to hear. Try another sound.
+- *Too large for this HexBoard*: it was made for a HexBoard with more memory. Open its
+  original file, and Sync makes it fit.
+- *Your HexBoard is full*, or *has no room for another sampler sound*: delete some sounds in the library first.
+- *The sampler needs newer firmware*: update the HexBoard. **Save file** keeps your sound.
+
+Memory, voices and how the conversion works are described in
+[Classic sampler](compact-sampler.md).
 
 ## Apps
 
@@ -1568,7 +1712,8 @@ the `.hbapp` files: they are your backup.
 
 ## Sample Tuning And Automatic Loops
 
-Classic and Advanced share **Sample → Tune & analyze** in the Sampler workspace. See
+Advanced's Sampler and Classic's [Detailed editing](#detailed-editing) share
+**Sample → Tune & analyze**. See
 [Sample tuning and loop suggestions](sampler-tuning.md) for reference-tone
 audition, fractional roots, confidence, and converted-loop verification.
 

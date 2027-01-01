@@ -1,7 +1,7 @@
 import type {Patch} from './prepare.mjs';
 
-// One autosaved working draft per sampler target, kept in this browser only.
-export interface SamplerDraft {id:'advanced'|'classic';patch:Patch;template:string;savedAt:string}
+// One autosaved working draft of Advanced's sampler, kept in this browser only.
+export interface SamplerDraft {id:'advanced';patch:Patch;template:string;savedAt:string}
 
 let database:Promise<IDBDatabase>|undefined;
 function open(){

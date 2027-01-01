@@ -398,18 +398,16 @@ frame `1` lets a negative envelope or LFO amount move backward through the
 wavetable.
 
 Every sound uses one of two engines. Wavetable sounds play a wavetable; sampler
-sounds play imported mono samples, and the
-sound you load chooses the engine. In HexBoard Sync's Synth editor, open
-**Library → New sampler sound**
-to convert your own SoundFonts or recordings: **Send to HexBoard** saves a
-sampler sound with its samples inside it (in `Sampler` unless you choose
-another folder). Each sampler sound holds its own samples, so copying or
+sounds play recordings, and the sound you load chooses the engine. To make a
+sampler sound, choose **New sampler sound** in HexBoard Sync's Synth editor and
+open a SoundFont or your own recordings. Sync fits the sound into the HexBoard's
+memory, and **Send to HexBoard** saves it. See the
+[Sync guide](web-app-guide.md#classic-sampler). Each sampler sound holds its own samples, so copying or
 sharing the sound takes them along, and deleting the sound deletes
 them. `Save Sound` and `Save as new` on the HexBoard copy the playing samples
 into the saved sound. The HexBoard holds up to 128 sampler sounds, or about 90 if
 every one fills the sample memory. In the `Sounds` list, the diamond on the right
-marks the loaded sound. Sync edits sampler sounds with the same controls as the
-board.
+marks the loaded sound.
 
 With a sampler sound loaded, the `Synth` page shows `Smpl: <name>` (fixed by
 the sound), and hides the wavetable, `WT Pos`, `Wheel FX`, `FX Env` and `LFO`
@@ -419,7 +417,7 @@ choosing `Smpl` again restores it. New notes use the change. The mod wheel adds
 vibrato to sampler sounds: `Wheel Amt` sets how deep and `Vib Speed` how fast.
 Engine changes briefly mute audio; held keys need a fresh press afterward. If a sampler sound's samples
 can't be read, the HexBoard shows `Resend sound` and plays the wavetable
-engine instead. See [Classic sampler](compact-sampler.md) for importing and limits.
+engine instead: send it again from Sync.
 
 `Drive` adds soft saturation after the voices are mixed:
 

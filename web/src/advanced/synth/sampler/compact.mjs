@@ -25,6 +25,15 @@ export function readCompactPatch(bytes) {
   }
   return {name:new TextDecoder().decode(bytes.subarray(32,64)).split("\0")[0],assets,zones,settings:{...defaults,space:0,pressure:0,pressureGain:0},performance:defaultPerformance()};
 }
+/** The notes, in MIDI numbers, between which a region can play its recording on the board: its reader takes 1/65536 to 64
+ *  frames for each one it puts out. */
+export function playableRange({ rate, rootMidi }, keyTrack) {
+  if (!(keyTrack > 0)) return [-Infinity, Infinity];
+  const at = (step) => rootMidi + 12 * Math.log2(step * 40690 / rate) / keyTrack;
+  return [at(1 / 65536), at(63.99)];
+}
+/** A name as the instrument holds it. Never empty, because the board then takes the sound for one without samples. */
+export const instrumentName = (name) => (name?.trim() ? name : "Instrument").replace(/[^\x20-\x7e]/g, "_").slice(0, 31);
 /** pool: sample bytes on the target board. */
 export async function prepareCompactPatch(patch, progress = () => {}, pool = compactLimits.pcmBytes) {
   if (!patch?.assets?.length) throw Error("Add a recording first.");
@@ -52,12 +61,12 @@ export async function prepareCompactPatch(patch, progress = () => {}, pool = com
       release: Math.max(4, z.release ?? settings.release), delay: z.delay ?? 0, hold: z.hold ?? 0,
       pan: 0, cutoff: 20000 };
     for (const k of ["lowMidi", "highMidi", "gain", "keyTrack", "attack", "decay", "sustain", "release", "delay", "hold"]) if (!Number.isFinite(r[k])) throw Error(`Invalid region ${k}.`);
-    if (r.lowMidi >= r.highMidi || r.lowMidi < -60 || r.highMidi > 150 || r.gain < 0 || r.gain >= 2 || r.keyTrack < 0 || r.keyTrack > 2 || r.attack < 0 || r.attack > 10000 || r.decay < 0 || r.decay > 20000 || r.sustain < 0 || r.sustain > 1 || r.release > 20000 || r.delay < 0 || r.delay > 10000 || r.hold < 0 || r.hold > 20000 || !Number.isInteger(r.velocityLow) || !Number.isInteger(r.velocityHigh) || r.velocityLow < 1 || r.velocityHigh > 127 || r.velocityLow > r.velocityHigh) throw Error("Region exceeds Classic limits.");
+    // Two limits closer together than a float can tell would be one in the file.
+    if (Math.fround(hz(r.lowMidi)) >= Math.fround(hz(r.highMidi)) || r.lowMidi < -60 || r.highMidi > 150 || r.gain < 0 || r.gain >= 2 || r.keyTrack < 0 || r.keyTrack > 2 || r.attack < 0 || r.attack > 10000 || r.decay < 0 || r.decay > 20000 || r.sustain < 0 || r.sustain > 1 || r.release > 20000 || r.delay < 0 || r.delay > 10000 || r.hold < 0 || r.hold > 20000 || !Number.isInteger(r.velocityLow) || !Number.isInteger(r.velocityHigh) || r.velocityLow < 1 || r.velocityHigh > 127 || r.velocityLow > r.velocityHigh) throw Error("Region exceeds Classic limits.");
     r.keyTrack = Math.round(r.keyTrack * 256) / 256;
     const a = assets[r.asset];
     if (r.keyTrack > 0) {
-      const maxMidi = a.rootMidi + 12 * Math.log2(63.99 * 40690 / a.rate) / r.keyTrack;
-      const minMidi = a.rootMidi + 12 * Math.log2(40690 / (65536 * a.rate)) / r.keyTrack;
+      const [minMidi, maxMidi] = playableRange(a, r.keyTrack);
       const low = Math.max(r.lowMidi, minMidi), high = Math.min(r.highMidi, maxMidi);
       if (low >= high) throw Error("This region lies outside Classic’s playback range. Adjust its root pitch or sample rate.");
       if (low !== r.lowMidi || high !== r.highMidi) warnings.push(`Limited a region’s playable range to MIDI ${low.toFixed(1)}–${high.toFixed(1)} for Classic. Notes outside its map remain silent.`);
@@ -73,7 +82,7 @@ export async function prepareCompactPatch(patch, progress = () => {}, pool = com
   const bytes = new Uint8Array(metadata + pcmBytes), v = new DataView(bytes.buffer);
   bytes.set(new TextEncoder().encode("HBC1")); v.setUint16(4, 1, true); v.setUint16(6, 64, true);
   v.setUint32(8, bytes.length, true); v.setUint32(12, pcmBytes / 2, true); v.setUint16(24, assets.length, true); v.setUint16(26, zones.length, true);
-  bytes.set(new TextEncoder().encode((patch.name ?? "Instrument").replace(/[^\x20-\x7e]/g, "_").slice(0, 31)), 32);
+  bytes.set(new TextEncoder().encode(instrumentName(patch.name)), 32);
   let frame = 0;
   assets.forEach((a, i) => {
     progress({ label: "Preparing Classic samples…", asset: i, total: assets.length, level: 0 });

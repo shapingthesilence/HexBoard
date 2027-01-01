@@ -3,7 +3,7 @@ import {prepareCompactPatch,compactLimits,readCompactPatch} from "./compact.mjs"
 import {crc32,type Patch} from "./prepare.mjs";
 import {createElement} from "react";
 import {renderToStaticMarkup} from "react-dom/server";
-import {SamplerEditor,resumableWork,type SamplerWork} from "../SamplerEditor.tsx";
+import {SamplerEditor} from "../SamplerEditor.tsx";
 const patch=(length=111):Patch=>({name:"Synthetic compact",assets:[{channels:[Float32Array.from({length},(_,i)=>.3*Math.sin(i*.1))],rate:22050,rootMidi:60,mode:3,loopStart:3,loopEnd:length-5}],zones:[{asset:0,lowMidi:0,highMidi:128,attack:5,release:100}]});
 describe("Classic sampler",()=>{
  it("preserves native samples, odd loop endpoints and independent rate",async()=>{
@@ -65,20 +65,9 @@ describe("Classic sampler",()=>{
   for(const extra of [{key:3},{roundRobin:1},{choke:2}]){const q=patch();Object.assign(q.zones![0],extra);await expect(prepareCompactPatch(q)).rejects.toThrow(/pitched/);}
   const q=patch();q.assets[0].channels[0][0]=NaN;await expect(prepareCompactPatch(q)).rejects.toThrow();
  });
- it("uses the shared editor with only Classic-supported workflows",()=>{
-  const html=renderToStaticMarkup(createElement(SamplerEditor,{target:"classic"}));
-  for(const s of ["Add recordings or sound file","Save / export","conversion updates automatically","Send to HexBoard","Persistent browser audition","Sample key and velocity regions"])expect(html).toContain(s);
-  for(const s of ["KW upright","Patch response","Fast lift","Room reverb","SD · long recordings"])expect(html).not.toContain(s);
-  expect(html).not.toContain('class="sampler-editing"');expect(html).not.toContain("Prepare instrument");
-  expect(html).toContain('accept=".sf2,.sf3,.sfz,.wav,.hbs,.hbc,.hexsound"');
- });
- it("continues an edit after the board reconnects, and only that edit",async()=>{
-  const sound={name:"Stored",folderPath:"/",presetBody:new Uint8Array(),instrument:(await prepareCompactPatch(patch())).bytes};
-  const held:SamplerWork={opened:sound,soundTarget:sound,presetName:"",presetFolder:"Sampler",patch:{...patch(),name:"Edited before unplugging"},template:"instrument",history:[patch()],redo:[]};
-  const html=(opened:typeof sound)=>renderToStaticMarkup(createElement(SamplerEditor,{target:"classic",sound:opened,work:{current:held}}));
-  expect(html(sound)).toContain("Edited before unplugging");
-  // Opening a sound again, even the same one, makes a new request and loads what is stored.
-  expect(html({...sound})).not.toContain("Edited before unplugging");
-  expect(resumableWork(held,{...sound})).toBeUndefined();expect(resumableWork(held,undefined)).toBeUndefined();expect(resumableWork(undefined,sound)).toBeUndefined();
+ it("edits a fitted sound in detail, with only what the board can play",()=>{
+  const fitted={...patch(),name:"Fitted"},html=renderToStaticMarkup(createElement(SamplerEditor,{target:"classic",work:{opened:fitted,patch:fitted,history:[],redo:[]}}));
+  for(const s of ["Detailed editing · Fitted","Back to simple controls","Add WAV recordings","Persistent browser audition","Sample key and velocity regions",'accept=".wav"'])expect(html).toContain(s);
+  for(const s of ["KW upright","Patch response","Fast lift","Room reverb","SD · long recordings","Motion","Filter cutoff","Resonance","Lowest velocity","Split velocity","Sound setup","Send to HexBoard","Save / export","SFZ folder"])expect(html).not.toContain(s);
  });
 });

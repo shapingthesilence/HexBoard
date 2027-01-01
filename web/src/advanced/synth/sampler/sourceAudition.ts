@@ -8,6 +8,13 @@ export class SourceAudition {
   private opening?: Promise<void>;
   private requested = 0;
   private epoch = 0;
+  private output?: GainNode;
+  private gain = 1;
+  /** 1 is the file's own level. */
+  setGain(gain: number) {
+    this.gain = gain;
+    if (this.ctx) this.output?.gain.setTargetAtTime(gain, this.ctx.currentTime, 0.01);
+  }
   async load(bytes: ArrayBuffer) {
     this.close();
     this.bytes = bytes;
@@ -27,7 +34,9 @@ export class SourceAudition {
         const { WorkletSynthesizer } = await import("spessasynth_lib");
         if (epoch !== this.epoch) return;
         synth = new WorkletSynthesizer(ctx);
-        synth.connect(ctx.destination);
+        this.output = new GainNode(ctx, { gain: this.gain });
+        this.output.connect(ctx.destination);
+        synth.connect(this.output);
         await synth.isReady;
         if (epoch !== this.epoch) {
           synth.destroy();
@@ -62,8 +71,11 @@ export class SourceAudition {
     this.synth.controllerChange(channel, 0, Math.floor(preset.bank / 128));
     this.synth.controllerChange(channel, 32, preset.bank % 128);
     this.synth.programChange(channel, preset.program);
+    // Notes between two keys, as the HexBoard's tunings have them, are keys with a bend.
+    const key = Math.round(note);
     this.synth.pitchWheelRange(channel, 2);
-    this.synth.noteOn(channel, note, velocity);
+    this.synth.pitchWheel(channel, 8192 + Math.round((note - key) * 4096));
+    this.synth.noteOn(channel, key, velocity);
   }
   off() {
     this.requested++;
