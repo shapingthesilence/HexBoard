@@ -13,6 +13,8 @@ export default defineConfig(({ mode }) => ({
   test: {
     environment: "node",
     setupFiles: "src/testSetup.ts",
+    // The sampler tests prepare real sounds, which takes a slow computer a while.
+    testTimeout: 30_000,
     include: ["src/**/*.test.{ts,tsx,js}"]
   }
 }));

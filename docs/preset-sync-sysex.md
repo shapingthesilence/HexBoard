@@ -1600,5 +1600,5 @@ Advanced main capability bit 19 exposes the narrow physical-model RAM editor
 through messages `0x34`/`0x35`. This does not advertise generic HBS1 synth objects
 or device preset storage. The shared app owns its browser preset schema in
 `web/src/advanced/synth/schema.ts` and uses the normal MidiTransport. The wire
-contract and audio handoff are owned by
-[Advanced web-control protocol](../../HexBoard_Advanced/docs/web-control-protocol.md#physical-synth-editor-over-sysex).
+contract and audio handoff are in the Advanced repository’s
+`docs/web-control-protocol.md`.
