@@ -1424,7 +1424,15 @@ bool applyUserGeometryRuntimeTuning(const GeometryObjectSlot& object) {
     sendToLog("Geometry runtime tuning apply rejected: period or step size is invalid.");
     return false;
   }
+  const uint8_t* keyLabels = nullptr;
+  uint16_t keyLabelsLength = 0;
+  if (presetSyncFindTlv(object.body, PRESET_SYNC_TLV_TUNING_KEY_LABELS, keyLabels, keyLabelsLength)
+      && !runtimeKeyLabelsValid(keyLabels, keyLabelsLength, cycleLength)) {
+    sendToLog("Geometry runtime tuning apply rejected: key labels are truncated.");
+    return false;
+  }
 
+  // Everything is checked: from here on the playing tuning changes.
   copyRuntimeGeometryName(userGeometryRuntimeTuningNameStorage, sizeof(userGeometryRuntimeTuningNameStorage), object.name);
   userGeometryRuntime.tuning.name = userGeometryRuntimeTuningNameStorage;
   userGeometryRuntime.tuning.cycleLength = cycleLength;
@@ -1449,13 +1457,6 @@ bool applyUserGeometryRuntimeTuning(const GeometryObjectSlot& object) {
   userGeometryRuntime.defaultKeyDegree = defaultKeyDegree;
   userGeometryRuntime.referenceMidiNote = referenceMidiNote;
   userGeometryRuntime.referenceHz = referenceHz;
-  const uint8_t* keyLabels = nullptr;
-  uint16_t keyLabelsLength = 0;
-  if (presetSyncFindTlv(object.body, PRESET_SYNC_TLV_TUNING_KEY_LABELS, keyLabels, keyLabelsLength)
-      && !runtimeKeyLabelsValid(keyLabels, keyLabelsLength, cycleLength)) {
-    sendToLog("Geometry runtime tuning apply rejected: key labels are truncated.");
-    return false;
-  }
   if (keyLabels && keyLabelsLength > 0) {
     userGeometryRuntime.keyLabels.assign(keyLabels, keyLabels + keyLabelsLength);
   } else {
