@@ -8,14 +8,15 @@ An app is built into the firmware or installed as a file through HexBoard Sync. 
 use the same image and appear together in `Settings` > `Apps`.
 
 [`AppInterface.h`](../src/firmware/engine/AppInterface.h) is the contract and
-documents every function. [`apps/echo`](../apps/echo/echo.cpp) is a complete example.
+documents every function. [`apps/template`](../apps/template/template.cpp) is the
+smallest useful app, and [`apps/echo`](../apps/echo/echo.cpp) is a complete one.
 
 ## Add An App
 
-1. Create `apps/<name>/` with one or more `.c` or `.cpp` files. They may include
-   `AppInterface.h` and nothing else from the firmware.
-2. Define one header with `HB_APP(...)`. Give it a name of up to 31 characters and
-   its own random 16-byte `object_id`; keep that ID across versions.
+1. Copy `apps/template/` to `apps/<name>/`. An app is one or more `.c` or `.cpp`
+   files. They may include `AppInterface.h` and nothing else from the firmware.
+2. In its `HB_APP(...)` header, give it a name of up to 31 characters and its own
+   random 16-byte `object_id`; keep that ID across versions.
 3. Build it in, in the order it should appear in the menu:
 
 ```sh
@@ -24,7 +25,9 @@ make APPS="apps/echo apps/<name>"
 
 `scripts/build_app.py` compiles each folder, links it at the region's address,
 fills in sizes and checksums, and embeds it. The build fails if an app is too
-large, has static constructors, or needs something outside itself.
+large, has static constructors, still has the template's ID, or needs something
+outside itself. There is no `printf` or `malloc`: `apps/echo` shows how to write a
+number on the screen, and `HbHost` has the app's `memory`.
 
 An app folder needs no change to firmware source, settings keys or the menu.
 

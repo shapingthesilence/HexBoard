@@ -25,6 +25,8 @@ BASE = 0x20000100
 HEADER = struct.Struct("<IHHIIIIII16s32sI6I32s")
 FLAGS = ["-mcpu=cortex-m0plus", "-mthumb", "-Os", "-ffunction-sections", "-fdata-sections",
          "-fno-common", "-Wall", "-Wextra", "-Werror", "-Wframe-larger-than=1024", "-I", "src/firmware/engine"]
+# The ID in apps/template. Apps with the same ID replace each other.
+TEMPLATE_ID = bytes.fromhex("b16e035d8a474c19a2f066db317c950a")
 CXX_FLAGS = ["-std=gnu++17", "-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics", "-fno-use-cxa-atexit"]
 
 
@@ -49,6 +51,22 @@ def finish(image, zero_bytes):
     return HEADER.pack(*fields) + image[HEADER.size:]
 
 
+def explain_link_failure(folder, tool, objects, messages):
+    """The linker names the C library's internals, not the call in the app that needs them."""
+    used = set()
+    for line in subprocess.check_output([tool + "nm", "-C", "-u", *map(str, objects)], text=True).splitlines():
+        name = line.split("U ", 1)[-1].strip()
+        if re.fullmatch(r"v?[sf]?n?i?printf|s?scanf|puts|putchar|malloc|calloc|realloc|free|f(open|close|read|write)"
+                        r"|operator (new|delete).*|std::.*|strto[dfl]\w*|ato[filn]\w*|rand|time|exit|abort", name):
+            used.add(name)
+    if "undefined reference" in messages and used:
+        raise SystemExit(f"{folder}: an app cannot use {', '.join(sorted(used))}.\n"
+                         "There is no operating system, printf or memory allocation: use the functions in "
+                         "AppInterface.h and\nthe memory in HbHost. apps/echo/echo.cpp shows how to write a number.")
+    sys.stderr.write(messages)
+    raise SystemExit(f"{folder}: not built; the linker's messages are above")
+
+
 def build(folder, compiler, work):
     sources = sorted(path for path in folder.iterdir() if path.suffix in (".c", ".cpp"))
     if not sources:
@@ -63,9 +81,11 @@ def build(folder, compiler, work):
         name = source.relative_to(ROOT) if source.is_relative_to(ROOT) else source
         subprocess.run([driver, *FLAGS, *language, "-c", str(name), "-o", str(objects[-1])], check=True, cwd=ROOT)
     elf, binary = work / f"{folder.name}.elf", work / f"{folder.name}.bin"
-    subprocess.run([str(compiler), "-mcpu=cortex-m0plus", "-mthumb", "-nostdlib", "-Wl,--gc-sections",
-                    "-Wl,--no-warn-rwx-segments", f"-Wl,-T,{ROOT / 'scripts/app.ld'}", *map(str, objects),
-                    "-lm", "-lc", "-lgcc", "-o", str(elf)], check=True)
+    link = subprocess.run([str(compiler), "-mcpu=cortex-m0plus", "-mthumb", "-nostdlib", "-Wl,--gc-sections",
+                           "-Wl,--no-warn-rwx-segments", f"-Wl,-T,{ROOT / 'scripts/app.ld'}", *map(str, objects),
+                           "-lm", "-lc", "-lgcc", "-o", str(elf)], stderr=subprocess.PIPE, text=True)
+    if link.returncode:
+        explain_link_failure(folder, tool, objects, link.stderr)
     subprocess.run([tool + "objcopy", "-O", "binary", str(elf), str(binary)], check=True)
     symbols = {}
     for line in subprocess.check_output([tool + "nm", str(elf)], text=True).splitlines():
@@ -81,6 +101,8 @@ def build(folder, compiler, work):
     fields = HEADER.unpack_from(image)
     if not re.fullmatch(rb"[ -~]+\0+", fields[10]) or not any(fields[9]):
         raise SystemExit(f"{folder}: the header needs an ASCII name of 1 to 31 characters and its own object_id")
+    if fields[9] == TEMPLATE_ID and folder != ROOT / "apps/template":
+        raise SystemExit(f"{folder}: give the app its own object_id, or it replaces every other copy of apps/template")
     return finish(image, symbols["__hb_zero_end"] - symbols["__hb_image_end"])
 
 
@@ -127,6 +149,9 @@ def main():
             fields = HEADER.unpack_from(images[-1])
             print(f"{path}: {fields[10].rstrip(bytes(1)).decode()} version {fields[11]}, app interface {fields[1]}.{fields[2]}, "
                   f"{len(images[-1])} bytes, {len(images[-1]) + fields[5]} in memory")
+    ids = [HEADER.unpack_from(image)[9] for image in images]
+    if args.embed and len(set(ids)) != len(ids):
+        raise SystemExit("Two of these apps have the same object_id. Each app needs its own.")
     if args.embed:
         write_if_changed(args.output / "BuiltinApps.h", embed(images))
     return 0
