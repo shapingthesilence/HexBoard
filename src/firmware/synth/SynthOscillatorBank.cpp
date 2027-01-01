@@ -13,12 +13,18 @@ extern "C" uint8_t __hb_wave_load[], __hb_wave_begin[], __hb_wave_end[], __hb_wa
 static_assert(offsetof(SynthWavetableSamples, fxModScaleByDepth) == 0xC000);
 static_assert(offsetof(SynthWavetableSamples, pitchModPositiveQ16ByQ4) == 0x10000);
 static_assert(offsetof(SynthWavetableSamples, pitchModNegativeQ16ByQ4) == 0x10FE4);
+#if defined(ARDUINO_ARCH_RP2040)
 #define SAMPLES_ALIAS(name, offset) \
   __asm__(".global " #name "\n.type " #name ", %object\n.set " #name ", synthWavetableSamples + " #offset)
 SAMPLES_ALIAS(synthFxModScaleByDepth, 0xC000);
 SAMPLES_ALIAS(synthPitchModPositiveQ16ByQ4, 0x10000);
 SAMPLES_ALIAS(synthPitchModNegativeQ16ByQ4, 0x10FE4);
 #undef SAMPLES_ALIAS
+#else  // The manual's simulator, which renders no sound: separate tables do.
+uint8_t synthFxModScaleByDepth[128][128];
+uint32_t synthPitchModPositiveQ16ByQ4[SYNTH_PITCH_MOD_RATIO_Q4_COUNT];
+uint32_t synthPitchModNegativeQ16ByQ4[SYNTH_PITCH_MOD_RATIO_Q4_COUNT];
+#endif
 byte synthVibratoSine[SYNTH_WAVE_SAMPLE_COUNT] = {};
 volatile bool synthWaveTableLoadInProgress = false;
 byte loadedSynthWaveform = 255;

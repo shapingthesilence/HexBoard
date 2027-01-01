@@ -9,7 +9,9 @@ HexBoard is a 140-button hexagonal MIDI controller and instrument. It can act as
 - A standalone synth with mono retrigger, mono legato, polyphonic, and arpeggiated playback
 - A visual performance surface with per-key LEDs, animations, scales, and color modes
 
-This manual focuses on playing and configuring HexBoard.
+This manual focuses on playing and configuring HexBoard. HexBoard Sync's
+**Manual** tab teaches the same controls as short lessons on a simulated board
+and lists every menu page; see the [HexBoard Sync guide](web-app-guide.md#manual).
 
 ## Basic Hardware Layout
 
@@ -45,6 +47,12 @@ Most buttons are note buttons. What each button plays depends on:
 - Whether scale lock is enabled
 
 If `Scale Lock` is off, every note button can play. If `Scale Lock` is on, only notes in the active scale respond.
+
+Most layouts repeat each pitch on several buttons. When MIDI goes out on one
+channel (MPE off), two buttons with the same pitch are one note to the
+receiving instrument: it starts with the first button and stops when the last
+one is released. Pressing the second button does not restart it. The onboard
+synth plays each button separately, and so does MPE output.
 
 ### Played Note Display
 
@@ -766,7 +774,13 @@ HexBoard saves settings to onboard storage.
 What to expect:
 
 - Changes become ready to save immediately
-- If `Auto-Save` is enabled, HexBoard saves after about `10 seconds` of inactivity
+- If `Auto-Save` is enabled, HexBoard saves about `10 seconds` after the last
+  change, once no key or command button has been held for a second. It never
+  interrupts playing: changes wait until you pause, and while the sequencer
+  is running they wait until it stops
+- Unplugging before that pause loses the unsaved changes; save a profile to
+  keep them at once
+- Changing a setting back to its saved value needs no save and causes no mute
 - Manual profile saves happen immediately
 - While saving, the OLED briefly shows `Saving to flash.` and `Audio muted.`
 - Saving may mute the onboard synth and pause controls very briefly
@@ -842,7 +856,10 @@ defaults and reports the affected item under `Settings` -> `Advanced` ->
 12 EDO tuning and `Basic Shapes`, and saving remains disabled until the next
 restart.
 
-How to update:
+[HexBoard Sync](web-app-guide.md#firmware-updates) tells you when there is a new
+version, picks the file for your board and walks you through the steps.
+
+To update by hand:
 
 1. Plug your HexBoard into your computer.
 2. Navigate to `Settings` -> `Advanced` -> `Update Firmware` in the menu.

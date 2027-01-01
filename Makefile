@@ -49,7 +49,7 @@ FACTORY_LIBRARY_SOURCES_RAW := $(shell find $(FACTORY_LIBRARY_DIR) -type f | sed
 FACTORY_LIBRARY_SOURCES := $(subst __HEXBOARD_SPACE__,\ ,$(FACTORY_LIBRARY_SOURCES_RAW))
 FIRMWARE_SOURCES := HexBoard.ino $(BOOT2_SOURCE) $(shell find src/firmware core -type f) $(FACTORY_LIBRARY_BUILDER) $(FACTORY_UF2_BUILDER) $(RAM_HELPERS_SCRIPT) $(ENGINE_REGION_SCRIPT) $(ENGINE_IMAGE_CHECK) $(APP_BUILDER) scripts/app.ld $(shell find apps -type f) $(FACTORY_LIBRARY_SOURCES)
 
-.PHONY: all firmware sequencer-disabled sequencer-enabled sequencer-builds install
+.PHONY: all firmware sequencer-disabled sequencer-enabled sequencer-builds install manual manual-export
 
 all: firmware
 
@@ -68,6 +68,15 @@ firmware: $(FIRMWARE_SOURCES) Makefile | $(BUILD_DIR)
 
 $(BUILD_DIR):
 	mkdir -p $(BUILD_DIR)
+
+# The manual Sync shows: lessons and reference checked on the firmware itself,
+# running against a simulated board (tools/manual). manual-export also builds
+# that simulator for the browser and writes Sync's copy.
+manual:
+	$(PYTHON) tools/manual/build_manual.py
+
+manual-export:
+	$(PYTHON) tools/manual/build_manual.py --export
 
 sequencer-disabled:
 	"$(MAKE)" HEXBOARD_ENABLE_SEQUENCER=0 BUILD_DIR=build firmware

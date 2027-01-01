@@ -148,16 +148,16 @@ uint8_t installApp(const char* stagedPath) {
   if (!file || file.size() != remaining + 1) return PRESET_SYNC_ERROR_STORAGE_FULL;
 
   // What was stored, not what was received: the checksum of the file's code.
-  uint32_t crc = ~0u;
+  uint32_t crc = crc32Begin();
   file.seek(AppImage::kHeaderBytes);
   for (remaining -= AppImage::kHeaderBytes; remaining;) {
     const size_t count = file.read(buffer, std::min<uint32_t>(sizeof(buffer), remaining));
     if (!count) break;
-    crc = CompactSampler::crcUpdate(crc, buffer, count);
+    crc = crc32Update(crc, buffer, count);
     remaining -= count;
   }
   file.close();
-  if (~crc != CompactSampler::u32(app.identity + AppImage::kImageCrcOffset)) return PRESET_SYNC_ERROR_BAD_CRC;
+  if (crc32Finish(crc) != CompactSampler::u32(app.identity + AppImage::kImageCrcOffset)) return PRESET_SYNC_ERROR_BAD_CRC;
 
   char path[APP_PATH_BYTES];
   appPath(objectId, path);

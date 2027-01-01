@@ -1,12 +1,12 @@
 import {writeStoredText} from './editor/autosave.ts';
-export type ViewKey = "synth" | "layouts" | "learn" | "apps" | "calibration" | "sketchbook" | "manual";
+export type ViewKey = "synth" | "layouts" | "learn" | "apps" | "calibration" | "sketchbook" | "profiles" | "manual";
 export interface LearnLocation {
   view: "learn";
   page: "practice" | "course" | "progress";
   courseId?: string;
   lessonId?: string;
 }
-export type AppLocation = LearnLocation | { view: "synth" | "layouts" | "apps" | "calibration" | "sketchbook" | "manual" };
+export type AppLocation = LearnLocation | { view: "synth" | "layouts" | "apps" | "calibration" | "sketchbook" | "profiles" | "manual" };
 const storageKey = "hexboard-sync-location";
 
 // Hash paths work on GitHub Pages without a server fallback.
@@ -22,6 +22,7 @@ export function parseLocation(hash: string): AppLocation | undefined {
   if (hash === "#/apps") return { view: "apps" };
   if (hash === "#/calibration") return { view: "calibration" };
   if (hash === "#/sketchbook") return { view: "sketchbook" };
+  if (hash === "#/profiles") return { view: "profiles" };
   if (hash === "#/layouts") return { view: "layouts" };
   if (hash === "#/manual") return { view: "manual" };
   return undefined;
@@ -30,7 +31,7 @@ export function storedLocation(view?: ViewKey): AppLocation | undefined {
   try {
     const value = JSON.parse(window.localStorage.getItem(view ? `${storageKey}.${view}` : storageKey) ?? "null");
     if (!value || (view && value.view !== view)) return undefined;
-    if (value.view === "layouts" || value.view === "synth" || value.view === "apps" || value.view === "calibration" || value.view === "sketchbook" || value.view === "manual") return { view: value.view };
+    if (value.view === "layouts" || value.view === "synth" || value.view === "apps" || value.view === "calibration" || value.view === "sketchbook" || value.view === "profiles" || value.view === "manual") return { view: value.view };
     if (value.view !== "learn" || !["practice", "course", "progress"].includes(value.page)) return undefined;
     if ((value.courseId !== undefined && (typeof value.courseId !== "string" || !value.courseId)) ||
         (value.lessonId !== undefined && (typeof value.lessonId !== "string" || !value.lessonId))) return undefined;

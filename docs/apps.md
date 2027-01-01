@@ -90,6 +90,8 @@ brightness and current limit.
 - Holding the encoder button for 1.5 seconds leaves any app.
 - A watchdog restarts the board if the app does not return control for four
   seconds. The board then starts normally and shows `App stopped responding`.
+  After a crash it restarts at once and shows `App crashed`; `HBSYS?` on the USB
+  serial port then gives the address.
 - The synth, sequencer, menus and saving are stopped. Unsaved settings are saved
   before the app starts when Auto-save is on.
 - Sync can connect, but every other request is answered with `Busy`. A request to
@@ -118,7 +120,7 @@ To test the app host on a connected board, build in the test apps, install that
 Update image, then run the script with `mido`, `python-rtmidi` and `pyserial`:
 
 ```sh
-make APPS="apps/echo apps/tests/core1 apps/tests/audio apps/tests/input apps/tests/hang"
+make APPS="apps/echo apps/tests/core1 apps/tests/audio apps/tests/input apps/tests/hang apps/tests/crash"
 python scripts/test_apps.py
 ```
 
@@ -127,8 +129,8 @@ On a normal build, run `python3 scripts/build_app.py apps/tests/*` and add
 checks every refusal, and removes them afterwards.
 
 It starts and stops apps from both sound engines and checks that the engine and
-free heap return, exercises keys, encoder and the exit hold, and hangs an app to
-confirm the restart. It changes the current sound. Never release a build that
+free heap return, exercises keys, encoder and the exit hold, and hangs and
+crashes an app to confirm the restarts. It changes the current sound. Never release a build that
 contains `apps/tests`.
 
 On the USB serial port, `HBAPP 0` to `HBAPP 9` starts an app by its position

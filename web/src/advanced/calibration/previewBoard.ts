@@ -63,7 +63,7 @@ export class PreviewBoard implements MidiTransport {
     const words = command.split(" ");
     if (command === "capture config") return [
       `tr,c,${this.thresholds.join(",")}`, "tr,p,1288889,58000,2,0,1,127,0",
-      "tr,cap,curve_speed,curve_dense,engine_settings,pressure_dense,release_velocity,pressure_watch,pressure_ends,pressure_curve,engines,raw_damper,cal_peaks,cal_live,cal_peak_edit,pressure_smoothing",
+      "tr,cap,curve_speed,curve_dense,engine_settings,pressure_dense,release_velocity,pressure_watch,pressure_ends,pressure_curve,engines,raw_damper,cal_peaks,cal_live,cal_peak_edit,cal_keys,pressure_smoothing",
       `tr,pressure,${this.pressure.join(",")}`, `tr,pressure_curve,${this.pressureCurve.played.length}`,
       ...this.pressureCurve.played.map((p, i) => `tr,pxy,${i},${p.input},${p.output}`),
       ...this.pressureCurve.handles.map((p, i) => `tr,phandle,${i},${p.input},${p.output},${p.bend ?? 0}`), "tr,pressure_smoothing,12000,192,893,8000",
@@ -72,7 +72,7 @@ export class PreviewBoard implements MidiTransport {
         ...this.curves[kind].map((p, i) => `tr,xy,${kind},${i},${p.speed},${p.velocity}`),
         ...this.handles[kind].map((p, i) => `tr,handle,${kind},${i},${p.speed},${p.velocity},${p.bend ?? 0}`)]),
       "tr,config_end"].join("\n");
-    if (command === "cal status") return "cal,status=idle,valid=133";
+    if (words[0] === "cal") return this.hall(words);
     if (command === "velocity status") return `velocity,status,profile=1,manual_saved=${this.saved ? 1 : 0},manual_status=idle`;
     if (words[0] === "velocity" && ["save", "load"].includes(words[1])) { this.saved = true; return `velocity,${words[1]},ok`; }
     // Every other change to the board's settings leaves them unsaved.
@@ -135,6 +135,31 @@ export class PreviewBoard implements MidiTransport {
       return "velocity,engine";
     }
     return "ok";
+  }
+  // Hall calibration: key 40 is weak and key 7 drifted since the factory copy. A
+  // sweep presses its keys by itself once rest is measured.
+  private factory = Array.from({ length: 133 }, (_, key) => 1190 + (key * 37) % 97 + (key % 11) * 4);
+  private peaks = this.factory.map((v, key) => key === 40 ? 1062 : key === 7 ? v - 130 : v);
+  private sweep: { keys: number[]; at: number } | null = null;
+  private measured = "loaded";
+  private pressed(key: number) { return key === 40 ? 1070 : 1200 + (key * 53) % 120; }
+  private hall(words: string[]): string {
+    const keys = words[2] ? [...words[2]].flatMap((digit, i) => [0, 1, 2, 3].filter(bit => parseInt(digit, 16) >> bit & 1).map(bit => i * 4 + bit)) : this.peaks.map((_, key) => key);
+    const since = this.sweep ? performance.now() - this.sweep.at - 400 : 0;
+    const now = this.sweep ? this.peaks.map((v, key) => { const i = this.sweep!.keys.indexOf(key); return i < 0 ? v : since > i * 60 ? this.pressed(key) : 0; }) : this.peaks;
+    const status = () => `cal,status=${this.sweep ? since < 0 ? "rest" : "running" : this.measured},source=flash,valid=${this.sweep ? 0 : 133},protected=factory`;
+    switch (words[1]) {
+      case "start": this.sweep = { keys, at: performance.now() }; return "cal,start,rest_ms=250";
+      case "finish": this.peaks = now; this.sweep = null; this.measured = "done"; return status();
+      case "restore": keys.forEach(key => { this.peaks[key] = this.factory[key]; }); this.measured = "done"; return status();
+      case "peak": this.peaks[Number(words[2])] = Number(words[3]); this.measured = "done"; return "cal,peak,applied";
+      case "save": this.measured = "saved"; return "cal,save";
+      case "protected": return `cal,protected_peaks,${this.factory.join(",")}\ncal,protected,copy=factory`;
+      case "live": return `cal,raw,${this.peaks.map((_, key) => 2150 + (key * 29) % 90).join(",")}`;
+      case "progress": return [`cal,peaks,${now.join(",")}`, `cal,rests,${this.peaks.map((_, key) => 2150 + (key * 29) % 90).join(",")}`,
+        `cal,limits,${this.peaks.map(() => this.sweep ? 0 : 1800).join(",")}`, "cal,peak_edit,min=23,weak=1145"].join("\n");
+      default: return status();
+    }
   }
   /** Play an engine with its own thresholds and pressure; the other's wait. */
   private play(kind: number) {

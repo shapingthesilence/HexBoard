@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { modulationSeconds, modulationRate, physicalSources, tiltPolarities } from "./schema.ts";
+import { modulationSeconds, modulationRate, physicalSources, pressureSmoothingMs, tiltPolarities } from "./schema.ts";
 import { CurvedEnvelope } from "./CurvedEnvelope.tsx";
 import { curveBend, curveWord, linearCurveWord } from "./envelopeCurve.ts";
 import { Knob, KnobValue } from "./SynthControls.tsx";
@@ -18,6 +18,8 @@ export const curveSettings={attack:6,decay:16,release:17} as const;
 
 /** Plain-language behavior of the touch and tilt sources, shown as a source-button tooltip. */
 export const modSourceHelp=(source:number)=>source===0?"Note-on velocity follows your selected velocity engine. Positive modulation adds more as you strike harder.":source===1?"Continuous key pressure follows the velocity engine’s pressure mode. Route it to a continuous sound control.":source===2?"Note-off velocity acts on release. Useful for damping and release time.":"Signed tilt around your captured neutral position. Tilting either way moves the destination in that direction; negative depth reverses it.";
+/** The time a change in pressure takes to arrive, mostly (its time constant). */
+export const pressureSmoothingText=(word:number)=>{const ms=pressureSmoothingMs(word);return word===0?"Quick":ms<10?`${ms.toFixed(1)} ms`:`${Math.round(ms)} ms`;};
 /** What a tilt source sends in each polarity (the board applies it to every destination of that tilt). */
 export const tiltPolarityHelp=(mode:number)=>mode===1?"Rises from zero as the board tilts either way from your neutral position.":mode===2?"Rises from zero as the board tilts the positive way; the other way does nothing.":mode===3?"Rises from zero as the board tilts the negative way; the other way does nothing.":"Swings both ways around your captured neutral position. Tilting either way moves the destination in that direction; negative depth reverses it.";
 /** What the app can't show: the board runs its own LFOs and envelopes, and sends only the last key. */
@@ -80,8 +82,8 @@ export function lfoRandomStep(step:number){
   return (v>>>8)*(2/16777215)-1;
 }
 export function lfoWave(shape:number,phase:number){const p=phase-Math.floor(phase);return shape===0?Math.sin(p*2*Math.PI):shape===1?1-4*Math.abs(p-.5):shape===2?2*p-1:shape===3?1-2*p:shape===4?p<.5?1:-1:lfoRandomStep(Math.floor(phase));}
-/** `tilt` gives a tilt source its polarity choice and `spring` makes this the Mod Spring editor (both stored with the sound's rack). */
-export function ModSourceEditor({source,title:givenTitle,settings:s,onChange,onClose,onAssign,disabled,renderControl,tilt,spring}:{source:number;title?:string;settings:number[];onChange:(id:number,value:number)=>void;onClose:()=>void;onAssign:()=>void;disabled:boolean;renderControl:(id:number,label:string)=>ReactNode;tilt?:{mode:number;onChange:(mode:number)=>void};spring?:SpringEditing}){
+/** `pressure` gives Pressure its smoothing, `tilt` gives a tilt source its polarity choice and `spring` makes this the Mod Spring editor (all stored with the sound's rack). */
+export function ModSourceEditor({source,title:givenTitle,settings:s,onChange,onClose,onAssign,disabled,renderControl,tilt,spring,pressure}:{source:number;title?:string;settings:number[];onChange:(id:number,value:number)=>void;onClose:()=>void;onAssign:()=>void;disabled:boolean;renderControl:(id:number,label:string)=>ReactNode;tilt?:{mode:number;onChange:(mode:number)=>void};spring?:SpringEditing;pressure?:{smoothing:number;onChange:(word:number)=>void}}){
   const title=givenTitle??(spring?"Mod Spring":source===5?"Envelope":source===6?"LFO":physicalSources[source]);
   const root=useRef<HTMLDivElement>(null);const close=useRef(onClose);close.current=onClose;
   useEffect(()=>{const key=(e:KeyboardEvent)=>{if(e.key==="Escape")close.current();};const outside=(e:PointerEvent)=>{if(e.target instanceof Element&&!root.current?.contains(e.target)&&!e.target.closest(".modulation-toolbar"))close.current();};document.addEventListener("keydown",key);document.addEventListener("pointerdown",outside);root.current?.focus();return()=>{document.removeEventListener("keydown",key);document.removeEventListener("pointerdown",outside);};},[source]);
@@ -135,7 +137,7 @@ export function ModSourceEditor({source,title:givenTitle,settings:s,onChange,onC
         <div className="source-tabs" aria-label="Envelope quick settings"><button disabled={disabled} onClick={()=>quick({0:0,1:30000,2:0,3:26000,4:0,5:0,7:0,...(curved?{...straight,16:curveWord(-.6),17:curveWord(-.6)}:{})})}>Pluck</button><button disabled={disabled} onClick={()=>quick({0:42000,1:32000,2:50000,3:45000,4:0,5:0,7:0,...(curved?{...straight,6:curveWord(.4)}:{})})}>Swell</button><button disabled={disabled} onClick={()=>quick({0:0,1:0,2:65535,3:0,4:0,5:0,7:0,...(curved?straight:{})})}>Gate</button></div>
         <div className="mod-source-knobs">{renderControl(4,"Delay")}{renderControl(5,"Hold")}{!curved&&renderControl(6,"Curve")}</div>
         <div className="mod-source-options">{curved&&<button type="button" disabled={disabled} onClick={()=>quick(straight)}>Make curves linear</button>}<label className="mod-switch"><input type="checkbox" checked={!!s[7]} disabled={disabled} onChange={e=>onChange(7,e.target.checked?65535:0)}/>Loop attack / decay while held</label></div>
-        <small>Per note · releases from its current value. Voice level +100% applies the envelope; other controls add its value.</small>
+        <small>Per note · releases from its current value. Volume +100% applies the envelope; other controls add its value.</small>
       </>:<>
         <div className="source-tabs mod-shapes" aria-label="LFO waveform">{shapes.map((name,i)=><button disabled={disabled} key={name} aria-pressed={shape===i} onClick={()=>onChange(9,i*13107)}>{name}</button>)}</div>
         <div className="mod-source-knobs">{synced?divisionKnob:renderControl(8,"Rate")}{renderControl(11,"Phase")}{renderControl(12,"Delay")}{renderControl(13,"Fade in")}{renderControl(15,"Smoothing")}</div>
@@ -157,6 +159,11 @@ export function ModSourceEditor({source,title:givenTitle,settings:s,onChange,onC
       </div>
       <p className="mod-source-help">{tiltPolarityHelp(tilt.mode)}</p>
       <small>{tilt.mode?"0 to +1":"−1 to +1"} · applies to everything this tilt is routed to in this sound. The Expression meters show which way is positive.</small>
+    </>:pressure?<>
+      <label className="pressure-smoothing"><span>Smoothing <output>{pressureSmoothingText(pressure.smoothing)}</output></span>
+        <input type="range" min={0} max={65535} step={655} value={pressure.smoothing} disabled={disabled} aria-valuetext={pressureSmoothingText(pressure.smoothing)} onChange={e=>pressure.onChange(Number(e.target.value))} onDoubleClick={()=>pressure.onChange(0)}/>
+        <span className="pressure-smoothing-ends" aria-hidden="true"><small>Quick</small><small>Smooth</small></span></label>
+      <p className="mod-source-help">Higher settings make this sound follow changes in pressure more slowly. How hard a note lands still reaches the sound at once.</p>
     </>:<p className="mod-source-help">{modSourceHelp(source)}{source<3&&<a href="#/calibration">Edit keyboard response →</a>}</p>}
     <footer><button type="button" className="primary" onClick={onAssign}>Assign to controls</button><small>Drag a destination knob to set depth</small></footer>
   </div>;

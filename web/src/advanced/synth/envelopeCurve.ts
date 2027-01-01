@@ -78,3 +78,13 @@ export function rampCurve(param: AudioParam, from: number, to: number, start: nu
   // A curve may not share its start time with an earlier set-value event.
   param.setValueCurveAtTime(points, start + 1e-5, duration - 1e-5);
 }
+
+export function curveAt(words: number[], x: number, at = 0): number {
+  let x0 = 0, y0 = (words[at] >> 4) / 4095; const count = Math.max(1, Math.min(8, words[at] & 15));
+  for (let i = 0; i < count; ++i) {
+    const last = i + 1 === count, x1 = last ? 1 : Math.max(x0, words[at + 1 + 3 * i] / 65535), y1 = words[at + 2 + 3 * i] / 65535;
+    if (x <= x1 || last) { const span = x1 - x0, t = span > 0 ? Math.max(0, Math.min(1, (x - x0) / span)) : 1; return y0 + (y1 - y0) * envelopeCurve(t, curveBend(words[at + 3 + 3 * i])); }
+    x0 = x1; y0 = y1;
+  }
+  return x;
+}

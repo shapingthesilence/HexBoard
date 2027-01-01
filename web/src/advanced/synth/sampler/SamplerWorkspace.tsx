@@ -1,3 +1,4 @@
+import {DragNumber} from "./DragControls.tsx";
 import {EngineMark} from '../EngineMark.tsx';
 import {useState,useRef,useEffect,type ReactNode} from 'react';
 import type {Recording} from './prepare.mjs';
@@ -24,6 +25,9 @@ export function SamplerWorkspace({recording:a,onChange,mapping,sound,targets,pre
  const optimizeCandidate=(keep:boolean,rate:number)=>{if(!a)return;try{const trim=[1,3].includes(a.mode??0)?retainedPCM(a,keep):{start:a.start??0,end:a.end??a.channels[0].length};const retained={...a,...trim};setCandidate({...trim,...(rate?reduceSampleRate(retained,rate):{})});setMessage('');}catch(e){setCandidate(undefined);setMessage(String(e));}};
  const preview=(change:Partial<Recording>)=>{if(!a)return;audition.current??=new TuningAudition();void audition.current.play({...a,...change},hzForMidi(a.rootMidi),'sample',true).catch(e=>setMessage(String(e)));};
  const openAnalysis=()=>{if(a&&selection[1]<=selection[0])setSelection(sourcePitchWindow(a));setInspector("tune");};
+ // Suggest loops: open the analysis and run it, so the suggestions are the next thing seen.
+ const [loopRequests,setLoopRequests]=useState(0);
+ const suggestLoops=()=>{openAnalysis();setLoopRequests(n=>n+1);};
  const close=()=>{audition.current?.stop();setOverlay('');setCandidate(undefined);};
  const seam=a?loopSeam(a):undefined;
  return <section className="sampler-workspace" aria-label="Recording workspace">
@@ -45,7 +49,7 @@ export function SamplerWorkspace({recording:a,onChange,mapping,sound,targets,pre
  <div className="sampler-inspector-tabs" role="group" aria-label="Sample tools"><button aria-pressed={inspector==='loop'} onClick={()=>setInspector('loop')}>Loop</button><button aria-pressed={inspector==='tune'} onClick={openAnalysis}>Tune &amp; analyze</button>{[1,3].includes(a.mode??0)&&<span>{((b!.loopEnd-b!.loopStart)/a.rate*1000).toFixed(1)} ms loop</span>}</div>
  <div hidden={inspector!=='loop'} className="sampler-loop-inspector">
  <div className="sampler-fields"><label>Sustain character<select aria-label="Loop design" value={style} onChange={e=>setStyle(e.target.value as 'natural'|'tiny')}><option value="natural">Natural · retain movement</option><option value="tiny">Compact · 2–8 cycles</option></select></label>
- {style==='tiny'?<><label>Cycles<select aria-label="Loop cycles" value={cycles} onChange={e=>setCycles(+e.target.value)}>{[2,4,8].map(n=><option key={n} value={n}>{n}</option>)}</select></label><button className="primary" onClick={()=>operation(()=>{const loop=tinyLoop(a,range,cycles);return {...loop,end:loop.loopEnd};})}>Find compact loop</button><button disabled={![1,3].includes(a.mode??0)} onClick={()=>onChange({rootMidi:midiForHz(a.rate*cycles/(b!.loopEnd-b!.loopStart))})}>Tune from cycle count</button></>:<button className="primary" onClick={openAnalysis}>Suggest natural loops</button>}
+ {style==='tiny'?<><label>Cycles<select aria-label="Loop cycles" value={cycles} onChange={e=>setCycles(+e.target.value)}>{[2,4,8].map(n=><option key={n} value={n}>{n}</option>)}</select></label><button className="primary" onClick={()=>operation(()=>{const loop=tinyLoop(a,range,cycles);return {...loop,end:loop.loopEnd};})}>Find compact loop</button><button disabled={![1,3].includes(a.mode??0)} onClick={()=>onChange({rootMidi:midiForHz(a.rate*cycles/(b!.loopEnd-b!.loopStart))})}>Tune from cycle count</button></>:<button className="primary" onClick={suggestLoops}>Suggest natural loops</button>}
  </div>
  <div className="sampler-tool-row"><span>Waveform tool</span><div className="sampler-segmented" role="group" aria-label="Loop gesture">{([['select','Select','Select a range or drag markers'],['loop','Draw loop','Drag across the waveform to set the loop'],['pencil','Pencil','Draw individual frames when zoomed all the way in']] as const).map(([id,label,hint])=><button key={id} title={hint} aria-pressed={tool===id} onClick={()=>setTool(id)}>{label}</button>)}</div></div>
  <p className="panel-note">{style==='tiny'?'Select a steady part of the waveform, then find a loop. The attack before the loop is kept.':'Select a steady part of the sustain, then ask for suggestions and listen before applying.'}</p>
@@ -54,7 +58,7 @@ export function SamplerWorkspace({recording:a,onChange,mapping,sound,targets,pre
  <div hidden={inspector!=='loop'}>
  {([1,3].includes(a.mode??0)||target==='classic')&&<div className="sampler-fields sampler-loop-actions">{[1,3].includes(a.mode??0)&&<button title="Smooth a click where the loop wraps around" onClick={()=>setOverlay('join')}>Repair seam…</button>}<button title="Drop audio after the loop to save space" onClick={()=>{optimizeCandidate(keepAttack,0);setReducedRate(0);setOverlay('optimize');}}>{target==='classic'?'Reduce size…':'Keep attack / loop only…'}</button></div>}
  </div>
- <div hidden={inspector!=='tune'}>{suggestedLoop&&<p className="panel-note">Blue outline: suggestion · gold markers: saved loop. Applying a suggestion is separate from audition.</p>}<SampleAnalysis key={a.id??a.name} recording={a} onChange={onChange} targets={targets} stopSignal={stopSignal} sharedSelection={selection[1]>selection[0]?selection:sourcePitchWindow(a)} onSelection={setSelection} inlineResults onSuggestion={setSuggestedLoop}/></div>
+ <div hidden={inspector!=='tune'}>{suggestedLoop&&<p className="panel-note">The blue outline on the recording is the suggested loop. Hear it, then use it or pick another.</p>}<SampleAnalysis key={a.id??a.name} recording={a} onChange={onChange} targets={targets} stopSignal={stopSignal} sharedSelection={selection[1]>selection[0]?selection:sourcePitchWindow(a)} onSelection={setSelection} inlineResults onSuggestion={setSuggestedLoop} runSignal={loopRequests} loopsFirst onLoopUsed={()=>setInspector('loop')}/></div>
 </div><div className="sampler-wave-pane">
  <SamplerWaveform recording={a} onChange={onChange} selection={range} onSelection={setSelection} tool={tool} channel={channel} loopToolsVisible suggestedLoop={inspector==='tune'?suggestedLoop:undefined}/>
 </div></div>
@@ -80,6 +84,6 @@ function PitchField({midi,onChange}:{midi:number;onChange:(midi:number)=>void}){
  return <div className="sampler-pitch-field" role="group" aria-label="Original pitch"><span>Original pitch</span><div>
  <select aria-label="Original note" value={pc} onChange={e=>set((octave+1)*12+ +e.target.value,cents)}>{pitchClasses.map((n,i)=><option key={n} value={i} disabled={(octave+1)*12+i>127}>{n}</option>)}</select>
  <select aria-label="Original octave" value={octave} onChange={e=>set((+e.target.value+1)*12+pc,cents)}>{Array.from({length:11},(_,i)=>i-1).map(o=><option key={o} value={o} disabled={(o+1)*12+pc>127}>{o}</option>)}</select>
- <input aria-label="Fine tune (cents)" type="number" min={-50} max={50} step={1} value={cents} onChange={e=>{if(e.target.value!=='')set(note,Math.max(-50,Math.min(50,+e.target.value)));}}/><small>cents</small>
+ <DragNumber label="Fine tune (cents)" min={-50} max={50} value={cents} reset={0} onChange={v=>set(note,v)}/><small>cents</small>
  </div><small>{hzForMidi(midi).toFixed(2)} Hz</small></div>;
 }

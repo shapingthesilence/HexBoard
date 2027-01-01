@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <cstring>
 #include "AppInterface.h"
+#include "../storage/Crc32.h"
 #include "../synth/CompactSamplerCodec.h"
 
 // Checks an app image that is built in, in a file, or already in the engine
@@ -32,7 +33,7 @@ struct Info {
   uint32_t zeroBytes = 0;
 };
 
-inline uint32_t crc(const uint8_t* bytes, size_t count) { return ~CompactSampler::crcUpdate(~0u, bytes, count); }
+inline uint32_t crc(const uint8_t* bytes, size_t count) { return crc32(bytes, count); }
 
 // Everything but the checksum of the code. `bytes` is the header, `available` the
 // size of the whole image and `region` that of the engine region.
@@ -46,9 +47,9 @@ inline Error checkHeader(const uint8_t* bytes, size_t available, size_t region, 
   if (u32(bytes + 8) != kHeaderBytes || imageBytes < kHeaderBytes || imageBytes > available
       || (imageBytes & 3) || (zeroBytes & 3) || imageBytes > region || zeroBytes > region - imageBytes) return Error::Size;
   constexpr uint8_t noCrc[4] = {};
-  uint32_t headerCrc = CompactSampler::crcUpdate(~0u, bytes, kHeaderCrcOffset);
-  headerCrc = CompactSampler::crcUpdate(headerCrc, noCrc, sizeof(noCrc));
-  headerCrc = ~CompactSampler::crcUpdate(headerCrc, bytes + kHeaderCrcOffset + 4, kHeaderBytes - kHeaderCrcOffset - 4);
+  uint32_t headerCrc = crc32Update(crc32Begin(), bytes, kHeaderCrcOffset);
+  headerCrc = crc32Update(headerCrc, noCrc, sizeof(noCrc));
+  headerCrc = crc32Finish(crc32Update(headerCrc, bytes + kHeaderCrcOffset + 4, kHeaderBytes - kHeaderCrcOffset - 4));
   if (headerCrc != u32(bytes + kHeaderCrcOffset)) return Error::Checksum;
   if (u32(bytes + 20) != HB_APP_BASE) return Error::Base;
   const uint8_t* name = bytes + kNameOffset;

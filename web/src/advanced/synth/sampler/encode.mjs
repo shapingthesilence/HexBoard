@@ -1,10 +1,15 @@
 import {validGlide, writeGlide} from './glide.mjs';
 import {encodePianoMix, pianoMixDefaults} from "./pianoMix.mjs";
 import { pagedLimits, residentLimits } from "./limits.mjs";
+import { cutByOf, fallsRecord, groupOf, groupsRecord, moreFlag, moreSection, needsFalls, needsGroups } from "./moreRecords.mjs";
+import { curvedTimes, longestFall } from "./soundFontEnvelope.mjs";
 import {motionSettings,encodeMotion,pitchBound} from "./motion.mjs";
 import {playbackLimits} from './playback.mjs';
+import {maximumSensitivity, storedCurve} from './velocity.mjs';
 import { crc32, resample, downsample, rate } from "./prepare.mjs";
 import { decodeJi, encodeJi, storedJi } from "../jiSettings.mjs";
+import { rackRecord, rackRecordBytes, rackUsed } from "./rackRecord.mjs";
+import { soundBudget } from "./budget.mjs";
 const align = (n, q = 512) => Math.ceil(n / q) * q;
 const pitch = (n) => Math.round((Math.log2(440) + (n - 69) / 12) * 2 ** 24);
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -139,6 +144,8 @@ export const defaults = {
   pressureGain: 0,
   space: 0,
   roomDecay:1600,roomTone:.34090909,roomWidth:1,ensemble:0,drive:0,velocityCutoff:0,
+  // Scales every region's velocity curve; stored in the regions, not the header.
+  velocitySensitivity: 1,
   fastRelease: 110,
   releaseResponse: 0.9,
   releaseCurve: 1.5,
@@ -155,6 +162,7 @@ function settingsFor(input) {
   const s = { ...defaults, ...input };
   for (const [k, v] of Object.entries(s)) finite(v, k);
   if (
+    s.velocitySensitivity<0||s.velocitySensitivity>maximumSensitivity||
     ![0,1].includes(s.pianoDamper)||!validGlide(s.glide)||![0,1].includes(s.glideOff)||s.ensemble<0||s.ensemble>1||s.drive<0||s.drive>1||Math.abs(s.velocityCutoff)>4800||s.roomDecay<200||s.roomDecay>8000||s.roomTone<0||s.roomTone>1||s.roomWidth<0||s.roomWidth>1||
     s.attack < 0 ||
     s.attack > 10000 ||
@@ -645,7 +653,15 @@ export async function preparePatch(input, onProgress = () => {}) {
   if (pages > 65535)
     throw Error("This sound exceeds the 256 MiB SD bank limit.");
   const base = 128 + encoded.length * 48 + count * 16 + zones.length * 48,
-    metadata = align(base + pages * 4 + records+(hasMotion?(zones.length+1)*64:0), quantum),
+    // A rack that changes nothing is left out, and the file then plays on firmware that knows no rack.
+    rack = rackUsed(input.rack) ? rackRecord(input.rack) : undefined,
+    rackAt = base + pages * 4 + records+(hasMotion?(zones.length+1)*64:0),
+    // Groups that only silence themselves fit the region records, and the file then plays on
+    // firmware that knows no further records. Records this editor does not know are kept as they came.
+    grouped = needsGroups(zones),
+    more = moreSection([...(grouped ? [groupsRecord(zones)] : []), ...(needsFalls(zones) ? [fallsRecord(zones)] : []), ...(input.more ?? []).filter((r) => r.label !== "G" && r.label !== "F")]),
+    moreAt = rackAt + (rack ? rackRecordBytes : 0),
+    metadata = align(moreAt + more.length, quantum),
     total =
       metadata +
       encoded.reduce(
@@ -664,7 +680,12 @@ export async function preparePatch(input, onProgress = () => {}) {
   u16(12, encoded.length);
   u16(14, count);
   u16(16, zones.length);
-  u16(18, 2 | +streaming | (hasMotion?4:0) | (ji?8:0));
+  // Effects and held voices share the board's time: a sound that asks for more than fits is not written.
+  if (rack) {
+    const held = soundBudget(input);
+    if (!held.fits) throw Error(`These effects leave room for ${held.most} held voices, and the sound asks for ${held.voices}. Lower Held voices in Setup or remove an effect.`);
+  }
+  u16(18, 2 | +streaming | (hasMotion?4:0) | (ji?8:0) | (rack?16:0) | (more.length?moreFlag:0));
   u32(20, total);
   u32(24, metadata);
   u32(40, pages);
@@ -736,9 +757,13 @@ export async function preparePatch(input, onProgress = () => {}) {
       pan = z.pan ?? 0,
       track = z.keyTrack ?? 1,
       attack = z.attack ?? settings.attack,
-      release = z.release ?? settings.release,
+      // A straight region's own record holds the nearest curved stages; its falls are in a record of their own.
+      curved = z.straight ? curvedTimes(z, settings) : undefined,
+      release = curved ? curved.release : z.release ?? settings.release,
+      decay = curved ? curved.decay : z.decay,
       cutoff = z.cutoff ?? 20000,
-      curve = z.velocityCurve ?? 0;
+      authored = z.velocityCurve ?? 0,
+      curve = Number.isInteger(authored) && authored >= 0 && authored <= 103 ? storedCurve(authored, settings.velocitySensitivity) : authored;
     if (
       ![
         gain,
@@ -747,22 +772,23 @@ export async function preparePatch(input, onProgress = () => {}) {
         attack,
         release,
         cutoff,
+        decay ?? 0,
         z.decay ?? 0,
+        z.release ?? 0,
         z.sustain ?? 1,
         z.delay ?? 0,
         z.hold ?? 0,
       ].every(Number.isFinite) ||
-      (z.decay ?? 0) < 0 ||
-      (z.decay ?? 0) > 20000 ||
+      (decay ?? 0) < 0 ||
+      (decay ?? 0) > 20000 ||
+      (z.straight && ((z.decay ?? 0) < 0 || (z.decay ?? 0) > longestFall || (z.release ?? 0) < 0 || (z.release ?? 0) > longestFall)) ||
       (z.sustain ?? 1) < 0 ||
       (z.sustain ?? 1) > 1 ||
       (z.delay ?? 0) < 0 ||
       (z.delay ?? 0) > 10000 ||
       (z.hold ?? 0) < 0 ||
       (z.hold ?? 0) > 20000 ||
-      !Number.isInteger(z.choke ?? 0) ||
-      (z.choke ?? 0) < 0 ||
-      (z.choke ?? 0) > 16 ||
+      ![groupOf(z), cutByOf(z)].every((g) => Number.isInteger(g) && g >= 0 && g <= 255) ||
       !Number.isInteger(z.roundRobin ?? 0) ||
       (z.roundRobin ?? 0) < 0 ||
       (z.roundRobin ?? 0) > 15 ||
@@ -799,7 +825,7 @@ export async function preparePatch(input, onProgress = () => {}) {
     u16(at + 10, key);
     bytes[at + 12] = vl;
     bytes[at + 13] = vh;
-    bytes[at + 14] = z.choke ?? 0;
+    bytes[at + 14] = grouped ? 0 : groupOf(z);
     bytes[at + 15] = z.roundRobin ?? 0;
     u16(at + 16, Math.round(gain * 32768));
     v.setInt16(at + 18, Math.round(pan * 32767), true);
@@ -818,7 +844,7 @@ export async function preparePatch(input, onProgress = () => {}) {
     u16(at + 27, Math.round(release));
     u16(at + 29, Math.round(cutoff));
     bytes[at + 31] = curve;
-    u16(at + 32, z.decay === undefined ? 65535 : Math.round(z.decay));
+    u16(at + 32, decay === undefined ? 65535 : Math.round(decay));
     u16(at + 34, Math.round((z.sustain ?? 1) * 65535));
     u16(at + 36, Math.round(z.delay ?? 0));
     u16(at + 38, Math.round(z.hold ?? 0));
@@ -831,6 +857,9 @@ export async function preparePatch(input, onProgress = () => {}) {
   bytes.set(perf, base + pages * 4);
   if (ji) bytes.set(jiRecord(ji), base + pages * 4 + 184);
   if(hasMotion){let at=base+pages*4+records;bytes.set(encodeMotion(globalMotion),at);for(const z of zones){at+=64;bytes.set(encodeMotion(z.motion),at);}}
+
+  if (rack) bytes.set(rack, rackAt);
+  bytes.set(more, moreAt);
 
   u32(28, crc32(bytes.subarray(128, metadata)));
   u32(32, crc32(bytes.subarray(metadata)));

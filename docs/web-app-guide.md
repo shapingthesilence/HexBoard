@@ -1,10 +1,51 @@
 # HexBoard Sync User Guide
 
+## Manual
+
+The **Manual** tab teaches the board's own controls. It needs no connection:
+the picture of the HexBoard in the middle runs the board's real menu, so its
+screen and lights show what yours would.
+
+- **Lessons** are short and in order. Read the text, then do each numbered step
+  on the picture: turn the knob by dragging round it, scrolling over it or with
+  the arrow keys, and press it by clicking it or with Space. A step is ticked
+  when the menu reaches what it asks for. **Show me** plays the current step
+  for you, and **Start over** resets the lesson.
+- **Reference** lists every menu page and list. Each entry describes its rows
+  and says how to reach it; **Show me** walks the picture there.
+- Some lessons and pages offer further reading, such as how Dynamic JI works,
+  behind a button marked **i**.
+
+With a HexBoard connected, tick **Follow along on my HexBoard** to take a
+lesson on the board itself. Sync then reads where the board's menu is, ticks
+each step as you do it there, and keeps the picture one step ahead as a guide.
+The picture shows example sounds and settings in place of yours. Lessons change
+real settings on the board, such as brightness or the layout; each says what it
+changes. A board whose firmware is too old to report its menu says so; update
+it to follow along.
+
+The buttons above the lesson list choose which HexBoard the Manual is for. A
+connected board selects its own.
+
 ## HexBoard Advanced main-USB workflow
 
 Advanced features appear only while an Advanced main board is connected. Choose
 **Connect HexBoard** and grant browser MIDI/SysEx access. Main USB is sufficient;
 display/audio USB and a separate serial connection are unnecessary.
+
+Sync offers new firmware as described under
+[Firmware Updates](#firmware-updates).
+
+When there are factory sounds the board has not been offered, a card under its
+name says so. **Add sounds…** lists them by folder and adds them beside the
+sounds the board has, which stay as they are; a sound already in its folder
+under the same name is kept. The synth stops while they are added and then plays
+again. **Not now** rests the card for a week, and the sounds stay in the menu
+under the board's name. **No, thanks** turns these sounds down for good. The
+board remembers what it was offered, so another computer does not ask again and
+a sound you deleted does not come back. **Restore factory content** in the
+Library still adds every factory sound. A board that needs a firmware update is
+offered that first.
 
 Open **Calibration → Hall setup**. Release every key, start, wait for the press
 instruction, sweep keys firmly, then release and finish. Check coverage before
@@ -295,7 +336,8 @@ plays with them). The volume rocker
 changes the DAC's analog level for headphones and
 speaker; on the speaker the board also drives its limiter harder as the volume
 rises, up to +8 dB at the top step. The FX rack's **＋ Add** adds Distortion, Reverb, Volume Steps, Chorus,
-Filter, Ensemble, EQ or Bitcrusher, with one instance each. Effects run in
+Filter, Ensemble, EQ, Bitcrusher or Delay, with one instance each. The rack holds
+eight of the nine at once. Effects run in
 numbered order down the card. The switch at the left of each effect's title
 bypasses it: the switch slides off and the card dims, and its settings and
 place in the order are kept. A bypassed effect still counts toward the DSP
@@ -311,7 +353,29 @@ Gain and Width or Q knob for every band, plus **Reset**, which returns every
 band to flat at its starting frequency and Q. **Bitcrusher** has **Bit depth**
 (1 to 16 bits), **Sample rate** (500 Hz to 44.1 kHz), both continuous and
 modulatable, and **Mix**. At one or two bits only loud signals cross the first
-step, so single quiet notes drop out; raise Input gain to push more through. Filter **Resonance** now reads as Q and reaches down
+step, so single quiet notes drop out; raise Input gain to push more through.
+**Delay** has **Time** (10 ms to 3 s; a change bends the repeats that are
+sounding, as tape does), **Feedback** (up to 97%), **Mix** and **Tone**: flat
+in the middle, each repeat darker below it and thinner above it. The **Sync**
+switch keeps the repeats in time with the tempo (the board's, or a MIDI
+clock it follows): Time then picks a note length instead, from 1/32 to a bar,
+with triplets and dotted notes, and its readout names it. The knob's travel is
+shared equally among the thirteen lengths, so the position it had as a time
+picks the length at the same place (300 ms becomes a dotted eighth). A length
+too long for three seconds at a slow tempo plays at half. **Mode** is Stereo, each side repeating on its own side,
+or Ping-pong L or Ping-pong R, bouncing from side to side and starting on the
+left or the right. Two centred knobs sit above Mode. **Offset** makes one
+side's repeats late, which spreads them wide: right of centre the right side,
+left of centre the left, up to 30 ms. **Skew** makes one side's repeats take
+longer than the other's, and reads that side's time: a little makes each
+repeat later than the last, a lot gives the sides different rhythms, up to
+twice as long. With Sync on, Skew steps that side through the next three note
+lengths after Time's and reads the note. These, and Ping-pong R, need firmware
+after 1.0.8; on a 1.0.8 board they are greyed out and the rest of the Delay
+works as before. Time and the Sync switch share the
+card's first row, with Feedback, Mix and Tone on the next. All four knobs take
+modulation like the other effects'; a source on Time bends the repeats, or
+with Sync on steps through the note lengths. Filter **Resonance** now reads as Q and reaches down
 to 0.3 (sounds saved earlier keep the Q they had). Distortion has Warm, Clip, Fold, Diode and Crush
 characters. **Drive** adds up to 48 dB of gain before the shaper, and the
 effect turns its own output down as Drive rises so the knob changes character
@@ -865,6 +929,30 @@ becomes a chip with the board's name; its menu switches to another connected boa
 and has **Look for boards again**. If several compatible boards are found before
 you connect, the chip reads **Choose a HexBoard** and its menu lists them. Problems,
 such as no board being found, appear beside the button.
+
+### Firmware Updates
+
+When the connected board is behind its newest release, a card under its name says
+an update is ready. **Update…** opens a guide that downloads the right file, says
+what to do on the board, reconnects when the board comes back and confirms the
+version it then has. **What's new** in the guide has the change log of every
+version since the one on the board, newest first. **Not now** rests the card for a
+week, or until the next release; the update stays in the menu under the board's name. Sync asks GitHub
+for the newest release when a board connects, and offers nothing if it cannot
+reach it. Boards with a modified version name are left alone.
+
+The guide also says how to recover a board that will not start after an update:
+hold its bootloader button while plugging in USB, then copy the file again. On a
+HexBoard Advanced that is the button next to the USB port that is closer to the
+top edge of the board than to the left edge.
+
+An original HexBoard on 2.0 beta 4 or later gets the Update file, which keeps its
+library. One on an earlier beta gets the Factory file, which erases the sounds,
+tunings and settings saved on the board; the card and the guide say so first.
+If your board has the Sequencer menu, tick the box beside the download.
+
+Boards on firmware 1.3 or earlier cannot connect to Sync. When no board is found,
+a card offers the same guide for them.
 
 Editing uses normal page scrolling: libraries, sidebars, and controls move with
 the page. Synth save actions stay available as you edit. On laptop windows at
@@ -1436,8 +1524,10 @@ loads seven mono roots per velocity layer with the authored bass loops, using
 5.38 MiB. A verified prepared PCM cache on the card speeds future cold loads;
 the original recordings remain available as a fallback. No new USB sample upload
 or hand-edited activation file is required.
-Choose **Saved sampler patch** to return to the authored HBS2 sound. Source
-selection is held in RAM; saving a new sound also selects the saved patch.
+**Save to SD card** and **Send to HexBoard** are two ways to do the same thing:
+both store the sound in the folder and under the name you gave it, and ask before
+replacing another. **Saved sampler patch** is the sound an earlier version of Sync
+sent. Source selection is held in RAM.
 
 The Advanced editor supports SD streaming and named instrument libraries; internal
 flash libraries are browsed through Sync. The standalone joystick library retains SD. Compact piano notes cover A0–C8 and continuous ±2 bends;
@@ -1457,7 +1547,7 @@ magnifier at its lower right opens a larger graph with the same controls. The
 limiter remains last.
 
 SkyBow and LunaWave share the FX rack: Distortion, Reverb, Volume
-Steps, Chorus, Filter, Ensemble, EQ and Bitcrusher. LunaWave's signal flow shows the rack
+Steps, Chorus, Filter, Ensemble, EQ, Bitcrusher and Delay. LunaWave's signal flow shows the rack
 as its own stage with its share of the DSP budget. LunaWave places it after the voice mix; the clean sub
 joins afterward and stays dry. Rack settings save with the wavetable preset.
 Sampler Room uses the same stereo-reverb network, with Decay in milliseconds,

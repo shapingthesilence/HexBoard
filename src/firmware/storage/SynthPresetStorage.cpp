@@ -464,39 +464,48 @@ bool readSynthProfileDraft(uint8_t profileIndex, SynthPresetSlot& preset) {
   return ok;
 }
 
+// True when the stored draft already holds exactly this sound. Reads only.
+bool synthProfileDraftStored(const char* path, const SynthPresetFileHeaderBase& header, const SynthPresetSlot& preset) {
+  File existing = LittleFS.open(path, "r");
+  if (!existing) {
+    return false;
+  }
+  SynthPresetFileHeaderBase existingHeader = {};
+  SynthPresetSlot existingPreset = {};
+  bool unchanged =
+    existing.size() == sizeof(header) + sizeof(preset)
+    && existing.read(reinterpret_cast<uint8_t*>(&existingHeader), sizeof(existingHeader)) == sizeof(existingHeader)
+    && existing.read(reinterpret_cast<uint8_t*>(&existingPreset), sizeof(existingPreset)) == sizeof(existingPreset)
+    && synthPresetHeaderBaseValid(existingHeader)
+    && existingHeader.crc32 == header.crc32
+    && crc32(reinterpret_cast<const uint8_t*>(&existingPreset), sizeof(existingPreset)) == existingHeader.crc32
+    && memcmp(&existingPreset, &preset, sizeof(preset)) == 0;
+  existing.close();
+  return unchanged;
+}
+
+SynthPresetFileHeaderBase synthProfileDraftHeader(const SynthPresetSlot& preset) {
+  SynthPresetFileHeaderBase header = {};
+  header.magic[0] = 'H'; header.magic[1] = 'S'; header.magic[2] = 'P';
+  header.version = SYNTH_PRESET_FILE_VERSION;
+  header.crc32 = crc32(reinterpret_cast<const uint8_t*>(&preset), sizeof(preset));
+  return header;
+}
+
 bool writeSynthProfileDraftAtomic(uint8_t profileIndex, const SynthPresetSlot& preset) {
   char path[32] = {};
   char tempPath[36] = {};
   synthProfileDraftPath(profileIndex, path, sizeof(path));
   snprintf(tempPath, sizeof(tempPath), "%s.tmp", path);
-  SynthPresetFileHeaderBase header = {};
-  header.magic[0] = 'H'; header.magic[1] = 'S'; header.magic[2] = 'P';
-  header.version = SYNTH_PRESET_FILE_VERSION;
-  header.crc32 = crc32(reinterpret_cast<const uint8_t*>(&preset), sizeof(preset));
-
-  File existing = LittleFS.open(path, "r");
-  if (existing && existing.size() == sizeof(header) + sizeof(preset)) {
-    SynthPresetFileHeaderBase existingHeader = {};
-    SynthPresetSlot existingPreset = {};
-    bool unchanged =
-      existing.read(reinterpret_cast<uint8_t*>(&existingHeader), sizeof(existingHeader)) == sizeof(existingHeader)
-      && existing.read(reinterpret_cast<uint8_t*>(&existingPreset), sizeof(existingPreset)) == sizeof(existingPreset)
-      && synthPresetHeaderBaseValid(existingHeader)
-      && existingHeader.crc32 == header.crc32
-      && crc32(reinterpret_cast<const uint8_t*>(&existingPreset), sizeof(existingPreset)) == existingHeader.crc32
-      && memcmp(&existingPreset, &preset, sizeof(preset)) == 0;
-    existing.close();
-    if (unchanged) {
-      return true;
-    }
-  } else if (existing) {
-    existing.close();
+  const SynthPresetFileHeaderBase header = synthProfileDraftHeader(preset);
+  if (synthProfileDraftStored(path, header, preset)) {
+    return true;
   }
 
   LittleFS.remove(tempPath);
   File output = LittleFS.open(tempPath, "w");
   bool ok = output
-            && output.write(reinterpret_cast<uint8_t*>(&header), sizeof(header)) == sizeof(header)
+            && output.write(reinterpret_cast<const uint8_t*>(&header), sizeof(header)) == sizeof(header)
             && output.write(reinterpret_cast<const uint8_t*>(&preset), sizeof(preset)) == sizeof(preset);
   if (output) {
     output.close();
@@ -644,6 +653,22 @@ void queueCurrentSynthStateForProfile(uint8_t profileIndex) {
   }
   pendingSynthProfileIndex = profileIndex;
   pendingSynthProfileStateValid = true;
+}
+
+bool commitPendingSynthProfileStateWithoutWrite() {
+  if (!pendingSynthProfileStateValid) {
+    return true;
+  }
+  if (pendingSynthProfileReference.flags & SYNTH_PROFILE_REFERENCE_DRAFT) {
+    char path[32] = {};
+    synthProfileDraftPath(pendingSynthProfileIndex, path, sizeof(path));
+    if (!synthProfileDraftStored(path, synthProfileDraftHeader(pendingSynthProfileDraft), pendingSynthProfileDraft)) {
+      return false;
+    }
+  }
+  synthProfileReferences[pendingSynthProfileIndex] = pendingSynthProfileReference;
+  pendingSynthProfileStateValid = false;
+  return true;
 }
 
 bool persistPendingSynthProfileDrafts() {

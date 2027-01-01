@@ -33,3 +33,46 @@ it('keeps high-rate marbles long enough to touch the moving string',()=>{
  const motion=new StringMotion();let hits=0;for(let i=0;i<180;i++){const f=motion.frame(1+i/30,input(v));for(const b of f.balls)if(b.touching){hits++;const points=[...f.path.matchAll(/[ML]([\d.]+),(-?[\d.]+)/g)].map(m=>[Number(m[1]),Number(m[2])]);const x=(b.x-30)/540*64,at=Math.max(0,Math.min(63,Math.floor(x)));const surface=points[at][1]+(points[at+1][1]-points[at][1])*(x-at);expect(Math.abs(b.y+b.r-surface)).toBeLessThan(1);}}
  expect(hits).toBeGreaterThan(15);
 });
+
+it('releases a plectrum once, sweeps a brush and honors sample selection when paused',()=>{
+ const v=values();v[22]=1;v[23]=.6;v[0]=0;
+ const play=(exciter:'plectrum'|'brush')=>{
+   const s=new StringMotion();
+   for(let i=0;i<60;i++)s.frame(i/30,{...input(v),exciter});
+   return s.frame(2,{...input(v),exciter});
+ };
+ expect(play('plectrum').amplitude).toBeLessThan(.1);
+ expect(play('brush').amplitude).toBeGreaterThan(5);
+ const html=renderToStaticMarkup(createElement(StringAnimation,{values:v,exciter:'sample',signature:'sample',playing:false,replay:0,enabled:false}));
+ expect(html).toContain('data-exciter="sample"');
+});
+it('ties Rattle to the stronger pickup on release without adding energy or free drops',()=>{
+ const v=values();v[8]=.5;v[16]=v[31]=v[3]=1;
+ const s=new StringMotion(),dry=new StringMotion(),off=[...v];off[8]=0;
+ expect(s.frame(1,input(v)).bead).toBeUndefined();
+ dry.frame(1,input(off));
+ const f=s.frame(1.04,input(v,false));
+ expect(f.balls).toHaveLength(0);
+ expect(f.bead?.x).toBeCloseTo(57+486*v[Math.abs(f.pickups[1]-82)>Math.abs(f.pickups[0]-82)?14:5]);
+ expect(f.path).toBe(dry.frame(1.04,input(off,false)).path);
+ v[16]=0;expect(s.frame(1.08,input(v,false)).bead).toBeUndefined();
+});
+
+it('shows harmonic nodes and a shorter coupled fifth on a sustained note',()=>{
+  const v=values();v[21]=1;v[22]=1;v[29]=1;v[30]=1;
+  const frame=(harmonic:number,partner:number)=>new StringMotion().frame(1,{...input(v),harmonic,partner});
+  const octave=frame(2,0), fifth=frame(3,1.5);
+  expect(octave.companion).toBe('');
+  expect(octave.path.split(' ')[32]).toBe('L300.0,82.0');
+  expect(fifth.path).not.toEqual(octave.path);
+  expect(fifth.companion).toMatch(/L418\.5,0\.0$/);
+});
+
+it('separates low partner ratios and adds partials with tone while coupling controls motion',()=>{
+  const v=values();v[21]=1;v[22]=1;v[30]=1;
+  const pair=(partner:number,tone:number)=>new StringMotion().frame(1,{...input(v),partner,tone}).companion;
+  expect(pair(.5,50)).not.toEqual(pair(.75,50));
+  expect(pair(1,0)).not.toEqual(pair(1,100));
+  v[30]=0;
+  expect(pair(1,0)).toEqual(pair(1,100));
+});

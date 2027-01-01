@@ -16,12 +16,14 @@ describe('global performance',()=>{
   try{
    for(let i=0;i<1000;++i)publishPerformanceState({...state,step:i%32});
    read();expect(current).toBe(original);expect(notify).not.toHaveBeenCalled();expect(write).not.toHaveBeenCalled();
-   config.values[S.clock]=1;publishPerformanceState({...state,bpm10:1310});read();await vi.advanceTimersByTimeAsync(400);
-   expect(tempo).toBe(1310);expect(write).toHaveBeenCalledTimes(1);expect(notify).toHaveBeenCalledTimes(1);const external=current;
-   publishPerformanceState({...state,bpm10:1320});read();
-   expect(current).toBe(external);expect(tempo).toBe(1320);expect(write).toHaveBeenCalledTimes(1);expect(notify).toHaveBeenCalledTimes(2);
-   config.steps[5].probability=42;publishPerformanceState({...state,bpm10:1320});read();await vi.advanceTimersByTimeAsync(400);
-   expect(current?.steps[5].probability).toBe(42);expect(write).toHaveBeenCalledTimes(2);
+   // While the board follows a MIDI clock, the tempo is the clock's; a sound's former clock word does not matter.
+   publishPerformanceState({...state,external:true,bpm10:1310});read();await vi.advanceTimersByTimeAsync(400);
+   expect(tempo).toBe(1310);expect(current).toBe(original);expect(write).not.toHaveBeenCalled();expect(notify).toHaveBeenCalledTimes(1);
+   publishPerformanceState({...state,external:true,bpm10:1320});read();
+   expect(current).toBe(original);expect(tempo).toBe(1320);expect(notify).toHaveBeenCalledTimes(2);
+   config.steps[5].probability=42;publishPerformanceState({...state,external:true,bpm10:1320});read();await vi.advanceTimersByTimeAsync(400);
+   expect(current?.steps[5].probability).toBe(42);expect(tempo).toBe(1320);expect(write).toHaveBeenCalledTimes(1);
+   config.values[S.formerClock]=1;publishPerformanceState({...state,bpm10:1200});read();expect(tempo).toBe(1200);
    const bad=structuredClone(config);bad.values[S.bpm10]=1;expect(()=>publishPerformance(bad)).toThrow();read();expect(current?.values[S.bpm10]).toBe(1200);
   }finally{publishPerformance(defaultPerformance());unsubscribe();await vi.advanceTimersByTimeAsync(400);vi.unstubAllGlobals();vi.useRealTimers();}
  });

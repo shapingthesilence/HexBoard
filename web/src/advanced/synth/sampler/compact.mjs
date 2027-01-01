@@ -1,4 +1,5 @@
 import { crc32 } from "./prepare.mjs";
+import { curvedTimes } from "./soundFontEnvelope.mjs";
 import { monoRecording, fitCompactRecordings } from "./compactAudio.mjs";
 import { trimRecording, crossfadeRecording, defaults, defaultPerformance } from "./encode.mjs";
 
@@ -53,7 +54,9 @@ export async function prepareCompactPatch(patch, progress = () => {}, pool = com
   assets = fitCompactRecordings(assets, Math.floor(Math.min(pool, compactLimits.maxPcmBytes) / 2), warnings, progress);
   warnings.push("Classic uses mono linear interpolation and eight shared voice slots. Tone filters, pressure, room reverb and patch response/arp recall are omitted; board tuning, bends and arpeggiator remain available.");
   const zones = patch.zones.map(z => {
-    if (z.key !== undefined || z.fixed || z.roundRobin || z.choke) throw Error("Classic currently supports pitched sounds. Remove fixed-key, round-robin and choke mappings.");
+    if (z.key !== undefined || z.fixed || z.roundRobin || z.choke || z.cutBy) throw Error("Classic currently supports pitched sounds. Remove fixed-key, round-robin and choke mappings.");
+    // Classic's stages are straight lines between levels: a straight fall takes the nearest of those.
+    if (z.straight) z = { ...z, ...curvedTimes(z, { ...settings, decayShape: 0, releaseShape: 0 }), straight: undefined };
     const r = { ...z, motion:undefined,resonance:undefined, fixedVelocity:undefined,fixedNote:undefined,tuneCents:undefined,damper:undefined,asset: used.indexOf(z.asset), lowMidi: z.lowMidi ?? -.5, highMidi: z.highMidi ?? 127.5,
       velocityLow: z.velocityLow ?? 1, velocityHigh: z.velocityHigh ?? 127,
       gain: z.gain ?? 1, keyTrack: z.keyTrack ?? 1, attack: z.attack ?? settings.attack,

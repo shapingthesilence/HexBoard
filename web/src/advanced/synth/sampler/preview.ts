@@ -5,13 +5,15 @@ import {playbackLimits} from './playback.mjs';
 import type { Patch, Recording, Zone, Settings } from "./prepare.mjs";
 import { defaults, trimRecording, crossfadeRecording, crossfadeFrames } from "./encode.mjs";
 import { reverbImpulse } from "./reverb.mjs";
+import { velocityLevel } from "./velocity.mjs";
+import { fallDepth } from "./soundFontEnvelope.mjs";
 import { S } from "../performanceSchema.ts";
 // Reuse fitted audio while editing envelopes/gain. Sample edits and changes to
 // the recording map must finish a new conversion before converted audition.
 export function editedCompactAudition(patch: Patch, source: Patch, converted: Patch): Patch | undefined {
   if (!patch.zones || !source.zones || !converted.zones || patch.assets !== source.assets
       || patch.zones.length !== source.zones.length || patch.zones.length !== converted.zones.length
-      || patch.zones.some((zone, i) => zone.asset !== source.zones![i].asset || zone.fixed || zone.key !== undefined || zone.choke || zone.roundRobin)) return;
+      || patch.zones.some((zone, i) => zone.asset !== source.zones![i].asset || zone.fixed || zone.key !== undefined || zone.choke || zone.cutBy || zone.roundRobin)) return;
   return { ...converted, zones: converted.zones?.map((zone, i) => {
     const edited = patch.zones![i];
     return { ...zone, ...edited, motion:undefined,resonance:undefined,fixedVelocity:undefined,fixedNote:undefined,tuneCents:undefined,damper:undefined,asset: zone.asset, cutoff: 20000, pan: 0,
@@ -25,7 +27,7 @@ export function editedCompactAudition(patch: Patch, source: Patch, converted: Pa
 // audition supplies its own fitted assets/settings, never original-only effects.
 export function recordingAuditionPatch(patch:Patch,selected:number,zoneIndex=-1):Patch{
  const region=patch.zones?.[zoneIndex]??patch.zones?.find(z=>z.asset===selected),asset=patch.assets[region?.asset??selected];
- return asset?{...patch,assets:[asset],zones:[{...region,asset:0,lowMidi:-.5,highMidi:127.5,key:undefined,velocityLow:1,velocityHigh:127,choke:0,roundRobin:0}],performance:undefined}:patch;
+ return asset?{...patch,assets:[asset],zones:[{...region,asset:0,lowMidi:-.5,highMidi:127.5,key:undefined,velocityLow:1,velocityHigh:127,choke:0,cutBy:undefined,roundRobin:0}],performance:undefined}:patch;
 }
 export function releaseSeconds(
   settings: Settings,
@@ -109,7 +111,8 @@ export class PatchPreview {
   private gateTimers = new Set<ReturnType<typeof setTimeout>>();
   private step = 0;
   private sequence = 0;
-  private rr = 0;
+  // Each note keeps its own turn among regions that overlap, as the board does.
+  private turns = new Map<number, number>();
   private effects?: PreviewEffects;
   private pressure = 1;
   private bend = 0;
@@ -293,18 +296,22 @@ export class PatchPreview {
           velocity <= (z.velocityHigh ?? 127),
       );
     if (!choices.length) return;
+    const semitone = Math.round(note),
+      turn = this.turns.get(semitone) ?? 0;
+    this.turns.set(semitone, turn + 1);
     const order = [...new Set(choices.map((z) => z.roundRobin ?? 0))].sort(
         (a, b) => a - b,
       ),
       choice = choices.find(
-        (z) => (z.roundRobin ?? 0) === order[this.rr++ % order.length],
+        (z) => (z.roundRobin ?? 0) === order[turn % order.length],
       )!,
       a = this.patch.assets[choice.asset],
       ctx = this.ctx!,
       p = this.patch.settings ?? {},
       now = ctx.currentTime;
+    // A note silences the regions that name its group as the one that cuts them.
     if (choice.choke)
-      for (const v of this.voices.filter((v) => v.zone.choke === choice.choke))
+      for (const v of this.voices.filter((v) => (v.zone.cutBy ?? v.zone.choke) === choice.choke))
         this.stopVoice(v, 0.008);
     const limits=playbackLimits(this.patch);
     if(this.voices.filter(v=>v.held).length>=limits.voices)return;
@@ -342,15 +349,7 @@ export class PatchPreview {
           (((choice.fixed ? 0 : note - a.rootMidi) * (choice.keyTrack ?? 1) +
             this.bend+(choice.tuneCents??0)/100) /
             12),
-      curve = choice.velocityCurve ?? 0,
-      vel =
-        curve === 2
-          ? 1
-          : curve === 1
-            ? ((choice.fixedVelocity??velocity) / 127) ** 2
-            : curve >= 3
-              ? ((choice.fixedVelocity??velocity) / 127) ** ((curve - 3) * 0.02)
-              : (choice.fixedVelocity??velocity) / 127,
+      vel = velocityLevel(choice.velocityCurve ?? 0, choice.fixedVelocity ?? velocity, p.velocitySensitivity ?? 1),
       peak = vel * (choice.gain ?? 1) * 0.5,
       delay = (choice.delay ?? 0) / 1000,
       attack = (choice.attack ?? p.attack ?? 5) / 1000,
@@ -371,7 +370,14 @@ export class PatchPreview {
     gain.gain.setValueAtTime(0, now + delay);
     rampCurve(gain.gain, 0, peak, now + delay, Math.max(0.0001, attack), p.attackShape ?? 0);
     if (hold > 0) gain.gain.setValueAtTime(peak, now + delay + Math.max(0.0001, attack) + hold);
-    rampCurve(gain.gain, peak, peak * sustain, now + delay + Math.max(0.0001, attack) + hold, Math.max(0.0001, decay), p.decayShape ?? 0);
+    const decayAt = now + delay + Math.max(0.0001, attack) + hold;
+    // A straight region falls 100 dB in its decay time, in a straight line in decibels, and stops at the sustain level.
+    const fall = choice.straight && peak > 0 && sustain < 1 ? decay * fallDepth(sustain) : 0;
+    if (fall > 0.0001) {
+      gain.gain.setValueAtTime(peak, decayAt);
+      gain.gain.exponentialRampToValueAtTime(peak * Math.max(sustain, 1e-5), decayAt + fall);
+      if (sustain < 1e-5) gain.gain.setValueAtTime(0, decayAt + fall);
+    } else rampCurve(gain.gain, peak, peak * sustain, decayAt, Math.max(0.0001, decay), p.decayShape ?? 0);
     const voice: Voice = {
       source,
       readerGain,
@@ -420,6 +426,10 @@ export class PatchPreview {
       hold = (v.zone.hold ?? 0) / 1000,
       decay = (v.zone.decay ?? p.decay ?? 150) / 1000,
       sustain = v.zone.sustain ?? p.sustain ?? 1,
+      fallen = elapsed - delay - Math.max(0.0001, attack) - hold;
+    // As the board plays a straight region: 100 dB in its decay time, down to the sustain level.
+    if (v.zone.straight && fallen > 0 && sustain < 1 && decay > 0.0001) return v.peak * Math.max(sustain, fallen >= decay * fallDepth(sustain) ? 0 : 10 ** (-5 * fallen / decay));
+    const
       level = envelopeLevel({delay, attack: Math.max(0.0001, attack), hold, decay: Math.max(0.0001, decay), sustain, attackBend: p.attackShape ?? 0, decayBend: p.decayShape ?? 0}, elapsed);
     return v.peak*level;
   }
@@ -454,7 +464,13 @@ export class PatchPreview {
     v.pianoRelease=undefined;v.held=false;v.release=now;
     v.gain.gain.cancelScheduledValues(now);
     v.gain.gain.setValueAtTime(level,now);
-    rampCurve(v.gain.gain, level, 0, now, Math.max(0.001, seconds), p.releaseShape ?? 0);
+    // A straight release takes `seconds` for 100 dB, so what is left of them below the level it starts at.
+    const straight = v.zone.straight && seconds > 0.035 && level > v.peak * 1e-5;
+    if (straight) {
+      seconds = Math.max(0.001, seconds * (1 - fallDepth(level / v.peak)));
+      v.gain.gain.exponentialRampToValueAtTime(v.peak * 1e-5, now + seconds);
+      v.gain.gain.setValueAtTime(0, now + seconds);
+    } else rampCurve(v.gain.gain, level, 0, now, Math.max(0.001, seconds), p.releaseShape ?? 0);
     try {
       v.source.stop(now + Math.max(0.001, seconds) + 0.005);
     } catch {

@@ -66,7 +66,7 @@ bool validateFile(const char* path, uint32_t offset, uint32_t length, CompactSam
   while (remaining) {
     const unsigned n = std::min<unsigned>(sizeof(chunk), remaining);
     if (file.read(chunk, n) != n) { failure(path, "sampler PCM read"); return false; }
-    crc = CompactSampler::crcUpdate(crc, chunk, n); remaining -= n;
+    crc = crc32Update(crc, chunk, n); remaining -= n;
   }
   if (~crc != result.pcmCrc) { failure(path, "sampler PCM CRC"); return false; }
   return true;
@@ -106,7 +106,7 @@ bool RAM_FUNC(compactSamplerActive)() { return active.load(std::memory_order_acq
 const char* compactSamplerName() { return compactSamplerActive() ? directory.name : "Wavetable"; }
 bool compactSamplerRecordingsIntact() {
   return !compactSamplerActive()
-    || ~CompactSampler::crcUpdate(~0u, reinterpret_cast<const uint8_t*>(samplerRecordings), directory.frames * 2) == directory.pcmCrc;
+    || crc32(reinterpret_cast<const uint8_t*>(samplerRecordings), directory.frames * 2) == directory.pcmCrc;
 }
 const char* compactSamplerRequestedName() { return requestedName; }
 const uint8_t* compactSamplerRequestedSource() { return requestedSource; }
@@ -155,7 +155,7 @@ LoadResult loadInstrument(const uint8_t* source) {
   if (candidate) {
     File f = LittleFS.open(path, "r");
     ok = f && f.seek(offset + candidate->metadataBytes()) && f.read(reinterpret_cast<uint8_t*>(samplerRecordings), candidate->frames * 2) == candidate->frames * 2;
-    if (ok) ok = ~CompactSampler::crcUpdate(~0u, reinterpret_cast<const uint8_t*>(samplerRecordings), candidate->frames * 2) == candidate->pcmCrc;
+    if (ok) ok = crc32(reinterpret_cast<const uint8_t*>(samplerRecordings), candidate->frames * 2) == candidate->pcmCrc;
     if (ok) {
       directory = *candidate;
       for (unsigned z = 0; z < directory.zones; ++z) {

@@ -18,6 +18,10 @@ int main() {
   for (int app = 0; app <= 9; ++app)
     assert(command(parser, "HBAPP " + std::to_string(app)) == SerialDebugCommandParser::AppStart + app);
   assert(command(parser, "HBAPP -") == SerialDebugCommandParser::AppStop);
+  assert(command(parser, "HBSYS?") == SerialDebugCommandParser::SystemReport);
+  assert(command(parser, "HBSYS 0\r") == SerialDebugCommandParser::SystemReportOff);
+  for (const char* invalid : {"HBSYS", "HBSYS 1", "HBSYS??", "HBSYS?0"})
+    assert(command(parser, invalid) == SerialDebugCommandParser::NoCommand);
   for (int flags = 0; flags <= 15; ++flags)
     assert(command(parser, "HBDBG " + std::to_string(flags)) == flags);
   for (const char* invalid : {"HBDBG", "HBDBG -1", "HBDBG 16", "HBDBG 99", "HBDBG 1x", "HBDBG 0 0", "HBAPP", "HBAPP 10", "HBAPP x", "HELLO"})

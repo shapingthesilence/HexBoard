@@ -1,7 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import {writeStoredText} from './editor/autosave.ts';
 import { DeviceConnect, useDeviceConnection } from "./views/DeviceConnect.tsx";
-import { hasAdvancedDevice } from "./midi/boardContext.ts";
+import { FirmwareGuide, useFirmwareUpdate } from "./firmware/FirmwareUpdate.tsx";
+import { FactorySoundsDialog, useFactorySounds } from "./factorySounds/FactorySounds.tsx";
+import { boardForHello, hasAdvancedDevice } from "./midi/boardContext.ts";
 import { MockMidiTransport } from "./midi/mockTransport.ts";
 import type { MidiTransport } from "./midi/types.ts";
 import type { HelloResponsePayload } from "./protocol/index.ts";
@@ -12,6 +14,7 @@ const CalibrationWorkspace = lazy(() => import("./advanced/calibration/Calibrati
 const SynthContext = lazy(() => import("./views/SynthContext.tsx").then(module => ({ default: module.SynthContext })));
 const TuningLayoutEditor = lazy(() => import("./views/TuningLayoutEditor.tsx").then(module => ({ default: module.TuningLayoutEditor })));
 const SketchbookView = lazy(() => import("./advanced/sketchbook/SketchbookView.tsx").then(module => ({ default: module.SketchbookView })));
+const ProfilesView = lazy(() => import("./advanced/profiles/ProfilesView.tsx").then(module => ({ default: module.ProfilesView })));
 const Learn = lazy(() => import("./views/Learn.tsx").then(module => ({ default: module.Learn })));
 const AppsView = lazy(() => import("./apps/AppsView.tsx").then(module => ({ default: module.AppsView })));
 const ManualView = lazy(() => import("./manual/ManualView.tsx").then(module => ({ default: module.ManualView })));
@@ -75,6 +78,9 @@ export function App() {
     onConnectionLabelChange: setConnectionLabel
   });
 
+  const firmwareUpdate = useFirmwareUpdate(connection);
+  const factorySounds = useFactorySounds(connection, transport, Boolean(firmwareUpdate.offer || firmwareUpdate.installing));
+
   const advancedConnected = hasAdvancedDevice(deviceHello) && !(transport instanceof MockMidiTransport);
   const activeView = visibleLocation(location, advancedConnected).view;
   useEffect(() => {
@@ -96,12 +102,14 @@ export function App() {
         return advancedConnected && deviceHello ? <CalibrationWorkspace key={transport.label} transport={transport} hello={deviceHello} /> : null;
       case "sketchbook":
         return advancedConnected ? <SketchbookView key={transport.label} transport={transport} /> : null;
+      case "profiles":
+        return advancedConnected ? <ProfilesView key={transport.label} transport={transport} /> : null;
       case "synth":
         return <SynthContext transport={transport} hello={deviceHello} />;
       case "apps":
         return <AppsView transport={transport} connected={deviceHello !== null && !(transport instanceof MockMidiTransport)} />;
       case "manual":
-        return <ManualView transport={transport} boardConnected={advancedConnected} />;
+        return <ManualView transport={transport} connectedBoard={!deviceHello || transport instanceof MockMidiTransport ? null : boardForHello(deviceHello).id} />;
     }
   }, [location, deviceHello, transport, navigate, connection, advancedConnected]);
   return (
@@ -116,7 +124,7 @@ export function App() {
           <h1><span className="orbitWordmark">HexBoard</span> <span className="syncLabel">Sync</span></h1>
         </div>
         <nav className="tabs" aria-label="Main views">
-          {[...views.filter(view => !(advancedConnected && view.key === "apps")), ...(advancedConnected ? [{ key: "sketchbook" as const, label: "Sketchbook" }, { key: "calibration" as const, label: "Calibration" }] : [])].map((view) => (
+          {[...views.filter(view => !(advancedConnected && view.key === "apps")), ...(advancedConnected ? [{ key: "sketchbook" as const, label: "Sketchbook" }, { key: "profiles" as const, label: "Profiles" }, { key: "calibration" as const, label: "Calibration" }] : [])].map((view) => (
             <button
               key={view.key}
               className={view.key === activeView ? "active" : ""}
@@ -143,11 +151,15 @@ export function App() {
                 : <path d="M9 2a8 8 0 1 0 9 9A7 7 0 0 1 9 2Z"/>}
             </svg>
           </button>
-          <DeviceConnect connection={connection} />
+          <DeviceConnect connection={connection} update={firmwareUpdate} sounds={factorySounds} />
         </div>
       </header>
+      {firmwareUpdate.installing ? <FirmwareGuide job={firmwareUpdate.installing} connection={connection} onClose={firmwareUpdate.close} /> : null}
+      {factorySounds.job ? <FactorySoundsDialog sounds={factorySounds} job={factorySounds.job} /> : null}
       <main>
-        <Suspense fallback={<p role="status">Opening workspace…</p>}>{content}</Suspense>
+        {/* The workspaces talk to the synth too, so they step aside while sounds are added. */}
+        {factorySounds.job?.state === "working" ? <p>Adding sounds to your HexBoard…</p>
+          : <Suspense fallback={<p role="status">Opening workspace…</p>}>{content}</Suspense>}
       </main>
     </div>
   );

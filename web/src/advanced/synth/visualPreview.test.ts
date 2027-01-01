@@ -5,6 +5,8 @@ import {effectiveWavetable, initialWavetable, P, S, wavetablePreset} from './wav
 import {S as Performance, defaultPerformance, publishPerformance} from './performanceSchema.ts';
 import {modulationSeconds} from './schema.ts';
 import type {PhysicalExpression} from './client.ts';
+import {keySource} from './modSpring.ts';
+import {routePatch} from './physicalRoutes.ts';
 import {PhysicalPreview} from './enginePreview.ts';
 import {effectiveParameters, initialPreset, physicalPresetFromUnknown} from './schema.ts';
 
@@ -83,4 +85,16 @@ describe('shared engine live preview contracts', () => {
     visual.configure(next, true, 0); visual.advance(3600000);
     expect(visual.parameters.slice(0,33)).toEqual(effectiveParameters(next, visual.sources));
   });
+});
+
+it('previews the tuned note rather than the physical key position on SkyBow',()=>{
+  const preset=routePatch(initialPreset,33,keySource,32768,1);
+  const visual=new PhysicalPreview(preset,0);
+  visual.configure(preset,true,0);
+  for(const [time,key,tracking] of [[100,120,.25],[200,1,.25],[300,1,.75]]){
+    visual.setExpression({...expression(key,true),keyTracking:tracking});
+    visual.advance(time);
+    expect(visual.sources[keySource]).toBe(tracking);
+    expect(visual.parameters[33]).toBeCloseTo(.5+(tracking-.5)/2,3);
+  }
 });

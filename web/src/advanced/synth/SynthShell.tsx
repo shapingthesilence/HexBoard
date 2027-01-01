@@ -35,10 +35,10 @@ export const tiltDegrees = (value: number) => `${Math.round(value * 45)}°`;
 export const routeCount = (count: number, limit?: number): ReactNode => count ? (limit ? `${count}/${limit}` : count) : undefined;
 
 /** Keep the same sections open across engines without changing the sound. */
-export function usePanelFold(panel: "expression" | "performance" | "modulation") {
+export function usePanelFold(panel: "expression" | "performance" | "modulation" | "sampler-live", foldedAtFirst = false) {
   const key = `hexboard.advanced.${panel}.hidden`;
   const [hidden, setHidden] = useState(() => {
-    try { return localStorage.getItem(key) === "1"; } catch { return false; }
+    try { const stored = localStorage.getItem(key); return stored === null ? foldedAtFirst : stored === "1"; } catch { return foldedAtFirst; }
   });
   return [hidden, () => {
     setHidden(!hidden);
@@ -108,9 +108,9 @@ export function SoundSyncButtons({ disabled, onSend, onLoad, unsaved }: { disabl
  * describes the engine on hover. Each new `flash` count flashes the status
  * line, so a refusal or error is seen. While the board waits to be started,
  * Start synth pulses; while it is not connected, the status pulses gently. */
-export function SynthHeader({ name, detail, activity, message, failed, flash = 0, state, away, hint, storage, busy, onStart, onStop, children }: {
+export function SynthHeader({ name, detail, activity, message, failed, flash = 0, state, away, hint, storage, busy, silent = false, onStart, onStop, children }: {
   name: string; detail?: string; activity?: Progress; message?: ReactNode; failed?: boolean; flash?: number; state: BoardState; away?: string; hint?: string;
-  storage?: ReactNode; busy?: boolean; onStart: () => void; onStop: () => void; children?: ReactNode;
+  storage?: ReactNode; busy?: boolean; /** The sound is past the DSP budget, so there is nothing to start yet. */ silent?: boolean; onStart: () => void; onStop: () => void; children?: ReactNode;
 }) {
   const fallback = state === "offline" ? "Connect Advanced to play · edits stay in this browser"
     : state === "elsewhere" ? `The board is on ${away} · edits stay in this browser`
@@ -127,7 +127,7 @@ export function SynthHeader({ name, detail, activity, message, failed, flash = 0
     <div className="synth-header-tools">
       {live && <OutputMeter/>}
       {storage}
-      <button type="button" className={running?undefined:"synth-start"} data-waiting={state === "stopped" && !busy || undefined} disabled={!live||busy||state==="starting"} onClick={running?onStop:onStart}>{running?"Stop synth":"Start synth"}</button>
+      <button type="button" className={running?undefined:"synth-start"} data-waiting={state === "stopped" && !busy && !silent || undefined} disabled={!live||busy||state==="starting"||silent&&!running} onClick={running?onStop:onStart}>{running?"Stop synth":"Start synth"}</button>
       {children}
     </div>
   </header>;

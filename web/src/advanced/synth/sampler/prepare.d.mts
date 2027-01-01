@@ -35,10 +35,20 @@ export interface Zone {
   velocityHigh?: number;
   gain?: number;
   pan?: number;
+  /** The group this region's notes belong to, 0 to 255; 0 is none. */
   choke?: number;
+  /** The group whose notes silence this region; its own group when left out. */
+  cutBy?: number;
+  /** Its place among regions that overlap it, 0 to 15: they play in turn, lowest first. */
   roundRobin?: number;
   fixed?: boolean;
   color?: string;
+  /**
+   * Decay and release fall in a straight line in decibels, as a SoundFont plays them: `decay`
+   * and `release` are then how long a 100 dB fall takes, and the decay ends at the sustain
+   * level. Firmware before 1.0.14 plays the nearest curved stages instead.
+   */
+  straight?: boolean;
   attack?: number;
   decay?: number;
   sustain?: number;
@@ -65,6 +75,8 @@ export interface Settings {
   ensemble?:number;
   drive?:number;
   velocityCutoff?:number;
+  /** How strongly loudness follows velocity: 1 plays the regions' own curves. */
+  velocitySensitivity?:number;
   fastRelease?: number;
   releaseResponse?: number;
   releaseCurve?: number;
@@ -105,6 +117,10 @@ export interface Patch {
   performance?: Performance;
   /** How Dynamic JI moves the sound's notes; absent at the defaults. */
   dynamicJi?: import("../jiSettings.mjs").JiSettings;
+  /** The sound's effects rack. Stored only when it changes the sound; a sound with one needs firmware that hosts the rack in EmberTape. */
+  rack?: import("../schema.ts").FxRack;
+  /** Records of the sound file that this editor does not know, kept to be written back. */
+  more?: { label: string; version: number; flags?: number; body: Uint8Array }[];
   storage?: "auto" | "resident" | "streaming";
   pitchQuality?: "balanced" | "clean" | "character";
   provenance?: string;

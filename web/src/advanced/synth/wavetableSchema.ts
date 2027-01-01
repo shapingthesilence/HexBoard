@@ -1,7 +1,8 @@
+import {curveAt} from './envelopeCurve.ts';
 import {Range, keptRange, lfoBank, rangeCount, ranged, readSource, swings} from './modulation.ts';
 import {validateAttack,attackId,isAssetId,type WavetableAttack,validAttackDescriptor,attackDescriptor,sampleChecksum,factoryAttackSamples,attackPitchCents,attackPitchWord,attackPitchCentre,attackPitchRange,attackRootHz,builtInAttackRootHz,type AttackSample} from './wavetableAttack.ts';
 import {validateMono, type MonoConfig} from './mono.ts';
-import {curveBend, curveWord, envelopeCurve, linearCurveWord} from './envelopeCurve.ts';
+import {curveBend, curveWord, linearCurveWord} from './envelopeCurve.ts';
 import {defaultFx,validateFx,fxSharedRow,fxShared,fxSourceCount,fxSourceIds,fxTargetIds,type FxRack,modulationSeconds} from './schema.ts';
 import {validBypassed, type BypassedRoutes} from './schema.ts';
 import {fxRoutePatch} from './fxRouting.ts';
@@ -75,12 +76,14 @@ export const S = {Velocity: 0, Pressure: 1, Release: 2, TiltX: 3, TiltY: 4, Env1
 export const sourceCount = 11, sourceEnd = 14;
 /** A source a route can use (not the unused marker). */
 export const activeSource = (source: number) => source >= 0 && source < sourceEnd && source !== sourceCount;
-export const wavetableSources = ['Velocity', 'Pressure', 'Release', 'X tilt', 'Y tilt', 'Env 1', 'LFO 1', 'Env 2', 'LFO 2', 'Joystick', 'Expression', '', 'Mod Spring', 'Key tracking'] as const;
+import {sourceNames as wavetableSources} from './modulation.ts';
+export {wavetableSources};
+export {sourcePalette as wavetableSourceColors} from './modulation.ts';
 export const wavetableSourceShort: readonly string[] = wavetableSources.map(name => name === 'Mod Spring' ? 'Spring' : name);
 /** Source ids in the order the editor lists them. */
 export const wavetableSourceIds = wavetableSources.flatMap((name, i) => name ? [i] : []);
 // Shared sources keep Physical Strings colors; the second envelope/LFO get their own.
-export const wavetableSourceColors = ['#efb86b', '#5cdac6', '#b29aff', '#70b8ff', '#ef8eb8', '#f3cf6e', '#91aaff', '#ff9f73', '#62d6ec', '#f39cce', '#a7dc82', '', '#e9e2a6', '#f3aba1'];
+
 // Bend, Mirror and Custom remap the phase through a curve by Warp amount; PWM
 // and Sync have their own kernels. v13 had Off, Fold, Poly, Duty and Sync.
 export const warpNames = ['Off', 'Bend +', 'Bend −', 'Bend ±', 'Mirror', 'PWM', 'Sync', 'Custom'] as const;
@@ -173,15 +176,7 @@ export function curveWordsOf(nodes: CurveNode[], start = 0): number[] {
   return [...words, ...Array(curveWords - words.length).fill(0)];
 }
 /** y for x in 0..1, as the board reads the curve. */
-export function curveAt(words: number[], x: number, at = 0): number {
-  let x0 = 0, y0 = curveStart(words, at); const count = curveCount(words, at);
-  for (let i = 0; i < count; ++i) {
-    const last = i + 1 === count, x1 = last ? 1 : Math.max(x0, words[at + 1 + 3 * i] / 65535), y1 = words[at + 2 + 3 * i] / 65535;
-    if (x <= x1 || last) { const span = x1 - x0, t = span > 0 ? Math.max(0, Math.min(1, (x - x0) / span)) : 1; return y0 + (y1 - y0) * envelopeCurve(t, curveBend(words[at + 3 + 3 * i])); }
-    x0 = x1; y0 = y1;
-  }
-  return x;
-}
+export {curveAt};
 /** The phase remap a curve warp applies at full Warp amount: 0..1 to 0..1. */
 export function warpShape(mode: number, x: number, drawn?: number[]): number {
   const u = 1 - x;
@@ -573,7 +568,7 @@ export const wavetableParameters: ParameterInfo[] = [
   {name: 'Resonator mix', describe: pct},
   {name: 'Pitch', describe: v => `×${(2 ** (3 * v / 65535)).toFixed(2)}`},
   {name: 'Ring', describe: v => `${(.12 * 2 ** (5 * v / 65535)).toFixed(2)} s`},
-  {name: 'Level', describe: v => { const g = (v / 65535) ** 2; return g <= 0 ? '−∞ dB' : `${(20 * Math.log10(g)).toFixed(1)} dB`; }},
+  {name: 'Volume', describe: v => { const g = (v / 65535) ** 2; return g <= 0 ? '−∞ dB' : `${(20 * Math.log10(g)).toFixed(1)} dB`; }},
   {name: 'Osc 2 position', describe: v => `${(1+15*v/65535).toFixed(1)} / 16`},
   {name: 'Edge blend', describe: pct},
   {name: 'Start phase', describe: v => ['Random','Reset','Evenly spread'][option(P.PhaseMode,v)]},

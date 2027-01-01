@@ -1,8 +1,10 @@
+import {DragField} from "../../components/DragField.tsx";
 import {SectionToggle, usePanelFold} from './SynthShell.tsx';
 import {synthErrorMessage} from "./requestError.ts";
 import {useEffect,useRef,useState,type ReactNode} from 'react';
 import type {MidiTransport} from '../../midi/types.ts';
 import {PhysicalSynthClient} from './client.ts';
+import {afterAnswer,afterFailure,errorSeconds,expires,noMessages} from './rowMessages.ts';
 import {VelocityPicker} from './VelocityPicker.tsx';
 import {ArpeggiatorEditor} from './ArpeggiatorEditor.tsx';
 import {S,arpModes,arpRates,publishPerformance,publishPerformanceState,publishPerformanceVelocity,setPerformanceEditor,usePerformance,usePerformanceVelocity,type PerformanceConfig,type PerformanceState} from './performanceSchema.ts';
@@ -15,18 +17,24 @@ export function PerformanceRow({transport,disabled=false,voiceControls,lfo=true,
  const config=usePerformance(),v=config.values,velocity=usePerformanceVelocity(),ji=useJi();
  const jiState=useRef(ji),jiQueue=useRef<JiEdit[]>([]),jiSending=useRef(false),[sharesJi,setSharesJi]=useState(true);
  const [folded,toggle]=usePanelFold('performance');
- const [open,setOpen]=useState(false),[state,setState]=useState<PerformanceState>(),[error,setError]=useState(''),[ready,setReady]=useState(!transport),[pending,setPending]=useState(false),[saved,setSaved]=useState(false);
+ const [open,setOpen]=useState(false),[state,setState]=useState<PerformanceState>(),[ready,setReady]=useState(!transport),[pending,setPending]=useState(false),[saved,setSaved]=useState(false);
  const client=useRef<PhysicalSynthClient|undefined>(undefined),latest=useRef(config),queued=useRef<PerformanceConfig|undefined>(undefined),sending=useRef(false),mounted=useRef(true),epoch=useRef(0),taps=useRef<number[]>([]);
  const blocked=disabled||!!transport&&!ready;
  const [tempoText,setTempoText]=useState(String(v[S.bpm10]/10)),tempoEditing=useRef(false),busyRef=useRef(disabled);busyRef.current=disabled;
- useEffect(()=>{if(!tempoEditing.current)setTempoText(String((v[S.clock]?state?.bpm10??v[S.bpm10]:v[S.bpm10])/10));},[v[S.bpm10],v[S.clock],state?.bpm10]);
- const fail=(e:unknown)=>{const message=synthErrorMessage(e);if(mounted.current&&message!==undefined)setError(message);};
- useEffect(()=>{let disposed=false,polling=false;++epoch.current;mounted.current=true;setReady(!transport);setError('');const c=transport?new PhysicalSynthClient(transport):undefined;client.current=c;
-  if(c)void c.performance().then(r=>{if(!disposed){latest.current=r.config;publishPerformanceState(r);setState(r);setReady(true);}}).catch(e=>{if(!disposed)fail(e);});
+ useEffect(()=>{if(!tempoEditing.current)setTempoText(String((state?.external?state.bpm10:v[S.bpm10])/10));},[v[S.bpm10],state?.external,state?.bpm10]);
+ // What the row says clears itself: see rowMessages.ts.
+ const [messages,setMessages]=useState(noMessages),error=messages.error,waiting=messages.waiting;
+ const setError=(text:string)=>setMessages(text?{error:text,fromRead:false,waiting:false}:m=>m.error?{...m,error:'',fromRead:false}:m);
+ const fail=(e:unknown,reading=false)=>{const message=synthErrorMessage(e);if(mounted.current&&message!==undefined)setMessages(m=>afterFailure(m,message,reading));};
+ const answered=()=>setMessages(afterAnswer);
+ useEffect(()=>{if(!expires(messages))return;const timer=setTimeout(()=>setMessages(m=>m===messages?{...m,error:''}:m),errorSeconds*1000);return()=>clearTimeout(timer);},[messages]);
+ useEffect(()=>{let disposed=false,polling=false;++epoch.current;mounted.current=true;setReady(!transport);const c=transport?new PhysicalSynthClient(transport):undefined;client.current=c;
+  setMessages(noMessages);
+  if(c)void c.performance().then(r=>{if(!disposed){answered();latest.current=r.config;publishPerformanceState(r);setState(r);setReady(true);}}).catch(e=>{if(!disposed)fail(e,true);});
   const readJi=async()=>{const next=await c?.dynamicJi();if(disposed)return;setSharesJi(!c||!!next);if(next&&!jiSending.current){jiState.current=next;publishJi(next);}};
   if(c)void readJi().catch(()=>undefined);
   let polls=0;
-  const poll=setInterval(()=>{if(!c||disposed||polling||document.hidden||sending.current||busyRef.current)return;polling=true;void Promise.all([c.performance(),c.status()]).then(([r,s])=>{if(!disposed){setState(r);publishPerformanceVelocity(s.preset.velocityEngine);if(!queued.current&&!sending.current){latest.current=r.config;publishPerformanceState(r);}setReady(true);}return ++polls%4?undefined:readJi();}).catch(e=>{if(!disposed)fail(e);}).finally(()=>polling=false);},250);
+  const poll=setInterval(()=>{if(!c||disposed||polling||document.hidden||sending.current||busyRef.current)return;polling=true;void Promise.all([c.performance(),c.status()]).then(([r,s])=>{if(!disposed){answered();setState(r);publishPerformanceVelocity(s.preset.velocityEngine);if(!queued.current&&!sending.current){latest.current=r.config;publishPerformanceState(r);}setReady(true);}return ++polls%4?undefined:readJi();}).catch(e=>{if(!disposed)fail(e,true);}).finally(()=>polling=false);},250);
   return()=>{disposed=true;mounted.current=false;clearInterval(poll);c?.close();client.current=undefined;queued.current=undefined;sending.current=false;jiQueue.current=[];jiSending.current=false;};
  },[transport]);
  const change=(next:PerformanceConfig)=>{latest.current=next;publishPerformance(next);setSaved(false);setError('');if(!client.current)return;queued.current=next;
@@ -62,8 +70,8 @@ export function PerformanceRow({transport,disabled=false,voiceControls,lfo=true,
    <button className="arp-hold" type="button" aria-pressed={!!v[S.latch]} disabled={blocked} onClick={()=>set(S.latch,1-v[S.latch])} title="Keep the chord playing after you release the keys">Hold</button>
    {sharesJi&&<DynamicJiControl state={ji} connected={!!transport} disabled={blocked} onEdit={editedJi}/>}
    {voiceControls}
-   <div className="performance-clock"><span className={`clock-pulse${state?.running?' active':''}`} aria-hidden="true"/><label><span>BPM</span><input aria-label="Performance BPM" type="number" min="40" max="240" step=".1" disabled={blocked||!!v[S.clock]} value={tempoText} onFocus={()=>tempoEditing.current=true} onChange={e=>setTempoText(e.target.value)} onBlur={()=>{tempoEditing.current=false;const bpm=Number(tempoText);if(Number.isFinite(bpm)&&tempoText.trim()){const value=Math.max(400,Math.min(2400,Math.round(bpm*10)));setTempoText(String(value/10));if(value!==v[S.bpm10])set(S.bpm10,value);}else setTempoText(String(v[S.bpm10]/10));}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></label><button type="button" disabled={blocked||!!v[S.clock]} onClick={tap}>Tap</button>{!!v[S.clock]&&<small>{state?.external?'USB clock':'Waiting for clock'}</small>}</div>
-   <span className="arp-live" aria-live="off">{pending?'Updating…':state?.notes?`${state.notes} notes${state.running?' · playing':''}`:v[S.enabled]?'Play a chord':'Ready'}</span>
+   <div className="performance-clock"><span className={`clock-pulse${state?.running?' active':''}`} aria-hidden="true"/><label><span>BPM</span><DragField value={v[S.bpm10]/10} min={40} max={240} disabled={blocked||!!state?.external} onDrag={n=>{const value=Math.round(n*10);setTempoText(String(value/10));if(value!==v[S.bpm10])set(S.bpm10,value);}}><input aria-label="Performance BPM" type="number" min="40" max="240" step=".1" disabled={blocked||!!state?.external} value={tempoText} onFocus={()=>tempoEditing.current=true} onChange={e=>setTempoText(e.target.value)} onBlur={()=>{tempoEditing.current=false;const bpm=Number(tempoText);if(Number.isFinite(bpm)&&tempoText.trim()){const value=Math.max(400,Math.min(2400,Math.round(bpm*10)));setTempoText(String(value/10));if(value!==v[S.bpm10])set(S.bpm10,value);}else setTempoText(String(v[S.bpm10]/10));}} onKeyDown={e=>{if(e.key==='Enter')e.currentTarget.blur();}}/></DragField></label><button type="button" disabled={blocked||!!state?.external} onClick={tap}>Tap</button>{state?.external&&<small title="Choose the clock on the board, on its Arpeggiator or Metronome page">MIDI clock</small>}</div>
+   <span className="arp-live" aria-live="off">{pending?'Updating…':waiting?'Loading a sound…':state?.notes?`${state.notes} notes${state.running?' · playing':''}`:v[S.enabled]?'Play a chord':'Ready'}</span>
    </>}
   </div>
   {error&&<div className="performance-error" role="alert">{error}</div>}

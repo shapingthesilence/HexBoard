@@ -1,9 +1,40 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { advance, finished, startProgress } from "./lessonProgress.ts";
-import { manual, referenceTitle } from "./manualData.ts";
-import { describePath } from "./ManualView.tsx";
+import { findTopic, manual, manualFigures, referenceTitle } from "./manualData.ts";
+import { describePath } from "./advancedKit.ts";
+import { TopicButton } from "./ManualView.tsx";
 import { HexBoardSimulator } from "./simulator.ts";
-import { decodeWhere, describeWhere, matches, screenCharacter } from "./where.ts";
+import { decodeWhere, describeWhere, matches, screenCharacter, type MenuWhere } from "./where.ts";
+
+describe("lesson figures", () => {
+  it("has every figure a lesson shows", () => {
+    for (const chapter of manual.chapters) for (const lesson of chapter.lessons)
+      for (const [, name] of lesson.text.matchAll(/^!\[[^\]]+\]\(([^)\s]+)\)$/gm)) expect(manualFigures[name], `${lesson.id}: ${name}`).toBeTruthy();
+  });
+});
+
+describe("topics", () => {
+  const offers = [
+    ...manual.chapters.flatMap(chapter => chapter.lessons.map(lesson => lesson.more)),
+    ...manual.reference.map(entry => entry.more),
+  ].filter(Boolean);
+  it("opens every topic a lesson or reference page offers, and each is offered", () => {
+    for (const id of offers) expect(findTopic(id)?.text, id).toBeTruthy();
+    for (const topic of manual.topics) expect(offers, topic.id).toContain(topic.id);
+  });
+  it("explains Dynamic JI from its lessons and its pages", () => {
+    expect(manual.chapters.flatMap(chapter => chapter.lessons).filter(lesson => lesson.more === "dynamic-ji").length).toBeGreaterThan(0);
+    expect(manual.reference.find(entry => entry.keys.includes("DynamicJi"))?.more).toBe("dynamic-ji");
+    expect(renderToStaticMarkup(createElement(TopicButton, { id: "dynamic-ji", topics: manual.topics }))).toContain(findTopic("dynamic-ji")!.title);
+    expect(renderToStaticMarkup(createElement(TopicButton, { id: "nothing", topics: manual.topics }))).toBe("");
+  });
+  it("has every figure a topic shows", () => {
+    for (const topic of manual.topics)
+      for (const [, name] of topic.text.matchAll(/^!\[[^\]]+\]\(([^)\s]+)\)$/gm)) expect(manualFigures[name], `${topic.id}: ${name}`).toBeTruthy();
+  });
+});
 
 describe("menu reports", () => {
   it("keeps the Performance reference under its page name when the screen shows the wordmark", () => {
@@ -73,17 +104,17 @@ describe("the manual on the simulated HexBoard", () => {
     it(`${chapter.title}: ${lesson.title}`, async () => {
       const sim = await HexBoardSimulator.create();
       sim.fastForward(lesson.start);
-      let progress = advance(startProgress(), lesson, sim.where());
+      let progress = advance(startProgress<MenuWhere>(), lesson, sim.where(), matches);
       for (const step of lesson.steps) {
         const before = progress.step;
         expect(sim.play(step.show), step.show).toBe(true);
         for (let ms = 0; ms < 20000 && (sim.busy || ms < 300) && progress.step === before; ms += 10) {
           sim.step(10);
-          progress = advance(progress, lesson, sim.where());
+          progress = advance(progress, lesson, sim.where(), matches);
         }
         while (sim.busy) sim.step(10);
         sim.step(150);
-        progress = advance(progress, lesson, sim.where());
+        progress = advance(progress, lesson, sim.where(), matches);
         expect(progress.step, `${step.do} → ${JSON.stringify(sim.where())}`).toBe(before + 1);
       }
       expect(finished(progress, lesson)).toBe(true);

@@ -1,3 +1,4 @@
+import {DragField} from "./DragField.tsx";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { MidiSynthPreview } from "../audio/midiSynthPreview.ts";
 import type { SynthPreviewController } from "../audio/synthPreview.ts";
@@ -181,10 +182,10 @@ export function SynthMidiPreview({ transport, connected, controller, resetToken,
         </label>
         <button type="button" disabled={busy} onClick={() => void findInputs()}>Find MIDI controllers</button>
         <label className="field"><span>Pitch bend ± semitones</span>
-          <input type="number" min={0} max={127} step={1} value={range} onChange={event => {
+          <DragField value={range} min={0} max={127} onDrag={n=>setRange(Math.round(n))}><input type="number" min={0} max={127} step={1} value={range} onChange={event => {
             const value = Number(event.target.value);
             if (Number.isFinite(value)) setRange(Math.max(0, Math.min(127, Math.round(value))));
-          }} />
+          }} /></DragField>
         </label>
       </div>
       <p className="muted">Play the current draft through your browser. Match pitch bend to your controller (HexBoard MPE defaults to 48; ordinary MIDI to 2). MIDI bend-range messages override this per channel.</p>

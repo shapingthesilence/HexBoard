@@ -21,7 +21,37 @@ struct MappedButtonActiveTone {
 };
 
 MappedButtonActiveTone mappedButtonActiveTones[LED_COUNT][USER_GEOMETRY_MAX_CHORD_TONES] = {};
-uint8_t mappedButtonMidiNoteDepth[MIDI_CHANNEL_COUNT][MIDI_NOTES_PER_CHANNEL] = {};
+// How many keys and mapped tones hold each note on a channel they share. A
+// receiver hears one note per channel and note, so only the first holder sends
+// note-on and only the last sends note-off. Pooled MPE channels carry one key
+// each and are not counted for keys.
+uint8_t midiNoteDepth[MIDI_CHANNEL_COUNT][MIDI_NOTES_PER_CHANNEL] = {};
+
+// True when this holder is the first: the caller sends note-on.
+bool RAM_FUNC(retainMidiNote)(byte channel, byte note) {
+  uint8_t& depth = midiNoteDepth[channel - 1][note];
+  if (depth < std::numeric_limits<uint8_t>::max()) {
+    ++depth;
+  }
+  return depth == 1;
+}
+
+bool RAM_FUNC(midiNoteHeldByAnother)(byte channel, byte note) {
+  return midiNoteDepth[channel - 1][note] > 1;
+}
+
+// True when this holder was the last: the caller sends note-off.
+bool RAM_FUNC(releaseMidiNote)(byte channel, byte note) {
+  uint8_t& depth = midiNoteDepth[channel - 1][note];
+  if (depth > 0) {
+    --depth;
+  }
+  return depth == 0;
+}
+
+bool RAM_FUNC(keyUsesPooledMPEChannel)(byte channel) {
+  return mpeChannelQueueActive && channel >= mpeLowestChannel && channel <= mpeHighestChannel;
+}
 
 const UserGeometryChordAction* RAM_FUNC(findMappedChordAction)(uint8_t id) {
   for (const UserGeometryChordAction& action : userGeometryRuntime.chordActions) {
@@ -122,13 +152,9 @@ void RAM_FUNC(startMappedMidiTone)(MappedButtonActiveTone& active,
     }
   }
 
-  uint8_t& depth = mappedButtonMidiNoteDepth[midiChannel - 1][midiNote];
-  if (depth == 0) {
+  if (retainMidiNote(midiChannel, midiNote)) {
     byte velocity = velWheel.curValue == 0 ? 1 : velWheel.curValue;
     withMIDI([&](auto& M) { M.sendNoteOn(midiNote, velocity, midiChannel); });
-  }
-  if (depth < std::numeric_limits<uint8_t>::max()) {
-    ++depth;
   }
   active.midiActive = true;
   active.releaseMidiChannel = releaseMidiChannel;
@@ -139,11 +165,7 @@ void RAM_FUNC(startMappedMidiTone)(MappedButtonActiveTone& active,
 void RAM_FUNC(stopMappedTone)(MappedButtonActiveTone& active) {
   stopSynthPreviewNote(active.synth);
   if (active.midiActive && isValidMidiChannel(active.midiChannel) && active.midiNote < 128) {
-    uint8_t& depth = mappedButtonMidiNoteDepth[active.midiChannel - 1][active.midiNote];
-    if (depth > 0) {
-      --depth;
-    }
-    if (depth == 0) {
+    if (releaseMidiNote(active.midiChannel, active.midiNote)) {
       withMIDI([&](auto& M) { M.sendNoteOff(active.midiNote, 0, active.midiChannel); });
     }
     if (active.releaseMidiChannel) {
@@ -242,7 +264,10 @@ void RAM_FUNC(releaseAllMappedButtonActions)() {
   for (byte button = 0; button < LED_COUNT; ++button) {
     tryMappedButtonActionOff(button);
   }
-  memset(mappedButtonMidiNoteDepth, 0, sizeof(mappedButtonMidiNoteDepth));
+}
+
+void forgetSharedMidiNotes() {
+  memset(midiNoteDepth, 0, sizeof(midiNoteDepth));
 }
 
 void releaseActiveMidiNotesForRoutingReset() {
@@ -250,6 +275,8 @@ void releaseActiveMidiNotesForRoutingReset() {
   for (byte i = 0; i < LED_COUNT; ++i) {
     tryMIDInoteOff(i);
   }
+  // A release still waiting for USB space sends its note-off when retried.
+  forgetSharedMidiNotes();
   pressedKeyIDs.clear();
 }
 
@@ -301,8 +328,12 @@ void RAM_FUNC(tryMIDInoteOn)(byte x) {
           });
         }
       }
-      // Then, send the note-on message
-      withMIDI([&](auto& M) { M.sendNoteOn(h[x].activeMidiNote, velWheel.curValue, h[x].MIDIch); });  // ch 1-16
+      // Then, send the note-on message. Another key already sounding this
+      // note on a shared channel keeps it; the receiver has one such note.
+      if (keyUsesPooledMPEChannel(h[x].MIDIch) || h[x].activeMidiNote >= 128
+          || retainMidiNote(h[x].MIDIch, h[x].activeMidiNote)) {
+        withMIDI([&](auto& M) { M.sendNoteOn(h[x].activeMidiNote, velWheel.curValue, h[x].MIDIch); });  // ch 1-16
+      }
       noteOverlayReleaseGraceUntil = 0;
       if (noteDisplayEnabled()) {
         schedulePlayedNotesOverlayUpdate(screenSaverOn);
@@ -325,12 +356,19 @@ void RAM_FUNC(tryMIDInoteOff)(byte x) {
   if (h[x].MIDIch) {  // but just in case, check
     byte noteOff = (h[x].activeMidiNote < 128) ? h[x].activeMidiNote : h[x].note;
     byte channel = h[x].MIDIch;
-    bool pooledMPEChannel = mpeChannelQueueActive
-        && channel >= mpeLowestChannel && channel <= mpeHighestChannel;
-    if (pooledMPEChannel
-          ? !finishMPEChannelRelease(channel, noteOff, h[x].timePressed)
-          : !sendNoteOffToConfiguredMidiOutputs(noteOff, 0, channel)) {
-      return;
+    bool pooledMPEChannel = keyUsesPooledMPEChannel(channel);
+    // On a shared channel the note-off waits for the last key holding the note.
+    bool sharedNote = !pooledMPEChannel && h[x].activeMidiNote < 128;
+    if (pooledMPEChannel) {
+      if (!finishMPEChannelRelease(channel, noteOff, h[x].timePressed)) {
+        return;
+      }
+    } else if (!(sharedNote && midiNoteHeldByAnother(channel, noteOff))
+               && !sendNoteOffToConfiguredMidiOutputs(noteOff, 0, channel)) {
+      return;  // Retried with the count unchanged.
+    }
+    if (sharedNote) {
+      releaseMidiNote(channel, noteOff);
     }
     h[x].activeMidiNote = UNUSED_NOTE;
     h[x].activePitchBend = 0;

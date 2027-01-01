@@ -15,6 +15,8 @@ class SerialDebugCommandParser {
   static constexpr int AppStop = -6;
   static constexpr int AudioTestJack = -7;
   static constexpr int AppStart = 100;  // plus the app's index, 0 to 9
+  static constexpr int SystemReport = -8;
+  static constexpr int SystemReportOff = -9;
 
   int consume(uint8_t byte) {
     if (byte == '\r') return NoCommand;
@@ -32,6 +34,8 @@ class SerialDebugCommandParser {
       else if (length_ == 7 && memcmp(line_, "HBAUD 0", 7) == 0) command = AudioTestStop;
       else if (length_ == 7 && memcmp(line_, "HBAPP -", 7) == 0) command = AppStop;
       else if (length_ == 7 && memcmp(line_, "HBAPP ", 6) == 0 && line_[6] >= '0' && line_[6] <= '9') command = AppStart + line_[6] - '0';
+      else if (length_ == 6 && memcmp(line_, "HBSYS?", 6) == 0) command = SystemReport;
+      else if (length_ == 7 && memcmp(line_, "HBSYS 0", 7) == 0) command = SystemReportOff;
       else if ((length_ == 7 || length_ == 8) && memcmp(line_, "HBDBG ", 6) == 0) {
         const uint8_t first = line_[6];
         if (first >= '0' && first <= '9') {

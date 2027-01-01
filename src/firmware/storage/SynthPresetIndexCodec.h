@@ -4,6 +4,8 @@
 #include <cstdint>
 #include <cstring>
 
+#include "Crc32.h"
+
 // Synth preset catalog index. It lets the preset browser and preset sync list
 // presets without opening preset files, and without keeping the whole catalog
 // in RAM. No Arduino or storage dependencies.
@@ -40,16 +42,6 @@ inline uint16_t u16(const uint8_t* p) { return static_cast<uint16_t>(p[0] | (p[1
 inline uint32_t u32(const uint8_t* p) { return u16(p) | (static_cast<uint32_t>(u16(p + 2)) << 16); }
 inline void put16(uint8_t* p, uint16_t v) { p[0] = static_cast<uint8_t>(v); p[1] = static_cast<uint8_t>(v >> 8); }
 inline void put32(uint8_t* p, uint32_t v) { put16(p, static_cast<uint16_t>(v)); put16(p + 2, static_cast<uint16_t>(v >> 16)); }
-
-inline uint32_t crcBegin() { return 0xFFFFFFFFu; }
-inline uint32_t crcUpdate(uint32_t crc, const uint8_t* p, size_t n) {
-  while (n--) {
-    crc ^= *p++;
-    for (unsigned i = 0; i < 8; ++i) crc = (crc >> 1) ^ (0xEDB88320u & (0u - (crc & 1u)));
-  }
-  return crc;
-}
-inline uint32_t crcFinish(uint32_t crc) { return ~crc; }
 
 inline int hexValue(char c) {
   if (c >= '0' && c <= '9') return c - '0';
@@ -104,7 +96,7 @@ inline bool decodeHeader(const uint8_t* p, const char* magic, uint8_t version, H
 
 // CRC of a file whose body has already been hashed into bodyCrc.
 inline uint32_t sealCrc(uint32_t bodyCrc, const uint8_t* header) {
-  return crcFinish(crcUpdate(bodyCrc, header, 8));
+  return crc32Finish(crc32Update(bodyCrc, header, 8));
 }
 
 struct Record {

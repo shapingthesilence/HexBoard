@@ -1,3 +1,7 @@
+import {PresetSyncClient} from '../../midi/presetSyncClient.ts';
+import {factorySoundSets,factorySoundsGiven} from '../../factorySounds/sets.ts';
+import {matrixWords,validateMatrix} from './physicalMatrixData.ts';
+import {fxSourceIds,fxTargetIds,fxSourceCount,fxDelay} from './schema.ts';
 import { pagedLimits, residentLimits } from "./sampler/limits.mjs";
 import {type TuningGrid} from './wavetableIntervals.ts';
 import {SerialAudioUpload} from "./serialAudioUpload.ts";
@@ -5,7 +9,7 @@ import {publishMeter} from './outputMeter.ts';
 import {bakedSound,isPhysicalPreset,isWavetablePreset,presetEngine,storedPreset,type SoundPreset} from './presetLibrary.ts';
 import {presetTable,tableReference} from './wavetable/library.ts';
 import {samePhysicalSound} from './physicalHistory.ts';
-import {SynthRequestCancelledError} from "./requestError.ts";
+import {SynthRequestCancelledError, TransferCancelledError} from "./requestError.ts";
 import {defaultMono,validateMono,type MonoConfig} from './mono.ts';
 import {physicalCost} from "./dspBudget.ts";
 import {defaultPerformance,publishPerformanceState,publishPerformanceVelocity,performanceWords,performanceFromWords,type PerformanceConfig,type PerformanceState} from './performanceSchema.ts';
@@ -17,7 +21,9 @@ import {fromPhysical,validWord} from './modulation.ts';
 import type {SynthProgress} from './progress.ts';
 import type { MidiTransport } from "../../midi/types.ts";
 import { decodePresetSyncFrame, encodeDefaultPresetSyncFrame, encodeU14, encodeU21, decodeU14, decodeU21 } from "../../protocol/index.ts";
-import { physicalPresetFromUnknown, singleModulationSettingCount, modulationSettingCount, defaultSample, defaultSampleLoop, validateSample, type SampleLoop, type SampleExciter, defaultModulation, validateModulation, type ModulationSources, defaultFx, validateFx, roomFxSchema, fxSlotCount, fxRowCount, fxRouteCount, type FxRack, type PhysicalPreset, type PhysicalVelocityEngine, encodeLogPitchHz } from "./schema.ts";
+import {extensions,keyRoutes,partnerAlone,partnerPan,panCentre,pitchWords} from "./modSpring.ts";
+import { delayFxSchema, sidesFxSchema, delayUsesSides, delayUsesPart, delayPingPongWhole, fxDelayRow2, delayPingPong,
+  physicalPresetFromUnknown, contourWord, contourRoutes, singleModulationSettingCount, previousModulationSettingCount, coarseSettingCount, stringSettingCount, detailSettingCount, partnerSettingCount, tuningSettingCount, followSettingCount, panSettingCount, panRouteSettingCount, modulationSettingCount, defaultSample, defaultSampleLoop, validateSample, type SampleLoop, type SampleExciter, defaultModulation, validateModulation, type ModulationSources, defaultFx, validateFx, roomFxSchema, fxSlotCount, fxRowCount, fxRouteCount, type FxRack, type PhysicalPreset, type PhysicalVelocityEngine, encodeLogPitchHz } from "./schema.ts";
 
 /** missing: a recalled sound plays without its table (bit 0) or attack recording (bit 1), which the board does not hold. */
 /** The names a sound's table and attack go by on the board, each with the CRC32 it names. */
@@ -66,7 +72,7 @@ export function decodePhysicalState(payload: number[]): PhysicalState {
 }
 export interface ControllerState {play:boolean;pedal:number;invert:boolean;minimum:number;maximum:number;tip:number;ring:number;valid:boolean;sustain:boolean;armed:boolean;expression:number;modulation:number}
 export interface MotionState {detected:boolean;valid:boolean;tiltX:number;tiltY:number;tiltRoutes:number[];rock:number}
-export function decodeMotion(p:number[]):MotionState {if(p.length!==210||p[0]!==17||p[1]>1||p[2]>1)throw Error("Unsupported motion response. Update Advanced firmware.");const x=decodeU21(p.slice(3,6)),y=decodeU21(p.slice(6,9)),routes=Array.from({length:66},(_,i)=>decodeU21(p.slice(9+i*3,12+i*3))-65536),rock=decodeU21(p.slice(207,210));if(x>65534||y>65534||rock>65534||routes.some(v=>v<-65536||v>65536)||[7,8,21,27,31].some(id=>routes.slice(id*2,id*2+2).some(Boolean)))throw Error("Invalid motion state.");return {detected:!!p[1],valid:!!p[2],tiltX:(x-32767)/32767,tiltY:(y-32767)/32767,tiltRoutes:routes,rock:(rock-32767)/32767};}
+export function decodeMotion(p:number[]):MotionState {if(p.length!==210||p[0]!==17||p[1]>1||p[2]>1)throw Error("Unsupported motion response. Update Advanced firmware.");const x=decodeU21(p.slice(3,6)),y=decodeU21(p.slice(6,9)),routes=Array.from({length:66},(_,i)=>decodeU21(p.slice(9+i*3,12+i*3))-65536),rock=decodeU21(p.slice(207,210));if(x>65534||y>65534||rock>65534||routes.some(v=>v<-65536||v>65536)||[8,21,27,31].some(id=>routes.slice(id*2,id*2+2).some(Boolean)))throw Error("Invalid motion state.");return {detected:!!p[1],valid:!!p[2],tiltX:(x-32767)/32767,tiltY:(y-32767)/32767,tiltRoutes:routes,rock:(rock-32767)/32767};}
 export interface PhysicalExpression { /** Output meter: loudest output and lowest limiter gain since the previous read, 0…1. */peak?:number;limiter?:number; tiltX?:number;tiltY?:number;/** Largest Mod Spring motion (Rock, or Shake when the sound's spring follows it) since the previous read, −1…1. */rock?:number;keyTracking?:number;motionValid?:boolean;motionDetected?:boolean; key: number | null; held: boolean; velocity: number; pressure: number; release: number }
 /** The board sends each meter value as the top half of a non-negative float
  * (sign, exponent and seven bits of mantissa), which it can keep and compare
@@ -84,16 +90,49 @@ export function decodePhysicalExpression(p: number[]): PhysicalExpression {
   if(rawTrack>65534)throw Error('Invalid key tracking response.');
   return { ...(p.length===18?{keyTracking:(rawTrack-32767)/32767}:{}),key: key === 16383 ? null : key, held: Boolean(p[3]), velocity: p[4], pressure, release: p[8], peak: Math.min(4, meterValue(peak)), limiter: Math.min(1, meterValue(limiter)) };
 }
-// Order bytes, then values, volume steps and global routes as 3-byte U21.
-const fxValuesAt=1+fxSlotCount,fxStepsAt=fxValuesAt+fxRowCount*4*3,fxRoutesAt=fxStepsAt+16*3,fxBytes=fxRoutesAt+fxRouteCount*3;
+// Sixteen-bit words in seven-bit bytes, the first word's high bits first and
+// the last byte padded with zeros: 16 bits take 16/7 bytes instead of three.
+export function packWords16(words:number[]):number[]{
+  const out:number[]=[];let acc=0,bits=0;
+  for(const word of words){acc=(acc<<16)|(word&0xffff);bits+=16;while(bits>=7){bits-=7;out.push((acc>>>bits)&127);}acc&=(1<<bits)-1;}
+  if(bits)out.push((acc<<(7-bits))&127);
+  return out;
+}
+export function unpackWords16(bytes:number[],count:number):number[]{
+  const out:number[]=[];let acc=0,bits=0,at=0;
+  for(let i=0;i<count;i++){while(bits<16){acc=(acc<<7)|(bytes[at++]&127);bits+=7;}bits-=16;out.push((acc>>>bits)&0xffff);acc&=(1<<bits)-1;}
+  return out;
+}
+// Order bytes; then the values and the volume steps, packed as above; then
+// the global routes as 3-byte U21. Packed, a rack write stays within the 750
+// bytes the board receives whole (Advanced src/app/web_control.cpp).
+const fxWordsAt=1+fxSlotCount,fxWordCount=fxRowCount*4+16,fxRoutesAt=fxWordsAt+Math.ceil(16*fxWordCount/7),fxBytes=fxRoutesAt+fxRouteCount*3;
+/** A rack write as it travels: its nine-byte frame, version and operation, the rack, and the schema tag. */
+export const fxWriteFrameBytes=9+2+(fxBytes-1)+1;
+// Firmware up to 1.0.7 (schema 22) has no Delay: fourteen value rows and
+// twenty targets, every value and step a 3-byte U21. A rack read from it gains
+// the Delay's defaults (validateFx); a write leaves the Delay's rows and
+// targets out.
+export const legacyFxSchema=22;
+const legacyRows=14,legacyRoutes=20*fxSourceCount,legacyStepsAt=fxWordsAt+legacyRows*4*3,legacyRoutesAt=legacyStepsAt+16*3,legacyFxBytes=legacyRoutesAt+legacyRoutes*3;
+const u21At=(payload:number[],at:number)=>decodeU21(payload.slice(at,at+3));
+/** The rack as firmware up to 1.0.7 takes it. It cannot hold the Delay. */
+export function encodeLegacyFx(f:FxRack):number[]{
+  if(f.order.includes(fxDelay))throw Error("Update Advanced firmware for the Delay.");
+  return [...f.order,...Array(fxSlotCount-f.order.length).fill(0),...f.values.slice(0,legacyRows).flat().flatMap(encodeU21),...f.steps.flatMap(encodeU21),...f.routes!.slice(0,legacyRoutes).flatMap(v=>encodeU21(v+65536)),legacyFxSchema];
+}
 export function decodeFx(payload:number[]): FxRack {
-  if(payload.length!==fxBytes||payload[0]!==roomFxSchema)throw Error("Unsupported FX response. Update Advanced firmware.");
-  const padded=payload.slice(1,fxValuesAt), end=padded.indexOf(0);
+  const legacy=payload.length===legacyFxBytes&&payload[0]===legacyFxSchema;
+  if(!legacy&&(payload.length!==fxBytes||(payload[0]!==roomFxSchema&&payload[0]!==sidesFxSchema&&payload[0]!==delayFxSchema)))throw Error("Unsupported FX response. Update Advanced firmware.");
+  const padded=payload.slice(1,fxWordsAt), end=padded.indexOf(0);
   if(end>=0 && padded.slice(end).some(id=>id!==0))throw Error("Invalid effect order.");
-  return validateFx({room:true,steps:Array.from({length:16},(_,i)=>decodeU21(payload.slice(fxStepsAt+i*3,fxStepsAt+3+i*3))),order:padded.filter(Boolean),routes:Array.from({length:fxRouteCount},(_,i)=>decodeU21(payload.slice(fxRoutesAt+i*3,fxRoutesAt+3+i*3))-65536),values:Array.from({length:fxRowCount},(_,i)=>Array.from({length:4},(_,j)=>decodeU21(payload.slice(fxValuesAt+(i*4+j)*3,fxValuesAt+3+(i*4+j)*3))))});
+  if(legacy)return validateFx({room:true,order:padded.filter(Boolean),steps:Array.from({length:16},(_,i)=>u21At(payload,legacyStepsAt+i*3)),
+    routes:Array.from({length:legacyRoutes},(_,i)=>u21At(payload,legacyRoutesAt+i*3)-65536),values:Array.from({length:legacyRows},(_,i)=>Array.from({length:4},(_,j)=>u21At(payload,fxWordsAt+(i*4+j)*3)))});
+  const words=unpackWords16(payload.slice(fxWordsAt,fxRoutesAt),fxWordCount);
+  return validateFx({room:true,steps:words.slice(fxRowCount*4),order:padded.filter(Boolean),routes:Array.from({length:fxRouteCount},(_,i)=>decodeU21(payload.slice(fxRoutesAt+i*3,fxRoutesAt+3+i*3))-65536),values:Array.from({length:fxRowCount},(_,i)=>words.slice(i*4,i*4+4))});
 }
 export function decodeModulation(payload:number[]):ModulationSources {
-  const n=payload.length===1+3*(singleModulationSettingCount+66)?singleModulationSettingCount:modulationSettingCount;if(payload.length!==1+3*(n+66)||payload[0]!==17)throw Error("Update Advanced firmware for Mod Spring.");
+  const n=(payload.length-1)/3-66;if(![singleModulationSettingCount,previousModulationSettingCount,coarseSettingCount,stringSettingCount,detailSettingCount,contourWord,contourRoutes,keyRoutes,extensions,partnerSettingCount,tuningSettingCount,followSettingCount,panSettingCount,panRouteSettingCount,modulationSettingCount].includes(n)||payload[0]!==17)throw Error("Update Advanced firmware for Mod Spring.");
   return validateModulation({settings:Array.from({length:n},(_,i)=>decodeU21(payload.slice(1+i*3,4+i*3))),routes:Array.from({length:66},(_,i)=>decodeU21(payload.slice(1+3*n+i*3,4+3*n+i*3))-65536)});
 }
 export {sampleChecksum} from './sampleEditing.ts';
@@ -109,7 +148,7 @@ const jiPairs=(ji:Parameters<typeof encodeJi>[0])=>Array.from(encodeJi(ji)).flat
 const jiRefused='The HexBoard did not take that Dynamic JI change. Try again.';
 let nextTransaction = 1000;
 /** The board refuses to read its playing settings while it starts or loads a sound. */
-const boardBusy="The board is busy loading a sound. Try again in a moment.";
+export const boardBusy="The board is busy loading a sound. Try again in a moment.";
 export class PhysicalSynthClient {
   private tail: Promise<unknown> = Promise.resolve();
   private closed = false;
@@ -117,15 +156,70 @@ export class PhysicalSynthClient {
   private sample=defaultSample();private sampleCrc=0;
   // DAC driver startup takes 1.6 s; a short preview must begin afterward.
   private previewNeedsStartup=true;
+  private matrix?:number[];
+  private matrixSupport?:boolean;
   private modulation = defaultModulation();
-  private dualModulation?:boolean;
+  private settingCount?:number;
+  // The rack schema the board last answered with: 22 up to firmware 1.0.7, which has no Delay.
+  private fxSchema?:number;
+  get supportsDelay(){return this.fxSchema===undefined||this.fxSchema>legacyFxSchema;}
+  /** Ping-pong R, Offset and Right side: firmware after 1.0.8. */
+  get supportsDelaySides(){return this.fxSchema===undefined||this.fxSchema>delayFxSchema;}
+  /** Ping-pong part of the way: firmware after 1.0.10. */
+  get supportsPingPongAmount(){return this.fxSchema===undefined||this.fxSchema>sidesFxSchema;}
+  get supportsCoarse(){return this.settingCount===undefined||this.settingCount>=coarseSettingCount;}
+  get supportsStringModes(){return this.settingCount===undefined||this.settingCount>=stringSettingCount;}
+  get supportsStringDetails(){return this.settingCount===undefined||this.settingCount>=detailSettingCount;}
+  get supportsDetailRoutes(){return this.settingCount===undefined||this.settingCount>=contourWord;}
+  get supportsShapes(){return this.settingCount===undefined||this.settingCount>=contourRoutes;}
+  get supportsContourRoutes(){return this.settingCount===undefined||this.settingCount>=keyRoutes;}
+  get supportsKeyTracking(){return this.settingCount===undefined||this.settingCount>=extensions;}
+  get supportsPartnerControls(){return this.settingCount===undefined||this.settingCount>=partnerSettingCount;}
+  get supportsIndependentTuning(){return this.settingCount===undefined||this.settingCount>=tuningSettingCount;}
+  get supportsFollowString(){return this.settingCount===undefined||this.settingCount>=followSettingCount;}
+  get supportsPartnerPan(){return this.settingCount===undefined||this.settingCount>=panSettingCount;}
+  /** Any source can move Pan. */
+  get supportsPanRoutes(){return this.settingCount===undefined||this.settingCount>=panRouteSettingCount;}
+  /** Partner can be wide by itself. */
+  get supportsPartnerWidth(){return this.settingCount===undefined||this.settingCount>=modulationSettingCount;}
+  /** Velocity, Pressure, Release, tilt and Mod Spring can move Volume. */
+  get supportsVolumeRoutes(){return this.supportsPartnerPan;}
+  private async supportedSettings(m:ModulationSources){
+    if(this.settingCount===undefined)await this.request<ModulationSources>(16);
+    const count=this.settingCount??modulationSettingCount;
+    if(count<modulationSettingCount){
+      const defaults=defaultModulation().settings;
+      if(m.settings.slice(panRouteSettingCount).some((v,i)=>v!==defaults[panRouteSettingCount+i]))throw Error("Update Advanced firmware for Partner Width.");
+      if(count<panRouteSettingCount&&m.settings.slice(panSettingCount).some((v,i)=>v!==defaults[panSettingCount+i]))throw Error("Update Advanced firmware to modulate Pan.");
+      if(count<panSettingCount&&m.settings[partnerPan]!==panCentre)throw Error("Update Advanced firmware to pan String and Partner apart.");
+      if(count<followSettingCount&&m.settings[partnerAlone])throw Error("Update Advanced firmware to let Partner keep its own pitch.");
+      if(count<tuningSettingCount&&m.settings.slice(partnerSettingCount).some((v,i)=>v!==defaults[partnerSettingCount+i]))throw Error("Update Advanced firmware for Position and Partner Fine.");
+      if(count<partnerSettingCount&&m.settings.slice(extensions).some((v,i)=>v!==defaults[extensions+i]))throw Error("Update Advanced firmware for Partner and Hold.");
+      if(count<extensions&&m.settings.slice(keyRoutes).some((v,i)=>v!==defaults[keyRoutes+i]))throw Error("Update Advanced firmware for Key tracking.");
+      if(count===contourRoutes&&m.settings.slice(count).some((v,i)=>v!==defaults[count+i]))throw Error("Update Advanced firmware to modulate Contour.");
+      if(count===contourWord&&m.settings.slice(count,contourRoutes).some(Boolean))throw Error("Update Advanced firmware for custom resonance and dispersion.");
+      if(count<contourWord&&m.settings[174]>4||count===detailSettingCount&&m.settings.slice(count).some((v,i)=>v!==defaults[count+i]))throw Error("Update Advanced firmware for string ratios and modulation.");
+      if(count===stringSettingCount&&(m.settings[173]>2||m.settings[174]>3||m.settings.slice(count).some((v,i)=>v!==defaults[count+i])))
+        throw Error("Update Advanced firmware to use extended SkyBow controls.");
+      if(m.settings.some((v,i)=>i>=count&&v!==defaults[i]))
+        throw Error(count===coarseSettingCount?"Update Advanced firmware to change harmonic touch, coupled strings and pickups.":count===singleModulationSettingCount?"Update Advanced firmware to load the second envelope and LFO.":"Update Advanced firmware to use Offset in SkyBow's String.");
+    }
+    return m.settings.slice(0,count);
+  }
   private mono=defaultMono();
   private controllerRoutes:number[]=Array(66).fill(0);
   private motion:MotionState={detected:false,valid:false,tiltX:0,tiltY:0,tiltRoutes:Array(66).fill(0),rock:0};
   private aborts=new Set<() => void>();
   private serialUpload?:SerialAudioUpload;
   async enableFastUploads(){this.serialUpload=await SerialAudioUpload.choose();}
+  /** Uses the port the player allowed on an earlier visit; false when there is none to use. */
+  async resumeFastUploads(){const allowed=await SerialAudioUpload.allowed();if(allowed)this.serialUpload=allowed;return !!allowed;}
   disableFastUploads(){this.serialUpload?.cancel();this.serialUpload=undefined;}
+  get fastUploads(){return !!this.serialUpload;}
+  async fastUploadsReady(){return !!await this.serialUpload?.ready();}
+  private transferCancelled=false;
+  /** Stops the sound being sent. The send then fails with TransferCancelledError. */
+  cancelTransfer(){this.transferCancelled=true;this.serialUpload?.cancel();}
   assetMedium: "sd"|"flash"="sd";
   setAssetMedium(medium:"sd"|"flash"){this.assetMedium=medium;}
   assetStorage(medium=this.assetMedium,format=false){return this.request<{freeBytes:number;totalBytes:number}>(80,[+(medium==="flash"),+format]);}
@@ -266,8 +360,29 @@ export class PhysicalSynthClient {
   controls(){return this.request<ControllerState>(52); }
   monoSettings(config?:MonoConfig){return this.request<MonoConfig>(56,config?[config.flags,...encodeU21(config.glideMs),...(config.poly?[config.poly]:[])]:[]);}
   async controllerRoute(id:number,source:number,value:number){await this.request<number[]>(54,[id,source,...encodeU21(value+65536)]);return this.request(0);}
+  private async readMatrix(){
+    if(!this.advanced||this.matrixSupport===false)return;
+    this.matrix=await this.request<number[]|undefined>(99);
+  }
+  async setMatrix(words?:number[]){
+    const value=validateMatrix(words,fxSourceIds,fxTargetIds);
+    if(!this.advanced||this.matrixSupport===false){
+      if(value)throw Error("Update Advanced firmware to use SkyBow modifiers and curves.");
+      return this.status();
+    }
+    const data=(value??Array(matrixWords).fill(0)).flatMap(encodeU21);
+    for(let attempt=0;;attempt++){
+      try{this.matrix=await this.request<number[]|undefined>(99,data);break;}
+      catch(error){
+        if(attempt>=12||!(error instanceof Error)||error.message!=="The board rejected this synth operation.")throw error;
+        await new Promise(resolve=>setTimeout(resolve,30));
+      }
+    }
+    return this.status();
+  }
   async read() {
     let state=await this.request(0);if(this.advanced){this.controllerRoutes=await this.request<number[]>(55);this.mono=await this.monoSettings();}this.fx=await this.request<FxRack>(10);this.motion=await this.request<MotionState>(12);this.modulation=await this.request<ModulationSources>(16);
+    await this.readMatrix();
     const meta=await this.request<SampleMeta>(20);
     if(!meta.busy&&(meta.crc!==this.sampleCrc||meta.length!==this.sample.frames.length)){
       if(state.state!=="stopped"){await this.stopAndWait();state=await this.request(0);}
@@ -278,7 +393,7 @@ export class PhysicalSynthClient {
       this.sample={...defaultSample(),name:meta.length?"Imported sample":"",frames};this.sampleCrc=meta.crc;
     }
     this.sample={...this.sample,enabled:meta.enabled&&this.sample.frames.length>0,gain:meta.gain,direct:meta.direct,loop:meta.loop};
-    const preset={...state.preset,mono:this.mono,controllerRoutes:this.controllerRoutes,sample:this.sample,modulation:this.modulation,effects:this.fx,tiltRoutes:this.motion.tiltRoutes};return {...state,state:state.state!=="stopped"&&meta.busy&&meta.enabled?"loading":state.state,preset};
+    const preset={...state.preset,matrix:this.matrix,mono:this.mono,controllerRoutes:this.controllerRoutes,sample:this.sample,modulation:this.modulation,effects:this.fx,tiltRoutes:this.motion.tiltRoutes};return {...state,state:state.state!=="stopped"&&meta.busy&&meta.enabled?"loading":state.state,preset};
   }
   async setSample(value:SampleExciter,force=false){
     const sample=validateSample(value),crc=sampleChecksum(sample.frames);
@@ -307,16 +422,45 @@ export class PhysicalSynthClient {
   private async waitSample(){this.onProgress?.({label:"Preparing synth…"});for(let i=0;i<300;i++){if(!(await this.request<SampleMeta>(20)).busy)return;await new Promise(r=>setTimeout(r,20));}throw Error("Sample transfer did not finish.");}
   async previewSample(){if(!this.sample.frames.length)throw Error("Import a sample first.");this.onProgress?.({label:"Preparing preview…"});try{await this.request<SampleMeta>(24,[1,...encodeU21(this.sample.gain),...encodeU21(this.sample.direct)]);this.sample.enabled=true;const state=await this.request(0);if(state.state==="stopped")await this.start();await this.waitSample();if(this.previewNeedsStartup){this.onProgress?.({label:"Preparing audio…"});await new Promise(resolve=>setTimeout(resolve,2000));this.previewNeedsStartup=false;}await this.request<SampleMeta>(25);return await this.request(0);}finally{this.onProgress?.();}}
   async readEffects(){return validateFx(await this.request<FxRack>(10));}
-  async effects(fx:FxRack) { const f=validateFx(fx);await this.request<FxRack>(11,[...f.order,...Array(fxSlotCount-f.order.length).fill(0),...f.values.flat().flatMap(encodeU21),...f.steps.flatMap(encodeU21),...f.routes!.flatMap(v=>encodeU21(v+65536)),roomFxSchema]);return this.request(0); }
+  async effects(fx:FxRack) { const f=validateFx(fx);
+    const write=()=>{
+      if(!this.supportsDelay)return this.request<FxRack>(11,encodeLegacyFx(f));
+      // Earlier firmware takes the same layout under its own number. 1.0.8 refuses a Ping-pong other than off or
+      // full from the left; 1.0.9 and 1.0.10 take full from either side.
+      const sides=this.supportsDelaySides,part=this.supportsPingPongAmount;let values=f.values;
+      if(sides?!part&&delayUsesPart(f):delayUsesSides(f)){
+        if(f.order.includes(fxDelay))throw Error(sides?"Update Advanced firmware to set the Delay's Ping-pong part of the way.":"Update Advanced firmware for the Delay's Ping-pong amount, Offset and Skew.");
+        values=f.values.map((row,i)=>i===fxDelayRow2?row.map((v,j)=>j===delayPingPong?delayPingPongWhole(v,sides):v):row);
+      }
+      return this.request<FxRack>(11,[...f.order,...Array(fxSlotCount-f.order.length).fill(0),...packWords16([...values.flat(),...f.steps]),...f.routes!.flatMap(v=>encodeU21(v+65536)),part?roomFxSchema:sides?sidesFxSchema:delayFxSchema]);
+    };
+    try{await write();}
+    catch(error){
+      // A board whose rack format is not known yet may be on older firmware, which refuses today's write: ask, and write its own.
+      if(this.fxSchema!==undefined)throw error;
+      await this.readEffects();
+      if(this.supportsPingPongAmount)throw error;
+      await write();
+    }
+    return this.request(0); }
   async expression() {const e=await this.request<PhysicalExpression>(8);this.motion=await this.request<MotionState>(12);return {...e,tiltX:this.motion.tiltX,tiltY:this.motion.tiltY,rock:this.motion.rock,motionValid:this.motion.valid,motionDetected:this.motion.detected};}
   async zeroMotion(){this.motion=await this.request<MotionState>(15);return this.motion;}
   async tiltRoute(id:number,axis:number,depth:number){this.motion=await this.request<MotionState>(14,[id,axis,...encodeU21(depth+65536)]);return this.request(0);}
   async modSetting(id:number,value:number){this.modulation=await this.request<ModulationSources>(18,[...encodeU14(id),...encodeU21(value)]);return this.request(0);}
   async modRoute(id:number,source:number,depth:number){this.modulation=await this.request<ModulationSources>(19,[id,source,...encodeU21(depth+65536)]);return this.request(0);}
-  async setModulation(value:ModulationSources){const m=validateModulation(value);if(this.dualModulation===undefined)await this.request<ModulationSources>(16);
-    if(this.dualModulation===false&&m.settings.slice(singleModulationSettingCount).some((value,i)=>value!==defaultModulation().settings[singleModulationSettingCount+i]))
-      throw Error("Update Advanced firmware to load the second envelope and LFO.");
-    const settings=this.dualModulation===false?m.settings.slice(0,singleModulationSettingCount):m.settings;this.modulation=await this.request<ModulationSources>(17,[...settings.flatMap(encodeU21),...m.routes.flatMap(v=>encodeU21(v+65536))]);return this.request(0);}
+  async setModulation(value:ModulationSources){const m=validateModulation(value);const settings=await this.supportedSettings(m);
+    // A single 1085-byte write can lose packets on USB MIDI. The 180-word
+    // transaction resets all appended rows. Send only differences from its
+    // acknowledged state, one at a time, including packed range words.
+    const count=Math.min(settings.length,detailSettingCount);
+    this.modulation=await this.request<ModulationSources>(17,[...settings.slice(0,count).flatMap(encodeU21),...m.routes.flatMap(v=>encodeU21(v+65536))]);
+    for(let id=count;id<settings.length;id++){
+      if(this.modulation.settings[id]===settings[id])continue;
+      this.modulation=await this.request<ModulationSources>(18,[...encodeU14(id),...encodeU21(settings[id])]);
+      if(this.modulation.settings[id]!==settings[id])throw Error("SkyBow modulation readback mismatch.");
+    }
+    return this.request(0);
+  }
   status(){return this.request(0);}
   samplerLoading(includeSource=false){return this.request<SamplerLoadingState>(63,includeSource?[1]:[]);}
   private samplerSessionSupported?: boolean;
@@ -338,16 +482,6 @@ export class PhysicalSynthClient {
   async samplerInstrument(id:number){if(!Number.isInteger(id)||id<0||id>=16384||id%8192>1025||id===8193)throw Error('Invalid sampler instrument.');await this.stopAndWait();return this.request(51,encodeU14(id));}
   async samplerLibrary(refresh=false,folder=0):Promise<SamplerInstrument[]>{if(!Number.isInteger(folder)||folder<0||folder>32)throw Error("Invalid sampler folder.");const entries:SamplerInstrument[]=[];for(let first=folder*32+(this.assetMedium==="flash"?8192:0);first<folder*32+32+(this.assetMedium==="flash"?8192:0);first+=4)entries.push(...await this.request<SamplerInstrument[]>(64,[...encodeU14(first),refresh?1:0]));return entries;}
   samplerParameter(id:number,value:number,session?:number){return this.request(46,[id,...encodeU21(value),...(session===undefined?[]:encodeU21(session))]);}
-  async uploadSampler(bytes:Uint8Array,progress?:(received:number,total:number)=>void){
-    if(bytes.length<512||bytes.length%512)throw Error('Invalid prepared sampler file.');
-    await this.stopAndWait();
-    const {crc32}=await import('./sampler/prepare.mjs');
-    try{
-      await this.request(47,[...u32(bytes.length),...u32(crc32(bytes)),+(this.assetMedium==="flash")]);
-      await this.transferBlocks(48,bytes,progress);
-      await this.request(49);
-    }catch(error){try{await this.request(50);}catch{/* Explicit retry starts a new temporary-file transaction. */}throw error;}
-  }
   async samplerSettings(header?:Uint8Array):Promise<Uint8Array>{
     if(header && header.length!==128)throw Error('Sampler settings require a complete header.');
     await this.stopAndWait();
@@ -366,6 +500,31 @@ export class PhysicalSynthClient {
     await this.transferBlocks(66,bytes,progress);
     const received=await this.request<number>(67);if(received!==bytes.length)throw Error('Sampler transfer commit mismatch.');
     }catch(error){try{await this.request(50);}catch{/* A fresh transaction retries the temporary file. */}throw error;}
+  }
+  /** Renames, removes: false where the board refuses, as for a name that is taken or gone, or while a key is held. */
+  private async manageSampler(action:number,parts:string[]){
+    const text=parts.map(part=>Array.from(part,c=>c.charCodeAt(0)));
+    try{await this.request<number>(68,[action+(this.assetMedium==="flash"?4:0),...text.map(part=>part.length),...text.flat()]);return true;}
+    catch(error){if(error instanceof Error&&error.message==="The board rejected this synth operation.")return false;throw error;}
+  }
+  renameSampler(folder:string,from:string,to:string){return this.manageSampler(0,[folder,from,folder,to]);}
+  removeSampler(folder:string,file:string){return this.manageSampler(1,[folder,file,'','']);}
+  /** Sending stops the synth: a send that fails or is cancelled gives the player back the sound they had. */
+  async sending<T>(send:()=>Promise<T>):Promise<T>{
+    this.transferCancelled=false;
+    const before=await this.status();
+    try{return await send();}
+    catch(error){if(before.state!=='stopped')await this.start(before.instrument).catch(()=>undefined);throw error;}
+    finally{this.transferCancelled=false;}
+  }
+  /** Why EmberTape did not start, asked of the stopped board. Throws if the board does not answer. */
+  async samplerProblem():Promise<'sound'|'choose'|'card'|'start'>{
+    const refused=(error:unknown)=>{if(!(error instanceof Error)||error.message!=="The board rejected this synth operation.")throw error;};
+    await this.stopAndWait();
+    // The chosen sound's own header, then the card's first folders: both are only read.
+    try{await this.request<Uint8Array>(69,[0]);return 'start';}catch(error){refused(error);}
+    try{return (await this.request<SamplerInstrument[]>(64,[...encodeU14(1024),1])).length?'choose':'sound';}catch(error){refused(error);}
+    return 'card';
   }
   private currentTuning?:TuningGrid;
   async readTuning():Promise<TuningGrid>{
@@ -453,6 +612,8 @@ export class PhysicalSynthClient {
     try{return await work();}
     finally{this.onProgress?.();try{await this.request(71,[0]);}finally{if(resume)await this.start(before.instrument);}}
   }
+  /** Records that the board has every factory sound there is, so Sync stops offering the newest. */
+  async factorySoundsGiven(){await new PresetSyncClient(this.transport).factorySoundSet(factorySoundSets.length);window.dispatchEvent(new Event(factorySoundsGiven));}
   /** The names the held Wavetable sound knows its table and attack by (each with the CRC32 it names). */
   boardAssetNames(){return this.request<BoardAssetNames>(95);}
   /** Tells the board what the held sound's table and attack are called, so its saved file can name a missing one. */
@@ -544,9 +705,10 @@ export class PhysicalSynthClient {
     try{let state=await this.request(1,samplerSource===undefined?[instrument]:[instrument,...encodeU14(samplerSource)]);while(state.state==='loading'){
       if(Date.now()-startedAt>(instrument===6?90000:45000))throw Error('The synth did not become playable. Retry the connection.');await new Promise(r=>setTimeout(r,50));
       try{state=await this.request(0);}catch(error){if(Date.now()-startedAt>(instrument===6?90000:45000))throw error;}
-      if(instrument===6&&state.instrument===6&&state.state==='loading'&&(await this.samplerLoading()).phase===3)throw Error('The sampler could not verify the sound audio.');
+      // While a start is pending the board answers only with its state: a refused progress read then means "still starting".
+      if(instrument===6&&state.instrument===6&&state.state==='loading'&&(await this.samplerLoading().catch(()=>undefined))?.phase===3)throw Error('The sampler could not verify the sound audio.');
     }
-    if(state.state!=='playing'||state.instrument!==instrument)throw Error('The requested synth could not start.');
+    if(state.state!=='playing'||state.instrument!==instrument)throw Error(`${engineNames[instrument]??'The synth'} didn’t start on the HexBoard. Try again, or choose another sound.`);
     if(samplerSource!==undefined&&(await this.samplerLoading(true)).source!==samplerSource)throw Error('The requested sampler sound could not start.');
     if(this.advanced||instrument>=4)this.previewNeedsStartup=false;return state;
     }finally{this.onProgress?.();}
@@ -596,33 +758,42 @@ export class PhysicalSynthClient {
   async apply(preset: PhysicalPreset,withSample=true) {
     const p = physicalPresetFromUnknown(preset);
     if(!physicalCost(p).fits)throw Error("DSP budget full. Reduce the effects, Drive, Pin or modulation before loading this patch.");
+    await this.supportedSettings(p.modulation);
+    if(!this.supportsVolumeRoutes&&([...p.routes.slice(21,24),...p.tiltRoutes.slice(14,16)].some(Boolean)||p.modulation.settings[pitchWords.spring+7]!==32768))throw Error("Update Advanced firmware to move Volume with Velocity, Pressure, Release, tilt or Mod Spring.");
+    await this.readMatrix();
+    if(p.matrix&&(!this.advanced||this.matrixSupport===false))throw Error("Update Advanced firmware to use SkyBow modifiers and curves.");
     if(this.advanced)await this.monoSettings(validateMono(p.mono));
     const retry=async(run:()=>Promise<unknown>)=>{for(let attempt=0;;++attempt){try{return await run();}catch(error){if(attempt>=24||!(error instanceof Error)||error.message!=="The board rejected this synth operation.")throw error;await new Promise(r=>setTimeout(r,30));}}};
     // Clear cost before allocating a replacement. This runs during an explicit
     // patch load, never on a normal note or expression update.
+    if(this.matrix)await retry(()=>this.setMatrix());
     if(this.advanced)await retry(()=>this.request(53,Array(66).fill(65536).flatMap(encodeU21)));
     // A staged save never touches the device's sample: the live sound keeps it.
     if(withSample){await this.request<SampleMeta>(24,[0,...encodeU21(p.sample.gain),...encodeU21(p.sample.direct)]);this.sample={...this.sample,enabled:false};}
     const neutralFx={...p.effects,order:[],routes:Array(fxRouteCount).fill(0),values:p.effects.values.map((row,i)=>i===4?row.map((v,j)=>j===0?0:v):row)};
     await retry(()=>this.effects(neutralFx));
-    await retry(()=>this.setModulation({...p.modulation,routes:Array(66).fill(0)}));
+    await retry(()=>this.setModulation({...p.modulation,settings:p.modulation.settings.slice(0,detailSettingCount),routes:Array(66).fill(0)}));
     await retry(()=>this.request<MotionState>(13,Array(66).fill(65536).flatMap(encodeU21)));
     await retry(()=>this.request(7,[...p.parameters.flatMap(encodeU21),...Array(99).fill(65536).flatMap(encodeU21),p.velocityEngine]));
     await this.request(7, [...p.parameters.flatMap(encodeU21), ...p.routes.flatMap(v => encodeU21(v + 65536)), p.velocityEngine]);
     for(let attempt=0;;++attempt){try{this.motion=await this.request<MotionState>(13,p.tiltRoutes.flatMap(v=>encodeU21(v+65536)));break;}catch(error){if(attempt>=20 || !(error instanceof Error) || error.message!=="The board rejected this synth operation.")throw error;await new Promise(resolve=>setTimeout(resolve,30));}}
     for(let attempt=0;;++attempt){try{await this.setModulation(p.modulation);break;}catch(error){if(attempt>=20||!(error instanceof Error)||error.message!=="The board rejected this synth operation.")throw error;await new Promise(resolve=>setTimeout(resolve,30));}}
     // The model batch may still be draining through SPI. Retry rack backpressure.
-    for(let attempt=0;;++attempt){try{await this.effects(p.effects);if(this.advanced)await retry(()=>this.request(53,(p.controllerRoutes??Array(66).fill(0)).flatMap(v=>encodeU21(v+65536))));const result=withSample?await this.setSample(p.sample,!p.sample.frames.length):await this.request(0);return result;}catch(error){if(attempt>=12 || !(error instanceof Error) || error.message!=="The board rejected this synth operation.")throw error;await new Promise(resolve=>setTimeout(resolve,30));}}
+    for(let attempt=0;;++attempt){try{await this.effects(p.effects);if(this.advanced)await retry(()=>this.request(53,(p.controllerRoutes??Array(66).fill(0)).flatMap(v=>encodeU21(v+65536))));if(p.matrix)await this.setMatrix(p.matrix);const result=withSample?await this.setSample(p.sample,!p.sample.frames.length):await this.request(0);return result;}catch(error){if(attempt>=12 || !(error instanceof Error) || error.message!=="The board rejected this synth operation.")throw error;await new Promise(resolve=>setTimeout(resolve,30));}}
   }
   private transferBlocks(operation:number,bytes:Uint8Array,progress?:(done:number,total:number)=>void){
     const task=this.tail.catch(()=>undefined).then(async()=>{
-      if(this.serialUpload)return this.serialUpload.transfer((operation===22||operation===88)?2:operation===74?1:0,bytes,progress);
+      if(this.transferCancelled)throw new TransferCancelledError();
+      if(this.serialUpload)try{return await this.serialUpload.transfer((operation===22||operation===88)?2:operation===74?1:0,bytes,progress);}catch(error){throw this.transferCancelled?new TransferCancelledError():error;}
+      // Operation 22 answers with the synth's state, not an offset: its commit checks the whole transfer.
+      const unnumbered=operation===22;
       for(let offset=0;offset<bytes.length;offset+=1024){
+        if(this.transferCancelled)throw new TransferCancelledError();
         const batch=[];
         for(let index=0;index<4&&offset+index*256<bytes.length;++index){
           const at=offset+index*256,chunk=bytes.subarray(at,at+256),packed:number[]=[];
           for(let i=0;i<chunk.length;i+=7){const group=chunk.subarray(i,i+7);packed.push(group.reduce((mask,b,j)=>mask|((b>>7)<<j),0),...Array.from(group,b=>b&127));}
-          batch.push(this.rpc<number>(operation,[16,...u32(at),...encodeU14(chunk.length),...packed]).then(end=>{if(operation!==22&&end!==at+chunk.length)throw Error("Audio transfer offset mismatch.");}));
+          batch.push(this.rpc<number>(operation,[16,...u32(at),...encodeU14(chunk.length),...packed]).then(end=>{if(!unnumbered&&end!==at+chunk.length)throw Error("Audio transfer offset mismatch.");}));
         }
         const results=await Promise.allSettled(batch);const failed=results.find(r=>r.status==="rejected");if(failed?.status==="rejected")throw failed.reason;
         progress?.(Math.min(bytes.length,offset+1024),bytes.length);
@@ -652,6 +823,7 @@ export class PhysicalSynthClient {
           const frame = decodePresetSyncFrame(bytes);
           if (frame.transactionId !== transaction) return;
           if (frame.message === 7) {
+            if(operation===99&&[3,13].includes(frame.payload[1])&&!data.length){this.matrixSupport=false;finish();return;}
             finish(Error((operation===98||operation===41)&&frame.payload[1]===8?boardBusy:operation===98?jiRefused:operation===41?"Update Advanced main firmware to use the global arpeggiator.":frame.payload[1] === 3 ? operation>=16?"Update Advanced firmware for envelope and LFO modulation.":"Update Advanced main firmware for preset velocity engines." : frame.payload[1] === 9 ? "DSP budget full. Reduce another effect, feature or modulation first." : frame.payload[1] === 8 ? "Stop Learn or Calibration and release keys before changing the velocity engine or loading a sound." : operation===21?"Release the keys and stop the synth before importing a sample.":operation===25?"Release the keys before sample preview.":operation===42?"Release the keys before switching Arp on/off or changing its output. If playback is being tested, wait for it to finish.":operation===44?"The board is loading a sound. Save performance settings again in a moment.":"The board rejected this synth operation."));
           } else if(operation===93&&frame.message===0x5a){
             const p=frame.payload;if(p.length!==159||p[0]!==17||![0,2,3,4,5,6,7].includes(p[6]))throw Error('Invalid HexBoard sound notification.');
@@ -719,6 +891,11 @@ export class PhysicalSynthClient {
             const p=frame.payload;if(p.length!==182||p[0]!==17||p[1]!==1||p[2]>31||p[3]>64||p[4]>1||p[5]>1||p[6]>1)throw Error('Invalid performance response.');
             const config=performanceFromWords(Array.from({length:56},(_,i)=>decodeU21(p.slice(14+i*3,17+i*3))));
             finish(undefined,{config,step:p[2],notes:p[3],running:!!p[4],limited:!!p[5],external:!!p[6],bpm10:decodeU14(p.slice(7,9)),skipped:decodeU21(p.slice(9,12)),full:decodeU14(p.slice(12,14))} as T);
+          } else if(operation===99&&frame.message===0x5f){
+            const p=frame.payload;
+            if(p[0]!==17||p.length!==1+3*matrixWords)throw Error("Invalid SkyBow matrix reply.");
+            this.matrixSupport=true;
+            finish(undefined,validateMatrix(Array.from({length:matrixWords},(_,i)=>decodeU21(p.slice(1+3*i,4+3*i))),fxSourceIds,fxTargetIds) as T);
           } else if(operation===98&&frame.message===0x5f){
             finish(undefined,decodeJiState(frame.payload) as T);
           } else if(operation>=30&&operation<=35&&frame.message===0x3d){
@@ -730,7 +907,7 @@ export class PhysicalSynthClient {
             if(operation===26){const p=frame.payload;if(p[0]!==17||p.length!==2+3*p[1]||p[1]>64)throw Error("Invalid sample chunk.");const values=Array.from({length:p[1]},(_,i)=>decodeU21(p.slice(2+3*i,5+3*i))-32768);if(values.some(v=>v<-32768||v>32767))throw Error("Invalid sample PCM.");finish(undefined,values as T);}
             else finish(undefined,decodeSample(frame.payload) as T);
           } else if(frame.message===0x42&&operation===56){const p=frame.payload;if((p.length!==5&&p.length!==6)||p[0]!==17)throw Error('Invalid mono response.');this.mono=validateMono({flags:p[1],glideMs:decodeU21(p.slice(2,5)),poly:p[5]});finish(undefined,this.mono as T);
-          } else if (frame.message === (operation === 8 ? 0x36 : (operation===28||operation===45||operation===72) ? 0x35 : operation>=16 ? 0x39 : operation>=12 ? 0x38 : operation>=10 ? 0x37 : 0x35)) { if(operation>=16&&operation!==28&&operation!==45&&operation!==72){this.dualModulation=frame.payload.length===1+3*(modulationSettingCount+66);this.modulation=decodeModulation(frame.payload);finish(undefined,this.modulation as T);}else if(operation>=12&&operation!==28&&operation!==45&&operation!==72){this.motion=decodeMotion(frame.payload);finish(undefined,this.motion as T);}else if(operation>=10&&operation!==28&&operation!==45&&operation!==72){this.fx=decodeFx(frame.payload);finish(undefined,this.fx as T);}else if(operation===8){const e=decodePhysicalExpression(frame.payload);publishMeter(e.peak??0,e.limiter??1);finish(undefined,e as T);}else {const state=decodePhysicalState(frame.payload);finish(undefined,{...state,preset:{...state.preset,mono:this.mono,controllerRoutes:this.controllerRoutes,sample:this.sample,modulation:this.modulation,effects:this.fx,tiltRoutes:this.motion.tiltRoutes}} as T);} }
+          } else if (frame.message === (operation === 8 ? 0x36 : (operation===28||operation===45||operation===72) ? 0x35 : operation>=16 ? 0x39 : operation>=12 ? 0x38 : operation>=10 ? 0x37 : 0x35)) { if(operation>=16&&operation!==28&&operation!==45&&operation!==72){this.modulation=decodeModulation(frame.payload);this.settingCount=(frame.payload.length-1)/3-66;finish(undefined,this.modulation as T);}else if(operation>=12&&operation!==28&&operation!==45&&operation!==72){this.motion=decodeMotion(frame.payload);finish(undefined,this.motion as T);}else if(operation>=10&&operation!==28&&operation!==45&&operation!==72){this.fx=decodeFx(frame.payload);this.fxSchema=frame.payload[0];finish(undefined,this.fx as T);}else if(operation===8){const e=decodePhysicalExpression(frame.payload);publishMeter(e.peak??0,e.limiter??1);finish(undefined,e as T);}else {const state=decodePhysicalState(frame.payload);finish(undefined,{...state,preset:{...state.preset,matrix:this.matrix,mono:this.mono,controllerRoutes:this.controllerRoutes,sample:this.sample,modulation:this.modulation,effects:this.fx,tiltRoutes:this.motion.tiltRoutes}} as T);} }
         } catch (error) { finish(error instanceof Error ? error : Error("Invalid synth response.")); }
       });
       void this.transport.send(encodeDefaultPresetSyncFrame(0x34, transaction, [17, operation, ...data]))

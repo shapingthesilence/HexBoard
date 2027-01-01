@@ -1,1 +1,115 @@
-<!doctype html><html lang="en" data-theme="dark"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sampler editor preview</title></head><body><div id="root"></div><script type="module">import React from 'react';import{createRoot}from'react-dom/client';import{SamplerEditor}from'/src/advanced/synth/SamplerEditor.tsx';import'/src/styles.css';createRoot(document.getElementById('root')).render(React.createElement(SamplerEditor,{target:new URLSearchParams(location.search).get("target")==="classic"?"classic":"advanced"}));</script></body></html>
+<!doctype html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sampler editor preview</title>
+</head>
+<body>
+<div id="root"></div>
+<!--
+  The sampler editor by itself, for development. Not part of the built site.
+    ?target=classic   the HexBoard Classic's editor
+    ?board=mock       a pretend HexBoard Advanced: sounds "send" in a few seconds and then "play"
+    ?busy=6           with the pretend board: it refuses playing-settings reads for this many seconds, as while loading a sound
+    ?fail=1           with the pretend board: a send stops partway
+    ?card=mock        a pretend SD card: Save to SD card writes to memory, and the console lists what it holds
+    ?stored=1         with the pretend board: a sound of the same name is on it already
+    ?serial=mock      a pretend serial port, for faster USB (?serial=taken: another program has it open)
+    ?whole=1          with the pretend board: the whole synth editor, on LunaWave with no EmberTape sound to play (?problem=card: no SD card)
+    ?tone=1           starts with a one-second test recording, as if a WAV had been dropped in (?tone=40: forty seconds)
+-->
+<script type="module">
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import {AdvancedSynthEditor} from '/src/advanced/synth/AdvancedSynthEditor.tsx';
+import {SamplerEditor} from '/src/advanced/synth/SamplerEditor.tsx';
+import {PhysicalSynthClient, boardBusy} from '/src/advanced/synth/client.ts';
+import {TransferCancelledError} from '/src/advanced/synth/requestError.ts';
+import {defaultPerformance} from '/src/advanced/synth/performanceSchema.ts';
+import '/src/styles.css';
+
+const query = new URLSearchParams(location.search);
+let transport;
+if (query.get('board') === 'mock') {
+  const whole = !!query.get('whole');
+  const board = {instrument: whole ? 7 : 6, bytes: undefined, playing: undefined, session: 1, config: defaultPerformance(), busyUntil: Date.now() + 1000 * (+query.get('busy') || 0)};
+  // The board's own library: ?stored=1 has a Test tone in My sounds already.
+  const library = new Map(query.get('stored') ? [['My sounds', new Map([['Test tone.hbs', new Uint8Array(512)]])]] : []);
+  const listing = () => [...library.values()].flatMap((files, folder) => [...files].map(([name, data], slot) => ({id: 2 + folder * 32 + slot, folder, name: name.replace(/\.hbs$/, ''), bytes: data.length, data})));
+  const wait = ms => new Promise(done => setTimeout(done, ms));
+  if (whole) board.playing = 0;
+  const state = () => ({state: board.playing === undefined ? 'stopped' : 'playing', instrument: board.instrument ?? 6, preset: {velocityEngine: 0}});
+  Object.assign(PhysicalSynthClient.prototype, {
+    async performance(config) {
+      if (!config && Date.now() < board.busyUntil) throw Error(boardBusy);
+      if (config) board.config = config;
+      return {config: board.config, step: 0, notes: 0, running: false, limited: false, external: false, bpm10: 1200, skipped: 0, full: 0};
+    },
+    async status() { return state(); },
+    async dynamicJi() { return undefined; },
+    async velocityEngine() {},
+    async liveSamplerLoading() {
+      return board.playing === undefined || board.instrument !== 6
+        ? {phase: 0, voices: 0, ready: 0, total: 0, loadedBytes: 0, totalBytes: 0}
+        : {phase: 2, voices: 16, ready: 1, total: 1, loadedBytes: board.bytes.length, totalBytes: board.bytes.length, source: board.playing, session: board.session};
+    },
+    async playingSamplerSettings() { return board.bytes.slice(0, 128); },
+    async uploadSamplerNamed(bytes, folder, name, progress) {
+      board.playing = undefined;
+      const parts = Math.max(10, Math.round(bytes.length / (this.fastUploads ? 42000 : 14000) * 4));
+      for (let part = 1; part <= parts; ++part) {
+        await wait(250); if (this.transferCancelled) throw new TransferCancelledError();
+        progress?.(bytes.length * part / parts, bytes.length);
+        if (part === 4 && query.get('fail')) throw Error('The board did not reply. Reconnect to retry.');
+      }
+      if (!library.has(folder)) library.set(folder, new Map());
+      library.get(folder).set(name, bytes); console.log('board: stored', `${folder}/${name}`);
+    },
+    async renameSampler(folder, from, to) { const files = library.get(folder); if (!files?.has(from) || files.has(to)) return false; files.set(to, files.get(from)); files.delete(from); console.log('board: renamed', from, 'to', to); return true; },
+    async removeSampler(folder, name) { return !!library.get(folder)?.delete(name); },
+    async start(instrument, source) { await wait(600); if (instrument === 6) board.bytes = listing().find(item => item.id === source)?.data; if (instrument === 6 && !board.bytes) throw Error('EmberTape didn’t start on the HexBoard.'); board.instrument = instrument; board.playing = source ?? 0; ++board.session; return state(); },
+    async stop() { board.playing = undefined; },
+    async stopAndWait() { board.playing = undefined; },
+    async samplerLibrary(refresh, folder) { return folder === 32 ? [...library.keys()].map((name, id) => ({id, name, bytes: 512})) : listing().filter(item => item.folder === folder); },
+    async samplerParameter() {},
+    boardProgress() {},
+    async samplerProblem() { return query.get('problem') ?? 'sound'; },
+    async deviceSoundLoad() { return {revision: 1, engine: board.instrument, name: ''}; },
+  });
+  transport = {subscribe: () => () => {}, send: async () => { throw Error('The preview has no board for that.'); }};
+}
+
+if (query.get('card') === 'mock') {
+  const folder = name => ({name, folders: new Map(), files: new Map(),
+    async getDirectoryHandle(child, options) { if (!this.folders.has(child)) { if (!options?.create) throw Error('NotFound'); this.folders.set(child, folder(child)); } return this.folders.get(child); },
+    async getFileHandle(child, options) { if (!this.files.has(child) && !options?.create) throw Error('NotFound'); const files = this.files; return {createWritable: async () => ({write: async data => { files.set(child, data); console.log('card: wrote', child, data.length, 'bytes'); }, close: async () => {}})}; },
+    async *keys() { yield* this.folders.keys(); yield* this.files.keys(); }});
+  const card = folder('HEXBOARD');
+  window.showDirectoryPicker = async () => card;
+}
+
+if (query.get('serial')) {
+  const port = {getInfo: () => ({usbVendorId: 0x2e8a}), async open() { if (query.get('serial') === 'taken') throw Error('Failed to open serial port.'); }, async close() {}, async setSignals() {}};
+  Object.defineProperty(navigator, 'serial', {value: {requestPort: async () => port, getPorts: async () => [port]}});
+}
+
+createRoot(document.getElementById('root')).render(query.get('whole') ? React.createElement(AdvancedSynthEditor, {transport, engines: true, sampler: true}) : React.createElement(SamplerEditor, {
+  target: query.get('target') === 'classic' ? 'classic' : 'advanced', transport,
+}));
+
+if (query.get('tone')) {
+  // A decaying 220 Hz tone, 16-bit mono at 44.1 kHz, dropped on the editor as a file would be.
+  const rate = 44100, frames = rate * Math.max(1, +query.get('tone')), wav = new DataView(new ArrayBuffer(44 + frames * 2));
+  const text = (at, value) => Array.from(value, (c, i) => wav.setUint8(at + i, c.charCodeAt(0)));
+  text(0, 'RIFF'); wav.setUint32(4, 36 + frames * 2, true); text(8, 'WAVEfmt '); wav.setUint32(16, 16, true);
+  wav.setUint16(20, 1, true); wav.setUint16(22, 1, true); wav.setUint32(24, rate, true); wav.setUint32(28, rate * 2, true);
+  wav.setUint16(32, 2, true); wav.setUint16(34, 16, true); text(36, 'data'); wav.setUint32(40, frames * 2, true);
+  for (let i = 0; i < frames; ++i) wav.setInt16(44 + i * 2, 24000 * Math.sin(2 * Math.PI * 220 * i / rate) * Math.exp(-3 * i / frames), true);
+  const files = new DataTransfer(); files.items.add(new File([wav.buffer], 'Test tone A3.wav', {type: 'audio/wav'}));
+  const drop = () => { const editor = document.querySelector('.sampler-editor'); if (editor) setTimeout(() => editor.dispatchEvent(new DragEvent('drop', {bubbles: true, dataTransfer: files})), 800); else setTimeout(drop, 300); };
+  drop();
+}
+</script>
+</body>
+</html>

@@ -134,6 +134,7 @@ inline void loadSelectedSynthWaveform() {}
 inline void recomputePitchBendFactor() {}
 inline byte primaryMIDIChannel() { return 1; }
 inline void releaseAllMappedButtonActions() {}
+inline void forgetSharedMidiNotes() {}
 inline void refreshMidiRouting() {}
 inline void clearLEDs() {}
 namespace sequencer { inline void releasePlaybackNotesForPanic() {} }

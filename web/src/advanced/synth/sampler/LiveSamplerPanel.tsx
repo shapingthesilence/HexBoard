@@ -6,6 +6,7 @@ import {PolyGlideOptions} from '../MonoControls.tsx';
 import {glideFromWord, glideOffParameter, glideParameter, glideToWord} from './glide.mjs';
 import {pianoMixDefaults, pianoMixKeys, pianoMixParameter, pianoResonanceSoloParameter} from './pianoMix.mjs';
 import {samplerLoadingLabel} from './loading.ts';
+import {usePanelFold} from '../SynthShell.tsx';
 import {mergeLegacySamplerEdits, outputEffects, readLiveSettings, roomAmount, sameSamplerSession} from './liveSettings.ts';
 
 type Session = {loading: SamplerLoadingState; settings?: ReturnType<typeof readLiveSettings>};
@@ -22,6 +23,8 @@ export function LiveSamplerPanel({client, transport, paused, onPlayback, onBrows
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [savedSource, setSavedSource] = useState<number>();
+  // The live controls are tall: folded, the editor below keeps its place when a sound starts.
+  const [folded, toggleFold] = usePanelFold('sampler-live', true);
   const snapshot = useRef<Session>(undefined);
   useEffect(() => {
     snapshot.current = undefined;
@@ -87,9 +90,12 @@ export function LiveSamplerPanel({client, transport, paused, onPlayback, onBrows
         {live?.settings && <strong>{live.settings.name || 'EmberTape sound'}</strong>}
         <p role={error ? 'alert' : 'status'}>{status}</p>
       </div>
-      <button type="button" disabled={paused || saving} onClick={onBrowse}>Browse sounds</button>
+      <div className="sampler-live-buttons">
+        {live?.settings && <button type="button" aria-expanded={!folded} title="Room, output effects and glide of the sound the HexBoard is playing" onClick={toggleFold}>{folded ? 'Show live controls' : 'Hide live controls'}</button>}
+        <button type="button" disabled={paused || saving} onClick={onBrowse}>Browse sounds</button>
+      </div>
     </header>
-    {live?.settings && client.current && <LiveControls key={`${live.loading.source}:${live.loading.session}`}
+    {!folded && live?.settings && client.current && <LiveControls key={`${live.loading.source}:${live.loading.session}`}
       client={client.current} loading={live.loading} settings={live.settings} disabled={paused || saving}
       onSaving={setSaving} onSaved={source => { snapshot.current = undefined; setLive(undefined); setSavedSource(source); }}/>}
     {savedSource !== undefined && savedSource === live?.loading.source && <span role="status">Saved to sound.</span>}

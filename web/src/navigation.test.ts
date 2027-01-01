@@ -23,6 +23,7 @@ describe("navigation", () => {
     expect(parseLocation(locationPath({ view: "synth" }))).toEqual({ view: "synth" });
     expect(parseLocation(locationPath({ view: "calibration" }))).toEqual({ view: "calibration" });
     expect(parseLocation(locationPath({ view: "sketchbook" }))).toEqual({ view: "sketchbook" });
+    expect(parseLocation(locationPath({ view: "profiles" }))).toEqual({ view: "profiles" });
     for (const page of ["practice", "course", "progress"] as const) {
       expect(locationPath({ view: "learn", page, courseId: "builtin:first-steps", lessonId: "a/b #é" })).toBe(`#/learn/${page === "course" ? "courses" : page}`);
     }

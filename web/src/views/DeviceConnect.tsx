@@ -13,6 +13,9 @@ import {
   requestPresetSyncMidiAccess
 } from "../midi/webMidi.ts";
 import { boardForHello, canPreviewGeometry } from "../midi/boardContext.ts";
+import { shownVersion, versionForSettings, type BoardFirmware } from "../firmware/release.ts";
+import { FirmwarePrompt, type FirmwareUpdate } from "../firmware/FirmwareUpdate.tsx";
+import { FactorySoundsPrompt, type FactorySounds } from "../factorySounds/FactorySounds.tsx";
 import { CapabilityFlag, PROTOCOL_MAJOR, type HelloResponsePayload } from "../protocol/index.ts";
 
 interface DeviceConnectProps {
@@ -28,6 +31,9 @@ export interface DiscoveredHexBoard {
   output: WebMidiOutput;
   input: WebMidiInput;
   hello: HelloResponsePayload;
+  firmware?: BoardFirmware;
+  /** The newest factory sound set an Advanced was offered; null when its firmware does not keep that. */
+  soundSet?: number | null;
 }
 
 const helloProbeTimeoutMs = 900;
@@ -49,6 +55,10 @@ function normalizedPortIdentity(port: WebMidiInput | WebMidiOutput): string {
 
 function isLikelyHexBoardPort(port: WebMidiInput | WebMidiOutput): boolean {
   return portIdentity(port).toLowerCase().includes("hexboard");
+}
+
+function hasHexBoardPort(access: WebMidiAccess): boolean {
+  return Array.from(access.outputs.values()).some(port => port.state !== "disconnected" && isLikelyHexBoardPort(port));
 }
 
 function sortHexBoardFirst<T extends WebMidiInput | WebMidiOutput>(ports: T[]): T[] {
@@ -83,16 +93,24 @@ async function probeDevice(output: WebMidiOutput, input: WebMidiInput): Promise<
     await output.open?.();
     await input.open?.();
     const transport = new WebMidiTransport(output, input);
-    const hello = await new PresetSyncClient(transport).requestHello(128, helloProbeTimeoutMs);
+    const client = new PresetSyncClient(transport);
+    const hello = await client.requestHello(128, helloProbeTimeoutMs);
     if (!isCompatibleHello(hello)) {
       return null;
     }
+    // Asked before anything else uses the port. A busy board is not asked again until it reconnects.
+    const advanced = boardForHello(hello).id === "advanced";
+    const said = await client.readFirmwareVersion(helloProbeTimeoutMs).catch(() => undefined);
+    const firmware = said === null && !advanced ? versionForSettings(hello.settingsSchemaVersion) : said;
+    const soundSet = advanced && said ? await client.factorySoundSet(undefined, helloProbeTimeoutMs).catch(() => undefined) : undefined;
     return {
       key: deviceKey(output, input),
       label: portName(output),
       output,
       input,
-      hello
+      hello,
+      firmware,
+      soundSet
     };
   } catch {
     return null;
@@ -134,6 +152,9 @@ export function useDeviceConnection({
   const [status, setStatus] = useState("");
   const [busy, setBusy] = useState(false);
   const [hasConnected, setHasConnected] = useState(false);
+  const [onUsb, setOnUsb] = useState(false);
+  const [noneFound, setNoneFound] = useState(false);
+  const lastLabel = useRef("");
   const connecting = useRef(false);
 
   useEffect(() => {
@@ -141,6 +162,7 @@ export function useDeviceConnection({
     const previous = access.onstatechange;
     const handleStateChange = (event: unknown) => {
       previous?.(event);
+      setOnUsb(hasHexBoardPort(access));
       const selected = devices.find(device => device.key === selectedDeviceKey);
       if (connectionLabel.startsWith("HexBoard:") && selected &&
           (selected.input.state === "disconnected" || selected.output.state === "disconnected")) {
@@ -163,12 +185,14 @@ export function useDeviceConnection({
     onTransportChange(webTransport);
     onHelloChange(device.hello);
     onConnectionLabelChange(`HexBoard: ${device.label}`);
+    lastLabel.current = device.label;
     setSelectedDeviceKey(device.key);
     setHasConnected(true);
     setStatus("Connected");
   }
 
-  async function findHexBoards(reuseSelection: boolean) {
+  /** `again` picks the board that was connected last when several answer. */
+  async function findHexBoards(reuseSelection: boolean, again = false) {
     if (connecting.current) return;
     if (!isWebMidiSupported()) {
       setStatus("Use Chrome or Edge to connect HexBoard");
@@ -177,6 +201,7 @@ export function useDeviceConnection({
 
     connecting.current = true;
     setBusy(true);
+    setNoneFound(false);
     try {
       const selectedDevice = devices.find((device) => device.key === selectedDeviceKey);
       if (reuseSelection && devices.length > 1 && selectedDevice) {
@@ -186,17 +211,20 @@ export function useDeviceConnection({
 
       const midiAccess = access ?? await requestPresetSyncMidiAccess();
       setAccess(midiAccess);
+      setOnUsb(hasHexBoardPort(midiAccess));
       setStatus("Looking for compatible HexBoard devices...");
       const discovered = await discoverHexBoards(midiAccess);
       setDevices(discovered);
 
       if (discovered.length === 0) {
+        setNoneFound(true);
         setStatus("No HexBoard found. Check the USB cable, then try again.");
         return;
       }
 
-      if (discovered.length === 1) {
-        await connectDevice(discovered[0]);
+      const last = again ? discovered.filter(device => device.label === lastLabel.current) : [];
+      if (discovered.length === 1 || last.length === 1) {
+        await connectDevice(last[0] ?? discovered[0]);
         return;
       }
 
@@ -227,24 +255,35 @@ export function useDeviceConnection({
     }
   }
 
+  const connected = connectionLabel.startsWith("HexBoard:");
+  const current = connected ? devices.find(device => device.key === selectedDeviceKey) : undefined;
   return {
-    connectionLabel, status, busy, hasConnected, devices, selectedDeviceKey,
+    connectionLabel, status, busy, hasConnected, devices, selectedDeviceKey, connected,
+    /** A HexBoard is plugged in, whether or not it answers yet. */
+    onUsb,
+    /** The last search ended without a board. */
+    noneFound,
+    board: current && boardForHello(current.hello).id,
+    firmware: current?.firmware,
+    soundSet: current?.soundSet,
     selectDevice: setSelectedDeviceKey,
     connect: () => findHexBoards(true),
     findAgain: () => findHexBoards(false),
-    connectTo,
-    connected: connectionLabel.startsWith("HexBoard:")
+    reconnect: () => findHexBoards(false, true),
+    connectTo
   };
 }
 
 export type DeviceConnection = ReturnType<typeof useDeviceConnection>;
 
-export function DeviceConnect({ connection, placement = "header", showStatus = true }: {
+export function DeviceConnect({ connection, placement = "header", showStatus = true, update, sounds }: {
   connection: DeviceConnection;
   placement?: "header" | "lesson";
   showStatus?: boolean;
+  update?: FirmwareUpdate;
+  sounds?: FactorySounds;
 }) {
-  if (placement === "header") return <HeaderDeviceConnect connection={connection} showStatus={showStatus} />;
+  if (placement === "header") return <HeaderDeviceConnect connection={connection} showStatus={showStatus} update={update} sounds={sounds} />;
   const { status, busy, hasConnected, devices, selectedDeviceKey, selectDevice, connect, connected } = connection;
   const multipleDevices = devices.length > 1;
   const buttonLabel = multipleDevices && selectedDeviceKey ? "Connect Selected" : hasConnected && !connected ? "Reconnect HexBoard" : "Connect HexBoard";
@@ -294,7 +333,7 @@ export function headerStatus(status: string, connected: boolean, boards: number)
  * talk to, then a chip with the board's name. The chip's menu switches between
  * boards and looks for boards again, so several boards never add controls.
  */
-function HeaderDeviceConnect({ connection, showStatus }: { connection: DeviceConnection; showStatus: boolean }) {
+function HeaderDeviceConnect({ connection, showStatus, update, sounds }: { connection: DeviceConnection; showStatus: boolean; update?: FirmwareUpdate; sounds?: FactorySounds }) {
   const { connectionLabel, status, busy, hasConnected, devices, selectedDeviceKey, connectTo, findAgain, connect, connected } = connection;
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -323,7 +362,8 @@ function HeaderDeviceConnect({ connection, showStatus }: { connection: DeviceCon
           aria-haspopup="menu"
           aria-expanded={open}
           disabled={busy && !connected}
-          title={connected ? `Connected to ${name}` : undefined}
+          title={connected ? `Connected to ${name}${update?.offer ? `. Update ${update.offer.version} is ready.` : sounds?.names.length ? ". New sounds are ready." : ""}` : undefined}
+          data-update={update?.offer || sounds?.names.length ? "" : undefined}
           onClick={() => setOpen(value => !value)}
         >
           <span className="deviceDot" aria-hidden="true" />
@@ -352,11 +392,22 @@ function HeaderDeviceConnect({ connection, showStatus }: { connection: DeviceCon
             <span className="deviceChooserCurrent"><span className="deviceDot" aria-hidden="true" />{name}</span>
           )}
           <hr />
+          {update?.offer ? (
+            <button className="firmwareMenuItem" type="button" role="menuitem" onClick={() => { setOpen(false); update.open(); }}>
+              <span className="deviceDot" aria-hidden="true" />Update to {update.offer.version}…
+            </button>
+          ) : connection.firmware ? <span className="deviceChooserFirmware">Firmware {shownVersion(connection.firmware)}</span> : null}
+          {sounds?.names.length ? (
+            <button className="firmwareMenuItem" type="button" role="menuitem" onClick={() => { setOpen(false); sounds.open(); }}>
+              <span className="deviceDot" aria-hidden="true" />Add new sounds…
+            </button>
+          ) : null}
           <button type="button" role="menuitem" disabled={busy} onClick={() => { setOpen(false); void findAgain(); }}>
             Look for boards again
           </button>
         </div>
-      ) : null}
+      ) : update?.prompting || update?.unseen ? <FirmwarePrompt update={update} firmware={connection.firmware} />
+        : sounds ? <FactorySoundsPrompt sounds={sounds} /> : null}
     </div>
   );
 }

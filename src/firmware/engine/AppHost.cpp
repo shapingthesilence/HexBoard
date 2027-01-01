@@ -5,6 +5,7 @@
 #include "hardware/watchdog.h"
 #include "../FirmwareModule.h"
 #include "../app/DiagnosticsTiming.h"
+#include "../app/FaultGuard.h"
 #include "../hardware/GridScanRotary.h"
 #include "../hardware/GridState.h"
 #include "../hardware/LedRender.h"
@@ -122,6 +123,7 @@ void stopLeftoverHardware() {
 // The sound engine and the user's sound, after an app or one that did not load.
 void restoreSynth() {
   appRunningFlag.store(false, std::memory_order_release);
+  FaultGuard::appRunning = false;
   reloadSynthEngine();
   if (endAudioPause()) setAudioOutputMuteTarget(false);
 }
@@ -252,6 +254,7 @@ void launch() {
   screenTime = 0;
   wakeDisplayFromScreensaver();
 
+  FaultGuard::appRunning = true;
   watchdog_enable(WATCHDOG_MILLIS, true);
   const int32_t result = app->start(&host);
   Serial.print("HBAPP started="); Serial.println(app->name);
@@ -312,7 +315,8 @@ bool serviceAppHost() {
 }
 
 void reportAppRestart() {
-  if (watchdog_enable_caused_reboot()) notice("App stopped", "responding");
+  if (FaultGuard::previous().app) notice("App crashed", "Board restarted");
+  else if (watchdog_enable_caused_reboot()) notice("App stopped", "responding");
 }
 
 void RAM_FUNC(serviceAppCore1)() {

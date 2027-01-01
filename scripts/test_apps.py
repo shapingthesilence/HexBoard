@@ -3,13 +3,13 @@
 
 Install a build that contains them first:
 
-    make APPS="apps/echo apps/tests/core1 apps/tests/audio apps/tests/input apps/tests/hang"
+    make APPS="apps/echo apps/tests/core1 apps/tests/audio apps/tests/input apps/tests/hang apps/tests/crash"
 
 From the wavetable engine and from a sampler sound, this repeatedly runs an app
 that fills the whole region from both cores and one that makes sound, and checks
 that the same engine comes back with steady free heap. Then it checks real key,
 encoder and exit-hold handling, that Sync is refused while an app runs, and that
-an app which never returns restarts the board into the synth.
+an app which never returns or crashes restarts the board into the synth.
 
 With --install build/apps, the test apps come from files instead, and a normal
 build is enough. It uploads them through Sync, checks listing, updating, every
@@ -33,8 +33,8 @@ from classic_board import find
 from compact_sampler import Board, number
 import test_sampler_engine as sampler
 
-CORE1, AUDIO, INPUT, HANG = 1, 2, 3, 4
-NAMES = {CORE1: "Test core1", AUDIO: "Test audio", INPUT: "Test input", HANG: "Test hang"}
+CORE1, AUDIO, INPUT, HANG, CRASH = 1, 2, 3, 4, 5
+NAMES = {CORE1: "Test core1", AUDIO: "Test audio", INPUT: "Test input", HANG: "Test hang", CRASH: "Test crash"}
 APP, BUILT_IN, CAN_RUN = 0x0F, 1, 2
 POSITION = {app: app for app in NAMES}  # In the board's list; HBAPP starts by position.
 
@@ -191,6 +191,30 @@ def check_audio(values):
     assert abs(rate / values["rate"] - 1) < .01 and not values["overlaps"], (rate, values)
 
 
+def restarted(console, port):
+    """Waits for the app to take the board down and for the board to come back."""
+    started = time.monotonic()
+    try:
+        console.finish(7)
+    except (OSError, RuntimeError):
+        pass
+    else:
+        raise AssertionError("The app stopped without a restart")
+    console.port.close()
+    while True:
+        board = None
+        try:
+            board = Board(port)
+            board.status()
+            return board, round(time.monotonic() - started, 1)
+        except Exception:
+            if board:
+                board.close()  # Left to the garbage collector, a MIDI port can deadlock.
+            if time.monotonic() - started > 40:
+                raise
+            time.sleep(.5)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--port", default="HexBoard virtual-cable")
@@ -242,26 +266,19 @@ def main():
         assert values["button"] == values["released"] == 1, logs
 
         before = board.status()
-        board.close()
-        console.start(HANG)
-        started = time.monotonic()
-        try:
-            console.finish(7)
-            raise AssertionError("The app that never returns was stopped without a restart")
-        except (OSError, RuntimeError):
-            pass
+        # A crash restarts the board at once; an app that only hangs, when the watchdog ends it.
+        for app, name in ((HANG, "restart_s"), (CRASH, "crash_restart_s")):
+            board.close()
+            console = Console()
+            console.start(app)
+            board, report[name] = restarted(console, args.port)
+            after = board.status()
+            assert after["pcm_bytes"] == before["pcm_bytes"], after
+        console = Console()
+        console.port.write(b"HBSYS?\nHBSYS 0\n")
+        report["crash"] = console.line(time.monotonic() + 5)
         console.port.close()
-        while True:
-            try:
-                board = Board(args.port)
-                after = board.status()
-                break
-            except Exception:
-                if time.monotonic() - started > 40:
-                    raise
-                time.sleep(.5)
-        report["restart_s"] = round(time.monotonic() - started, 1)
-        assert after["pcm_bytes"] == before["pcm_bytes"], after
+        assert report["crash"].startswith("HBSYS fault: core 0, service app, pc 0x2000"), report["crash"]
         report["passed"] = True
     except BaseException as error:
         report["error"] = repr(error)

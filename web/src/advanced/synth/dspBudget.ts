@@ -1,7 +1,9 @@
-import {fxBypassed,fxRouteCount,fxSourceCount,fxSourceIds,type FxRack,type PhysicalPreset} from './schema.ts';
-import {pitchTarget} from './modSpring.ts';
+import {driveModel} from './stringDrive.ts';
+import {delayHeardLate,exciterValues,fxBypassed,fxDelay,fxDelayRow,fxRouteCount,fxSourceCount,fxSourceIds,fxTargetIds,type FxRack,type PhysicalPreset} from './schema.ts';
+import {pitchWords,coarseTarget,pitchTarget} from './modSpring.ts';
 import {monoEnabled} from './mono.ts';
-import {physicalSourceCount,physicalTargetCount,routeDepth,routePatch} from './physicalRoutes.ts';
+import {idleControl,physicalSourceCount,physicalTargetCount,playingDepth,routeDepth,routePatch} from './physicalRoutes.ts';
+import {voiceTarget,rackCell} from './physicalMatrixData.ts';
 import {attackEncoding,AttackEncoding} from './wavetableAttack.ts';
 import {P,Warp,openResonance,option,rackConnection,routeActive,sourceCount,unusedModifier,type WavetablePatch} from './wavetableSchema.ts';
 // What a sound costs to play: microseconds of an audio block's 2,902 µs, at the
@@ -13,9 +15,15 @@ export const dspLimitUs=2873;
 /** Whether an edit fits, or at least makes an over-budget sound no dearer. */
 export const dspAccepts=(before:number,after:number)=>after<=dspLimitUs||after<=before;
 
-// Distortion, Reverb, Delay, Chorus, Filter, Ensemble, EQ, Crusher.
-const effectUs=[0,60,220,40,200,200,86,70,60],rackConnectionUs=3;
-export const rackCost=(rack:FxRack)=>rack.order.reduce((us,id)=>us+(id&&fxBypassed(rack,id)?0:effectUs[id]),0)+rackConnectionUs*(rack.routes??[]).filter(Boolean).length;
+// Distortion, Reverb, Volume Steps, Chorus, Filter, Ensemble, EQ, Crusher, Delay.
+const effectUs=[0,60,220,40,200,200,86,70,60,120],rackConnectionUs=3;
+// Steady lines are read ahead in the background. A source on the Delay's Time keeps the repeats gliding, and a gliding
+// block waits for its reads, of up to half as much again.
+const delayMovingUs=95,delayTimeRoutes=fxTargetIds.indexOf(fxDelayRow*4)*fxSourceCount;
+const delayMoving=(rack:FxRack)=>rack.order.includes(fxDelay)&&!fxBypassed(rack,fxDelay)&&(rack.routes??[]).slice(delayTimeRoutes,delayTimeRoutes+fxSourceCount).some(Boolean);
+// An Offset reads the late side's line once more each block, and that read glides too while a source moves Time.
+const delayOffsetUs=40,delayOffsetMovingUs=15,delayLate=(rack:FxRack)=>rack.order.includes(fxDelay)&&!fxBypassed(rack,fxDelay)&&delayHeardLate(rack);
+export const rackCost=(rack:FxRack)=>rack.order.reduce((us,id)=>us+(id&&fxBypassed(rack,id)?0:effectUs[id]),0)+rackConnectionUs*(rack.routes??[]).filter(Boolean).length+(delayMoving(rack)?delayMovingUs:0)+(delayLate(rack)?delayOffsetUs+(delayMoving(rack)?delayOffsetMovingUs:0):0);
 
 export type WavetableStage='oscillator'|'osc2'|'warp'|'unison'|'layers'|'sub'|'resonator'|'drive'|'filter'|'amp'|'fx'|'output';
 export interface WavetableCost {us:number;stages:Record<WavetableStage,number>;fits:boolean}
@@ -56,19 +64,65 @@ export function wavetableSourceCost(p:WavetablePatch&{effects?:FxRack},source:nu
   return wavetableCost(p).us-wavetableCost(without).us;
 }
 
+import {pairPitch,pairAM,pairFeed,pairWidth,regeneration,extensionWord} from "./modSpring.ts";
 export function physicalCost(p:PhysicalPreset){
   const mono=monoEnabled(p),price=(poly:number,one:number)=>mono?one:poly,v=p.parameters,bow=v[21]>32767;
-  const moves=Array.from({length:physicalTargetCount},(_,id)=>Array.from({length:physicalSourceCount},(_,s)=>routeDepth(p,id,s)).filter(Boolean).length);
+  const moves=Array.from({length:physicalTargetCount},(_,id)=>Array.from({length:physicalSourceCount},(_,s)=>playingDepth(p,id,s)).filter(Boolean).length);
+  const plays=(cell:number)=>rackCell(cell)||!idleControl(p,voiceTarget(cell));
   const on=(id:number)=>v[id]>0||moves[id]>0;
-  let us=price(1250,650)+(p.effects.values[4][0]?80:0);  // The shared Body.
-  if(bow)us+=price(350,100);
+  // A polyphonic string is priced from its own measured peaks, December 28:
+  // what each part adds to a string alone, and to one with its Partner. The
+  // total is the peak plus 170 us, so the limit falls where the output begins
+  // to run dry. Mono sounds and recorded exciters keep the earlier prices.
+  const string=!mono&&(bow||!(p.sample.enabled&&p.sample.frames.length)),pair=!!p.modulation.settings[pitchWords.partner],mode=v[21];
+  const now=(alone:number,paired:number,poly:number,one:number)=>string?pair?paired:alone:price(poly,one),body=now(85,140,145,145);
+  let us=string?1625:price(1250,650);
+  if(p.effects.values[4][0])us+=body;
+  if(bow){
+    if(mode===exciterValues.reed)us+=now(305,505,600,150);
+    else if(mode===exciterValues.jet)us+=now(390,465,600,150);
+    else if(mode===exciterValues.ebow)us+=now(330,530,600,150);
+    else if(mode===exciterValues.brush)us+=now(40,230,350,100);
+    else us+=now(25,340,350,100);
+  }
   else if(p.sample.enabled&&p.sample.frames.length)us+=price(770,200);
-  if(on(26))us+=price(150,40);          // Drive.
-  if(on(29)&&!bow)us+=price(200,55);    // Pin.
-  if(on(28))us+=price(60,20);           // Irregularity.
-  if(v[8])us+=price(70,25);             // Contact mode.
+  else if(mode===exciterValues.double)us+=price(200,55);
+  else if(mode===exciterValues.scrape)us+=price(60,20);
+  if(on(26))us+=driveModel(v[27])>=3?now(180,200,350,90):now(150,150,150,40);          // Drive.
+  if(on(29))us+=now(70,200,110,30);
+  if(pair)us+=now(0,250,310,80);
+  if(moves[38]||p.modulation.settings[pitchWords.surface])us+=now(30,30,145,40);
+  if(p.modulation.settings[pitchWords.pickup])us+=now(240,150,135,40);
+  if(on(28))us+=now(20,20,60,20);           // Irregularity.
+  // Contact. Bounce and Marbles cost most on a string that is always driven.
+  const contact=Math.round(v[8]*4/65535);
+  if(contact===1)us+=bow?now(585,540,70,25):now(225,380,70,25);
+  else if(contact===2)us+=now(205,290,70,25);
+  else if(contact===3)us+=now(185,220,70,25);
+  else if(contact===4)us+=bow?now(550,390,70,25):now(340,415,70,25);
   // Each control something moves, and each connection to it; Pitch retunes the string.
-  moves.forEach((n,id)=>{if(n)us+=(id===pitchTarget?price(200,65):price(16,5))+price(3,1)*n;});
+  const enabled=(id:number)=>moves[id]||(!idleControl(p,id)&&p.modulation.settings[extensionWord(id)]);
+  if(enabled(pairAM))us+=now(0,105,65,20);
+  if(enabled(pairFeed))us+=now(0,mode===exciterValues.brush?75:185,180,55);
+  if(enabled(pairWidth))us+=now(0,80,80,25);
+  if(enabled(regeneration))us+=now(65,65,135,40);
+  moves.forEach((n,id)=>{
+    if(!n)return;
+    if(id>=39&&id<43){
+      us+=3*n;
+      if(id!==39)us+=now(10,10,30,30);
+      else if(!p.effects.values[4][0])us+=body;
+      return;
+    }
+    if(id===43)us+=now(60,60,120,40)+price(3,1)*n;
+    else if(id>=35)us+=(id===35||(id===pairPitch&&!moves[35])?now(40,40,90,25):now(5,5,16,5))+price(3,1)*n;
+    else if(id===pitchTarget||(id===coarseTarget&&!moves[pitchTarget]))us+=now(40,40,200,65)+now(2,2,3,1)*n;
+    else us+=(id===coarseTarget?price(16,5):now(5,5,16,5))+now(2,2,3,1)*n;
+  });
+  if(p.matrix){
+    for(let i=0;i<48;i++)if(p.matrix[i]&&plays(p.matrix[i]&1023))us+=price(5,2);
+    for(let i=48;i<96;i+=3)if(p.matrix[i]&&p.matrix[i+2]&&plays(p.matrix[i]-1))us+=price(p.matrix[i+1]>>4?10:6,3);
+  }
   us+=rackCost(p.effects);
   return {us,connections:moves.reduce((a,b)=>a+b,0)+(p.effects.routes??[]).filter(Boolean).length,fits:us<=dspLimitUs};
 }
