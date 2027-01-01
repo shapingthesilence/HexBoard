@@ -22,8 +22,6 @@ bool builtinGeometryMetadataByOrdinal(size_t ordinal, BuiltinGeometryMetadata& m
 bool builtinGeometryMetadataByHandle(uint16_t handle, BuiltinGeometryMetadata& metadata);
 bool buildBuiltinGeometryObject(uint16_t handle, GeometryObjectSlot& object);
 bool builtinGeometryHandleForTuning(uint8_t tuningIndex, uint16_t& handle);
-bool builtinGeometryHandleForLayout(uint16_t layoutIndex, uint16_t& handle);
-bool builtinGeometryHandleForScale(uint8_t tuningIndex, uint16_t scaleIndex, uint16_t& handle);
 bool builtinGeometrySelectionForHandle(uint16_t handle,
                                        uint8_t& objectType,
                                        uint8_t& tuningIndex,

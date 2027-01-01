@@ -174,21 +174,6 @@ void RAM_FUNC(advanceEnvelopeFromAttackPeak)(const EnvelopeParams& params, Envel
   }
 }
 
-void RAM_FUNC(updateEnvelopeHoldStage)(const EnvelopeParams& params, EnvelopeState& env) {
-  env.level = envelopeMaxLevel;
-  if (env.holdTicksRemaining > 1) {
-    --env.holdTicksRemaining;
-    return;
-  }
-  env.holdTicksRemaining = 0;
-  if (params.decayTicks == 0 || params.sustainLevel >= envelopeMaxLevel) {
-    env.stage = EnvelopeStage::Sustain;
-    env.level = params.sustainLevel;
-  } else {
-    env.stage = EnvelopeStage::Decay;
-  }
-}
-
 void RAM_FUNC(updateAmpEnvelopeState)(EnvelopeState& env, const EnvelopeParams& params, uint8_t elapsedTicks) {
   if (elapsedTicks == 0) {
     return;

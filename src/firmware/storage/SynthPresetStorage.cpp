@@ -191,11 +191,6 @@ int synthPresetValueIndexForKey(SettingKey key) {
   return -1;
 }
 
-uint8_t synthPresetValueForKey(const SynthPresetSlot& preset, SettingKey key, uint8_t fallback) {
-  int index = synthPresetValueIndexForKey(key);
-  return index >= 0 ? preset.values[index] : fallback;
-}
-
 void setSynthPresetValueForKey(SynthPresetSlot& preset, SettingKey key, uint8_t value) {
   int index = synthPresetValueIndexForKey(key);
   if (index >= 0) {
@@ -786,10 +781,6 @@ void flashSafeWrite(void (*writeOperation)()) {
 
 void flashSafeSave() {
   flashSafeWrite(save_settings);
-}
-
-void flashSafeSaveSynthWavetables() {
-  flashSafeWrite(save_synth_wavetables);
 }
 
 namespace {

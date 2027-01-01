@@ -147,20 +147,6 @@ void RAM_FUNC(applyAudioOutputMute)(AudioOutputLevels& output, byte destination)
   }
 }
 
-void RAM_FUNC(writeAudioOutputLevels)(uint16_t piezoLevel, uint16_t jackLevel) {
-  if (audioD & AUDIO_PIEZO) {
-    pwm_set_chan_level(PIEZO_SLICE, PIEZO_CHNL, piezoLevel);
-  } else {
-    pwm_set_chan_level(PIEZO_SLICE, PIEZO_CHNL, PIEZO_IDLE_LEVEL);
-  }
-
-  if (audioD & AUDIO_AJACK) {
-    pwm_set_chan_level(AJACK_SLICE, AJACK_CHNL, jackLevel);
-  } else {
-    pwm_set_chan_level(AJACK_SLICE, AJACK_CHNL, JACK_IDLE_LEVEL);
-  }
-}
-
 int32_t RAM_FUNC(scalePiezoSample)(int32_t sample, uint16_t amplitude) {
 #if (PWM_BITS == 8)
   constexpr uint8_t PIEZO_SCALE_SHIFT = 7;

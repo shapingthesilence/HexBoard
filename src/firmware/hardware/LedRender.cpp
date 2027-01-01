@@ -298,14 +298,6 @@ void fillBootLedCheckFrame(LedColor color) {
   }
 }
 
-void fillBootLedCheckNoteFrame(LedColor color) {
-  for (byte i = 0; i < LED_COUNT; ++i) {
-    if (!bootLedCommandKey(i)) {
-      strip.setPixelColor(i, color);
-    }
-  }
-}
-
 byte hexDistance(byte firstIndex, byte secondIndex) {
   uint8_t dx = abs(h[firstIndex].coordCol - h[secondIndex].coordCol);
   uint8_t dy = abs(h[firstIndex].coordRow - h[secondIndex].coordRow);

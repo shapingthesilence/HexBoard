@@ -334,29 +334,6 @@ bool builtinGeometryHandleForTuning(uint8_t tuningIndex, uint16_t& handle) {
   return true;
 }
 
-bool builtinGeometryHandleForLayout(uint16_t layoutIndex, uint16_t& handle) {
-  if (layoutIndex >= layoutCount) {
-    return false;
-  }
-  handle = static_cast<uint16_t>(BUILTIN_GEOMETRY_HANDLE_BASE + layoutOrdinalBase() + layoutIndex);
-  return true;
-}
-
-bool builtinGeometryHandleForScale(uint8_t tuningIndex, uint16_t scaleIndex, uint16_t& handle) {
-  if (tuningIndex >= TUNINGCOUNT || scaleIndex >= scaleCount) {
-    return false;
-  }
-  if (scaleIndex == 0) {
-    handle = static_cast<uint16_t>(BUILTIN_GEOMETRY_HANDLE_BASE + scaleOrdinalBase() + tuningIndex);
-    return true;
-  }
-  if (scaleOptions[scaleIndex].tuning != tuningIndex) {
-    return false;
-  }
-  handle = static_cast<uint16_t>(BUILTIN_GEOMETRY_HANDLE_BASE + scaleOrdinalBase() + TUNINGCOUNT + (scaleIndex - 1));
-  return true;
-}
-
 bool builtinGeometrySelectionForHandle(uint16_t handle,
                                        uint8_t& objectType,
                                        uint8_t& tuningIndex,

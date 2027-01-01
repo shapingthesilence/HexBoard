@@ -42,18 +42,6 @@ void synthWavetableObjectIdToSamplePath(const uint8_t* objectId, char* output, s
   output[index] = '\0';
 }
 
-bool synthWavetableSamplePathExists(const char* samplePath) {
-  if (!samplePath || !samplePath[0]) {
-    return false;
-  }
-  File f = LittleFS.open(samplePath, "r");
-  if (!f) {
-    return false;
-  }
-  f.close();
-  return true;
-}
-
 size_t synthWavetableSampleFileLength(const char* samplePath) {
   if (!samplePath || !samplePath[0]) {
     return 0;

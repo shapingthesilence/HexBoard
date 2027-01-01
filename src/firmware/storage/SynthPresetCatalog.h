@@ -71,7 +71,6 @@ struct SynthPresetInstrumentSource {
 
 void loadSynthPresetCatalog();
 void clearSynthPresetCatalog();
-bool synthPresetCatalogIndexed();
 // Handles are below this limit; not every handle below it is used.
 uint16_t synthPresetCatalogHandleLimit();
 uint16_t synthPresetCatalogCount();

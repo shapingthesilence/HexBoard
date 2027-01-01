@@ -11,7 +11,6 @@ void save_settings();
 // current geometry and sound references in RAM as a save does.
 bool settingsSaveNeedsFlashWrite();
 bool saveCurrentSettingsForStartup();
-void restore_default_settings();
 void markSettingsDirty();
 void checkAndAutoSave();
 void copyCurrentSettingsToProfile(uint8_t profileIndex);

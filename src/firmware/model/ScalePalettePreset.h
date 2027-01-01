@@ -67,15 +67,6 @@ public:
     givenStepFromC %= cycleLength;
     return swatch[colorNum[givenStepFromC] - 1];
   }
-  float getHue(uint16_t givenStepFromC) const {
-    return getColor(givenStepFromC).hue;
-  }
-  byte getSat(uint16_t givenStepFromC) const {
-    return getColor(givenStepFromC).sat;
-  }
-  byte getVal(uint16_t givenStepFromC) const {
-    return getColor(givenStepFromC).val;
-  }
 };
 
 extern const scaleDef scaleOptions[];

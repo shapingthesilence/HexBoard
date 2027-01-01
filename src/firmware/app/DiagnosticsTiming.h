@@ -48,5 +48,3 @@ void setSerialDebugGeneralSuppressed(bool suppressed);
 void setSerialDebugPeriodicSuppressed(bool suppressed);
 void timeTracker();
 void readAndResetISRProfile();
-void startISRProfileCapture();
-void stopISRProfileCaptureAndLog();

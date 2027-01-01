@@ -330,13 +330,6 @@ void save_settings() {
   sendToLog("Settings saved.");
 }
 
-// Restore all settings to the factory defaults.
-void restore_default_settings() {
-  applyFactoryDefaultsToSettings();
-  sendToLog("Default settings restored.");
-  flashSafeSave();
-}
-
 // --------------------------------------------------------
 // Auto-Save
 // --------------------------------------------------------

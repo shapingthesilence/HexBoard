@@ -88,7 +88,6 @@ extern bool mpeLowPriorityMode;
 extern byte ledRestBrightness;
 extern byte ledDimBrightness;
 void clampMPEChannelRange();
-byte applyLEDLevel(byte value, byte level);
 
 extern byte CC74value;
 extern byte defaultMidiChannel;

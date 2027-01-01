@@ -309,11 +309,6 @@ void readAndResetISRProfile() {
   captureAndResetISRProfile(true);
 }
 
-void startISRProfileCapture() {
-  captureAndResetISRProfile(true);
-  sendToLog("ISR profile started.");
-}
-
 uint32_t profileCpuTenths(uint32_t usedUs, uint32_t availableUs) {
   if (availableUs == 0) {
     return 0;
@@ -331,37 +326,6 @@ std::string formatProfileCpuPercent(uint32_t usedUs, uint32_t availableUs) {
     return "n/a";
   }
   return formatProfileCpuPercentTenths(profileCpuTenths(usedUs, availableUs));
-}
-
-void stopISRProfileCaptureAndLog() {
-  captureAndResetISRProfile(false);
-  std::string maxFlags = "";
-  if (isrProfileMaxFlags & ISR_PROFILE_FLAG_RELEASE_START) {
-    maxFlags += "release";
-  }
-  if (isrProfileMaxFlags & ISR_PROFILE_FLAG_PIEZO_SCALE) {
-    if (!maxFlags.empty()) {
-      maxFlags += "+";
-    }
-    maxFlags += "piezo";
-  }
-  if (maxFlags.empty()) {
-    maxFlags = "steady";
-  }
-  sendToLog(
-    "Audio profile min/avg/max/count: " +
-    std::to_string(isrProfileMinUs) + "/" +
-    std::to_string(isrProfileAvgUs) + "/" +
-    std::to_string(isrProfileMaxUs) + " us, " +
-    std::to_string(isrProfileCount) + " blocks, cpu min/avg/max: " +
-    formatProfileCpuPercent(isrProfileMinUs, isrProfileAvailableUs) + "/" +
-    formatProfileCpuPercent(isrProfileAvgUs, isrProfileAvailableUs) + "/" +
-    formatProfileCpuPercent(isrProfileMaxUs, isrProfileAvailableUs) + ", overruns: " +
-    std::to_string(isrProfileOverrunCount) + ", release starts: " +
-    std::to_string(isrProfileReleaseStartCount) + ", piezo blocks: " +
-    std::to_string(isrProfilePiezoScaleCount) + ", max voices/flags: " +
-    std::to_string(isrProfileMaxVoices) + "/" + maxFlags +
-    ", dma underruns: " + std::to_string(isrProfileDmaUnderrunCount));
 }
 
 // @timing

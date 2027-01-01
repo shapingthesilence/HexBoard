@@ -320,7 +320,6 @@ extern uint8_t synthWavetableContextTickDivider;
 
 AudioOutputLevels WAVE_FUNC(renderAudioOutputLevels)(byte destination);
 byte RAM_FUNC(selectedAudioDmaDestination)();
-void RAM_FUNC(writeAudioOutputLevels)(uint16_t piezoLevel, uint16_t jackLevel);
 void RAM_FUNC(applyAudioOutputMute)(AudioOutputLevels& output, byte destination);
 int32_t RAM_FUNC(scalePiezoSample)(int32_t sample, uint16_t amplitude);
 int32_t RAM_FUNC(applySynthDrive)(int32_t sample);
@@ -351,7 +350,6 @@ void RAM_FUNC(publishVoiceFreed)(uint8_t channel, uint32_t generation = 0);
 bool RAM_FUNC(consumeVoiceFreed)(uint8_t channel);
 void RAM_FUNC(clearPendingVoiceFreed)(uint8_t channel);
 void RAM_FUNC(advanceEnvelopeFromAttackPeak)(const EnvelopeParams& params, EnvelopeState& env);
-void RAM_FUNC(updateEnvelopeHoldStage)(const EnvelopeParams& params, EnvelopeState& env);
 void RAM_FUNC(updateAmpEnvelopeState)(EnvelopeState& env, const EnvelopeParams& params, uint8_t elapsedTicks);
 void WAVE_FUNC(resetCachedEffectEnvelopeModValue)(uint8_t envelopeIndex, uint8_t voiceIndex);
 void WAVE_FUNC(startEffectEnvelopeAttack)(uint8_t envelopeIndex, EnvelopeState& env);

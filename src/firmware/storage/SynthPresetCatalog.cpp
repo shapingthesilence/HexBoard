@@ -838,10 +838,6 @@ void loadSynthPresetCatalog() {
             + std::to_string(catalog.scanCount) + " preset files.");
 }
 
-bool synthPresetCatalogIndexed() {
-  return catalog.indexed;
-}
-
 uint16_t synthPresetCatalogHandleLimit() {
   return catalog.indexed ? static_cast<uint16_t>(FOLDER_SLOTS * SYNTH_PRESET_HANDLE_STRIDE) : catalog.scanCount;
 }

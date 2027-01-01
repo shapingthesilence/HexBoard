@@ -29,11 +29,6 @@ void clampMPEChannelRange() {
   }
 }
 
-byte applyLEDLevel(byte value, byte level) {
-  uint16_t scaled = static_cast<uint16_t>(value) * static_cast<uint16_t>(level);
-  return static_cast<byte>((scaled + 127) / 255);
-}
-
 byte CC74value = 0;
 byte defaultMidiChannel = 1;
 byte layoutRotation = 0;

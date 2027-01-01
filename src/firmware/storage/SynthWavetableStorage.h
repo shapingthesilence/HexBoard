@@ -5,7 +5,6 @@
 
 void load_synth_wavetables();
 void save_synth_wavetables();
-void flashSafeSaveSynthWavetables();
 void normalizeSynthWavetableFolderPath(char* folderPath, size_t folderPathLength);
 void normalizeSynthWavetableMetadata(SynthWavetableSlot& wavetable, const uint8_t* samples = nullptr, size_t sampleLength = 0);
 void compactSynthWavetables();
