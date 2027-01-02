@@ -1,6 +1,7 @@
 #include "CompactSampler.h"
 #include "CompactSamplerCodec.h"
 #include "SynthAudioInternal.h"
+#include "../app/TryMake.h"
 #include "../engine/AppHost.h"
 #include "../menu/MenuAndDisplay.h"
 #include "../storage/Settings.h"
@@ -8,8 +9,6 @@
 #include "../storage/SynthPresetCatalog.h"
 #include "../storage/SynthPresetStorage.h"
 #include "../storage/PresetSync.h"
-#include <memory>
-#include <new>
 
 #if HEXBOARD_ENABLE_SAMPLER
 
@@ -120,7 +119,7 @@ void retargetCompactSamplerSource(const uint8_t* sourceObjectId) {
 uint8_t compactSamplerEnvelopeOverride() { return envelopeOverride; }
 void setCompactSamplerEnvelopeOverride(uint8_t mask) { envelopeOverride = mask & SAMPLER_ENVELOPE_OVERRIDE_ALL; }
 bool validateCompactSamplerInstrument(const char* path, uint32_t offset, uint32_t length, char* name, size_t capacity) {
-  std::unique_ptr<CompactSampler::Directory> d(new(std::nothrow) CompactSampler::Directory);
+  const HeapPtr<CompactSampler::Directory> d = tryMake<CompactSampler::Directory>();
   if (!d || !fileSystemExists || !validateFile(path, offset, length, *d)) return false;
   snprintf(name, capacity, "%s", d->name);
   return true;
@@ -137,7 +136,7 @@ EngineLoad loadRequestedCompactSampler() {
   if (appRunning()) return EngineLoad::Busy;
   if (sourceIsEmpty(source)) return EngineLoad::Unavailable;
   if (loadedValid && compactSamplerActive() && memcmp(source, loadedSource, kSourceBytes) == 0) return EngineLoad::Loaded;
-  std::unique_ptr<CompactSampler::Directory> candidate(new(std::nothrow) CompactSampler::Directory);
+  const HeapPtr<CompactSampler::Directory> candidate = tryMake<CompactSampler::Directory>();
   char path[SYNTH_PRESET_STORAGE_PATH_LENGTH] = {};
   uint32_t offset = 0, length = 0;
   if (!candidate || !fileSystemExists || !synthPresetInstrumentRange(source, path, sizeof(path), offset, length)

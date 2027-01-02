@@ -60,23 +60,27 @@ inline void expandPersistedSettings(uint8_t* destination, size_t destinationWidt
 
 // How preset files (.hsp) have stored a sound, by file version: a valid mark, a
 // favorite mark, the object id, four names, the synth settings, then what a
-// sampler sound adds. Never edit an old row: boards still have files like it. To
-// add a synth setting, raise SYNTH_PRESET_FILE_VERSION and add a row with one
-// more value.
+// sampler sound and a synth app's sound add. Never edit an old row: boards still
+// have files like it. Two versions are in use, and only a synth app's sounds have
+// the last part. To add a synth setting, give both the next two version numbers, and
+// add a row for each with one more value.
 struct PersistedSynthPresetLayout {
   uint8_t version;
   uint8_t values;   // Synth settings, in the order of synthPresetKeys.
   uint8_t sampler;  // Bytes for the instrument name and envelope override.
+  uint8_t app;      // Bytes for the synth app's id, name and settings.
 };
 constexpr uint8_t SYNTH_PRESET_SAMPLER_BYTES = 33;
+constexpr uint8_t SYNTH_PRESET_APP_BYTES = 64;
 constexpr PersistedSynthPresetLayout PERSISTED_SYNTH_PRESET_LAYOUTS[] = {
-  {11, 34, 0},
-  {12, 35, 0},
-  {13, 35, SYNTH_PRESET_SAMPLER_BYTES},
+  {11, 34, 0, 0},
+  {12, 35, 0, 0},
+  {13, 35, SYNTH_PRESET_SAMPLER_BYTES, 0},
+  {14, 35, SYNTH_PRESET_SAMPLER_BYTES, SYNTH_PRESET_APP_BYTES},
 };
 constexpr size_t SYNTH_PRESET_VALUES_OFFSET = 178;
 constexpr size_t synthPresetWidth(const PersistedSynthPresetLayout& layout) {
-  return SYNTH_PRESET_VALUES_OFFSET + layout.values + layout.sampler;
+  return SYNTH_PRESET_VALUES_OFFSET + layout.values + layout.sampler + layout.app;
 }
 // Null for a version this firmware cannot read.
 constexpr const PersistedSynthPresetLayout* persistedSynthPresetLayout(uint8_t version) {
@@ -92,14 +96,16 @@ constexpr size_t persistedSynthPresetWidth(uint8_t version) {
 }
 
 // Turns a stored record into the current one, which has `values` settings.
-// Settings the record lacks take their defaults, and a sound from before the
-// sampler gets no instrument. The source may be the destination itself.
+// Settings the record lacks take their defaults, and the parts it lacks are empty. The source may be the destination itself.
 inline void expandPersistedSynthPreset(uint8_t* destination, size_t values, const uint8_t* source,
                                        const PersistedSynthPresetLayout& layout, const uint8_t* defaults) {
   const size_t kept = layout.values < values ? layout.values : values;
   uint8_t* const sampler = destination + SYNTH_PRESET_VALUES_OFFSET + values;
-  // The sampler part moves first: new settings take the place it had.
+  uint8_t* const app = sampler + SYNTH_PRESET_SAMPLER_BYTES;
+  // The last part moves first: the one before it takes its place.
+  memmove(app, source + SYNTH_PRESET_VALUES_OFFSET + layout.values + layout.sampler, layout.app);
   memmove(sampler, source + SYNTH_PRESET_VALUES_OFFSET + layout.values, layout.sampler);
+  memset(app + layout.app, 0, SYNTH_PRESET_APP_BYTES - layout.app);
   memset(sampler + layout.sampler, 0, SYNTH_PRESET_SAMPLER_BYTES - layout.sampler);
   memmove(destination, source, SYNTH_PRESET_VALUES_OFFSET + kept);
   memcpy(destination + SYNTH_PRESET_VALUES_OFFSET + kept, defaults + kept, values - kept);

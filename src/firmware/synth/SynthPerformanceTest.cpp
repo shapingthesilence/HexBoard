@@ -1,3 +1,4 @@
+#include "SynthAppEngine.h"
 #include "SynthAudioInternal.h"
 #include "../engine/AppHost.h"
 #include "../sequencer/SequencerMode.h"
@@ -191,6 +192,7 @@ void startSynthPerformanceTest(byte destination) {
   Serial.print(SYNTH_WAVETABLE_FRAME_COUNT);
   Serial.print(" sampler="); Serial.print(compactSamplerActive() ? 1 : 0);
   Serial.print(" sampler_expression="); Serial.print(compactSamplerActive() ? 1 : 0);
+  Serial.print(" app="); Serial.print(synthAppActive() ? 1 : 0);
   Serial.print(" destination="); Serial.print(audioD);
   Serial.print(" clock_hz="); Serial.println(HEXBOARD_SYSTEM_CLOCK_HZ);
   configurePhase();
@@ -217,7 +219,7 @@ void serviceSynthPerformanceTest() {
     if (modWheel.curValue < wheelMin) wheelMin = modWheel.curValue;
     if (modWheel.curValue > wheelMax) wheelMax = modWheel.curValue;
   }
-  if (phase >= 6 && compactSamplerActive() && runTime >= nextRetune) {
+  if (phase >= 6 && (compactSamplerActive() || synthAppActive()) && runTime >= nextRetune) {
     nextRetune = runTime + 10000; // 100 Hz expression, outside the audio core.
     const float bend = 2.0f * (modWheel.curValue / 63.5f - 1.0f);
     for (unsigned i = 0; i < 12; ++i) {

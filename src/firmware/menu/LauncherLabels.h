@@ -17,6 +17,7 @@ extern GEMItem menuGotoSynthPresetLoad;
 extern GEMItem menuGotoSynthPresetSave;
 extern GEMItem menuGotoSynthWavetableLoad;
 extern GEMItem menuGotoApps;
+extern GEMItem menuGotoSynthApp;
 
 void updateMainMenuDynamicLabels();
 void restoreVirtualListLauncherLabels();

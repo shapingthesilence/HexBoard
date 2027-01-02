@@ -3,6 +3,7 @@
 #include "../FirmwareModule.h"
 #include "../engine/AppHost.h"
 #include "../engine/AppStore.h"
+#include "../synth/SynthAppEngine.h"
 #include "MenuAndDisplay.h"
 #include "VirtualListMenu.h"
 
@@ -44,8 +45,13 @@ VirtualListMenuRowType appRowType(void*, uint16_t index) {
 
 bool appRowValue(void*, uint16_t index, char* output, size_t outputLength) {
   snprintf(output, outputLength, "%s", rows[index].state == AppState::Damaged ? "Damaged"
-    : rows[index].state == AppState::New ? "New" : "Update");
+    : rows[index].state == AppState::New ? "New" : rows[index].state == AppState::Ready ? "" : "Update");
   return true;
+}
+
+// The synth app that the current sound plays with.
+bool appRowIsCurrent(void*, uint16_t index) {
+  return synthAppActive() && !memcmp(rows[index].objectId, requestedSynthApp().objectId, sizeof(rows[index].objectId));
 }
 
 // Starting a new app asks for a second press, and one that cannot run says why.
@@ -60,6 +66,7 @@ void openList() {
   provider.getLabel = appRowLabel;
   provider.getRowType = appRowType;
   provider.getValue = appRowValue;
+  provider.isCurrent = appRowIsCurrent;
   provider.getInitialSelection = [](void*, uint16_t* index) { *index = firstRow; return true; };
   provider.select = selectAppRow;
   provider.close = closeAppsMenu;

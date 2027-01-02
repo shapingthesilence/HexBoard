@@ -9,12 +9,14 @@
 #include "../storage/PresetSync.h"
 #include "../storage/SynthPresetStorage.h"
 #include "../storage/SynthWavetableStorage.h"
+#include "../synth/SynthAppEngine.h"
 #include "../synth/SynthAudio.h"
 #include "AppsMenu.h"
 #include "CommandWheelOverlay.h"
 #include "GeometryMenu.h"
 #include "MenuAndDisplay.h"
 #include "PlayedNotesOverlay.h"
+#include "SynthAppMenu.h"
 #include "SynthPresetMenu.h"
 #include "SynthWavetableMenu.h"
 #include "VirtualListMenu.h"
@@ -65,6 +67,7 @@ void updateMainMenuDynamicLabels() {
 void restoreVirtualListLauncherLabels() {
   updateMainMenuDynamicLabels();
   updateCurrentSynthWavetableMenuLabel();
+  updateSynthAppMenuLabel();
 }
 
 bool virtualListLauncherLabelParts(GEMItem* item,
@@ -102,6 +105,11 @@ bool virtualListLauncherLabelParts(GEMItem* item,
     labelLength = sizeof(synthPresetMenuLabel);
     prefix = currentSynthPresetRuntimeModified() ? "Sound:*" : "Sound:";
     value = currentSynthPresetDisplayName();
+  } else if (item == &menuGotoSynthApp) {
+    label = synthAppMenuLabel;
+    labelLength = sizeof(synthAppMenuLabel);
+    prefix = "App:";
+    value = requestedSynthApp().name;
   } else if (item == &menuGotoSynthWavetableLoad) {
     label = currentSynthWavetableMenuLabel;
     labelLength = sizeof(currentSynthWavetableMenuLabel);
@@ -314,6 +322,8 @@ bool handleVirtualListLauncherKey(byte keyCode) {
     openSynthPresetSaveMenu();
   } else if (currentItem == &menuGotoSynthWavetableLoad) {
     openSynthWavetableLoadMenu();
+  } else if (currentItem == &menuGotoSynthApp) {
+    openSynthAppMenu();
   } else if (currentItem == &menuGotoApps) {
     openAppsMenu();
   } else {

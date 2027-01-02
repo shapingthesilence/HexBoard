@@ -110,6 +110,8 @@ bool synthPresetStoragePath(const uint8_t* objectId, char* output, size_t output
 bool synthPresetInstrumentRange(const uint8_t* objectId, char* path, size_t pathLength,
                                 uint32_t& offset, uint32_t& length);
 uint16_t synthPresetCatalogSamplerCount();
+// What a sound's file begins with, and how many bytes of the record follow.
+SynthPresetFileHeaderBase synthPresetFileHeader(const SynthPresetSlot& preset, size_t& width);
 bool readSynthPresetPayload(File& file, SynthPresetSlot& preset);
 bool readSynthPresetFileByObjectId(const uint8_t* objectId, SynthPresetSlot& preset);
 const char* synthPresetStoreResultMessage(SynthPresetStoreResult result);

@@ -24,6 +24,7 @@
 #include "../sequencer/SequencerLightSettings.h"
 #include "../sequencer/SequencerMode.h"
 #include "../sequencer/SequencerPlaybackSettings.h"
+#include "../synth/SynthAppEngine.h"
 #include "../synth/SynthAudio.h"
 #include "CommandWheelOverlay.h"
 #include "DisplayRefreshPolicy.h"
@@ -34,6 +35,7 @@
 #include "ProgramNames.h"
 #include "Screens.h"
 #include "SynthPresetMenu.h"
+#include "SynthAppMenu.h"
 #include "SynthWavetableMenu.h"
 #include "VirtualListMenu.h"
 
@@ -86,6 +88,8 @@ GEMPage menuPageSynth("Synth", menuPageMain);
 GEMItem menuGotoSynth("Synth", menuPageSynth);
 GEMPage menuPageSynthWavetableLoad("Wavetables", menuPageSynth);
 GEMItem menuGotoSynthWavetableLoad(currentSynthWavetableMenuLabel, menuPageSynthWavetableLoad);
+// Opens a list without a page of its own, like Apps below.
+GEMItem menuGotoSynthApp(synthAppMenuLabel, menuPageSynth);
 GEMPage menuPageSynthAmpEnv("Amp Env", menuPageSynth);
 GEMItem menuGotoSynthAmpEnv("Amp Env", menuPageSynthAmpEnv);
 GEMPage menuPageSynthLfo("LFO", menuPageSynth);
@@ -985,7 +989,8 @@ GEMItem menuItemSamplerDecay("Decay", samplerEnvelopeChoices[2], selectSamplerEn
 GEMItem menuItemSamplerSustain("Sustain", samplerEnvelopeChoices[3], selectSamplerSustain, saveSamplerEnvelopeChoice, static_cast<byte>(3));
 GEMItem menuItemSamplerRelease("Release", samplerEnvelopeChoices[4], selectSamplerEnvelopeTime, saveSamplerEnvelopeChoice, static_cast<byte>(4));
 
-bool synthMenuShowsSampler = false;
+enum class SynthMenuEngine : uint8_t { Wavetable, Sampler, App };
+SynthMenuEngine synthMenuEngine = SynthMenuEngine::Wavetable;
 
 void updateSynthMenuVisibility() {
   menuItemPortamentoTime.hide(!isMonoPlaybackMode(playbackMode));
@@ -994,26 +999,36 @@ void updateSynthMenuVisibility() {
   menuItemArpSpeed.hide(!arpSelected);
   menuItemArpDirection.hide(!arpSelected);
 
-  // A sampler preset shows only the edits the sampler supports.
-  const bool sampler = compactSamplerRequestedName()[0] != '\0';
+  // Each kind of sound shows only the edits it supports.
+  const bool app = synthAppRequested();
+  const bool sampler = !app && compactSamplerRequestedName()[0] != '\0';
+  const bool wavetable = !app && !sampler;
   snprintf(samplerInstrumentMenuLabel, sizeof(samplerInstrumentMenuLabel), "Smpl: %s", compactSamplerRequestedName());
   refreshSamplerEnvelopeChoices();
   menuItemSamplerInstrument.hide(!sampler);
   menuGotoSamplerAmpEnv.hide(!sampler);
   menuGotoSynthAmpEnv.hide(sampler);
-  menuGotoSynthWavetableLoad.hide(sampler);
-  menuItemSynthWavetablePosition.hide(sampler);
-  menuGotoSynthFx1.hide(sampler);
-  menuGotoSynthFx2.hide(sampler);
-  menuGotoSynthLfo.hide(sampler);
-  menuItemSynthModTarget.hide(sampler);
-  if (sampler != synthMenuShowsSampler) {
-    synthMenuShowsSampler = sampler;
-    GEMPage* page = menu.getCurrentMenuPage();
-    if (!virtualListMenuIsActive()
-        && (page == &menuPageSynth || page == &menuPageSynthAmpEnv || page == &menuPageSamplerAmpEnv)) {
-      menuSynthOptionsHome();
-    }
+  updateSynthAppMenuLabel();
+  menuGotoSynthApp.hide(!app);
+  menuGotoSynthWavetableLoad.hide(!wavetable);
+  menuItemSynthWavetablePosition.hide(!wavetable);
+  menuGotoSynthFx1.hide(!wavetable);
+  menuGotoSynthFx2.hide(!wavetable);
+  menuGotoSynthLfo.hide(!wavetable);
+  menuItemSynthModTarget.hide(!wavetable);
+  const SynthMenuEngine engine = app ? SynthMenuEngine::App : sampler ? SynthMenuEngine::Sampler : SynthMenuEngine::Wavetable;
+  if (engine == synthMenuEngine) {
+    if (app && synthAppMenuIsOpen()) openSynthAppMenu();  // Maybe with another app.
+    return;
+  }
+  synthMenuEngine = engine;
+  // Leave a page or list whose row has gone.
+  GEMPage* page = menu.getCurrentMenuPage();
+  if (synthAppMenuIsOpen()
+      || (!virtualListMenuIsActive()
+          && (page == &menuPageSynth || page == &menuPageSynthAmpEnv || page == &menuPageSamplerAmpEnv
+              || page == &menuPageSynthFx1 || page == &menuPageSynthFx2 || page == &menuPageSynthLfo))) {
+    menuSynthOptionsHome();
   }
 }
 
@@ -1033,7 +1048,14 @@ void menuHome() {
   menu.drawMenu();
 }
 
+// GEM keeps editing when its page changes, and would then write to another row.
+static void stopMenuEdit() {
+  struct Access : GEM_u8g2 { using GEM_u8g2::resetEditValueState; };
+  if (menu.isEditMode()) (menu.*(&Access::resetEditValueState))();
+}
+
 void menuSynthOptionsHome() {
+  stopMenuEdit();
   deactivateVirtualListMenu();
   resetVirtualListLauncherScrollTracking(false);
   restoreVirtualListLauncherLabels();
@@ -1143,6 +1165,7 @@ void setupSynthMenuPage() {
   addPreviewMenuItem(menuPageSynth, menuItemArpNoteLength);
   addPreviewMenuItem(menuPageSynth, menuItemPortamentoTime);
   updateCurrentSynthWavetableMenuLabel();
+  menuPageSynth.addMenuItem(menuGotoSynthApp);
   menuPageSynth.addMenuItem(menuGotoSynthWavetableLoad);
   addPreviewMenuItem(menuPageSynth, menuItemSynthWavetablePosition);
   addPreviewMenuItem(menuPageSynth, menuItemSynthDrive);

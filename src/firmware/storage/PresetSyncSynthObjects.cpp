@@ -1,9 +1,8 @@
 #include "../engine/AppStore.h"
 #include "../FirmwareModule.h"
-#include <memory>
-#include <new>
 #include "../app/DiagnosticsTiming.h"
 #include "../app/RuntimeDefaults.h"
+#include "../app/TryMake.h"
 #include "../menu/MenuAndDisplay.h"
 #include "../menu/SynthPresetMenu.h"
 #include "../menu/SynthWavetableMenu.h"
@@ -33,7 +32,7 @@ std::vector<uint8_t> buildSynthPresetObjectBody(const SynthPresetSlot& preset) {
   static constexpr char source[] = "device";
   presetSyncAppendTlv(body, PRESET_SYNC_TLV_SOURCE, reinterpret_cast<const uint8_t*>(source), sizeof(source) - 1);
   presetSyncAppendTextTlv(body, PRESET_SYNC_TLV_FOLDER_PATH, preset.folderPath, sizeof(preset.folderPath));
-  uint8_t schemaVersion = SYNTH_PRESET_SCHEMA_VERSION;
+  uint8_t schemaVersion = preset.app.name[0] ? SYNTH_PRESET_APP_SCHEMA_VERSION : SYNTH_PRESET_SCHEMA_VERSION;
   presetSyncAppendTlv(body, PRESET_SYNC_TLV_SYNTH_SCHEMA_VERSION, &schemaVersion, 1);
   presetSyncAppendTextTlv(body,
                           PRESET_SYNC_TLV_SYNTH_WAVETABLE_FOLDER_PATH,
@@ -57,6 +56,9 @@ std::vector<uint8_t> buildSynthPresetObjectBody(const SynthPresetSlot& preset) {
     uint8_t envelopeOverride = preset.samplerEnvelopeOverride & SAMPLER_ENVELOPE_OVERRIDE_ALL;
     presetSyncAppendTlv(body, PRESET_SYNC_TLV_SYNTH_SAMPLER_ENVELOPE_OVERRIDE, &envelopeOverride, 1);
   }
+  if (preset.app.name[0]) {
+    presetSyncAppendTlv(body, PRESET_SYNC_TLV_SYNTH_APP, reinterpret_cast<const uint8_t*>(&preset.app), sizeof(preset.app));
+  }
   return body;
 }
 
@@ -69,7 +71,8 @@ int synthPresetKeyIndex(uint8_t settingKey) {
   return -1;
 }
 
-bool parseSynthPresetObjectBody(const std::vector<uint8_t>& body, SynthPresetSlot& preset, std::string& error) {
+bool parseSynthPresetObjectBody(const std::vector<uint8_t>& body, SynthPresetSlot& preset, std::string& error,
+                                bool* saysWhichApp) {
   if (body.size() < 8 || body[0] != 'H' || body[1] != 'B' || body[2] != 'S' || body[3] != '1') {
     error = "bad object magic";
     return false;
@@ -141,7 +144,7 @@ bool parseSynthPresetObjectBody(const std::vector<uint8_t>& body, SynthPresetSlo
         sawValues = true;
         break;
       case PRESET_SYNC_TLV_SYNTH_SCHEMA_VERSION:
-        if (length >= 1 && value[0] > SYNTH_PRESET_SCHEMA_VERSION) {
+        if (length >= 1 && value[0] > SYNTH_PRESET_APP_SCHEMA_VERSION) {
           error = "unsupported synth preset value schema";
           return false;
         }
@@ -171,6 +174,17 @@ bool parseSynthPresetObjectBody(const std::vector<uint8_t>& body, SynthPresetSlo
         }
         preset.samplerEnvelopeOverride = value[0];
         break;
+      case PRESET_SYNC_TLV_SYNTH_APP:
+        if (length) {
+          const size_t nameAt = offsetof(SynthAppReference, name), nameBytes = sizeof(preset.app.name);
+          if (length != sizeof(preset.app) || !AppImage::isLabel(value + nameAt, nameBytes)) {
+            error = "bad synth app";
+            return false;
+          }
+          memcpy(&preset.app, value, sizeof(preset.app));
+        }
+        if (saysWhichApp) *saysWhichApp = true;
+        break;
       default:
         break;
     }
@@ -180,6 +194,10 @@ bool parseSynthPresetObjectBody(const std::vector<uint8_t>& body, SynthPresetSlo
 
   if (!sawName || !sawObjectId || !sawValues) {
     error = "missing required synth preset TLV";
+    return false;
+  }
+  if (preset.app.name[0] && preset.samplerName[0]) {
+    error = "both a sampler and a synth app";
     return false;
   }
   if (!preset.samplerName[0]) {
@@ -714,6 +732,17 @@ int chooseSynthPresetWriteSlot(uint16_t handle, const SynthPresetSlot& preset) {
   return -1;
 }
 
+// Sync from before synth apps does not send what it does not know, and would turn
+// the sound into another one just by giving it a star.
+void keepStoredSynthApp(SynthPresetSlot& preset) {
+  const HeapPtr<SynthPresetSlot> stored = tryMake<SynthPresetSlot>();
+  if (stored && readSynthPresetFileByObjectId(preset.objectId, *stored) && stored->app.name[0]) {
+    preset.app = stored->app;
+    preset.samplerName[0] = '\0';
+    preset.samplerEnvelopeOverride = 0;
+  }
+}
+
 uint8_t presetSyncStoreError(SynthPresetStoreResult result) {
   switch (result) {
     case SynthPresetStoreResult::Stored: return 0;
@@ -739,7 +768,7 @@ uint8_t storeSamplerSoundObjectFile(const char* path, uint16_t handle, uint8_t w
   f.close();
   // This runs deep in the SysEx handler on Core 0's 4 KiB stack: keep the
   // preset record on the heap.
-  std::unique_ptr<SynthPresetSlot> parsed(new (std::nothrow) SynthPresetSlot);
+  const HeapPtr<SynthPresetSlot> parsed = tryMake<SynthPresetSlot>();
   if (!parsed) {
     return PRESET_SYNC_ERROR_STORAGE_FULL;
   }

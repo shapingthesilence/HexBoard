@@ -2,6 +2,7 @@
 #include "../app/DiagnosticsTiming.h"
 #include "../app/PlatformCommon.h"
 #include "../app/RuntimeDefaults.h"
+#include "../app/TryMake.h"
 #include "../app/Version.h"
 #include "../menu/GeometryMenu.h"
 #include "../menu/MenuAndDisplay.h"
@@ -61,7 +62,7 @@ void presetSyncHandleHello(uint16_t transactionId, const uint8_t* payload, size_
                       );
   presetSyncAppendU28(response, PRESET_SYNC_MAX_RAW_OBJECT_BYTES);
   response.push_back(CURRENT_SETTINGS_VERSION);
-  response.push_back(SYNTH_PRESET_SCHEMA_VERSION);
+  response.push_back(SYNTH_PRESET_APP_SCHEMA_VERSION);
   response.push_back(PROFILE_COUNT);
   presetSyncAppendU14(response, SYNTH_PRESET_MAX_COUNT);
   response.push_back(GEOMETRY_BUNDLE_MAX_COUNT);
@@ -1063,15 +1064,21 @@ void presetSyncHandleWriteCommit(uint16_t transactionId, const uint8_t* payload,
   }
   std::string parseError;
   if (presetSyncWriteTransfer.objectType == PRESET_SYNC_OBJECT_TYPE_SYNTH_PRESET) {
-    SynthPresetSlot parsedPreset;
-    if (!parseSynthPresetObjectBody(presetSyncWriteTransfer.rawData, parsedPreset, parseError)) {
+    // On the heap: this runs deep in Core 0's 4 KiB stack.
+    const HeapPtr<SynthPresetSlot> parsed = tryMake<SynthPresetSlot>();
+    bool saysWhichApp = false;
+    if (!parsed || !parseSynthPresetObjectBody(presetSyncWriteTransfer.rawData, *parsed, parseError, &saysWhichApp)) {
       sendToLog("Preset sync rejected synth preset: " + parseError);
       presetSyncCancelWriteTransfer();
       presetSyncSendNack(transactionId, PRESET_SYNC_MSG_WRITE_COMMIT, PRESET_SYNC_ERROR_VALIDATION_FAILED);
       return;
     }
 
+    SynthPresetSlot& parsedPreset = *parsed;
     if (!(commitFlags & PRESET_SYNC_WRITE_DRY_RUN)) {
+      if ((commitFlags & PRESET_SYNC_WRITE_SAVE_TO_FLASH) && !saysWhichApp) {
+        keepStoredSynthApp(parsedPreset);
+      }
       if (commitFlags & PRESET_SYNC_WRITE_APPLY_TO_RUNTIME) {
         applySynthPresetRuntimeOnly(parsedPreset);
       }

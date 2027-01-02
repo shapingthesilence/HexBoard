@@ -1,8 +1,7 @@
 #include "../FirmwareModule.h"
-#include <memory>
-#include <new>
 #include "../app/DiagnosticsTiming.h"
 #include "../app/RuntimeDefaults.h"
+#include "../app/TryMake.h"
 #include "../menu/MenuAndDisplay.h"
 #include "../synth/SynthAppEngine.h"
 #include "../synth/SynthAudio.h"
@@ -248,6 +247,10 @@ void normalizeSynthPresetValues(SynthPresetSlot& preset) {
   }
 }
 
+bool currentSynthAppIs(const SynthAppReference& app) {
+  return memcmp(&requestedSynthApp(), &app, sizeof(app)) == 0;
+}
+
 bool currentRuntimeMatchesSynthPresetValues(const SynthPresetSlot& preset) {
   for (size_t i = 0; i < synthPresetKeys.size(); ++i) {
     uint8_t currentValue = static_cast<uint8_t>(synthSettings[i].value());
@@ -267,7 +270,8 @@ bool currentRuntimeMatchesSynthPresetValues(const SynthPresetSlot& preset) {
          && strncmp(compactSamplerRequestedName(), preset.samplerName, sizeof(preset.samplerName)) == 0
          && (!preset.samplerName[0]
              || memcmp(compactSamplerRequestedSource(), preset.objectId, sizeof(preset.objectId)) == 0)
-         && compactSamplerEnvelopeOverride() == preset.samplerEnvelopeOverride;
+         && compactSamplerEnvelopeOverride() == preset.samplerEnvelopeOverride
+         && currentSynthAppIs(preset.app);
 }
 
 bool currentRuntimeMatchesBlankSynthPreset() {
@@ -285,7 +289,8 @@ bool currentRuntimeMatchesBlankSynthPreset() {
   }
   return strcmp(currentSynthWavetableName, SYNTH_WAVETABLE_BASIC_NAME) == 0
          && !compactSamplerRequestedName()[0]
-         && compactSamplerEnvelopeOverride() == 0;
+         && compactSamplerEnvelopeOverride() == 0
+         && !synthAppRequested();
 }
 
 const char* currentSynthPresetDisplayName() {
@@ -332,6 +337,7 @@ void captureCurrentSynthPreset(SynthPresetSlot& preset) {
   normalizeSynthPresetWavetableReference(preset);
   snprintf(preset.samplerName, sizeof(preset.samplerName), "%s", compactSamplerRequestedName());
   preset.samplerEnvelopeOverride = preset.samplerName[0] ? compactSamplerEnvelopeOverride() : 0;
+  preset.app = requestedSynthApp();  // Also when there is none: the record may have had one.
 }
 
 void generateCurrentSynthPresetObjectId(SynthPresetSlot& preset) {
@@ -362,6 +368,10 @@ void generateCurrentSynthPresetObjectId(SynthPresetSlot& preset) {
     }
     mixByte(preset.samplerEnvelopeOverride);
   }
+  if (preset.app.name[0]) {
+    for (uint8_t value : preset.app.objectId) mixByte(value);
+    for (uint8_t value : preset.app.values) mixByte(value);
+  }
 
   for (size_t i = 0; i < sizeof(preset.objectId); ++i) {
     hash ^= static_cast<uint8_t>(i * 29u);
@@ -388,6 +398,7 @@ void applyBlankSynthPresetToSettings() {
   selectFallbackSynthWavetable();
   requestCompactSampler("", nullptr);
   setCompactSamplerEnvelopeOverride(0);
+  requestSynthApp(nullptr);
 }
 
 // A new sound that plays this app, with the app's own first settings.
@@ -417,7 +428,7 @@ void loadBlankSynthPreset() {
 namespace {
 bool synthPresetHeaderBaseValid(const SynthPresetFileHeaderBase& header) {
   return strncmp(header.magic, "HSP", 3) == 0
-         && header.version == SYNTH_PRESET_FILE_VERSION;
+         && (header.version == SYNTH_PRESET_FILE_VERSION || header.version == SYNTH_PRESET_APP_FILE_VERSION);
 }
 
 void synthProfileDraftPath(uint8_t profileIndex, char* output, size_t outputLength) {
@@ -437,7 +448,9 @@ bool readSynthProfileDraft(uint8_t profileIndex, SynthPresetSlot& preset) {
 }
 
 // True when the stored draft already holds exactly this sound. Reads only.
-bool synthProfileDraftStored(const char* path, const SynthPresetFileHeaderBase& header, const SynthPresetSlot& preset) {
+bool synthProfileDraftStored(const char* path, const SynthPresetSlot& preset) {
+  size_t width = 0;
+  const SynthPresetFileHeaderBase header = synthPresetFileHeader(preset, width);
   File existing = LittleFS.open(path, "r");
   if (!existing) {
     return false;
@@ -445,23 +458,16 @@ bool synthProfileDraftStored(const char* path, const SynthPresetFileHeaderBase& 
   SynthPresetFileHeaderBase existingHeader = {};
   SynthPresetSlot existingPreset = {};
   bool unchanged =
-    existing.size() == sizeof(header) + sizeof(preset)
+    existing.size() == sizeof(header) + width
     && existing.read(reinterpret_cast<uint8_t*>(&existingHeader), sizeof(existingHeader)) == sizeof(existingHeader)
-    && existing.read(reinterpret_cast<uint8_t*>(&existingPreset), sizeof(existingPreset)) == sizeof(existingPreset)
+    && existing.read(reinterpret_cast<uint8_t*>(&existingPreset), width) == width
     && synthPresetHeaderBaseValid(existingHeader)
+    && existingHeader.version == header.version
     && existingHeader.crc32 == header.crc32
-    && crc32(reinterpret_cast<const uint8_t*>(&existingPreset), sizeof(existingPreset)) == existingHeader.crc32
-    && memcmp(&existingPreset, &preset, sizeof(preset)) == 0;
+    && crc32(reinterpret_cast<const uint8_t*>(&existingPreset), width) == existingHeader.crc32
+    && memcmp(&existingPreset, &preset, width) == 0;
   existing.close();
   return unchanged;
-}
-
-SynthPresetFileHeaderBase synthProfileDraftHeader(const SynthPresetSlot& preset) {
-  SynthPresetFileHeaderBase header = {};
-  header.magic[0] = 'H'; header.magic[1] = 'S'; header.magic[2] = 'P';
-  header.version = SYNTH_PRESET_FILE_VERSION;
-  header.crc32 = crc32(reinterpret_cast<const uint8_t*>(&preset), sizeof(preset));
-  return header;
 }
 
 bool writeSynthProfileDraftAtomic(uint8_t profileIndex, const SynthPresetSlot& preset) {
@@ -469,16 +475,17 @@ bool writeSynthProfileDraftAtomic(uint8_t profileIndex, const SynthPresetSlot& p
   char tempPath[36] = {};
   synthProfileDraftPath(profileIndex, path, sizeof(path));
   snprintf(tempPath, sizeof(tempPath), "%s.tmp", path);
-  const SynthPresetFileHeaderBase header = synthProfileDraftHeader(preset);
-  if (synthProfileDraftStored(path, header, preset)) {
+  if (synthProfileDraftStored(path, preset)) {
     return true;
   }
+  size_t width = 0;
+  const SynthPresetFileHeaderBase header = synthPresetFileHeader(preset, width);
 
   LittleFS.remove(tempPath);
   File output = LittleFS.open(tempPath, "w");
   bool ok = output
             && output.write(reinterpret_cast<const uint8_t*>(&header), sizeof(header)) == sizeof(header)
-            && output.write(reinterpret_cast<const uint8_t*>(&preset), sizeof(preset)) == sizeof(preset);
+            && output.write(reinterpret_cast<const uint8_t*>(&preset), width) == width;
   if (output) {
     output.close();
   }
@@ -582,7 +589,8 @@ bool synthAuditionUnchanged() {
     && strncmp(current.samplerName, played.samplerName, sizeof(current.samplerName)) == 0
     && current.samplerEnvelopeOverride == played.samplerEnvelopeOverride
     && (!current.samplerName[0]
-        || memcmp(compactSamplerRequestedSource(), played.objectId, sizeof(played.objectId)) == 0);
+        || memcmp(compactSamplerRequestedSource(), played.objectId, sizeof(played.objectId)) == 0)
+    && currentSynthAppIs(played.app);
 }
 }  // namespace
 
@@ -634,7 +642,7 @@ bool commitPendingSynthProfileStateWithoutWrite() {
   if (pendingSynthProfileReference.flags & SYNTH_PROFILE_REFERENCE_DRAFT) {
     char path[32] = {};
     synthProfileDraftPath(pendingSynthProfileIndex, path, sizeof(path));
-    if (!synthProfileDraftStored(path, synthProfileDraftHeader(pendingSynthProfileDraft), pendingSynthProfileDraft)) {
+    if (!synthProfileDraftStored(path, pendingSynthProfileDraft)) {
       return false;
     }
   }
@@ -702,6 +710,7 @@ void applySynthPresetToSettings(const SynthPresetSlot& preset) {
   // A sampler sound plays the instrument stored in its own file.
   requestCompactSampler(preset.samplerName, preset.objectId);
   setCompactSamplerEnvelopeOverride(preset.samplerName[0] ? preset.samplerEnvelopeOverride : 0);
+  requestSynthApp(preset.app.name[0] ? &preset.app : nullptr);
 }
 
 namespace {
@@ -884,7 +893,7 @@ SynthPresetStoreResult writeSynthPresetToCatalogSlot(uint16_t presetIndex, const
                                                      uint16_t* storedHandle,
                                                      const SynthPresetInstrumentSource* instrument) {
   // Sync saves reach here deep in the SysEx handler: keep the copy off the stack.
-  std::unique_ptr<SynthPresetSlot> copy(new (std::nothrow) SynthPresetSlot(preset));
+  const HeapPtr<SynthPresetSlot> copy = tryMake<SynthPresetSlot>(preset);
   if (!copy) {
     return SynthPresetStoreResult::StorageError;
   }
@@ -925,14 +934,16 @@ void loadSynthPresetFromSlot(uint16_t presetIndex) {
     return;
   }
   const bool samplerPreset = preset.samplerName[0] != '\0';
-  const bool missingWavetable = !samplerPreset && !synthWavetableNameIsAvailable(preset.wavetableName);
+  const bool missingWavetable = !samplerPreset && !preset.app.name[0] && !synthWavetableNameIsAvailable(preset.wavetableName);
   char missingName[SYNTH_PRESET_NAME_LENGTH] = {};
   snprintf(missingName, sizeof(missingName), "%s", samplerPreset ? preset.samplerName : preset.wavetableName);
   applySynthPresetToSettings(preset);
   markSettingsDirty();
   trackCurrentSynthPreset(presetIndex, preset);
   syncSynthSettingsToRuntime();
-  if (samplerPreset && !compactSamplerActive()) {
+  if (preset.app.name[0]) {
+    if (!synthAppActive()) showMissingSynthAppNotice(preset.app.name);
+  } else if (samplerPreset && !compactSamplerActive()) {
     showMissingSamplerInstrumentNotice(missingName);
   } else if (missingWavetable) {
     showMissingWavetableNotice(missingName);

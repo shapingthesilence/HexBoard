@@ -30,8 +30,12 @@ constexpr uint8_t NUM_SETTINGS = static_cast<uint8_t>(SettingKey::NumSettings);
 constexpr uint16_t SYNTH_PRESET_MAX_COUNT = 512;
 constexpr uint8_t SYNTH_PRESET_FOLDER_MAX_COUNT = 32;
 constexpr uint8_t SYNTH_PRESET_FOLDER_MAX_PRESETS = 32;
+// Sounds of synth apps use a version and schema of their own. Older firmware then
+// refuses them instead of playing something else, and can read all other sounds.
 constexpr uint8_t SYNTH_PRESET_FILE_VERSION = 13;
+constexpr uint8_t SYNTH_PRESET_APP_FILE_VERSION = 14;
 constexpr uint8_t SYNTH_PRESET_SCHEMA_VERSION = 9;
+constexpr uint8_t SYNTH_PRESET_APP_SCHEMA_VERSION = 10;
 constexpr uint8_t SYNTH_WAVETABLE_FILE_VERSION = 1;
 constexpr uint8_t SYNTH_WAVETABLE_SCHEMA_VERSION = 1;
 constexpr uint8_t SYNTH_WAVETABLE_MAX_COUNT = 32;
@@ -177,7 +181,7 @@ struct SynthAppReference {
   char name[32] = {};
   uint8_t values[16] = {};
 };
-static_assert(sizeof(SynthAppReference) == 64, "SynthAppReference disk layout changed");
+static_assert(sizeof(SynthAppReference) == SYNTH_PRESET_APP_BYTES, "SynthAppReference disk layout changed");
 
 struct SynthPresetSlot {
   uint8_t valid = 0;
@@ -194,6 +198,8 @@ struct SynthPresetSlot {
   // a clear bit keeps each sample's per-region value ("Smpl").
   char samplerName[SYNTH_PRESET_NAME_LENGTH] = {};
   uint8_t samplerEnvelopeOverride = 0;
+  // A name selects a synth app. Never together with samplerName.
+  SynthAppReference app;
 };
 
 template <typename Slot, size_t Capacity>
@@ -324,10 +330,11 @@ static_assert(sizeof(SettingsHeader) == 12, "SettingsHeader disk layout changed"
 static_assert(SETTINGS_GEOMETRY_DATA_SIZE + SETTINGS_SYNTH_REFERENCE_DATA_SIZE == 594,
               "The profile references after the settings changed size");
 static_assert(sizeof(SynthPresetFileHeaderBase) == 8, "SynthPresetFileHeaderBase disk layout changed");
-static_assert(sizeof(SynthPresetSlot) == persistedSynthPresetWidth(SYNTH_PRESET_FILE_VERSION)
+static_assert(sizeof(SynthPresetSlot) == persistedSynthPresetWidth(SYNTH_PRESET_APP_FILE_VERSION)
+                && offsetof(SynthPresetSlot, app) == persistedSynthPresetWidth(SYNTH_PRESET_FILE_VERSION)
                 && offsetof(SynthPresetSlot, values) == SYNTH_PRESET_VALUES_OFFSET,
-              "The saved sounds changed size. Raise SYNTH_PRESET_FILE_VERSION and add a row "
-              "for the new version to SettingsMigration.h; do not edit the older rows.");
+              "The saved sounds changed size. Raise both file versions and add a row for "
+              "each to SettingsMigration.h; do not edit the older rows.");
 static_assert(sizeof(SynthWavetableFileHeader) == 12, "SynthWavetableFileHeader disk layout changed");
 static_assert(sizeof(SynthWavetableSlot) == 145, "SynthWavetableSlot disk layout changed");
 

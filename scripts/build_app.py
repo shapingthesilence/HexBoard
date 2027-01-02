@@ -25,8 +25,9 @@ BASE = 0x20000100
 HEADER = struct.Struct("<IHHIIIIII16s32sI7I28s")
 FLAGS = ["-mcpu=cortex-m0plus", "-mthumb", "-Os", "-ffunction-sections", "-fdata-sections",
          "-fno-common", "-Wall", "-Wextra", "-Werror", "-Wframe-larger-than=1024", "-I", "src/firmware/engine"]
-# The ID in apps/template. Apps with the same ID replace each other.
-TEMPLATE_ID = bytes.fromhex("b16e035d8a474c19a2f066db317c950a")
+# The templates' own IDs. Apps with the same ID replace each other.
+TEMPLATES = {"template": bytes.fromhex("b16e035d8a474c19a2f066db317c950a"),
+             "synth-template": bytes.fromhex("4fd2881b60e945379c0eb523fa7116cd")}
 CXX_FLAGS = ["-std=gnu++17", "-fno-exceptions", "-fno-rtti", "-fno-threadsafe-statics", "-fno-use-cxa-atexit"]
 
 
@@ -101,8 +102,9 @@ def build(folder, compiler, work):
     fields = HEADER.unpack_from(image)
     if not re.fullmatch(rb"[ -~]+\0+", fields[10]) or not any(fields[9]):
         raise SystemExit(f"{folder}: the header needs an ASCII name of 1 to 31 characters and its own object_id")
-    if fields[9] == TEMPLATE_ID and folder != ROOT / "apps/template":
-        raise SystemExit(f"{folder}: give the app its own object_id, or it replaces every other copy of apps/template")
+    for name, object_id in TEMPLATES.items():
+        if fields[9] == object_id and folder != ROOT / "apps" / name:
+            raise SystemExit(f"{folder}: give the app its own object_id, or it replaces every other copy of apps/{name}")
     return finish(image, symbols["__hb_zero_end"] - symbols["__hb_image_end"])
 
 

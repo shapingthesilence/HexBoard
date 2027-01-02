@@ -77,6 +77,8 @@ constexpr uint8_t PRESET_SYNC_TLV_SYNTH_WAVETABLE_FOLDER_PATH = 0x27;
 // which amp envelope stages replace the instrument's own (SAMPLER_ENVELOPE_*).
 constexpr uint8_t PRESET_SYNC_TLV_SYNTH_SAMPLER_NAME = 0x28;
 constexpr uint8_t PRESET_SYNC_TLV_SYNTH_SAMPLER_ENVELOPE_OVERRIDE = 0x29;
+// A SynthAppReference, or nothing for a sound that plays no app.
+constexpr uint8_t PRESET_SYNC_TLV_SYNTH_APP = 0x2A;
 constexpr uint8_t PRESET_SYNC_TLV_WAVETABLE_FRAME_COUNT = 0x30;
 constexpr uint8_t PRESET_SYNC_TLV_WAVETABLE_SAMPLE_COUNT = 0x31;
 constexpr uint8_t PRESET_SYNC_TLV_WAVETABLE_SAMPLES = 0x32;
@@ -281,7 +283,10 @@ bool presetSyncFindTlvFloat32LE(const std::vector<uint8_t>& body,
                                 float& result);
 
 std::vector<uint8_t> buildSynthPresetObjectBody(const SynthPresetSlot& preset);
-bool parseSynthPresetObjectBody(const std::vector<uint8_t>& body, SynthPresetSlot& preset, std::string& error);
+bool parseSynthPresetObjectBody(const std::vector<uint8_t>& body, SynthPresetSlot& preset, std::string& error,
+                                bool* saysWhichApp = nullptr);
+// For a write that does not say: a stored sound with the same id keeps its app.
+void keepStoredSynthApp(SynthPresetSlot& preset);
 bool parseSynthWavetableObjectFile(const char* bodyPath,
                                    ParsedSynthWavetableObject& wavetable,
                                    const char* sampleOutputPath,

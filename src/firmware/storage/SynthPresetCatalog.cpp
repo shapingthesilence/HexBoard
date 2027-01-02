@@ -56,7 +56,8 @@ void folderFilePath(uint8_t slot, char* output, size_t outputLength, const char*
 // --- Preset files ---------------------------------------------------------
 
 uint8_t synthPresetIndexFlags(const SynthPresetSlot& preset) {
-  const uint8_t engine = preset.samplerName[0] ? SynthPresetIndex::kEngineSampler : SynthPresetIndex::kEngineWavetable;
+  const uint8_t engine = preset.app.name[0] ? SynthPresetIndex::kEngineApp
+    : preset.samplerName[0] ? SynthPresetIndex::kEngineSampler : SynthPresetIndex::kEngineWavetable;
   return static_cast<uint8_t>((preset.favorite ? SynthPresetIndex::kFlagFavorite : 0)
                               | (engine << SynthPresetIndex::kFlagEngineShift));
 }
@@ -153,16 +154,14 @@ bool writeSynthPresetFileAtomic(const SynthPresetSlot& preset, const SynthPreset
     return false;
   }
   bucketPath(SynthPresetIndex::bucketDigit(preset.objectId), bucket, sizeof(bucket));
-  SynthPresetFileHeaderBase header = {};
-  header.magic[0] = 'H'; header.magic[1] = 'S'; header.magic[2] = 'P';
-  header.version = SYNTH_PRESET_FILE_VERSION;
-  header.crc32 = crc32(reinterpret_cast<const uint8_t*>(&preset), sizeof(preset));
+  size_t width = 0;
+  const SynthPresetFileHeaderBase header = synthPresetFileHeader(preset, width);
   if (!ensureDirectory(SYNTH_PRESET_STORAGE_ROOT) || !ensureDirectory(bucket)) {
     return false;
   }
   if (!writeFileAtomic(path,
                        reinterpret_cast<const uint8_t*>(&header), sizeof(header),
-                       reinterpret_cast<const uint8_t*>(&preset), sizeof(preset),
+                       reinterpret_cast<const uint8_t*>(&preset), width,
                        instrument)) {
     reportStorageHealthIssue(path, "write failed");
     sendToLog("Error: Unable to atomically save synth preset " + std::string(path) + ".");
@@ -748,6 +747,13 @@ bool synthPresetStoragePath(const uint8_t* objectId, char* output, size_t output
   return true;
 }
 
+SynthPresetFileHeaderBase synthPresetFileHeader(const SynthPresetSlot& preset, size_t& width) {
+  SynthPresetFileHeaderBase header = {{'H', 'S', 'P'}, preset.app.name[0] ? SYNTH_PRESET_APP_FILE_VERSION : SYNTH_PRESET_FILE_VERSION, 0};
+  width = persistedSynthPresetWidth(header.version);
+  header.crc32 = crc32(reinterpret_cast<const uint8_t*>(&preset), width);
+  return header;
+}
+
 bool readSynthPresetPayload(File& file, SynthPresetSlot& preset) {
   SynthPresetFileHeaderBase header = {};
   if (file.read(reinterpret_cast<uint8_t*>(&header), sizeof(header)) != sizeof(header)
@@ -755,7 +761,7 @@ bool readSynthPresetPayload(File& file, SynthPresetSlot& preset) {
   const PersistedSynthPresetLayout* layout = persistedSynthPresetLayout(header.version);
   if (!layout) return false;
   const size_t width = synthPresetWidth(*layout);
-  static_assert(sizeof(preset) == persistedSynthPresetWidth(SYNTH_PRESET_FILE_VERSION), "Older records must fit");
+  static_assert(sizeof(preset) == persistedSynthPresetWidth(SYNTH_PRESET_APP_FILE_VERSION), "Older records must fit");
   if (width > sizeof(preset)) return false;
   if (file.size() < sizeof(header) + width
       || file.read(reinterpret_cast<uint8_t*>(&preset), width) != width
@@ -767,6 +773,11 @@ bool readSynthPresetPayload(File& file, SynthPresetSlot& preset) {
   }
   expandPersistedSynthPreset(reinterpret_cast<uint8_t*>(&preset), SYNTH_PRESET_VALUE_COUNT,
                              reinterpret_cast<const uint8_t*>(&preset), *layout, defaults);
+  preset.app.name[sizeof(preset.app.name) - 1] = '\0';
+  if (preset.app.name[0]) {
+    preset.samplerName[0] = '\0';
+    preset.samplerEnvelopeOverride = 0;
+  }
   // Only sampler sounds carry an instrument after the record.
   return file.size() == sizeof(header) + width || preset.samplerName[0];
 }
