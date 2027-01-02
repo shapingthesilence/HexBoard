@@ -246,11 +246,7 @@ const SelectOptionByte optionByteMPEpitchBend[] = { { "   1", 1 }, { "   2", 2 }
 GEMSelect selectMPEpitchBend = choiceMenu(optionByteMPEpitchBend);
 GEMItem menuItemMPEpitchBend = settingItem<SettingKey::MPEpitchBend>("MPE Bend", selectMPEpitchBend);
 
-const SelectOptionByte optionByteYesOrNo[] = { { "No", 0 }, { "Yes", 1 } };
-GEMSelect selectYesOrNo = choiceMenu(optionByteYesOrNo);
 GEMItem menuItemShiftColor = settingItem<SettingKey::PaletteCenterOnKey>("ColorByKey");
-
-GEMItem menuItemWheelAlt = settingItem<SettingKey::WheelAltMode>("Alt Wheel?", selectYesOrNo);
 
 GEMItem menuItemAutoSave = settingItem<SettingKey::AutoSave>("Auto-Save");
 
@@ -1287,7 +1283,6 @@ void setupAdvancedMenuPage() {
   menuPageAdvanced.addMenuItem(menuItemCommandEncoder);
   menuPageAdvanced.addMenuItem(menuItemBootAnimation);
   menuPageAdvanced.addMenuItem(menuGotoStorageStatus);
-  // menuPageAdvanced.addMenuItem(menuItemWheelAlt); // not sure why we have this, so I'm hiding it for now
   menuPageAdvanced.addMenuItem(menuItemResetDefaults);
   menuPageAdvanced.addMenuItem(menuItemUSBBootloader);
   menuPageAdvanced.addMenuItem(menuGotoSerialDebug);

@@ -50,13 +50,13 @@ uint32_t columnMasks[COLCOUNT] = { 0 };
   */
 buttonDef h[BTN_COUNT];
 
-wheelDef modWheel = { &wheelMode, &modSticky,
+wheelDef modWheel = { &modSticky,
                       &h[assignCmd[4]].btnState, &h[assignCmd[5]].btnState, &h[assignCmd[6]].btnState,
                       0, 127, &modWheelSpeed, 0, 0, 0, 0 };
-wheelDef pbWheel = { &wheelMode, &pbSticky,
+wheelDef pbWheel = { &pbSticky,
                      &h[assignCmd[4]].btnState, &h[assignCmd[5]].btnState, &h[assignCmd[6]].btnState,
                      -8192, 8191, &pbWheelSpeed, 0, 0, 0, 0 };
-wheelDef velWheel = { &wheelMode, &velSticky,
+wheelDef velWheel = { &velSticky,
                       &h[assignCmd[0]].btnState, &h[assignCmd[1]].btnState, &h[assignCmd[2]].btnState,
                       0, 127, &velWheelSpeed, 96, 96, 96, 0 };
 

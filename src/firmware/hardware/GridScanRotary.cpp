@@ -182,17 +182,6 @@ static void RAM_FUNC(notifyCommandWheelValue)(CommandWheelOverlayType type,
 }
 
 static byte RAM_FUNC(commandWheelGestureMask)(const wheelDef& wheel) {
-  if (*wheel.alternateMode && (*wheel.midBtn >> 1)) {
-    byte mask = 0;
-    if (*wheel.topBtn == BTN_STATE_NEWPRESS) {
-      mask |= 0b100;
-    }
-    if (*wheel.botBtn == BTN_STATE_NEWPRESS) {
-      mask |= 0b001;
-    }
-    return mask;
-  }
-
   byte mask = 0;
   if (*wheel.topBtn >> 1) {
     mask |= 0b100;

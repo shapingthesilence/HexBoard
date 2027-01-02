@@ -26,7 +26,7 @@ HEXBOARD_SETTING(MirrorLeftRight, 0)
 HEXBOARD_SETTING(MirrorUpDown, 0)
 HEXBOARD_SETTING(ScaleLock, 0)
 HEXBOARD_SETTING(PaletteCenterOnKey, 1)
-HEXBOARD_SETTING(WheelAltMode, 0)
+HEXBOARD_SETTING(WheelAltMode, 0)  // Unused; keeps its position.
 HEXBOARD_SETTING(PBSticky, 0)
 HEXBOARD_SETTING(ModSticky, 0)
 HEXBOARD_SETTING(PBWheelSpeed, 9)  // exponent: 2^9

@@ -103,7 +103,6 @@ extern bool scaleLock;
 extern bool perceptual;
 extern bool paletteBeginsAtKeyCenter;
 extern byte animationFPS;
-extern byte wheelMode;
 extern byte modSticky;
 extern byte pbSticky;
 extern byte velSticky;

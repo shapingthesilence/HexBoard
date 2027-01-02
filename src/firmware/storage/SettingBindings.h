@@ -84,7 +84,6 @@ inline constexpr SettingBinding profileSettings[] = {
   { SettingKey::ExtraMPE, extraMPE },
   { SettingKey::CC74Value, CC74value },
 
-  { SettingKey::WheelAltMode, wheelMode, nullptr, zeroOrOne },
   { SettingKey::PBSticky, pbSticky, nullptr, zeroOrOne },
   { SettingKey::ModSticky, modSticky, nullptr, zeroOrOne },
   { SettingKey::PBWheelSpeed, pbWheelSpeed, nullptr, pbWheelSpeedFromSaved, pbWheelSpeedToSaved },

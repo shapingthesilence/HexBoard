@@ -67,7 +67,6 @@ public:
 
 class wheelDef {
 public:
-  byte* alternateMode;  // two ways to control
   byte* isSticky;       // TRUE if you leave value unchanged when no buttons pressed
   byte* topBtn;         // pointer to the key Status of the button you use as this button
   byte* midBtn;
@@ -88,38 +87,16 @@ public:
     return (*stepValue <= 0) ? (CC_MSG_COOLDOWN_MICROSECONDS * 2u) : CC_MSG_COOLDOWN_MICROSECONDS;
   }
   void RAM_FUNC(setTargetValue)() {
-    int step = effectiveStepValue();
-    if (*alternateMode) {
-      if (*midBtn >> 1) {  // middle button toggles target (0) vs. step (1) mode
-        int16_t temp = curValue;
-        if (*topBtn == 1) { temp += step; }  // tap button
-        if (*botBtn == 1) { temp -= step; }  // tap button
-        if (temp > maxValue) {
-          temp = maxValue;
-        } else if (temp <= minValue) {
-          temp = minValue;
-        }
-        targetValue = temp;
-      } else {
-        switch (((*topBtn >> 1) << 1) + (*botBtn >> 1)) {
-          case 0b10: targetValue = maxValue; break;
-          case 0b11: targetValue = defValue; break;
-          case 0b01: targetValue = minValue; break;
-          default: targetValue = curValue; break;
-        }
-      }
-    } else {
-      switch (((*topBtn >> 1) << 2) + ((*midBtn >> 1) << 1) + (*botBtn >> 1)) {
-        case 0b100: targetValue = maxValue; break;
-        case 0b110: targetValue = (3 * maxValue + minValue) / 4; break;
-        case 0b010:
-        case 0b111:
-        case 0b101: targetValue = (maxValue + minValue) / 2; break;
-        case 0b011: targetValue = (maxValue + 3 * minValue) / 4; break;
-        case 0b001: targetValue = minValue; break;
-        case 0b000: targetValue = (*isSticky ? curValue : defValue); break;
-        default: break;
-      }
+    switch (((*topBtn >> 1) << 2) + ((*midBtn >> 1) << 1) + (*botBtn >> 1)) {
+      case 0b100: targetValue = maxValue; break;
+      case 0b110: targetValue = (3 * maxValue + minValue) / 4; break;
+      case 0b010:
+      case 0b111:
+      case 0b101: targetValue = (maxValue + minValue) / 2; break;
+      case 0b011: targetValue = (maxValue + 3 * minValue) / 4; break;
+      case 0b001: targetValue = minValue; break;
+      case 0b000: targetValue = (*isSticky ? curValue : defValue); break;
+      default: break;
     }
   }
   bool RAM_FUNC(updateValue)(uint64_t givenTime,

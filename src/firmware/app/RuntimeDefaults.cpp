@@ -76,7 +76,6 @@ bool perceptual = true;
 bool paletteBeginsAtKeyCenter = true;
 byte animationFPS = 32;  // actually frames per 2^20 microseconds. close enough to 30fps
 
-byte wheelMode = 0;  // standard vs. fine tune mode
 byte modSticky = 0;
 byte pbSticky = 0;
 byte velSticky = 1;
