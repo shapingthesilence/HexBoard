@@ -204,6 +204,8 @@ fs::FS LittleFS;
 // ---- Recording faults and stacks: nothing to record here --------------------------
 namespace FaultGuard {
 volatile uint8_t service = 0;
+volatile bool synthAppLoaded = false;
+void restartForSynthApp() { abort(); }
 namespace { Record none; }
 void arm() {}
 void markHealthy() {}
@@ -214,7 +216,8 @@ bool stackFree(unsigned, uint32_t&, uint32_t&) { return false; }
 
 // ---- Apps: listed from the firmware's own store, but their code is for the board's processor ----
 std::atomic<bool> appRunningFlag{false};
-void requestApp(const uint8_t*) {}
+void requestApp(const uint8_t*, bool) {}
+EngineLoad loadRequestedSynthApp() { return EngineLoad::Unavailable; }
 void requestAppExit() {}
 bool serviceAppHost() { return false; }
 void reportAppRestart() {}

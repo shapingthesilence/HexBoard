@@ -743,6 +743,18 @@ int16_t RAM_FUNC(readSynthVibratoSmoothNoiseSample)() {
   return static_cast<int16_t>(synthVibratoNoisePreviousSample + ((static_cast<int32_t>(delta) * frac) >> 8));
 }
 
+// The mod wheel's vibrato for the engines that use it for nothing else, after
+// `elapsedSamples` more. The pitch changes by this amount / 2^18.
+int32_t RAM_FUNC(nextWheelVibrato)(uint8_t elapsedSamples) {
+  const int16_t wheel = scaleSynthModAmount(smoothedSynthModValue(elapsedSamples));
+  if (!wheel) return 0;
+  synthVibratoPhase += synthVibratoPhaseIncrement * elapsedSamples;
+  const int16_t sample = synthVibratoSpeed == SYNTH_VIBRATO_SPEED_NOISE
+    ? readSynthVibratoSmoothNoiseSample()
+    : static_cast<int16_t>(static_cast<int16_t>(synthVibratoSine[synthWaveSampleIndexFromPhase32(synthVibratoPhase)]) - 128);
+  return static_cast<int32_t>(sample) * wheel;
+}
+
 int16_t WAVE_FUNC(readSynthLfoSample)() {
   uint8_t phase = synthLfoPhase >> 24;
   switch (synthLfoWave) {

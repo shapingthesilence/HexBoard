@@ -27,6 +27,7 @@
 #include "../storage/StorageHealth.h"
 #include "../storage/SynthPresetStorage.h"
 #include "../storage/SynthWavetableStorage.h"
+#include "../synth/SynthAppEngine.h"
 #include "../synth/SynthAudio.h"
 
 // @mainLoop
@@ -98,6 +99,8 @@ void hexboardSetup() {
   load_synth_wavetables();
   load_geometry_objects();
   restoreSynthStateForProfile(activeProfileIndex);
+  // A sound whose app stopped the board must not do it again at every start.
+  if (FaultGuard::previous().synthApp) holdSynthApp();
   setupGFX();
   setupRotary();
   setupMenu();

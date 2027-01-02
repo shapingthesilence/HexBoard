@@ -1,5 +1,7 @@
 #include "SynthAudioInternal.h"
 #include "AudioPause.h"
+#include "SynthAppEngine.h"
+#include "../app/FaultGuard.h"
 
 #include "hardware/pwm.h"  // library of code to access the processor's built in pulse wave modulation features
 #include "hardware/irq.h"  // library of code to let you interrupt code execution to run something of higher priority
@@ -339,11 +341,11 @@ void fillAudioDmaSilenceBuffer(byte destination) {
   }
 }
 
-template<bool Sampler>
+template<bool Instrument>
 __attribute__((always_inline)) inline void fillSynthSamples(uint32_t* buffer, byte destination,
                                                            uint8_t& maxVoices, uint8_t& combinedFlags) {
   for (uint16_t sampleIndex = 0; sampleIndex < AUDIO_DMA_BUFFER_SAMPLE_COUNT; ++sampleIndex) {
-    AudioOutputLevels levels = (Sampler ? renderCompactSamplerOutputLevels(destination) : renderAudioOutputLevels(destination));
+    AudioOutputLevels levels = (Instrument ? renderInstrumentOutputLevels(destination) : renderAudioOutputLevels(destination));
     if (levels.voices > maxVoices) {
       maxVoices = levels.voices;
     }
@@ -358,8 +360,8 @@ void RAM_FUNC(fillAudioDmaBuffer)(uint8_t bufferIndex, byte destination) {
   uint8_t combinedFlags = 0;
   uint32_t* buffer = audioDmaBuffers[bufferIndex];
   if (appAudioSource.load(std::memory_order_relaxed)) renderAppAudio(buffer, destination);
-  else if (compactSamplerActive()) fillSynthSamples<true>(buffer, destination, maxVoices, combinedFlags);
-  else if (wavetableEngineLoaded.load(std::memory_order_acquire)) fillSynthSamples<false>(buffer, destination, maxVoices, combinedFlags);
+  else if (compactSamplerActive() || synthAppActive()) fillSynthSamples<true>(buffer, destination, maxVoices, combinedFlags);
+  else if (wavetableEngineLoaded) fillSynthSamples<false>(buffer, destination, maxVoices, combinedFlags);
   else for (uint16_t i = 0; i < AUDIO_DMA_BUFFER_SAMPLE_COUNT; ++i) buffer[i] = audioDmaSilenceBuffer[i];
   if (profileStart) {
     recordAudioBufferProfileSample(profileStart, maxVoices, combinedFlags);
@@ -447,6 +449,8 @@ bool beginAudioPause() {
   while (audioStarted && !audioPause.acknowledged() && micros() - start < STOP_TIMEOUT_MICROS) {
     tight_loop_contents();
   }
+  // A synth app that never returns has Core 1 for good.
+  if (audioStarted && !audioPause.acknowledged() && synthAppActive()) FaultGuard::restartForSynthApp();
   if (outermost) stopAudioDma();
   return !audioStarted || audioPause.acknowledged();
 }

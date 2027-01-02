@@ -36,6 +36,7 @@ void showSynthPresetSaveRefusedNotice(const char* reason, const char* detail,
                                       const char* advice, const char* adviceDetail);
 void showMissingWavetableNotice(const char* wavetableName);
 void showMissingSamplerInstrumentNotice(const char* instrumentName);
+void showMissingSynthAppNotice(const char* appName);
 bool serviceDisplayNotice();
 void drawCenteredMenuHeaderTitle(const char* title);
 void applyDeviceDisplayRotation();

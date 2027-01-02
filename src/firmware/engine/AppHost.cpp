@@ -17,7 +17,9 @@
 #include "../sequencer/SequencerUsbBackup.h"
 #include "../storage/PresetSync.h"
 #include "../storage/Settings.h"
+#include "../storage/SynthPresetStorage.h"
 #include "../synth/CompactSamplerCodec.h"
+#include "../synth/SynthAppEngine.h"
 #include "../synth/SynthAudio.h"
 #include "AppImage.h"
 #include "AppStore.h"
@@ -164,8 +166,40 @@ const char* launchProblem() {
   return nullptr;
 }
 
+// Copies an app into the region, inside an audio pause, and zeroes the rest. The app
+// is checked where it will run, so nothing can change between check and use.
+bool readIntoRegion(AppSource& source, AppImage::Info& info) {
+  auto* region = reinterpret_cast<uint8_t*>(ENGINE_REGION_ADDRESS);
+  if (source.image) memcpy(region, source.image, source.bytes);
+  const bool loaded = source.image || source.file.read(region, source.bytes) == source.bytes;
+  source.file = File();  // An app gets the same free heap however it was stored.
+  if (!loaded || AppImage::check(region, source.bytes, APP_MAX_BYTES, info) != AppImage::Error::None) return false;
+  memset(region + info.imageBytes, 0, engineRegionBytes() - info.imageBytes);
+  __dsb();
+  __isb();
+  return true;
+}
+
+// What both types of app have.
+void setHostBasics(const AppImage::Info& info) {
+  const size_t used = (info.imageBytes + info.zeroBytes + 7) & ~size_t{7};
+  host = {};
+  host.size = sizeof(host);
+  host.abi_major = HB_APP_ABI_MAJOR;
+  host.abi_minor = HB_APP_ABI_MINOR;
+  host.hardware_version = Hardware_Version == HARDWARE_V1_2 ? 12 : 11;
+  host.key_count = LED_COUNT;
+  host.sample_rate = SYNTH_WAVETABLE_MIP_SAMPLE_RATE_HZ;
+  host.seed = timer_hw->timerawl * 2654435761u;
+  host.memory = reinterpret_cast<uint8_t*>(ENGINE_REGION_ADDRESS) + used;
+  host.memory_bytes = used < engineRegionBytes() ? engineRegionBytes() - used : 0;
+  host.time_us = hostTimeMicros;
+  host.log = hostLog;
+}
+
 // Puts the requested app in the region in place of the sound engine, or says why
-// not and leaves the engine as it was. Not inlined, so the file and its record
+// not and leaves the engine as it was. A synth app becomes the current sound instead,
+// and that is false too. Not inlined, so the file and its record
 // leave Core 0's small stack before the app runs.
 __attribute__((noinline)) bool loadRequestedApp(AppImage::Info& info) {
   AppSource source;
@@ -191,6 +225,11 @@ __attribute__((noinline)) bool loadRequestedApp(AppImage::Info& info) {
   }
   panicStopOutput();
   dismissCommandWheelOverlay();
+  if (source.app.synth) {
+    source.file.close();
+    loadSynthAppSound(source.app.objectId(), source.app.name());
+    return false;
+  }
   if (!beginAudioPause()) {
     if (endAudioPause()) setAudioOutputMuteTarget(false);
     Serial.println("HBAPP error=audio");
@@ -199,20 +238,33 @@ __attribute__((noinline)) bool loadRequestedApp(AppImage::Info& info) {
   }
   unloadSynthEngine();
   appRunningFlag.store(true, std::memory_order_release);
-  auto* region = reinterpret_cast<uint8_t*>(ENGINE_REGION_ADDRESS);
-  if (source.image) memcpy(region, source.image, source.bytes);
-  const bool loaded = source.image || source.file.read(region, source.bytes) == source.bytes;
-  source.file = File();  // An app gets the same free heap however it was stored.
-  // Checked where it will run, so nothing can change between check and use.
-  if (!loaded || AppImage::check(region, source.bytes, APP_MAX_BYTES, info) != AppImage::Error::None) {
+  if (!readIntoRegion(source, info)) {
     restoreSynth();
     Serial.println("HBAPP error=load");
     notice("App is damaged", "Install it again");
     return false;
   }
-  memset(region + info.imageBytes, 0, engineRegionBytes() - info.imageBytes);
-  __dsb();
-  __isb();
+  return true;
+}
+
+// A synth app's start(), in the region. Code that never returns restarts the board,
+// which then starts without the app.
+bool startSynthApp(const AppImage::Info& info) {
+  const HbSynth& synthApp = *reinterpret_cast<const HbSynth*>(ENGINE_REGION_ADDRESS + info.synth);
+  setHostBasics(info);
+  host.parameters = prepareSynthAppValues(synthApp);
+  FaultGuard::synthAppLoaded = true;
+  FaultGuard::expectSynthAppRestart(true);
+  watchdog_enable(WATCHDOG_MILLIS, true);
+  const int32_t result = app->start(&host);
+  watchdog_disable();
+  FaultGuard::expectSynthAppRestart(false);
+  if (result != 0) {
+    Serial.print("HBAPP error=start_"); Serial.println(static_cast<int>(result));
+    return false;
+  }
+  startSynthAppEngine(synthApp);
+  Serial.print("HBAPP playing="); Serial.println(app->name);
   return true;
 }
 
@@ -225,25 +277,11 @@ void launch() {
   if (autoSave && settingsDirty) saveCurrentSettingsForStartup();
   AppImage::Info info;
   if (!loadRequestedApp(info)) return;
-  auto* region = reinterpret_cast<uint8_t*>(ENGINE_REGION_ADDRESS);
-
-  const size_t used = (info.imageBytes + info.zeroBytes + 7) & ~size_t{7};
-  host = {};
-  host.size = sizeof(host);
-  host.abi_major = HB_APP_ABI_MAJOR;
-  host.abi_minor = HB_APP_ABI_MINOR;
-  host.hardware_version = Hardware_Version == HARDWARE_V1_2 ? 12 : 11;
-  host.key_count = LED_COUNT;
+  setHostBasics(info);
   host.screen_width = u8g2.getDisplayWidth();
   host.screen_height = u8g2.getDisplayHeight();
-  host.sample_rate = SYNTH_WAVETABLE_MIP_SAMPLE_RATE_HZ;
-  host.seed = timer_hw->timerawl * 2654435761u;
-  host.memory = region + used;
-  host.memory_bytes = used < engineRegionBytes() ? engineRegionBytes() - used : 0;
-  host.time_us = hostTimeMicros;
   host.stop_requested = hostStopRequested;
   host.exit = requestAppExit;
-  host.log = hostLog;
   host.set_light = hostSetLight;
   host.key_position = hostKeyPosition;
   host.screen_clear = hostScreenClear;
@@ -290,6 +328,29 @@ void sendEvent(uint8_t type, uint8_t key, int32_t value) {
 }
 }  // namespace
 
+// Any sound can ask for an app, and Sync can send sounds, so this never approves one.
+__attribute__((noinline)) EngineLoad loadRequestedSynthApp() {
+  const uint8_t* wanted = requestedSynthApp().objectId;
+  if (appRunning()) return EngineLoad::Busy;
+  if (synthAppHeld()) return EngineLoad::Unavailable;
+  if (synthAppActive() && memcmp(wanted, app->object_id, sizeof(app->object_id)) == 0) {
+    prepareSynthAppValues(*playingSynthApp.load(std::memory_order_relaxed));
+    return EngineLoad::Loaded;
+  }
+  AppSource source;
+  if (!openApp(wanted, source) || source.app.state != AppState::Ready || !source.app.synth) return EngineLoad::Unavailable;
+  const bool stopped = beginAudioPause();
+  bool loaded = false;
+  if (stopped) {
+    unloadSynthEngine();
+    AppImage::Info info;
+    loaded = readIntoRegion(source, info) && info.synth && startSynthApp(info);
+    if (!loaded) loadWavetableEngine();
+  }
+  if (endAudioPause()) setAudioOutputMuteTarget(false);
+  return loaded ? EngineLoad::Loaded : stopped ? EngineLoad::Unavailable : EngineLoad::Busy;
+}
+
 void requestApp(const uint8_t* objectId, bool onBoard) {
   if (appRunning()) return;
   requestedOnBoard = onBoard;
@@ -328,8 +389,9 @@ bool serviceAppHost() {
 }
 
 void reportAppRestart() {
-  if (FaultGuard::previous().app) notice("App crashed", "Board restarted");
-  else if (watchdog_enable_caused_reboot()) notice("App stopped", "responding");
+  const FaultGuard::Record& last = FaultGuard::previous();
+  if (last.app || last.synthApp) notice("App crashed", "Board restarted");
+  else if (last.hung) notice("App stopped", "responding");
 }
 
 void RAM_FUNC(serviceAppCore1)() {

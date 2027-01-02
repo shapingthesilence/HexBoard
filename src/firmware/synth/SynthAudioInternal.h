@@ -206,6 +206,11 @@ extern uint16_t synthPiezoAmplitude;
 // An app's audio_block while it makes the sound, else nullptr.
 extern std::atomic<void (*)(int16_t* samples, uint32_t frames)> appAudioSource;
 void RAM_FUNC(renderAppAudio)(uint32_t* buffer, byte destination);
+// What an app just made: a block of its whole sound, or of one voice.
+extern int16_t appSamples[AUDIO_DMA_BUFFER_SAMPLE_COUNT];
+// A synth app's notes and sound; see SynthAppEngine.h.
+void RAM_FUNC(prepareSynthAppNote)(uint8_t channel, uint32_t increment, bool start, uint32_t glideSamples);
+int32_t RAM_FUNC(nextSynthAppSample)(uint32_t& levels, uint8_t& voiceCount);
 extern volatile byte headphoneVolumeGain;
 extern volatile byte piezoVolumeGain;
 
@@ -221,7 +226,9 @@ inline int32_t renderCompactSamplerMix(uint32_t&, uint8_t&, uint8_t&) { return 0
 #endif
 extern uint16_t synthWavetableFramePositionByAmount[128];
 // True while the region holds the wavetable engine's code and tables.
-extern std::atomic<bool> wavetableEngineLoaded;
+// Changes only while the audio is paused, and the pause orders it between the cores.
+// Not std::atomic: GCC may leave its load() in flash, which the note code must not use.
+extern volatile bool wavetableEngineLoaded;
 extern std::array<uint16_t, ENVELOPE_RELEASE_INCREMENT_BUCKETS> envelopeReleaseIncrementByLevel;
 extern std::array<std::array<uint16_t, ENVELOPE_RELEASE_INCREMENT_BUCKETS>, SYNTH_FX_ENVELOPE_COUNT> effectEnvelopeReleaseIncrementByLevel;
 void rebuildEnvelopeReleaseTables();
@@ -392,6 +399,7 @@ void RAM_FUNC(clearSynthPortamento)(uint8_t channelIndex);
 
 uint8_t RAM_FUNC(smoothedSynthModValue)(uint8_t elapsedTicks);
 int16_t RAM_FUNC(scaleSynthModAmount)(uint8_t modValue);
+int32_t RAM_FUNC(nextWheelVibrato)(uint8_t elapsedSamples);
 uint8_t WAVE_FUNC(scaleSynthFxModDepth)(uint8_t depth, uint8_t value);
 int16_t WAVE_FUNC(synthEffectAmountDepth)(uint8_t amountSetting);
 int16_t RAM_FUNC(clampSynthModAccumulator)(int16_t value);
@@ -431,4 +439,5 @@ void WAVE_FUNC(startSynthVoiceAttackInRender)(uint8_t channelIndex, EnvelopeStat
 void WAVE_FUNC(resetSynthVoiceAfterAbandonedSteal)(uint8_t channelIndex);
 void WAVE_FUNC(finishSynthStealFade)(uint8_t channelIndex, EnvelopeState& env, bool& forceVoiceRenderCacheRefresh);
 
-AudioOutputLevels renderCompactSamplerOutputLevels(byte destination);
+// The sampler and synth apps, which have voices of their own.
+AudioOutputLevels renderInstrumentOutputLevels(byte destination);

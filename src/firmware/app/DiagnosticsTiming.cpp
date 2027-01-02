@@ -85,7 +85,7 @@ void printSystemReport() {
   } else {
     snprintf(line, sizeof(line), "HBSYS fault: core %u, service %s, pc 0x%08lx, lr 0x%08lx, sp 0x%08lx, repeats %u",
              static_cast<unsigned>(fault.core),
-             fault.app ? "app" : fault.service ? LoopStats::serviceName(fault.service - 1) : "none",
+             fault.app ? "app" : fault.synthApp ? "synth app" : fault.service ? LoopStats::serviceName(fault.service - 1) : "none",
              static_cast<unsigned long>(fault.pc), static_cast<unsigned long>(fault.lr),
              static_cast<unsigned long>(fault.sp), static_cast<unsigned>(fault.repeats));
     Serial.println(line);

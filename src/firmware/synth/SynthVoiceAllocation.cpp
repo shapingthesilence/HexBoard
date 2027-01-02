@@ -202,7 +202,7 @@ void RAM_FUNC(beginEnvelopeRelease)(uint8_t channel) {
 // Every engine but the wavetable engine takes a note's pitch and other details
 // when Core 1 sees its command, so they must be there first.
 static __attribute__((always_inline)) inline bool pitchComesFirst() {
-  return !wavetableEngineLoaded.load(std::memory_order_relaxed);
+  return !wavetableEngineLoaded;
 }
 
 // USE THIS IN MONO OR ARPEG MODE ONLY

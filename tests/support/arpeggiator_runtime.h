@@ -73,33 +73,36 @@ class SynthChannelQueue {
   std::vector<byte> channels;
 };
 
+#ifndef REAL_ENVELOPES  // synth_app_runtime.h uses the firmware's own.
 enum class EnvelopeStage : uint8_t { Idle, Attack };
 enum class EnvelopeCommand : uint8_t { None, StartAttack, StartRelease, Reset, StartStealFade };
 struct EnvelopeState { uint32_t level, releaseIncrement, holdTicksRemaining; EnvelopeStage stage; };
 struct EnvelopeParams { uint32_t attackTicks = 0; };
 struct VolumeEnvelopeSettings { EnvelopeParams params; };
+#endif
 struct SynthPreviewNoteHandle { bool active = false; int16_t slot = -1; };
 struct oscillator { uint32_t increment, targetIncrement, counter; };
 inline oscillator synth[POLYPHONY_LIMIT];
+extern std::array<std::atomic<uint32_t>, POLYPHONY_LIMIT> voiceGenerations;
+extern std::array<std::atomic<int16_t>, POLYPHONY_LIMIT> synthChannelOwners;
+inline void resetSynthVoiceRenderCache(uint8_t) {}
+inline void clearSynthPortamento(uint8_t) {}
+#ifndef REAL_ENVELOPES
 inline uint32_t synthRenderGenerations[POLYPHONY_LIMIT];
 inline std::array<EnvelopeParams, POLYPHONY_LIMIT> voiceVolumeEnvelopeParams;
 inline EnvelopeState envelopeStates[POLYPHONY_LIMIT], effectEnvelopeStates[SYNTH_FX_ENVELOPE_COUNT][POLYPHONY_LIMIT];
 inline bool synthEffectEnvelopeActive[SYNTH_FX_ENVELOPE_COUNT];
 inline const VolumeEnvelopeSettings& pendingVolumeEnvelopeSettings() { static VolumeEnvelopeSettings s; return s; }
 inline void advanceEnvelopeFromAttackPeak(const EnvelopeParams&, EnvelopeState&) {}
-inline void resetSynthVoiceRenderCache(uint8_t) {}
 inline void resetCachedEffectEnvelopeModValue(uint8_t, uint8_t) {}
 inline void startEffectEnvelopeAttack(uint8_t, EnvelopeState&) {}
 inline void resetEnvelopeState(EnvelopeState& state) { state = {}; }
-inline void clearSynthPortamento(uint8_t) {}
 
 // A voice ends `releaseMicros` after its release, or when a test ends it.
 inline uint64_t releaseMicros = 50000;
 inline std::array<uint64_t, POLYPHONY_LIMIT> voiceEndsAt = {};
 inline std::array<uint32_t, POLYPHONY_LIMIT> freedGeneration = {};
 inline std::array<int, POLYPHONY_LIMIT> voiceKey = {};
-extern std::array<std::atomic<uint32_t>, POLYPHONY_LIMIT> voiceGenerations;
-extern std::array<std::atomic<int16_t>, POLYPHONY_LIMIT> synthChannelOwners;
 inline void publishVoiceFreed(uint8_t channel, uint32_t generation) { freedGeneration[channel] = generation; }
 inline void clearPendingVoiceFreed(uint8_t channel) { freedGeneration[channel] = 0; }
 inline bool consumeVoiceFreed(uint8_t channel) {
@@ -124,10 +127,13 @@ inline void publishEnvelopeCommand(uint8_t channel, EnvelopeCommand command) {
 inline void setSynthFreq(float frequency, byte channel, bool resetPhase = false, bool glide = false) {
   events.push_back({ runTime, 'f', synthChannelOwners[channel - 1], static_cast<uint8_t>(channel - 1), frequency, resetPhase, glide });
 }
+#endif
 inline void updateMetronomeTiming() { events.push_back({ runTime, 'm', synthBPM, 0, 0, false, false }); }
 
 inline uint8_t currentSynthVoiceLimit() { return synthPlaybackVoiceLimit(playbackMode); }
-inline std::atomic<bool> wavetableEngineLoaded{true};
+#ifndef REAL_ENVELOPES
+inline volatile bool wavetableEngineLoaded = true;
+#endif
 inline bool useWavetableEngine() { return true; }
 inline uint8_t perceptualAudioGain7(uint8_t value) { return value; }
 inline void loadSelectedSynthWaveform() {}

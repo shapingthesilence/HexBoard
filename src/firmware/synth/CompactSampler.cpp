@@ -195,17 +195,6 @@ EnvelopeParams samplerEnvelopeForRegion(int region) {
   return merged;
 }
 
-void RAM_FUNC(refreshSamplerVibrato)() {
-  const int16_t wheel = scaleSynthModAmount(smoothedSynthModValue(SYNTH_CONTROL_RATE_SAMPLES));
-  if (!wheel) { vibratoAmount = 0; return; }
-  synthVibratoPhase += synthVibratoPhaseIncrement * SYNTH_CONTROL_RATE_SAMPLES;
-  const int16_t sample = synthVibratoSpeed == SYNTH_VIBRATO_SPEED_NOISE
-    ? readSynthVibratoSmoothNoiseSample()
-    : static_cast<int16_t>(int16_t(synthVibratoSine[synthWaveSampleIndexFromPhase32(synthVibratoPhase)]) - 128);
-  vibratoAmount = int32_t(sample) * wheel;
-}
-
-
 // Called on Core 0 before publishing attack/steal commands. Retunes preserve
 // the captured region and update only a single atomic reader increment.
 void RAM_FUNC(prepareCompactSamplerFrequency)(uint8_t channel, float nativeHz, float bentHz, bool start) {
@@ -235,7 +224,7 @@ int32_t RAM_FUNC(renderCompactSamplerMix)(uint32_t& envSum, uint8_t& voices, uin
   const bool vibratoTick = vibratoCountdown == 0;
   if (vibratoTick) {
     vibratoCountdown = SYNTH_CONTROL_RATE_SAMPLES - 1;
-    refreshSamplerVibrato();
+    vibratoAmount = nextWheelVibrato(SYNTH_CONTROL_RATE_SAMPLES);
   } else {
     --vibratoCountdown;
   }

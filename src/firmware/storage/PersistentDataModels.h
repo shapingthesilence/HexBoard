@@ -169,6 +169,16 @@ constexpr uint8_t SAMPLER_ENVELOPE_OVERRIDE_SUSTAIN = 1u << 3;
 constexpr uint8_t SAMPLER_ENVELOPE_OVERRIDE_RELEASE = 1u << 4;
 constexpr uint8_t SAMPLER_ENVELOPE_OVERRIDE_ALL = 0x1F;
 
+// The app a sound plays with and the app's own settings. Empty in other sounds.
+// Kept whole even when the app is missing or has fewer settings.
+constexpr uint8_t SYNTH_APP_VALUE_UNSET = 0xFF;  // The app's initial value.
+struct SynthAppReference {
+  uint8_t objectId[16] = {};
+  char name[32] = {};
+  uint8_t values[16] = {};
+};
+static_assert(sizeof(SynthAppReference) == 64, "SynthAppReference disk layout changed");
+
 struct SynthPresetSlot {
   uint8_t valid = 0;
   uint8_t favorite = 0;

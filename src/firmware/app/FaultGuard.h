@@ -10,7 +10,9 @@
 namespace FaultGuard {
 struct Record {
   bool valid = false;
-  bool app = false;  // an app was running
+  bool app = false;  // a full-screen app was running
+  bool synthApp = false;  // a synth app was loaded; its code may not be to blame
+  bool hung = false;  // the watchdog ended a full-screen app; set without `valid`
   uint8_t core = 0;
   uint8_t service = 0;  // LoopStats::Service + 1 when core 0 was in one, else 0
   uint8_t repeats = 0;  // consecutive faulting runs, this one included
@@ -22,6 +24,13 @@ extern volatile uint8_t service;
 // Set while an app runs. Somebody chose it on the board and a restart does not
 // start it again, so its faults never count towards stopping in the bootloader.
 extern volatile bool appRunning;
+// Set while a synth app is loaded. After a fault the next start leaves it out, so
+// these faults do not count either.
+extern volatile bool synthAppLoaded;
+// Around a synth app's start(): a watchdog restart is then recorded as its fault.
+void expectSynthAppRestart(bool expected);
+// Core 0: the synth app keeps Core 1. Records that and restarts the board.
+[[noreturn]] void restartForSynthApp();
 
 void arm();          // First call in setup: takes the previous run's record.
 void markHealthy();  // Play has been stable: the next fault counts as the first.

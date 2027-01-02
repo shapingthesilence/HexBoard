@@ -80,7 +80,7 @@ void RAM_FUNC(clearPendingVoiceFreed)(uint8_t channel) {
 // The sampler shares the envelope settings but not these tables, whose memory
 // then holds recordings; loading the wavetable engine rebuilds them.
 static void updateEnvelopeReleaseIncrementTable(const EnvelopeParams& params, std::array<uint16_t, ENVELOPE_RELEASE_INCREMENT_BUCKETS>& releaseTable) {
-  if (!wavetableEngineLoaded.load(std::memory_order_relaxed)) return;
+  if (!wavetableEngineLoaded) return;
   for (size_t bucket = 0; bucket < releaseTable.size(); ++bucket) {
     uint32_t bucketLevel = static_cast<uint32_t>(bucket + 1) << ENVELOPE_RELEASE_INCREMENT_SHIFT;
     if (bucketLevel > envelopeMaxLevel) {

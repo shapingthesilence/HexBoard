@@ -3,11 +3,12 @@
 #include <atomic>
 #include <cstdint>
 
-// Runs one app in the engine region in place of the sound engine. Everything is
-// Core 0 only except appRunning() and serviceAppCore1().
+// Runs one full-screen app in the engine region in place of the sound engine, and
+// loads synth apps there for synth/SynthAppEngine.cpp. Everything is Core 0 only
+// except appRunning() and serviceAppCore1().
 
 extern std::atomic<bool> appRunningFlag;
-// True while an app owns the region, the keys, the encoder, lights and screen.
+// True while a full-screen app owns the region, the keys, the encoder, lights and screen.
 // Always inlined: the key scan runs from RAM and must not call into flash.
 __attribute__((always_inline)) inline bool appRunning() { return appRunningFlag.load(std::memory_order_relaxed); }
 
@@ -18,7 +19,7 @@ void requestApp(const uint8_t* objectId, bool onBoard);
 void requestAppExit();
 // Main loop. Returns true while an app runs and nothing else may.
 bool serviceAppHost();
-// After boot: says so if the last restart was forced by an app that hung.
+// After boot: says so if an app forced the last restart.
 void reportAppRestart();
 
 // Input, from the key scan, the encoder and the MIDI parser.

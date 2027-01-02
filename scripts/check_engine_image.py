@@ -50,8 +50,8 @@ ENTRIES = {
     "renderCompactSamplerMix": {"samplerRecordings"},
     # Replace the contents inside an audio pause.
     "loadWavetableEngineImage": {"__hb_wave_begin", "__hb_wave_end", "__hb_wave_load", "__hb_wave_bss_end"},
-    "serviceAppHost": {"__hb_region_begin", "__hb_region_end"},
-    "(anonymous namespace)::loadRequestedApp": {"__hb_region_begin", "__hb_region_end"},
+    "(anonymous namespace)::readIntoRegion": {"__hb_region_begin", "__hb_region_end"},
+    "(anonymous namespace)::setHostBasics": {"__hb_region_begin", "__hb_region_end"},
 }
 
 

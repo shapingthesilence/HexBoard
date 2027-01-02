@@ -30,6 +30,7 @@ SynthPresetStoreResult writeSynthPresetToCatalogSlot(uint16_t presetIndex, const
 bool deleteSynthPresetFromCatalog(uint16_t presetIndex);
 void loadSynthPresetFromSlot(uint16_t presetIndex);
 void loadBlankSynthPreset();
+void loadSynthAppSound(const uint8_t* objectId, const char* name);
 bool readSynthPresetFromCatalog(uint16_t presetIndex, SynthPresetSlot& preset);
 const char* currentSynthPresetDisplayName();
 bool currentSynthPresetRuntimeModified();

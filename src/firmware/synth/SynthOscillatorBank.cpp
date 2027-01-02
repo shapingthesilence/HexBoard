@@ -1,9 +1,9 @@
 #include "SynthAudioInternal.h"
-#include "../engine/AppHost.h"
+#include "SynthAppEngine.h"
 #include "../engine/EngineRegion.h"
 
 SynthWavetableSamples ENGINE_REGION synthWavetableSamples;
-std::atomic<bool> wavetableEngineLoaded{false};
+volatile bool wavetableEngineLoaded = false;
 
 extern "C" uint8_t __hb_wave_load[], __hb_wave_begin[], __hb_wave_end[], __hb_wave_bss_end[];
 
@@ -280,7 +280,7 @@ void loadWavetableEngineImage() {
   __dsb();
   __isb();
   // Set first: the rebuilds below write only while the engine is loaded.
-  wavetableEngineLoaded.store(true, std::memory_order_release);
+  wavetableEngineLoaded = true;
   rebuildEnvelopeReleaseTables();
   initializeSynthWavetableFramePositionLookup();
 }
@@ -307,7 +307,8 @@ void loadWavetableEngine() {
 void unloadSynthEngine() {
   resetSynthFreqs();
   unloadCompactSampler();
-  wavetableEngineLoaded.store(false, std::memory_order_release);
+  stopSynthAppEngine();
+  wavetableEngineLoaded = false;
 }
 
 void reloadSynthEngine() {
@@ -316,7 +317,7 @@ void reloadSynthEngine() {
 }
 
 void loadSelectedSynthWavetable() {
-  if (!wavetableEngineLoaded.load(std::memory_order_relaxed)) return;
+  if (!wavetableEngineLoaded) return;
   if (!currentSynthWavetableReferenceValid) {
     selectSynthWavetableForWaveform(currWave, false);
   }
@@ -455,6 +456,10 @@ void RAM_FUNC(setSynthFreq)(float frequency, byte channel, bool resetPhase, bool
     return;
   }
   uint32_t newIncrement = oscillatorIncrementFromFrequency(f);
+  if (synthAppActive()) {
+    prepareSynthAppNote(c, newIncrement, resetPhase, allowPortamento ? synthPortamentoTicks : 0);
+    return;
+  }
   if (newIncrement == 0) {
     synth[c].increment = 0;
     synth[c].targetIncrement = 0;

@@ -1,4 +1,5 @@
 #include "SynthAudioInternal.h"
+#include "SynthAppEngine.h"
 
 volatile uint16_t metronomeBeepSamplesRemaining = 0;
 volatile uint32_t metronomeBeepPhaseIncrement = METRONOME_BEEP_NORMAL_INCREMENT;
@@ -727,12 +728,12 @@ AudioOutputLevels WAVE_FUNC(renderAudioOutputLevels)(byte destination) {
   return finishSynthMix(destination, mix, envSum, voices, profileFlags, metronomeSample, metronomeAudible);
 }
 
-AudioOutputLevels RAM_FUNC(renderCompactSamplerOutputLevels)(byte destination) {
+AudioOutputLevels RAM_FUNC(renderInstrumentOutputLevels)(byte destination) {
   AudioOutputLevels output;
   if (destination == AUDIO_NONE || flashWriteInProgress.load(std::memory_order_relaxed)) return output;
   uint32_t envSum = 0; uint8_t voices = 0, flags = 0;
   const int32_t metronomeSample = readMetronomeBeepSample();
-  const int32_t mix = renderCompactSamplerMix(envSum, voices, flags);
+  const int32_t mix = synthAppActive() ? nextSynthAppSample(envSum, voices) : renderCompactSamplerMix(envSum, voices, flags);
   return finishSynthMix(destination, mix, envSum, voices, flags, metronomeSample, metronomeSample != 0);
 }
 
@@ -759,10 +760,12 @@ void setAppAudioSource(void (*render)(int16_t* samples, uint32_t frames)) {
   appAudioSource.store(render, std::memory_order_release);
 }
 
+int16_t appSamples[AUDIO_DMA_BUFFER_SAMPLE_COUNT];
+
 // One DMA buffer of an app's 16-bit samples, at the user's volume on the
 // selected output.
 void RAM_FUNC(renderAppAudio)(uint32_t* buffer, byte destination) {
-  static int16_t samples[AUDIO_DMA_BUFFER_SAMPLE_COUNT];
+  auto& samples = appSamples;
   appAudioSource.load(std::memory_order_acquire)(samples, AUDIO_DMA_BUFFER_SAMPLE_COUNT);
   const int32_t gain = static_cast<int32_t>(synthMasterVolumeGain)
       * (destination == AUDIO_PIEZO ? piezoVolumeGain : headphoneVolumeGain);

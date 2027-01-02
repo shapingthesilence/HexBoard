@@ -4,6 +4,7 @@
 #include "../app/DiagnosticsTiming.h"
 #include "../app/RuntimeDefaults.h"
 #include "../menu/MenuAndDisplay.h"
+#include "../synth/SynthAppEngine.h"
 #include "../synth/SynthAudio.h"
 #include "../synth/SynthDefaults.h"
 #include "SettingBindings.h"
@@ -387,6 +388,22 @@ void applyBlankSynthPresetToSettings() {
   selectFallbackSynthWavetable();
   requestCompactSampler("", nullptr);
   setCompactSamplerEnvelopeOverride(0);
+}
+
+// A new sound that plays this app, with the app's own first settings.
+void loadSynthAppSound(const uint8_t* objectId, const char* name) {
+  SynthAppReference app;
+  memcpy(app.objectId, objectId, sizeof(app.objectId));
+  snprintf(app.name, sizeof(app.name), "%s", name);
+  memset(app.values, SYNTH_APP_VALUE_UNSET, sizeof(app.values));
+  applyBlankSynthPresetToSettings();
+  requestSynthApp(&app);
+  forgetCurrentSynthPreset("Current", false);
+  markSettingsDirty();
+  syncSynthSettingsToRuntime();
+  updateSynthMenuVisibility();
+  menuSynthOptionsHome();
+  if (!synthAppActive()) showMissingSynthAppNotice(app.name);
 }
 
 void loadBlankSynthPreset() {

@@ -133,7 +133,7 @@ typedef struct HbSynth {
    * note may have ended without notice. The HexBoard makes soft notes softer, so
    * use velocity for tone. Pitch is how far one sample is through a cycle, where
    * 2^32 is a whole cycle: add it to a uint32_t phase, or divide 2^32 by it for
-   * the length of a cycle in samples. */
+   * the length of a cycle in samples. It is never 0 and always below 2^31. */
   void (*note_on)(uint32_t voice, uint32_t pitch, uint32_t velocity);
   /* The voice's next `frames` samples, at most 64, at full level: the HexBoard
    * applies the envelope and mixes the voices. The pitch follows bends, glides and

@@ -444,7 +444,7 @@ void showDisplayNotice(const DisplayNoticeLine* lines, uint8_t lineCount) {
 
 namespace {
 // "Upload <kind>" / quoted name on one or two lines / where / fallback.
-void showMissingSoundSourceNotice(const char* heading, const char* missingName, const char* fallback) {
+void showMissingSoundSourceNotice(const char* heading, const char* missingName, const char* advice, const char* fallback) {
   const char* name = missingName && missingName[0] ? missingName : "Unknown";
   size_t nameLength = strnlen(name, SYNTH_WAVETABLE_NAME_LENGTH - 1);
   char firstNameLine[22] = {};
@@ -459,7 +459,7 @@ void showMissingSoundSourceNotice(const char* heading, const char* missingName, 
     {heading, 17},
     {firstNameLine, static_cast<uint8_t>(secondNameLine[0] ? 39 : 46)},
     {secondNameLine, 56},
-    {"with HexBoard Sync", 80},
+    {advice, 80},
     {fallback, 104},
   };
   showDisplayNotice(lines, 5);
@@ -467,11 +467,15 @@ void showMissingSoundSourceNotice(const char* heading, const char* missingName, 
 }  // namespace
 
 void showMissingWavetableNotice(const char* wavetableName) {
-  showMissingSoundSourceNotice("Upload wavetable", wavetableName, "Using Basic Shapes");
+  showMissingSoundSourceNotice("Upload wavetable", wavetableName, "with HexBoard Sync", "Using Basic Shapes");
 }
 
 void showMissingSamplerInstrumentNotice(const char* instrumentName) {
-  showMissingSoundSourceNotice("Resend sound", instrumentName, "Using wavetable");
+  showMissingSoundSourceNotice("Resend sound", instrumentName, "with HexBoard Sync", "Using wavetable");
+}
+
+void showMissingSynthAppNotice(const char* appName) {
+  showMissingSoundSourceNotice("App not loaded", appName, "Open it under Apps", "Using wavetable");
 }
 
 void showSynthPresetSaveRefusedNotice(const char* reason, const char* detail,
