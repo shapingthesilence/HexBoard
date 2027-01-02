@@ -12,8 +12,9 @@ encoder and exit-hold handling, that Sync is refused while an app runs, and that
 an app which never returns or crashes restarts the board into the synth.
 
 With --install build/apps, the test apps come from files instead, and a normal
-build is enough. It uploads them through Sync, checks listing, updating, every
-refusal and the second press a new app needs, runs the same tests, and removes them:
+build is enough. It uploads them through Sync, checks listing, updating and every
+refusal, asks you to approve each app on the board, which nothing else can do, runs
+the same tests, and removes them:
 
     python3 scripts/build_app.py apps/tests/*
 
@@ -56,17 +57,12 @@ class Console:
     def start(self, app):
         self.port.reset_input_buffer()
         self.pending = b""
-        self.asked = False  # Whether the board wanted a second press.
         self.port.write(f"HBAPP {POSITION[app]}\n".encode())
         deadline = time.monotonic() + 5
         while True:
             line = self.line(deadline)
             if line == "HBAPP error=busy":  # Sync keeps the screen briefly after a transfer.
                 time.sleep(.2)
-                self.port.write(f"HBAPP {POSITION[app]}\n".encode())
-                continue
-            if line == "HBAPP error=new" and not self.asked:  # An installed app's first start asks again.
-                self.asked = True
                 self.port.write(f"HBAPP {POSITION[app]}\n".encode())
                 continue
             if line.startswith("HBAPP error"):
@@ -229,10 +225,16 @@ def main():
         for position, listed in enumerate(catalog(board)[1]):
             POSITION.update({app: position for app, name in NAMES.items() if name == listed["name"]})
         if args.install:
-            for asked in (True, False):
-                console.start(CORE1)
-                console.finish()
-                assert console.asked == asked, f"asked for a second press: {console.asked}"
+            for app, name in NAMES.items():
+                for _ in range(2):  # Asking twice must not approve it either.
+                    try:
+                        console.start(app)
+                    except RuntimeError as error:
+                        assert str(error).endswith("error=new"), error
+                    else:
+                        raise AssertionError(f"{name} started without approval on the board")
+            input("On the HexBoard, open Apps and choose each Test app once, so that it says "
+                  "'Press again to start'. Then press Return here.")
         wavetable = sampler.wavetable_sound(board)
         board.upload(sampler.sound(board.status()["pcm_bytes"]))
         row = next(r for r in board.sounds() if r["id"] == sampler.OBJECT_ID)

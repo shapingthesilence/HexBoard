@@ -114,6 +114,12 @@ describe("Apps page", () => {
     expect(html).toContain("Delete Snake");
     expect(html).not.toContain("Delete Echo");
   });
+  it("says which apps are instruments", async () => {
+    const board = new FakeAppBoard(); board.installed = [makeAppFile({ name: "Strings", id: 1, synth: true })];
+    const html = renderToStaticMarkup(<AppList board={await list(board)} onDelete={() => {}} />);
+    expect(html.match(/Synth app/g)).toHaveLength(1);
+    expect(html).toContain("Installed · Synth app · Version 1");
+  });
   it("calls an unreadable app damaged and lets a good copy replace it", async () => {
     const board = new FakeAppBoard(); board.installed = [makeAppFile({ name: "Unknown app", id: 1 }).fill(0, 0, 32)];
     const apps = await list(board);

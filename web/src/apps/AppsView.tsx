@@ -120,7 +120,7 @@ export function AppList({ board, disabled, onDelete }: { board: BoardApps; disab
         <li className="listItem" key={app.handle}>
           <div>
             <strong>{app.name}</strong>
-            <span>{[app.builtIn ? "Built in" : "Installed", ...(app.version ? [`Version ${app.version}`] : []), ...(app.imageBytes ? [kilobytes(app.imageBytes)] : [])].join(" · ")}</span>
+            <span>{[app.builtIn ? "Built in" : "Installed", ...(app.synth ? ["Synth app"] : []), ...(app.version ? [`Version ${app.version}`] : []), ...(app.imageBytes ? [kilobytes(app.imageBytes)] : [])].join(" · ")}</span>
             {appProblem(app, board) ? <p className="appProblem">{appProblem(app, board)}</p> : null}
           </div>
           {app.builtIn ? null : <button className="warning" type="button" disabled={disabled} aria-label={`Delete ${app.name}`} onClick={() => onDelete(app)}>Delete</button>}

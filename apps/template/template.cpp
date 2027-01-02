@@ -48,5 +48,5 @@ HB_APP(templateApp) = {
   HB_APP_MAGIC, HB_APP_ABI_MAJOR, HB_APP_ABI_MINOR, sizeof(HbAppHeader), 0, 0, HB_APP_BASE, 0, 0,
   // Your app's own random ID. Make one with: python3 -c "import os; print(', '.join(map(hex, os.urandom(16))))"
   { 0xb1, 0x6e, 0x03, 0x5d, 0x8a, 0x47, 0x4c, 0x19, 0xa2, 0xf0, 0x66, 0xdb, 0x31, 0x7c, 0x95, 0x0a },
-  "My App", 1, start, tick, event, nullptr, makeSound, nullptr, {}
+  "My App", 1, start, tick, event, nullptr, makeSound, nullptr, nullptr, {}
 };

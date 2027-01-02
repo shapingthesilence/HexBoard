@@ -8,6 +8,8 @@ export interface BoardApp extends AppIdentity {
   builtIn: boolean;
   /** False when this firmware has another app interface, or the stored file is damaged. */
   usable: boolean;
+  /** An instrument, which plays in the synth's place. Known only for a usable app. */
+  synth: boolean;
 }
 
 export interface BoardApps {
@@ -20,7 +22,7 @@ export interface BoardApps {
 }
 
 const catalogHeaderBytes = 12, recordBytes = 4 + APP_IDENTITY_BYTES;
-const builtInFlag = 1, usableFlag = 2;
+const builtInFlag = 1, usableFlag = 2, synthFlag = 4;
 
 /** The app catalog object; see "Apps" in docs/preset-sync-sysex.md. */
 export function decodeAppCatalog(body: Uint8Array): BoardApps {
@@ -33,7 +35,7 @@ export function decodeAppCatalog(body: Uint8Array): BoardApps {
     const identity = body.slice(at + 4, at + recordBytes);
     // The board supplies the id and a name even for a file it cannot read. Nothing
     // else in such a file means anything, so its interface is not the reason shown.
-    apps.push({ ...readAppIdentity(identity), ...(startsAsApp(identity) ? {} : { ...board, version: 0, imageBytes: 0 }), handle, builtIn: (flags & builtInFlag) !== 0, usable: (flags & usableFlag) !== 0 });
+    apps.push({ ...readAppIdentity(identity), ...(startsAsApp(identity) ? {} : { ...board, version: 0, imageBytes: 0 }), handle, builtIn: (flags & builtInFlag) !== 0, usable: (flags & usableFlag) !== 0, synth: (flags & synthFlag) !== 0 });
   }
   return { ...board, memoryBytes: data.getUint32(4, true), installLimit: data.getUint16(8, true), apps };
 }

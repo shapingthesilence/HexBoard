@@ -49,6 +49,7 @@ void describe(const uint8_t* header, uint32_t bytes, const uint8_t* objectId, Ap
   app.state = error == AppImage::Error::None && info.imageBytes == bytes && sameId ? AppState::Ready
     : error != AppImage::Error::Version || made == ours ? AppState::Damaged
     : made > ours ? AppState::NeedsNewerFirmware : AppState::NeedsUpdate;
+  app.synth = info.synth != 0 && app.state == AppState::Ready;
 
   memcpy(app.identity, header, sizeof(app.identity));
   memcpy(app.identity + AppImage::kObjectIdOffset, objectId, APP_ID_BYTES);

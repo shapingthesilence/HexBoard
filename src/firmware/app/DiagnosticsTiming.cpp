@@ -147,7 +147,7 @@ void serviceSerialDebugCommands() {
       int remaining = command - SerialDebugCommandParser::AppStart;
       visitApps([](void* context, uint16_t, const AppRecord& app) {
         int& before = *static_cast<int*>(context);
-        if (before-- == 0) requestApp(app.objectId());
+        if (before-- == 0) requestApp(app.objectId(), false);
         return before >= 0;
       }, &remaining);
       continue;

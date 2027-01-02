@@ -25,6 +25,7 @@ struct AppRecord {
   // unreadable name is replaced, so every app can be shown and removed.
   uint8_t identity[AppImage::kIdentityBytes];
   AppState state;  // From the header; the code is checked when it is installed and started.
+  bool synth;      // A synth app. Known only for an app that can run.
 
   const uint8_t* objectId() const { return identity + AppImage::kObjectIdOffset; }
   const char* name() const { return reinterpret_cast<const char*>(identity + AppImage::kNameOffset); }

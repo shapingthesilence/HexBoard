@@ -40,6 +40,7 @@ std::atomic<uint32_t> stopRequested{0};
 std::atomic<void (*)()> core1Entry{nullptr};
 uint8_t requestedApp[AppImage::kObjectIdBytes];
 bool appRequested = false;
+bool requestedOnBoard = false;
 bool exitRequested = false;
 bool audioPaused = false;
 uint16_t midiChannels = 0;
@@ -173,9 +174,11 @@ __attribute__((noinline)) bool loadRequestedApp(AppImage::Info& info) {
     // Any page with MIDI access can install or replace an app, so somebody at the
     // board agrees to each new image once before it can run.
     source.file.close();
-    acceptInstalledApp(source.app);
     Serial.println("HBAPP error=new");
-    notice("New or changed app", "Press again to start");
+    if (requestedOnBoard) {
+      acceptInstalledApp(source.app);
+      notice("New or changed app", "Press again to start");
+    }
     return false;
   }
   if (!found || source.app.state != AppState::Ready) {
@@ -287,8 +290,9 @@ void sendEvent(uint8_t type, uint8_t key, int32_t value) {
 }
 }  // namespace
 
-void requestApp(const uint8_t* objectId) {
+void requestApp(const uint8_t* objectId, bool onBoard) {
   if (appRunning()) return;
+  requestedOnBoard = onBoard;
   memcpy(requestedApp, objectId, sizeof(requestedApp));
   appRequested = true;
 }

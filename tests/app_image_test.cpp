@@ -45,7 +45,64 @@ Error changed(const std::function<void(std::vector<uint8_t>&)>& change) {
   return check(image);
 }
 
+// A synth app with two settings, one of them with names.
+constexpr uint32_t SYNTH = 240, PARAMETERS = 260, LABELS = 300, TEXT = 320;
+std::vector<uint8_t> synthImage(const std::function<void(std::vector<uint8_t>&)>& change = [](auto&) {}) {
+  auto image = validImage();
+  put32(image, 88, 0);
+  put32(image, 108, HB_APP_BASE + SYNTH);
+  const uint32_t synth[] = { 2, HB_APP_BASE + PARAMETERS, HB_APP_BASE + 201, HB_APP_BASE + 221 };
+  for (int i = 0; i < 4; ++i) put32(image, SYNTH + i * 4, synth[i]);
+  std::fill_n(image.begin() + PARAMETERS, 40, 0);
+  memcpy(&image[PARAMETERS], "Brightness", 11);
+  image[PARAMETERS + 12] = 100; image[PARAMETERS + 13] = 50;
+  memcpy(&image[PARAMETERS + 20], "Body", 5);
+  image[PARAMETERS + 32] = 1;
+  put32(image, PARAMETERS + 36, HB_APP_BASE + LABELS);
+  put32(image, LABELS, HB_APP_BASE + TEXT);
+  put32(image, LABELS + 4, HB_APP_BASE + TEXT + 4);
+  memcpy(&image[TEXT], "Off", 4); memcpy(&image[TEXT + 4], "Wooden!", 8);
+  change(image);
+  seal(image);
+  return image;
+}
+
+void checkSynthApps() {
+  AppImage::Info info;
+  const auto image = synthImage();
+  assert(AppImage::check(image.data(), image.size(), REGION, info) == Error::None && info.synth == SYNTH);
+  const auto plain = validImage();
+  assert(AppImage::check(plain.data(), plain.size(), REGION, info) == Error::None && info.synth == 0);
+  auto changed = [](const std::function<void(std::vector<uint8_t>&)>& change) { return check(synthImage(change)); };
+  for (size_t entry = 88; entry < 108; entry += 4)  // Only start belongs to a synth app.
+    assert(changed([&](auto& i) { put32(i, entry, HB_APP_BASE + 201); }) == Error::Entry);
+  assert(changed([](auto& i) { put32(i, 84, 0); }) == Error::Entry);
+  for (uint32_t at : { 8u, 241u, 242u, 388u, 400u, 0xF0000000u })
+    assert(changed([&](auto& i) { put32(i, 108, HB_APP_BASE + at); }) == Error::Synth);
+  for (size_t code : { SYNTH + 8, SYNTH + 12 })
+    for (uint32_t at : { 0u, HB_APP_BASE + 200u, HB_APP_BASE + 9u, HB_APP_BASE + 401u, 0x10000001u })
+      assert(changed([&](auto& i) { put32(i, code, at); }) == Error::Synth);
+  assert(changed([](auto& i) { put32(i, SYNTH, 0); put32(i, SYNTH + 4, 0); }) == Error::None);
+  for (uint32_t count : { 17u, 0x0CCCCCCDu, 0xFFFFFFFFu }) assert(changed([&](auto& i) { put32(i, SYNTH, count); }) == Error::Synth);
+  for (uint32_t table : { 0u, HB_APP_BASE + 261u, HB_APP_BASE + 364u, HB_APP_BASE - 20u })
+    assert(changed([&](auto& i) { put32(i, SYNTH + 4, table); }) == Error::Synth);
+  assert(changed([](auto& i) { i[PARAMETERS] = 0; }) == Error::Synth);
+  assert(changed([](auto& i) { std::fill_n(&i[PARAMETERS], 12, 'x'); }) == Error::Synth);
+  assert(changed([](auto& i) { i[PARAMETERS + 1] = 0xC3; }) == Error::Synth);
+  assert(changed([](auto& i) { i[PARAMETERS + 12] = 0; i[PARAMETERS + 13] = 0; }) == Error::Synth);
+  assert(changed([](auto& i) { i[PARAMETERS + 12] = 101; }) == Error::Synth);
+  assert(changed([](auto& i) { i[PARAMETERS + 13] = 101; }) == Error::Synth);
+  assert(changed([](auto& i) { i[PARAMETERS + 14] = 1; }) == Error::Synth);
+  for (uint32_t labels : { HB_APP_BASE + 302u, HB_APP_BASE + 396u, 0x20041FFCu })
+    assert(changed([&](auto& i) { put32(i, PARAMETERS + 36, labels); }) == Error::Synth);
+  assert(changed([](auto& i) { put32(i, LABELS + 4, HB_APP_BASE + 400); }) == Error::Synth);
+  assert(changed([](auto& i) { put32(i, LABELS + 4, HB_APP_BASE + 399); }) == Error::Synth);  // Runs off the end.
+  assert(changed([](auto& i) { i[TEXT] = 0; }) == Error::Synth);
+  assert(changed([](auto& i) { memcpy(&i[TEXT + 4], "TooLong!", 9); }) == Error::Synth);
+}
+
 int main() {
+  checkSynthApps();
   const auto image = validImage();
   AppImage::Info info;
   assert(AppImage::check(image.data(), image.size(), REGION, info) == Error::None);

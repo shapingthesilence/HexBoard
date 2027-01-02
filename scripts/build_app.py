@@ -22,7 +22,7 @@ import zlib
 
 ROOT = Path(__file__).resolve().parent.parent
 BASE = 0x20000100
-HEADER = struct.Struct("<IHHIIIIII16s32sI6I32s")
+HEADER = struct.Struct("<IHHIIIIII16s32sI7I28s")
 FLAGS = ["-mcpu=cortex-m0plus", "-mthumb", "-Os", "-ffunction-sections", "-fdata-sections",
          "-fno-common", "-Wall", "-Wextra", "-Werror", "-Wframe-larger-than=1024", "-I", "src/firmware/engine"]
 # The ID in apps/template. Apps with the same ID replace each other.
@@ -147,7 +147,8 @@ def main():
             path = args.output / f"{folder.name}.hbapp"
             write_if_changed(path, images[-1])
             fields = HEADER.unpack_from(images[-1])
-            print(f"{path}: {fields[10].rstrip(bytes(1)).decode()} version {fields[11]}, app interface {fields[1]}.{fields[2]}, "
+            kind = "synth app" if fields[18] else "full-screen app"
+            print(f"{path}: {kind} {fields[10].rstrip(bytes(1)).decode()} version {fields[11]}, app interface {fields[1]}.{fields[2]}, "
                   f"{len(images[-1])} bytes, {len(images[-1]) + fields[5]} in memory")
     ids = [HEADER.unpack_from(image)[9] for image in images]
     if args.embed and len(set(ids)) != len(ids):

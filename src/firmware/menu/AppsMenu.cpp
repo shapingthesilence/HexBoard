@@ -49,7 +49,7 @@ bool appRowValue(void*, uint16_t index, char* output, size_t outputLength) {
 }
 
 // Starting a new app asks for a second press, and one that cannot run says why.
-void selectAppRow(void*, uint16_t index) { requestApp(rows[index].objectId); }
+void selectAppRow(void*, uint16_t index) { requestApp(rows[index].objectId, true); }
 
 void closeAppsMenu(void*) { restoreInteractiveMenuDisplay(); }
 

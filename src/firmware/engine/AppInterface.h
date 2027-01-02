@@ -5,10 +5,18 @@
  * includes: apps are compiled and linked on their own, and reach the firmware
  * only through the HbHost table that start() receives.
  *
- * An app replaces the sound engine in the engine region, a fixed block of RAM.
- * While it runs, the synth, sampler, sequencer, menus and saving are stopped.
- * Holding the encoder for 1.5 seconds always leaves the app. An app that stops
- * responding makes the HexBoard restart.
+ * An app uses the engine region, a fixed block of RAM that otherwise holds the
+ * wavetable engine or the sampler. There are two types.
+ *
+ * A full-screen app has the whole HexBoard. While it runs, the synth, sequencer,
+ * menus and saving are stopped. Holding the encoder for 1.5 seconds always leaves
+ * it. If it stops responding, the HexBoard restarts.
+ *
+ * A synth app is an instrument: it makes the sound of each note and the HexBoard
+ * stays as it is. Layouts, tunings, lights, MIDI, the arpeggiator, glide, pitch
+ * bend, vibrato, the amp envelope, drive and volume all work on it. Its settings
+ * have a page in the Synth menu and are saved with the sound. Its header has a
+ * `synth`, and only `start` of the functions below it.
  *
  * Compatibility: append new host functions and raise the minor version. Changing
  * or reordering anything raises the major version. While the major version is 0,
@@ -17,7 +25,8 @@
  *
  * Limits: code, data and zeroed data take at most 81,920 bytes together. start,
  * tick, event and stop run on Core 0's 4 KiB stack, which has no guard: keep all
- * their locals below about 2 KB and put buffers in `memory`. */
+ * their locals below about 2 KB and put buffers in `memory`. A synth app's start
+ * has 512 bytes, its other functions 256. */
 
 #include <stddef.h>
 #include <stdint.h>
@@ -28,9 +37,11 @@ extern "C" {
 
 #define HB_APP_MAGIC 0x50414248u /* "HBAP" */
 #define HB_APP_ABI_MAJOR 0
-#define HB_APP_ABI_MINOR 2
+#define HB_APP_ABI_MINOR 3
 #define HB_APP_BASE 0x20000100u
 #define HB_KEY_COUNT 140
+#define HB_SYNTH_VOICES 8
+#define HB_SYNTH_PARAMETERS 16 /* at most */
 
 /* Event types. */
 #define HB_EVENT_KEY_DOWN 1    /* key: 0-139 */
@@ -52,7 +63,9 @@ typedef struct HbEvent {
 } HbEvent;
 
 /* Everything here stays valid until stop() returns. Call the functions from
- * Core 0 (start, tick, event, stop) unless marked "either core". */
+ * Core 0 (start, tick, event, stop) unless marked "either core".
+ * A synth app has sample_rate, seed, memory, memory_bytes, time_us, log (only in
+ * start) and parameters. Everything else is 0 for it. */
 typedef struct HbHost {
   uint16_t size;
   uint16_t abi_major, abi_minor;
@@ -91,7 +104,42 @@ typedef struct HbHost {
    * thousandths of a hertz: 440000 is A4. It stays the same while the app runs.
    * 0 for the command buttons and for keys without a pitch. */
   uint32_t (*key_pitch)(uint32_t key);
+
+  /* A synth app's settings, one byte each in the order of HbSynth's parameters.
+   * They can change at any time: read them in note_on or render. */
+  const volatile uint8_t *parameters;
 } HbHost;
+
+/* One setting of a synth app. Sounds save the number, so never change what a
+ * number means or the order of the settings: add new ones at the end. */
+typedef struct HbParameter {
+  char name[12];    /* 1 to 11 characters */
+  uint8_t maximum;  /* 1 to 100; the setting goes from 0 to this */
+  uint8_t initial;
+  uint16_t reserved; /* 0 */
+  /* 0 shows the number. Otherwise a name of 1 to 7 characters for each of the
+   * maximum + 1 settings. */
+  const char *const *choices;
+} HbParameter;
+
+/* What makes an app a synth app. The HexBoard calls these for each voice, never
+ * two at a time, normally on Core 1. They run from RAM while flash may be busy:
+ * they may not allocate memory, lock, mask interrupts, or use DMA or anything in
+ * flash. All voices together have about 1,100 microseconds for 64 samples. */
+typedef struct HbSynth {
+  uint32_t parameter_count;
+  const HbParameter *parameters;
+  /* A new note, velocity 1 to 127. Set up everything about this voice: its last
+   * note may have ended without notice. The HexBoard makes soft notes softer, so
+   * use velocity for tone. Pitch is how far one sample is through a cycle, where
+   * 2^32 is a whole cycle: add it to a uint32_t phase, or divide 2^32 by it for
+   * the length of a cycle in samples. */
+  void (*note_on)(uint32_t voice, uint32_t pitch, uint32_t velocity);
+  /* The voice's next `frames` samples, at most 64, at full level: the HexBoard
+   * applies the envelope and mixes the voices. The pitch follows bends, glides and
+   * vibrato. Return 0 when the note has died away, else 1. */
+  uint32_t (*render)(uint32_t voice, uint32_t pitch, int16_t *samples, uint32_t frames);
+} HbSynth;
 
 /* At the start of every app image, at HB_APP_BASE. scripts/build_app.py fills
  * in the sizes and checksums. */
@@ -109,6 +157,7 @@ typedef struct HbAppHeader {
   uint32_t app_version;
 
   int32_t (*start)(const HbHost *host); /* 0 when ready to run */
+  /* Full-screen apps only, from here to core1_run. */
   void (*tick)(uint32_t now_us);        /* repeatedly; return within milliseconds */
   void (*event)(const HbEvent *event);  /* optional */
   void (*stop)(void);                   /* optional; Core 1 has already left */
@@ -118,7 +167,8 @@ typedef struct HbAppHeader {
    * memory, lock, mask interrupts or call anything in flash. */
   void (*audio_block)(int16_t *samples, uint32_t frames);
   void (*core1_run)(void);
-  uint32_t reserved[8]; /* 0 */
+  const HbSynth *synth; /* synth apps only */
+  uint32_t reserved[7]; /* 0 */
 } HbAppHeader;
 
 /* Every app defines one: HB_APP(myApp) = { HB_APP_MAGIC, ... }; */

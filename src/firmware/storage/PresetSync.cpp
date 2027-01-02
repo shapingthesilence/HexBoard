@@ -744,7 +744,7 @@ static uint8_t presetSyncSendAppCatalog(uint16_t transactionId, uint16_t handle)
     auto& body = *static_cast<std::vector<uint8_t>*>(context);
     const bool canRun = app.state == AppState::Ready || app.state == AppState::New;
     const uint8_t start[] = { static_cast<uint8_t>(handle), static_cast<uint8_t>(handle >> 8),
-                              static_cast<uint8_t>((handle >= BUILTIN_APP_HANDLE ? 1 : 0) | (canRun ? 2 : 0)), 0 };
+                              static_cast<uint8_t>((handle >= BUILTIN_APP_HANDLE ? 1 : 0) | (canRun ? 2 : 0) | (app.synth ? 4 : 0)), 0 };
     body.insert(body.end(), start, start + sizeof(start));
     body.insert(body.end(), app.identity, app.identity + sizeof(app.identity));
     return true;

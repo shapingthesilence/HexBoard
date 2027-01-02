@@ -11,5 +11,5 @@ void core1() { while (true) {} }
 
 HB_APP(testApp) = {
   HB_APP_MAGIC, HB_APP_ABI_MAJOR, HB_APP_ABI_MINOR, sizeof(HbAppHeader), 0, 0, HB_APP_BASE, 0, 0,
-  { 'H', 'B', 't', 'e', 's', 't', 4 }, "Test hang", 1, start, tick, nullptr, nullptr, nullptr, core1, {}
+  { 'H', 'B', 't', 'e', 's', 't', 4 }, "Test hang", 1, start, tick, nullptr, nullptr, nullptr, core1, nullptr, {}
 };

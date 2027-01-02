@@ -7,13 +7,14 @@ import {
 import { APP_IDENTITY_BYTES, readAppFile, readAppIdentity } from "./appFile.ts";
 
 /** A whole app file with valid sizes and checksums. */
-export function makeAppFile({ name = "Test", id = 1, version = 1, minor = 1, bytes = 400, zero = 64 } = {}): Uint8Array {
+export function makeAppFile({ name = "Test", id = 1, version = 1, minor = 1, bytes = 400, zero = 64, synth = false } = {}): Uint8Array {
   const image = new Uint8Array(bytes).fill(0x5a), data = new DataView(image.buffer);
   image.fill(0, 0, 140);
   [0x50414248, minor << 16, 140, bytes, zero, 0x20000100].forEach((value, index) => data.setUint32(index * 4, value, true));
   image.fill(id, 32, 48);
   image.set(new TextEncoder().encode(name), 48);
   [version, 0x200001c9, 0x200001dd].forEach((value, index) => data.setUint32(80 + index * 4, value, true));
+  if (synth) data.setUint32(108, 0x20000200, true);
   data.setUint32(24, crc32(image.slice(140)), true);
   data.setUint32(28, crc32(image.slice(0, 140)), true);
   return image;
@@ -46,7 +47,8 @@ export class FakeAppBoard extends MockMidiTransport {
     files.forEach((file, index) => {
       const at = 12 + index * (4 + APP_IDENTITY_BYTES), builtIn = index < this.builtIn.length;
       data.setUint16(at, index, true);
-      data.setUint16(at + 2, (builtIn ? 1 : 0) | (builtIn || readAppIdentity(file).interfaceMinor === this.interfaceMinor ? 2 : 0), true);
+      data.setUint16(at + 2, (builtIn ? 1 : 0) | (builtIn || readAppIdentity(file).interfaceMinor === this.interfaceMinor ? 2 : 0)
+        | (new DataView(file.buffer, file.byteOffset).getUint32(108, true) ? 4 : 0), true);
       body.set(file.slice(0, APP_IDENTITY_BYTES), at + 4);
     });
     return body;
