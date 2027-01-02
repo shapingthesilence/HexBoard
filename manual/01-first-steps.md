@@ -87,14 +87,14 @@ until: label=Brightness editing=no
 then: With Auto-Save on, the board saves about ten seconds after your last change, once you have stopped playing for a moment.
 
 ## Switch something on and off {#switches}
-start: cw 9; click
+start: cw 10; click
 begin: Open Settings from the main menu (its last row).
 
 A row with a small box is simply on or off: the box is ticked when it is on.
 One press flips it, with no editing step.
 
-step: Turn counterclockwise five clicks, past Back and round to ColorByKey.
-show: ccw 5
+step: Turn counterclockwise four clicks, past Back and round to ColorByKey.
+show: ccw 4
 until: page=Settings label=ColorByKey
 
 step: Press to switch it off (or on, if it was off).

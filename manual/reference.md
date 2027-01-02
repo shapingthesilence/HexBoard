@@ -14,6 +14,7 @@ change it.
 - Transpose: Shifts every key up or down by steps of the tuning, without moving the layout.
 - Synth: Opens the built-in synth's settings.
 - Profiles: Opens Auto-Save and the nine saved setups.
+- Apps: Opens the list of apps: small programs, such as games, that run in place of the synth.
 - Settings: Opens MIDI, wheel and display settings, and Advanced.
 
 ## List: Tuning
@@ -203,7 +204,6 @@ screen shows while you play.
 - Pitch Bend: Springy (returns to rest when released) or Sticky (stays) for the pitch-bend wheel.
 - ColorByKey: Makes the key colours start from the chosen key instead of from C.
 - DisplayNotes: What the screen shows for played notes: Off, Label (note names), Number (scale step and octave) or MIDI (note number).
-- Apps: Opens the list of apps: small programs, such as games, that run in place of the synth.
 - Advanced: Opens maintenance settings.
 
 ## Advanced

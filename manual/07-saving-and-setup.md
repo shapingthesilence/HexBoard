@@ -25,7 +25,7 @@ show: ccw 1; click
 until: page=HexBoard
 
 ## MIDI and MPE {#midi}
-start: cw 9; click
+start: cw 10; click
 begin: Open Settings from the main menu.
 
 The HexBoard sends MIDI whenever you play. In 12 EDO it
@@ -49,7 +49,7 @@ show: ccw 1; click
 until: label="MPE Mode" editing=no
 
 ## Looking after the board: Advanced {#advanced}
-start: cw 9; click
+start: cw 10; click
 begin: Open Settings from the main menu.
 
 The last row of Settings opens **Advanced**: the firmware version, **Invert

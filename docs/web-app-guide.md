@@ -1789,7 +1789,7 @@ and the ones you installed. It is hidden while a HexBoard Advanced is connected.
   installed updates or replaces it. The synth is silent during the transfer.
 - An app is program code with full control of the HexBoard. Sync cannot tell who made
   it or what it does, so install only files you trust.
-- Start apps on the board, under `Settings` > `Apps`; Sync cannot start one. The first
+- Start apps on the board, under `Apps` on the main menu; Sync cannot start one. The first
   time after installing or updating, the board asks you to press again.
 - **Delete** removes an installed app. Built-in apps change only with the firmware.
 

@@ -1275,7 +1275,6 @@ void populateStorageStatusMenuPage() {
 void setupAdvancedMenuPage() {
   menuPageOptions.addMenuItem(menuItemShiftColor);
   menuPageOptions.addMenuItem(menuItemDisplayPlayedNotes);
-  menuPageOptions.addMenuItem(menuGotoApps);
   menuPageOptions.addMenuItem(menuGotoAdvanced);
   menuPageAdvanced.addMenuItem(menuItemVersion);
   menuPageAdvanced.addMenuItem(menuItemHardware);
@@ -1296,6 +1295,10 @@ void setupAdvancedMenuPage() {
 void setupMainSynthPresetLoadMenuItem() {
   menuPageMain.addMenuItem(menuGotoMainSynthPresetLoad);
   menuPageMain.addMenuItem(menuItemMainAudioD);
+}
+
+void setupAppsMenuLink() {
+  menuPageMain.addMenuItem(menuGotoApps);
 }
 
 void setupOptionsMenuPage() {
@@ -1349,5 +1352,6 @@ void setupMenu() {
   setupProfileMenuPages();
   setupSynthMenuPage();
   setupSequencerMenu();
+  setupAppsMenuLink();
   setupOptionsMenuPage();
 }

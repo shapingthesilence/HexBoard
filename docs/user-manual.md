@@ -136,10 +136,11 @@ The main menu includes:
 - `Transpose`
 - `Synth`
 - `Profiles`
+- `Apps`
 - `Settings`
 
 If your firmware includes the optional Sequencer, a `Sequencer` item appears
-above `Settings`. For sequencer information, see the
+above `Apps`. For sequencer information, see the
 [Sequencer Manual](sequencer/manuals/sequencer_manual.txt). These versions also
 include `File Management` -> `USB Backup` for
 using the desktop HexBoard Backup GUI with saved `.hbseq` sequences.
@@ -610,50 +611,7 @@ How it behaves:
 - Saving stores the current setup, including those tuning, layout, and wavetable
   selections, in the chosen slot
 
-### Settings
-
-`Settings` is one scrolling page. Its rows appear in this order:
-
-- `MIDI Channel`
-- `MPE Mode`
-- `MPE Bend`
-- `MPE Low Ch`
-- `MPE High Ch`
-- `MPE Low Priority`
-- `Extra MPE`
-- `CC 74 Value`
-- `RolandMT32`
-- `GeneralMidi`
-- `Vel Wheel`
-- `PB Wheel`
-- `Mod Wheel`
-- `Pitch Bend`
-- `Mod Wheel`
-- `ColorByKey`
-- `DisplayNotes`
-- `Apps`
-- `Advanced`
-
-The first ten rows control how HexBoard talks to external MIDI gear and music
-software. Most users can leave `MPE Mode` on `Auto`. Use `MPE Bend`, `MPE Low
-Ch`, and `MPE High Ch` when matching HexBoard to an MPE synth or plugin.
-`RolandMT32` and `GeneralMidi` send preset-selection messages for compatible
-external devices.
-
-`Vel Wheel`, `PB Wheel`, and the first `Mod Wheel` row set how quickly the
-command-button wheels move. Speed choices run from `TooSlow`, `Turtle`, `Slow`,
-`Medium`, `Fast`, `Cheetah`, and `VeryFast` to `Instant`. All three default to
-`Medium`.
-
-`Pitch Bend` and the second `Mod Wheel` row choose whether each control is
-`Springy` or `Sticky`. `Springy` returns to its default value when released;
-`Sticky` holds its last value.
-
-`ColorByKey` makes palette-derived color modes follow the selected musical key.
-When it is off, their color origin remains anchored to C. `DisplayNotes`
-controls the played-note display described above.
-
-#### Apps
+### Apps
 
 `Apps` lists small programs, such as games, that use the HexBoard in place of the
 synth. Some are built in; install, update and remove others with HexBoard Sync. Press
@@ -680,6 +638,48 @@ see `New` and did not install or update that app, delete it with HexBoard Sync.
 
 If an app stops responding, HexBoard restarts by itself within a few seconds and
 shows `App stopped responding`.
+
+### Settings
+
+`Settings` is one scrolling page. Its rows appear in this order:
+
+- `MIDI Channel`
+- `MPE Mode`
+- `MPE Bend`
+- `MPE Low Ch`
+- `MPE High Ch`
+- `MPE Low Priority`
+- `Extra MPE`
+- `CC 74 Value`
+- `RolandMT32`
+- `GeneralMidi`
+- `Vel Wheel`
+- `PB Wheel`
+- `Mod Wheel`
+- `Pitch Bend`
+- `Mod Wheel`
+- `ColorByKey`
+- `DisplayNotes`
+- `Advanced`
+
+The first ten rows control how HexBoard talks to external MIDI gear and music
+software. Most users can leave `MPE Mode` on `Auto`. Use `MPE Bend`, `MPE Low
+Ch`, and `MPE High Ch` when matching HexBoard to an MPE synth or plugin.
+`RolandMT32` and `GeneralMidi` send preset-selection messages for compatible
+external devices.
+
+`Vel Wheel`, `PB Wheel`, and the first `Mod Wheel` row set how quickly the
+command-button wheels move. Speed choices run from `TooSlow`, `Turtle`, `Slow`,
+`Medium`, `Fast`, `Cheetah`, and `VeryFast` to `Instant`. All three default to
+`Medium`.
+
+`Pitch Bend` and the second `Mod Wheel` row choose whether each control is
+`Springy` or `Sticky`. `Springy` returns to its default value when released;
+`Sticky` holds its last value.
+
+`ColorByKey` makes palette-derived color modes follow the selected musical key.
+When it is off, their color origin remains anchored to C. `DisplayNotes`
+controls the played-note display described above.
 
 #### Advanced
 

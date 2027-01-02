@@ -20,7 +20,7 @@ When a wheel moves, the screen shows its name, value and a meter for about
 three seconds.
 
 ## Wheel speed and feel {#wheels}
-start: cw 9; click
+start: cw 10; click
 begin: Open Settings from the main menu.
 
 In Settings, **Vel Wheel**, **PB Wheel** and the first **Mod Wheel** row set
@@ -28,8 +28,8 @@ how fast each wheel moves while its button is held, from TooSlow to Instant.
 **Pitch Bend** and the second **Mod Wheel** row choose what happens when you
 let go: **Springy** returns to rest and **Sticky** stays where it is.
 
-step: Turn counterclockwise seven clicks, past Back and round to Pitch Bend.
-show: ccw 7
+step: Turn counterclockwise six clicks, past Back and round to Pitch Bend.
+show: ccw 6
 until: page=Settings label="Pitch Bend"
 
 step: Press to edit it, and turn one click to Sticky.
@@ -41,7 +41,7 @@ show: ccw 1; click
 until: label="Pitch Bend" editing=no
 
 ## Note names on the screen {#display-notes}
-start: cw 9; click
+start: cw 10; click
 begin: Open Settings from the main menu.
 
 While you play, the top right corner of the menu shows the note you last
@@ -50,8 +50,8 @@ for the scale step and octave, **MIDI** for the MIDI note number, or **Off**.
 If the screen is asleep, playing wakes a larger **Now Playing** display of up
 to six held notes; in 12 EDO it names the chord.
 
-step: Turn counterclockwise four clicks, round to DisplayNotes.
-show: ccw 4
+step: Turn counterclockwise three clicks, round to DisplayNotes.
+show: ccw 3
 until: page=Settings label=DisplayNotes
 
 step: Press to edit it, and turn one click.

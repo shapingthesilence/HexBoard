@@ -115,8 +115,8 @@ SEEDS = [
     'cw 7; click; cw 1; click; ccw 2; click',         # Synth with Synth Mode MonoArp: the arpeggiator rows.
     'cw 7; click; cw 1; click; ccw 3; click',         # Synth with Synth Mode MonoLeg: Porta.
     'click; ccw 1; click; click; cw 2; click',        # Intonation with Dynamic JI and BPM Sync on.
-    'cw 9; click; cw 18; click; cw 8; click; click',  # Serial Debug, enabled.
-    'cw 9; click; cw 18; click; cw 10; click',        # Advanced with Color Dither on.
+    'cw 10; click; cw 17; click; cw 8; click; click', # Serial Debug, enabled.
+    'cw 10; click; cw 17; click; cw 10; click',       # Advanced with Color Dither on.
 ]
 
 

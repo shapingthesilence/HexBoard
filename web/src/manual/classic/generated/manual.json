@@ -165,14 +165,14 @@
     {
      "id": "switches",
      "title": "Switch something on and off",
-     "start": "cw 9; click",
+     "start": "cw 10; click",
      "begin": "Open Settings from the main menu (its last row).",
      "more": "",
      "text": "A row with a small box is simply on or off: the box is ticked when it is on. One press flips it, with no editing step.",
      "steps": [
       {
-       "do": "Turn counterclockwise five clicks, past Back and round to ColorByKey.",
-       "show": "ccw 5",
+       "do": "Turn counterclockwise four clicks, past Back and round to ColorByKey.",
+       "show": "ccw 4",
        "until": {
         "page": "Settings",
         "label": "ColorByKey"
@@ -1204,14 +1204,14 @@
     {
      "id": "wheels",
      "title": "Wheel speed and feel",
-     "start": "cw 9; click",
+     "start": "cw 10; click",
      "begin": "Open Settings from the main menu.",
      "more": "",
      "text": "In Settings, **Vel Wheel**, **PB Wheel** and the first **Mod Wheel** row set how fast each wheel moves while its button is held, from TooSlow to Instant. **Pitch Bend** and the second **Mod Wheel** row choose what happens when you let go: **Springy** returns to rest and **Sticky** stays where it is.",
      "steps": [
       {
-       "do": "Turn counterclockwise seven clicks, past Back and round to Pitch Bend.",
-       "show": "ccw 7",
+       "do": "Turn counterclockwise six clicks, past Back and round to Pitch Bend.",
+       "show": "ccw 6",
        "until": {
         "page": "Settings",
         "label": "Pitch Bend"
@@ -1245,14 +1245,14 @@
     {
      "id": "display-notes",
      "title": "Note names on the screen",
-     "start": "cw 9; click",
+     "start": "cw 10; click",
      "begin": "Open Settings from the main menu.",
      "more": "",
      "text": "While you play, the top right corner of the menu shows the note you last pressed. **DisplayNotes** chooses how: **Label** for note names, **Number** for the scale step and octave, **MIDI** for the MIDI note number, or **Off**. If the screen is asleep, playing wakes a larger **Now Playing** display of up to six held notes; in 12 EDO it names the chord.",
      "steps": [
       {
-       "do": "Turn counterclockwise four clicks, round to DisplayNotes.",
-       "show": "ccw 4",
+       "do": "Turn counterclockwise three clicks, round to DisplayNotes.",
+       "show": "ccw 3",
        "until": {
         "page": "Settings",
         "label": "DisplayNotes"
@@ -1339,7 +1339,7 @@
     {
      "id": "midi",
      "title": "MIDI and MPE",
-     "start": "cw 9; click",
+     "start": "cw 10; click",
      "begin": "Open Settings from the main menu.",
      "more": "",
      "text": "The HexBoard sends MIDI whenever you play. In 12 EDO it sends ordinary notes on **MIDI Channel**. In other tunings it can use **MPE**, giving each note its own channel and pitch bend so a receiving synth plays the exact pitch. **MPE Mode** on Auto does this only when the tuning needs it.\n\nThe receiving instrument must use the same bend range as **MPE Bend** (48 semitones unless you change it).",
@@ -1379,7 +1379,7 @@
     {
      "id": "advanced",
      "title": "Looking after the board: Advanced",
-     "start": "cw 9; click",
+     "start": "cw 10; click",
      "begin": "Open Settings from the main menu.",
      "more": "",
      "text": "The last row of Settings opens **Advanced**: the firmware version, **Invert Encoder** (if the knob moves the menu the wrong way), **Storage Status**, **Reset Defaults** and **Update Firmware**.\n\nTo update: connect the board to a computer, choose **Update Firmware**, and copy the `.uf2` file to the **RPI-RP2** drive that appears. The board restarts with the new firmware and keeps your sounds, tunings and settings.",
@@ -1442,6 +1442,7 @@
     "Transpose": "Shifts every key up or down by steps of the tuning, without moving the layout.",
     "Synth": "Opens the built-in synth's settings.",
     "Profiles": "Opens Auto-Save and the nine saved setups.",
+    "Apps": "Opens the list of apps: small programs, such as games, that run in place of the synth.",
     "Settings": "Opens MIDI, wheel and display settings, and Advanced."
    },
    "more": ""
@@ -1685,7 +1686,6 @@
     "Pitch Bend": "Springy (returns to rest when released) or Sticky (stays) for the pitch-bend wheel.",
     "ColorByKey": "Makes the key colours start from the chosen key instead of from C.",
     "DisplayNotes": "What the screen shows for played notes: Off, Label (note names), Number (scale step and octave) or MIDI (note number).",
-    "Apps": "Opens the list of apps: small programs, such as games, that run in place of the synth.",
     "Advanced": "Opens maintenance settings."
    },
    "more": ""
@@ -1794,6 +1794,11 @@
      "label": "Profiles",
      "value": "",
      "opens": "Profiles"
+    },
+    {
+     "label": "Apps",
+     "value": "",
+     "opens": "List: Apps"
     },
     {
      "label": "Settings",
@@ -2123,9 +2128,16 @@
    ]
   },
   {
+   "key": "List: Apps",
+   "title": "Apps",
+   "path": "cw 9; click",
+   "kind": "list",
+   "rows": []
+  },
+  {
    "key": "Settings",
    "title": "Settings",
-   "path": "cw 9; click",
+   "path": "cw 10; click",
    "kind": "page",
    "rows": [
     {
@@ -2207,11 +2219,6 @@
      "label": "DisplayNotes",
      "value": "Label",
      "kind": "value"
-    },
-    {
-     "label": "Apps",
-     "value": "",
-     "opens": "List: Apps"
     },
     {
      "label": "Advanced",
@@ -2447,16 +2454,9 @@
    "rows": []
   },
   {
-   "key": "List: Apps",
-   "title": "Apps",
-   "path": "cw 9; click; cw 17; click",
-   "kind": "list",
-   "rows": []
-  },
-  {
    "key": "Advanced",
    "title": "Advanced",
-   "path": "cw 9; click; cw 18; click",
+   "path": "cw 10; click; cw 17; click",
    "kind": "page",
    "rows": [
     {
@@ -2531,7 +2531,7 @@
   {
    "key": "Storage Status",
    "title": "Storage Status",
-   "path": "cw 9; click; cw 18; click; cw 5; click",
+   "path": "cw 10; click; cw 17; click; cw 5; click",
    "kind": "page",
    "rows": [
     {
@@ -2544,7 +2544,7 @@
   {
    "key": "Serial Debug",
    "title": "Serial Debug",
-   "path": "cw 9; click; cw 18; click; cw 8; click",
+   "path": "cw 10; click; cw 17; click; cw 8; click",
    "kind": "page",
    "rows": [
     {

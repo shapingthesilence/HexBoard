@@ -5,7 +5,7 @@ place of the sound engine. While it runs it has the engine region, about 83 KB o
 RAM, and can use Core 1. Leaving it restores the synth or sampler.
 
 An app is built into the firmware or installed as a file through HexBoard Sync. Both
-use the same image and appear together in `Settings` > `Apps`.
+use the same image and appear together under `Apps` on the main menu.
 
 [`AppInterface.h`](../src/firmware/engine/AppInterface.h) is the contract and
 documents every function. [`apps/template`](../apps/template/template.cpp) is the
