@@ -41,8 +41,11 @@ const HbSynth synth = { sizeof(parameters) / sizeof(parameters[0]), parameters, 
 }  // namespace
 
 HB_APP(synthTemplateApp) = {
-  HB_APP_MAGIC, HB_APP_ABI_MAJOR, HB_APP_ABI_MINOR, sizeof(HbAppHeader), 0, 0, HB_APP_BASE, 0, 0,
-  // Your app's own random ID. Make one with: python3 -c "import os; print(', '.join(map(hex, os.urandom(16))))"
-  { 0x4f, 0xd2, 0x88, 0x1b, 0x60, 0xe9, 0x45, 0x37, 0x9c, 0x0e, 0xb5, 0x23, 0xfa, 0x71, 0x16, 0xcd },
-  "My Synth", 1, start, nullptr, nullptr, nullptr, nullptr, nullptr, &synth, {}
+  HB_APP_INTERFACE,
+  // Your app's own random ID. Make one with: python3 scripts/build_app.py --new-id
+  .object_id = { 0x4f, 0xd2, 0x88, 0x1b, 0x60, 0xe9, 0x45, 0x37, 0x9c, 0x0e, 0xb5, 0x23, 0xfa, 0x71, 0x16, 0xcd },
+  .name = "My Synth",
+  .app_version = 1,
+  .start = start,
+  .synth = &synth,
 };

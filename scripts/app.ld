@@ -6,6 +6,7 @@ MEMORY { REGION (rwx) : ORIGIN = 0x20000100, LENGTH = 81920 } /* kPcmBytes, the 
 SECTIONS {
   .image : {
     KEEP(*(.hb_app_header))
+    __hb_header_end = .;
     *(.text .text.* .time_critical .time_critical.*)
     *(.rodata .rodata.*)
     . = ALIGN(4);

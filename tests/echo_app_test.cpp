@@ -1,39 +1,12 @@
 // Plays the Echo app against a stand-in for the firmware's host table.
 #include "../apps/echo/echo.cpp"
-#include <cassert>
-#include <cstdlib>
-#include <string>
-#include <vector>
+#include "support/FakeAppHost.h"
+#include <algorithm>
 
 namespace {
-uint32_t now = 0xFFF00000u;  // The clock wraps during the test.
-uint32_t brightness[HB_KEY_COUNT];
-std::string screen, shown;
-
-HbHost fakeHost() {
-  HbHost table = {};
-  table.size = sizeof(table);
-  table.key_count = HB_KEY_COUNT;
-  table.sample_rate = 40690;
-  table.seed = 12345;
-  table.time_us = [] { return now; };
-  table.set_light = [](uint32_t key, uint32_t, uint32_t, uint32_t value) { assert(key < HB_KEY_COUNT); brightness[key] = value; };
-  table.key_position = [](uint32_t key, int32_t* column, int32_t* row) -> uint32_t {
-    *row = key / 10;
-    *column = 2 * (key % 10) + (*row & 1);
-    return key % 20 != 0;  // The seven command buttons are in the first column.
-  };
-  table.screen_clear = [] { screen.clear(); };
-  table.screen_text = [](int32_t x, int32_t y, const char* text, uint32_t large) {
-    // y is the baseline, and capitals rise 9 or 13 pixels above it.
-    assert(x >= 0 && x + static_cast<int32_t>(std::string(text).size()) * (large ? 10 : 6) <= 128);
-    assert(y >= (large ? 13 : 9) && y <= 127);
-    screen += text;
-    screen += '|';
-  };
-  table.screen_show = [] { shown = screen; };
-  return table;
-}
+using fake::brightness;
+using fake::now;
+using fake::shown;
 
 // The pad that is lit, or PADS. Every key of the pad must agree.
 uint32_t litNow() {
@@ -79,7 +52,7 @@ std::vector<uint32_t> watch() {
 }  // namespace
 
 int main() {
-  const HbHost table = fakeHost();
+  const HbHost table = fake::host();
   assert(echoApp.start(&table) == 0);
   for (uint32_t pad = 0; pad < PADS; ++pad) {
     uint32_t keys = 0;

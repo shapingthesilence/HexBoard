@@ -46,6 +46,12 @@ void stop() {
 }  // namespace
 
 HB_APP(testApp) = {
-  HB_APP_MAGIC, HB_APP_ABI_MAJOR, HB_APP_ABI_MINOR, sizeof(HbAppHeader), 0, 0, HB_APP_BASE, 0, 0,
-  { 'H', 'B', 't', 'e', 's', 't', 1 }, "Test core1", 1, start, tick, nullptr, stop, nullptr, core1, nullptr, {}
+  HB_APP_INTERFACE,
+  .object_id = { 'H', 'B', 't', 'e', 's', 't', 1 },
+  .name = "Test core1",
+  .app_version = 1,
+  .start = start,
+  .tick = tick,
+  .stop = stop,
+  .core1_run = core1,
 };

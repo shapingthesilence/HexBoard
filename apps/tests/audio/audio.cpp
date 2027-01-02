@@ -38,6 +38,11 @@ void audio(int16_t* samples, uint32_t frames) {
 }  // namespace
 
 HB_APP(testApp) = {
-  HB_APP_MAGIC, HB_APP_ABI_MAJOR, HB_APP_ABI_MINOR, sizeof(HbAppHeader), 0, 0, HB_APP_BASE, 0, 0,
-  { 'H', 'B', 't', 'e', 's', 't', 2 }, "Test audio", 1, start, tick, nullptr, nullptr, audio, nullptr, nullptr, {}
+  HB_APP_INTERFACE,
+  .object_id = { 'H', 'B', 't', 'e', 's', 't', 2 },
+  .name = "Test audio",
+  .app_version = 1,
+  .start = start,
+  .tick = tick,
+  .audio_block = audio,
 };

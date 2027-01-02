@@ -10,6 +10,11 @@ void core1() { while (true) {} }
 }  // namespace
 
 HB_APP(testApp) = {
-  HB_APP_MAGIC, HB_APP_ABI_MAJOR, HB_APP_ABI_MINOR, sizeof(HbAppHeader), 0, 0, HB_APP_BASE, 0, 0,
-  { 'H', 'B', 't', 'e', 's', 't', 4 }, "Test hang", 1, start, tick, nullptr, nullptr, nullptr, core1, nullptr, {}
+  HB_APP_INTERFACE,
+  .object_id = { 'H', 'B', 't', 'e', 's', 't', 4 },
+  .name = "Test hang",
+  .app_version = 1,
+  .start = start,
+  .tick = tick,
+  .core1_run = core1,
 };

@@ -9,6 +9,10 @@ const HbSynth synth = { 0, nullptr, noteOn, render };
 }  // namespace
 
 HB_APP(testApp) = {
-  HB_APP_MAGIC, HB_APP_ABI_MAJOR, HB_APP_ABI_MINOR, sizeof(HbAppHeader), 0, 0, HB_APP_BASE, 0, 0,
-  { 'H', 'B', 't', 'e', 's', 't', 6 }, "Synth crash", 1, start, nullptr, nullptr, nullptr, nullptr, nullptr, &synth, {}
+  HB_APP_INTERFACE,
+  .object_id = { 'H', 'B', 't', 'e', 's', 't', 6 },
+  .name = "Synth crash",
+  .app_version = 1,
+  .start = start,
+  .synth = &synth,
 };

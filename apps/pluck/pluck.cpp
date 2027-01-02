@@ -136,7 +136,10 @@ const HbSynth synth = { sizeof(parameters) / sizeof(parameters[0]), parameters, 
 }  // namespace
 
 HB_APP(pluckApp) = {
-  HB_APP_MAGIC, HB_APP_ABI_MAJOR, HB_APP_ABI_MINOR, sizeof(HbAppHeader), 0, 0, HB_APP_BASE, 0, 0,
-  { 0x12, 0xa3, 0x44, 0x1a, 0x72, 0xb2, 0xb3, 0x5a, 0x71, 0xfd, 0x7f, 0xca, 0xa0, 0xc6, 0x5f, 0x0c },
-  "Pluck", 2, start, nullptr, nullptr, nullptr, nullptr, nullptr, &synth, {}
+  HB_APP_INTERFACE,
+  .object_id = { 0x12, 0xa3, 0x44, 0x1a, 0x72, 0xb2, 0xb3, 0x5a, 0x71, 0xfd, 0x7f, 0xca, 0xa0, 0xc6, 0x5f, 0x0c },
+  .name = "Pluck",
+  .app_version = 2,
+  .start = start,
+  .synth = &synth,
 };

@@ -14,7 +14,7 @@ engine, in the engine region: about 83 KB of RAM. There are two types.
 
 An app is built into the firmware or installed as a file through HexBoard Sync. Both
 use the same image and appear together under `Apps` on the main menu. Echo is built
-in; Pluck is not.
+in; Pluck is not. The `Sequencer` at the top of that list is part of the firmware.
 
 [`AppInterface.h`](../src/firmware/engine/AppInterface.h) is the contract and
 documents every function. Read it beside a template: it is short.
@@ -24,11 +24,12 @@ documents every function. Read it beside a template: it is short.
 You need this repository and its tools ([Set up](../CONTRIBUTING.md#set-up)), and a
 HexBoard with the firmware from the same version of the repository.
 
-1. Copy a template, for example `cp -r apps/synth-template apps/my-synth`.
-2. At the end of its file, change the name (up to 31 characters) and the object ID. The
-   comment there has a command that makes one. Keep the ID from then on: it is how the
-   HexBoard knows a new version from another app.
-3. Build it. Any mistake is reported here:
+1. Copy a template, for example `cp -r apps/synth-template apps/my-synth`. Rename the
+   file in it if you like: every `.c` and `.cpp` in the folder is built.
+2. At the end of that file, change the name (up to 31 characters) and the object ID.
+   `python3 scripts/build_app.py --new-id` prints a new one. Keep the ID from then on: it
+   is how the HexBoard knows a new version from another app.
+3. Build it. This makes the same checks as the HexBoard, and says what is wrong:
 
    ```sh
    python3 scripts/build_app.py apps/my-synth
@@ -42,7 +43,14 @@ HexBoard with the firmware from the same version of the repository.
    A synth app that is playing goes on as it was until you pick the new one.
 
 `host->log("text")` prints `HBAPP log=text` on the USB serial port, in a synth app only
-from `start`. If the board restarts, type `HBSYS?` there: it says where the app crashed.
+from `start`. If the board restarts, type `HBSYS?` there. It gives the address of the
+crash as `pc`, and this names the line, if the app is still the one that crashed:
+
+```sh
+python3 scripts/build_app.py apps/my-synth --where 0x20000234
+```
+
+You can also [play the app on your computer](#test), which is quicker than installing it.
 
 An app is one or more `.c` or `.cpp` files that include `AppInterface.h` and nothing
 else from the firmware. There is no `printf` or `malloc`: `apps/echo` shows how to write
@@ -74,8 +82,6 @@ finds itself. Share that file.
 - Raise `app_version` for each release, and name the interface version the script
   prints: the app runs only on firmware with the same one.
 - Code, data and zeroed data may take 81,920 bytes together.
-- `start`, `tick`, `event` and `stop` run on Core 0's 4 KiB stack, which has no
-  guard. Keep their locals below about 2 KB in all and put buffers in `memory`.
 
 ## Installed Apps
 
@@ -111,9 +117,18 @@ The app makes the sound of one voice at a time.
 
 The two are never called at the same time. All voices together have about 1,100
 microseconds for 64 samples: some 500 processor cycles for each sample of each of
-eight voices. The processor has no floating point, and dividing is slow: use whole
-numbers, and work out per block or per note what need not change with every sample. What runs
-too slowly is heard as crackling; [Test](#test) shows how to measure it.
+eight voices. Of these the synth template uses about 75 and Pluck about 200, with the
+HexBoard's own envelopes and mixing. What runs too slowly is heard as crackling;
+[Test](#test) shows how to measure it. To stay within it:
+
+- Use whole numbers in `note_on` and `render`. `float` and `<math.h>` work, but the
+  processor has no floating point, so each operation takes a hundred cycles or more. They
+  are fine in `start`, for example to fill a table with a sine wave.
+- A 32-bit multiplication takes one cycle. A division or a 64-bit multiplication takes
+  tens, so do those once per block or per note.
+
+Core 1's stack is small. No function may have more than 256 bytes of local variables, or
+512 in `start`; the build checks this. Put buffers in `static` variables or in `memory`.
 
 `HbSynth` lists up to 16 settings. Each is one byte, from 0 to a maximum of 100, shown
 as a number or by name. They appear in the app's list on the Synth menu, and a sound
@@ -131,21 +146,40 @@ loaded`. Nothing in the sound is lost.
 | --- | --- | --- |
 | `start` | 0 | Keep the `HbHost` pointer and set up. Return 0 when ready |
 | `tick` | 0 | Called repeatedly. Return within milliseconds |
-| `event` | 0 | Keys, encoder turns and the encoder button |
+| `event` | 0 | Keys, encoder turns and the encoder button. Use `HB_EVENT_BUTTON_UP` as the click |
 | `stop` | 0 | Called last, after Core 1 has left the app |
 | `audio_block` | 1 | Fill a block with 16-bit mono sound. Core 0 makes the first two blocks |
 | `core1_run` | 1 | Own Core 1, without sound, until `stop_requested()` |
 
 Use `audio_block` or `core1_run`, not both. Both must stay in RAM code: no flash
 calls, allocation, locks or masked interrupts. App code always runs from RAM, and
-only the host functions marked "either core" may be called from them. Data shared
-between the cores needs the usual ordering; Echo shows a simple case.
+only the host functions marked "either core" may be called from them.
+
+To pass something from `event` to `audio_block`, one `volatile uint32_t` is enough, as in
+the template. For values that belong together, write them first and a counter last, as
+Echo does in `playTone` and `makeSound`.
+
+`start`, `tick`, `event` and `stop` run on Core 0's 4 KiB stack, which has no guard. Keep
+their local variables below about 2 KB in all, which includes functions they call, and
+put buffers in `memory`. The build refuses more than 1,024 bytes in one function.
 
 `memory` and `memory_bytes` describe the zeroed RAM left after the app's own code
 and data. Sound follows the user's volume and output. Lights follow the user's
 brightness and current limit.
 
 ## Keys, Pitch And MIDI
+
+- Keys are numbered from the top left, ten to a row. `key_position()` gives each a row and
+  a column, where neighbors in a row are two columns apart and every other row is shifted
+  by one. The six neighbors of `O` are marked:
+
+  ```text
+  column  0   1   2   3   4   5   6   7
+  row 0   *       .       .       .         * is a command button, at the
+  row 1       .       x       x       .       left of rows 0, 2, 4 to 12
+  row 2   *       x       O       x
+  row 3       .       x       x       .     row 13 is at the bottom
+  ```
 
 - `key_pitch()` gives a key's pitch in the user's tuning, layout and transposition.
 - The seven command buttons send key events as well. Their `key_position()` returns 0
@@ -162,8 +196,9 @@ brightness and current limit.
   seconds. The board then starts normally and shows `App stopped responding`.
   After a crash it restarts at once and shows `App crashed`; `HBSYS?` on the USB
   serial port then gives the address.
-- If a synth app hangs or crashes, the board restarts in the same way. It keeps the
-  sound but leaves its app unloaded until a sound is chosen again.
+- If a synth app crashes, or takes more than a second for one block of sound, the board
+  restarts at once and shows `App crashed`. It keeps the sound but leaves its app
+  unloaded until a sound or the app is chosen again.
 - During a full-screen app the synth, sequencer, menus and saving are stopped. Unsaved settings are saved
   before the app starts when Auto-save is on.
 - During a full-screen app Sync can connect, but every other request is answered with `Busy`. A request to
@@ -184,10 +219,27 @@ up to `app_version` never move, so any firmware can name and remove any app.
 
 ## Test
 
-`python3 scripts/test_host.py` checks image validation, cuts the power at every step
-of installing, updating and removing on a simulated flash chip, and plays Echo and
-Pluck against a stand-in host table. Copy `tests/echo_app_test.cpp` or
-`tests/pluck_app_test.cpp` to test an app the same way, without a board.
+An app can play on your computer, without a HexBoard. A test includes the app's own
+file and [`FakeAppHost.h`](../tests/support/FakeAppHost.h), which stands in for the
+firmware: it records the lights, screen and MIDI, and has helpers for notes and tuning.
+Start from the nearest one:
+
+| Test | Plays |
+| --- | --- |
+| [`synth_template_app_test.cpp`](../tests/synth_template_app_test.cpp) | The synth template: a short one to copy |
+| [`pluck_app_test.cpp`](../tests/pluck_app_test.cpp) | Pluck: tuning, voices, every setting |
+| [`echo_app_test.cpp`](../tests/echo_app_test.cpp) | Echo: a whole game, with keys, lights, screen and sound |
+
+```sh
+cp tests/synth_template_app_test.cpp tests/my_synth_app_test.cpp
+python3 scripts/test_host.py my_synth
+```
+
+Change the included app and the name from its `HB_APP` line first. The argument chooses
+tests by file name and shows what they print; without one, every host test runs. That
+includes cutting the power at every step of installing, updating and removing an app on
+a simulated flash chip. It needs a C++ compiler for your computer, such as Xcode's
+command line tools, `g++` or `clang++`.
 
 To measure a synth app on a connected board, start it, choose `Poly` as its `Synth Mode`
 and run `python3 scripts/test_synth_performance.py --jack` (needs `pyserial`). It plays

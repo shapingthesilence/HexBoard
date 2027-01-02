@@ -1,47 +1,18 @@
 // Plays the Pluck app as the synth engine does, against a stand-in for the host table.
 #include "../apps/pluck/pluck.cpp"
+#include "support/FakeAppHost.h"
 #include <algorithm>
-#include <cassert>
-#include <cmath>
 #include <cstdio>
-#include <cstdlib>
-#include <vector>
 
 namespace {
-constexpr double RATE = 40690;
-constexpr double PI = 3.14159265358979323846;
-alignas(8) uint8_t memory[VOICES * LOOP * 2];
-volatile uint8_t settings[16];
+using fake::centsFrom;
+using fake::loudest;
+using fake::settings;
+using fake::strengthAt;
+constexpr double RATE = fake::RATE;
 
-uint32_t pitchOf(double hertz) { return static_cast<uint32_t>(hertz / RATE * 4294967296.0 + 0.5); }
-std::vector<int16_t> sound(uint32_t voice, double hertz, double seconds) {
-  std::vector<int16_t> out(static_cast<size_t>(seconds * RATE / 64) * 64);
-  for (size_t i = 0; i < out.size(); i += 64) synth.render(voice, pitchOf(hertz), &out[i], 64);
-  return out;
-}
-int32_t loudest(const std::vector<int16_t>& samples) {
-  int32_t most = 0;
-  for (const int16_t sample : samples) most = std::max<int32_t>(most, std::abs(sample));
-  return most;
-}
-double strengthAt(const std::vector<int16_t>& samples, double hertz) {
-  double real = 0, imaginary = 0;
-  for (size_t i = 0; i < samples.size(); ++i) {
-    const double window = 0.5 - 0.5 * std::cos(2 * PI * i / samples.size());
-    real += samples[i] * window * std::cos(2 * PI * hertz * i / RATE);
-    imaginary += samples[i] * window * std::sin(2 * PI * hertz * i / RATE);
-  }
-  return std::hypot(real, imaginary);
-}
-// How far the sound is from this pitch, in cents.
-double centsFrom(const std::vector<int16_t>& samples, double hertz) {
-  double best = 0, strongest = 0;
-  for (double cents = -40; cents <= 40; cents += 0.5) {
-    const double strength = strengthAt(samples, hertz * std::pow(2, cents / 1200));
-    if (strength > strongest) { strongest = strength; best = cents; }
-  }
-  return best;
-}
+uint32_t pitchOf(double hertz) { return fake::pitch(hertz); }
+std::vector<int16_t> sound(uint32_t voice, double hertz, double seconds) { return fake::play(synth, voice, hertz, seconds); }
 // Seconds until the app says the note is over.
 double lengthOf(uint32_t voice, double hertz) {
   int16_t block[64];
@@ -58,20 +29,11 @@ double edge(const std::vector<int16_t>& samples, double hertz) {
 }  // namespace
 
 int main() {
-  HbHost table = {};
-  table.size = sizeof(table);
-  table.sample_rate = static_cast<uint32_t>(RATE);
-  table.seed = 12345;
-  table.memory = memory;
-  table.memory_bytes = sizeof(memory) - 1;
-  table.parameters = settings;
+  constexpr uint32_t needed = VOICES * LOOP * 2;
+  HbHost table = fake::host(needed - 1);
   assert(pluckApp.start(&table) != 0);  // Too little memory.
-  ++table.memory_bytes;
-  assert(pluckApp.start(&table) == 0);
-  for (uint32_t i = 0; i < synth.parameter_count; ++i) {
-    assert(parameters[i].initial <= parameters[i].maximum);
-    settings[i] = parameters[i].initial;
-  }
+  table = fake::host(needed);
+  fake::start(pluckApp, table);
   assert(sizeof(DECAY_NAMES) / sizeof(*DECAY_NAMES) == parameters[DECAY].maximum + 1u);
   assert(sizeof(DECAY_MILLISECONDS) / sizeof(*DECAY_MILLISECONDS) == parameters[DECAY].maximum + 1u);
 

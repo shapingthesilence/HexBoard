@@ -208,7 +208,12 @@ void makeSound(int16_t* samples, uint32_t frames) {
 }  // namespace
 
 HB_APP(echoApp) = {
-  HB_APP_MAGIC, HB_APP_ABI_MAJOR, HB_APP_ABI_MINOR, sizeof(HbAppHeader), 0, 0, HB_APP_BASE, 0, 0,
-  { 0x5e, 0x21, 0x9c, 0x07, 0x3b, 0xd4, 0x4e, 0x6a, 0x91, 0x0f, 0x72, 0xc8, 0x15, 0xa6, 0x3d, 0xe0 },
-  "Echo", 1, start, tick, event, nullptr, makeSound, nullptr, nullptr, {}
+  HB_APP_INTERFACE,
+  .object_id = { 0x5e, 0x21, 0x9c, 0x07, 0x3b, 0xd4, 0x4e, 0x6a, 0x91, 0x0f, 0x72, 0xc8, 0x15, 0xa6, 0x3d, 0xe0 },
+  .name = "Echo",
+  .app_version = 1,
+  .start = start,
+  .tick = tick,
+  .event = event,
+  .audio_block = makeSound,
 };

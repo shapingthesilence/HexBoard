@@ -25,8 +25,12 @@
  *
  * Limits: code, data and zeroed data take at most 81,920 bytes together. start,
  * tick, event and stop run on Core 0's 4 KiB stack, which has no guard: keep all
- * their locals below about 2 KB and put buffers in `memory`. A synth app's start
- * has 512 bytes, its other functions 256. */
+ * their locals below about 2 KB and put buffers in `memory`. No single
+ * function may have more than 1,024 bytes, or in a synth app 256, and 512 in start.
+ *
+ * float and <math.h> work, but each operation takes a hundred cycles or more. Use
+ * them in start, for a table of sines say, and whole numbers in anything that makes
+ * sound. */
 
 #include <stddef.h>
 #include <stdint.h>
@@ -46,9 +50,10 @@ extern "C" {
 /* Event types. */
 #define HB_EVENT_KEY_DOWN 1    /* key: 0-139 */
 #define HB_EVENT_KEY_UP 2
-#define HB_EVENT_TURN 3        /* value: +1 or -1 per encoder step, + is menu-down */
+#define HB_EVENT_TURN 3        /* value: +1 per encoder step that moves down a menu, clockwise
+                                * unless the user reversed the knob, or -1 */
 #define HB_EVENT_BUTTON_DOWN 4 /* encoder button */
-#define HB_EVENT_BUTTON_UP 5
+#define HB_EVENT_BUTTON_UP 5   /* a click: not sent after the hold that leaves the app */
 /* A MIDI message to the HexBoard, as status | data1 << 8 | data2 << 16. Channel
  * messages, and the clock's 0xF8, 0xFA, 0xFB and 0xFC; SysEx stays with the firmware.
  * A note-on with velocity 0 is a note-off. */
@@ -85,12 +90,15 @@ typedef struct HbHost {
   /* Lights: hue 0-359, saturation and brightness 0-255. The lights change
    * together after the current tick or event, at the user's brightness. */
   void (*set_light)(uint32_t key, uint32_t hue, uint32_t saturation, uint32_t brightness);
-  /* Hexagonal position. Keys two columns apart in a row are neighbors; keys one
-   * row and one column apart are too. Returns 0 for the seven command buttons. */
+  /* Hexagonal position: row 0 at the top to 13, column 0 at the left to 19. A key's
+   * six neighbors are two columns away in its row, and one column away in the rows
+   * above and below. Returns 1, or 0 for the seven command buttons at the left, keys
+   * 0, 20, 40 to 120, whose position is set too. */
   uint32_t (*key_position)(uint32_t key, int32_t *column, int32_t *row);
 
-  /* Screen: draw a whole picture, then show it. Text is 6 pixels wide per
-   * character, or 10 when large, and y is its baseline. */
+  /* Screen: draw a whole picture, then show it. It is 128 by 128 pixels, from 0, 0
+   * at the top left. Text is plain ASCII, 6 pixels wide per character, or 10 when
+   * large. y is its baseline: capitals rise 9 pixels above it, or 13. */
   void (*screen_clear)(void);
   void (*screen_text)(int32_t x, int32_t y, const char *text, uint32_t large);
   void (*screen_box)(int32_t x, int32_t y, int32_t width, int32_t height, uint32_t lit);
@@ -133,11 +141,14 @@ typedef struct HbSynth {
    * note may have ended without notice. The HexBoard makes soft notes softer, so
    * use velocity for tone. Pitch is how far one sample is through a cycle, where
    * 2^32 is a whole cycle: add it to a uint32_t phase, or divide 2^32 by it for
-   * the length of a cycle in samples. It is never 0 and always below 2^31. */
+   * the length of a cycle in samples. It is never 0 and always below 2^31. A voice
+   * that is taken from a sounding note has been faded out first. When a key only
+   * moves the pitch, as in mono legato, there is no note_on. */
   void (*note_on)(uint32_t voice, uint32_t pitch, uint32_t velocity);
   /* The voice's next `frames` samples, at most 64, at full level: the HexBoard
    * applies the envelope and mixes the voices. The pitch follows bends, glides and
-   * vibrato. Return 0 when the note has died away, else 1. */
+   * vibrato. Return 0 when the note has died away, else 1: the HexBoard fades out
+   * the block that came with the 0. */
   uint32_t (*render)(uint32_t voice, uint32_t pitch, int16_t *samples, uint32_t frames);
 } HbSynth;
 
@@ -158,7 +169,7 @@ typedef struct HbAppHeader {
 
   int32_t (*start)(const HbHost *host); /* 0 when ready to run */
   /* Full-screen apps only, from here to core1_run. */
-  void (*tick)(uint32_t now_us);        /* repeatedly; return within milliseconds */
+  void (*tick)(uint32_t now_us);        /* required; repeatedly; return within milliseconds */
   void (*event)(const HbEvent *event);  /* optional */
   void (*stop)(void);                   /* optional; Core 1 has already left */
   /* At most one of these. audio_block makes the sound: it writes `frames` mono
@@ -171,7 +182,11 @@ typedef struct HbAppHeader {
   uint32_t reserved[7]; /* 0 */
 } HbAppHeader;
 
-/* Every app defines one: HB_APP(myApp) = { HB_APP_MAGIC, ... }; */
+/* Every app defines one, naming what it uses in the order above, and leaves the rest out:
+ * HB_APP(myApp) = { HB_APP_INTERFACE, .object_id = { ... }, .name = "My App", ... }; */
+#define HB_APP_INTERFACE \
+  .magic = HB_APP_MAGIC, .abi_major = HB_APP_ABI_MAJOR, .abi_minor = HB_APP_ABI_MINOR, \
+  .header_bytes = sizeof(HbAppHeader), .base = HB_APP_BASE
 #ifdef __arm__
 #define HB_APP(variable) \
   extern const HbAppHeader variable; \

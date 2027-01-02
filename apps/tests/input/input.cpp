@@ -65,6 +65,12 @@ void stop() { override(ENCODER_BUTTON, RELEASED); }
 }  // namespace
 
 HB_APP(testApp) = {
-  HB_APP_MAGIC, HB_APP_ABI_MAJOR, HB_APP_ABI_MINOR, sizeof(HbAppHeader), 0, 0, HB_APP_BASE, 0, 0,
-  { 'H', 'B', 't', 'e', 's', 't', 3 }, "Test input", 1, start, tick, event, stop, nullptr, nullptr, nullptr, {}
+  HB_APP_INTERFACE,
+  .object_id = { 'H', 'B', 't', 'e', 's', 't', 3 },
+  .name = "Test input",
+  .app_version = 1,
+  .start = start,
+  .tick = tick,
+  .event = event,
+  .stop = stop,
 };
