@@ -175,7 +175,7 @@ export function FirmwareGuide({ job: { release, from }, connection, onClose }: {
   const phase = guidePhase({ connected, onUsb, left, firmware, unseen: start.unseen }, release.version);
   const keeps = updateKeeps(release.board, from), text = guideText(release.board, from, keeps);
   const file = updateFile(release, from, sequencer) ?? updateFile(release, from)!;
-  const otherBuild = release.board === "hexboard" ? updateFile(release, from, !sequencer) : undefined;
+  const sequencerChoice = updateFile(release, from, true) !== updateFile(release, from, false);
 
   useEffect(() => {
     const focused = document.activeElement as HTMLElement | null;
@@ -230,7 +230,7 @@ export function FirmwareGuide({ job: { release, from }, connection, onClose }: {
                 {downloaded ? "Download again" : "Download"}
               </a>
               <span>{[file.name, megabytes(file.bytes)].filter(Boolean).join(" · ")}</span>
-              {otherBuild ? <label className="firmwareBuild">
+              {sequencerChoice ? <label className="firmwareBuild">
                 <input type="checkbox" checked={sequencer} onChange={event => { setSequencer(event.target.checked); setDownloaded(false); }} />
                 My HexBoard has the Sequencer menu
               </label> : null}

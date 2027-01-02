@@ -87,7 +87,9 @@ export function updateKeeps(board: BoardId, firmware: BoardFirmware): Keeps {
 export function updateFile(release: FirmwareRelease, firmware: BoardFirmware, sequencer = hasSequencer(firmware)): FirmwareFile | undefined {
   if (release.board === "advanced") return release.files[0];
   const kind = updateKeeps(release.board, firmware) === "nothing" ? "Factory" : "Update";
-  return release.files.find(file => file.name === `HexBoard_${sequencer ? "Sequencer_" : ""}${kind}.uf2`);
+  const named = (name: string) => release.files.find(file => file.name === `HexBoard_${name}${kind}.uf2`);
+  // The Sequencer had its own files until it became part of every build.
+  return (sequencer ? named("Sequencer_") : undefined) ?? named("");
 }
 
 export function hasSequencer(firmware: BoardFirmware): boolean {

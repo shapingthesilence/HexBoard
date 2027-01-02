@@ -99,6 +99,11 @@ describe("the original HexBoard", () => {
     expect(updateFile(release, beforeSync, true)?.name).toBe("HexBoard_Sequencer_Factory.uf2");
     expect(updateFile({ ...release, files: release.files.slice(0, 1) }, "2.0.0")).toBeUndefined();
   });
+  it("gives every board the same file once the Sequencer has none of its own", () => {
+    const single = { ...release, version: "2.1.0", files: release.files.filter(file => !file.name.includes("Sequencer")) };
+    for (const firmware of ["2.0.0", "2.0.0+sequencer"]) expect(updateFile(single, firmware)?.name).toBe("HexBoard_Update.uf2");
+    expect(updateFile(single, beforeSync, true)).toBe(updateFile(single, beforeSync, false));
+  });
   it("leaves the release's own steps out of what is new", () => {
     expect(release.notes).toBe("# HexBoard 2.0\n\nIt is here.\n\n## The Synth\n\nNew.");
   });
