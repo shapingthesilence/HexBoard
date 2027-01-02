@@ -1,5 +1,6 @@
 // Sounds and wavetables as the HexBoard sends and stores them.
 import {
+  bytesToHex,
   createSynthPresetObject,
   createSynthWavetableMetadataObject,
   createSynthWavetableObject,
@@ -7,6 +8,7 @@ import {
   objectIdFromHex,
   objectIdToHex,
   SAMPLER_ENVELOPE_OVERRIDE_ALL,
+  synthAppName,
   SYNTH_WAVETABLE_MIP_SAMPLE_BYTES,
   SYNTH_WAVETABLE_SAMPLE_BYTES,
   SynthPresetTlv,
@@ -55,7 +57,8 @@ export function encodeEditablePreset(preset: EditableSynthPreset) {
       ...preset.values,
       Waveform: 27
     },
-    ...(preset.sampler ? { sampler: preset.sampler } : {})
+    ...(preset.sampler ? { sampler: preset.sampler } : {}),
+    ...(preset.app ? { app: preset.app } : {})
   });
 }
 
@@ -70,6 +73,7 @@ export function presetFromObjectBody(body: Uint8Array, deviceHandle?: number): E
   let favorite = false;
   let samplerName = "";
   let samplerEnvelopeOverride = 0;
+  let app = "";
 
   for (const record of decoded.records) {
     if (record.tag === CommonTlv.Name) {
@@ -88,6 +92,9 @@ export function presetFromObjectBody(body: Uint8Array, deviceHandle?: number): E
       samplerName = textFromBytes(record.value);
     } else if (record.tag === SynthPresetTlv.SamplerEnvelopeOverride && record.value.length > 0) {
       samplerEnvelopeOverride = record.value[0] & SAMPLER_ENVELOPE_OVERRIDE_ALL;
+    } else if (record.tag === SynthPresetTlv.SynthApp && record.value.length > 0) {
+      app = bytesToHex(record.value);
+      if (!synthAppName(app)) throw new Error("This sound’s app cannot be read");
     } else if (record.tag === SynthPresetTlv.SynthValues) {
       for (let index = 0; index + 1 < record.value.length; index += 2) {
         const setting = Object.entries(SynthSettingKey).find(([, value]) => value === record.value[index])?.[0] as EditableSynthValueKey | undefined;
@@ -109,14 +116,17 @@ export function presetFromObjectBody(body: Uint8Array, deviceHandle?: number): E
     wavetableFolderPath: wavetable.folderPath,
     favorite,
     values,
-    ...(samplerName ? { sampler: { name: samplerName, envelopeOverride: samplerEnvelopeOverride } } : {})
+    ...(samplerName ? { sampler: { name: samplerName, envelopeOverride: samplerEnvelopeOverride } } : {}),
+    ...(app ? { app } : {})
   };
 }
 
+/** Stands in for a sound that could not be read, so that it can still be deleted. */
 export function presetFromObjectListRecord(record: ObjectListRecord): EditableSynthPreset {
   return {
     objectIdHex: objectIdToHex(record.objectId),
     deviceHandle: record.handle,
+    unread: true,
     name: record.name || `Preset ${record.handle + 1}`,
     folderPath: decodeDeviceFolderPath(record.folderPath || rootFolderPath),
     wavetableName: basicWavetableName,

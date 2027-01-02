@@ -613,14 +613,24 @@ How it behaves:
 
 ### Apps
 
-`Apps` lists small programs, such as games, that use the HexBoard in place of the
-synth. Some are built in; install, update and remove others with HexBoard Sync. Press
-the encoder on one to start it. MIDI playing, the synth, the menus and HexBoard Sync
-are unavailable until you leave.
+`Apps` lists small programs that take over part of the HexBoard. Some are built in;
+install, update and remove others with HexBoard Sync. Press the encoder on one to start
+it. There are two types.
 
-To leave an app, hold the encoder button for about `1.5` seconds. Your sound and
+**Synth apps** play your notes in place of the wavetable synth. Everything else works as
+before: layouts, scales, lights, MIDI, the wheels, the arpeggiator and `Amp Env`.
+Starting one opens `Synth`, where the `App` row has its own settings. Save it with
+`Save Sound`; from then on it is one of your sounds. To stop using the app, load another
+sound. `App not loaded` means that the app is not installed, or that you have not started
+it since it was installed or updated: open it under `Apps`. Until then the sound plays
+with the wavetable synth, and nothing in it is lost.
+
+**Games and other full-screen apps** use the whole HexBoard. MIDI playing, the synth, the
+menus and HexBoard Sync are unavailable until you leave.
+
+To leave a full-screen app, hold the encoder button for about `1.5` seconds. Your sound and
 settings return as they were. Turn on Auto-save, or save your profile, before
-starting an app if you have changes to keep.
+starting one if you have changes to keep.
 
 `Echo` is a memory game. The keys form six colored areas. Watch and listen to the
 sequence, then press the same areas in the same order. Each area is one large

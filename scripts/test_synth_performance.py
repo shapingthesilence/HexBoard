@@ -29,7 +29,9 @@ def assess(metadata, phases, completed, max_cpu_percent):
     if metadata.get('version') != '1' or metadata.get('phases') != str(len(PHASES)):
         errors.append('Missing or unsupported suite metadata')
     sampler = metadata.get('sampler') == '1'
-    if not sampler and int(metadata.get('frames', '0')) < 2:
+    app = metadata.get('app') == '1'
+    wavetable = not sampler and not app
+    if wavetable and int(metadata.get('frames', '0')) < 2:
         errors.append('Multiframe wavetable required for full wavetable modulation coverage')
     if [p.get('phase') for p in phases] != list(PHASES):
         errors.append('Missing, duplicate, or out-of-order phases')
@@ -57,12 +59,12 @@ def assess(metadata, phases, completed, max_cpu_percent):
                 errors.append(f'{name}: eight rendered voices not demonstrated at peak')
         if name.startswith('mod_') and not numbers['release_starts']:
             errors.append(f'{name}: release transitions not demonstrated')
-        if sampler and metadata.get('sampler_expression') == '1' and name.startswith(('mod_', 'amp_')) and int(phase.get('retunes', '0')) < 1000:
-            errors.append(f'{name}: sampler continuous retunes not demonstrated')
-        if not sampler and name.startswith(('mod_', 'amp_')):
+        if (app or sampler and metadata.get('sampler_expression') == '1') and name.startswith(('mod_', 'amp_')) and int(phase.get('retunes', '0')) < 1000:
+            errors.append(f'{name}: continuous retunes not demonstrated')
+        if wavetable and name.startswith(('mod_', 'amp_')):
             if int(phase.get('wheel_span', '0')) < 120 or phase.get('fx_active') != '3':
                 errors.append(f'{name}: wheel sweep or both effect envelopes not demonstrated')
-        if not sampler and name.startswith('mod_'):
+        if wavetable and name.startswith('mod_'):
             if phase.get('lfo_wave') != str(PHASES.index(name) - 6):
                 errors.append(f'{name}: expected LFO waveform not exercised')
     return errors

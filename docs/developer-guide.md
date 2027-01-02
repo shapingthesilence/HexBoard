@@ -325,8 +325,10 @@ with current factory defaults. Geometry and synth references retain their layout
 Migration happens in RAM, marks settings dirty, and is persisted by normal
 saving (including auto-save when enabled), never by a boot-time rewrite.
 Unsupported versions, invalid or missing settings use hardware-aware RAM defaults.
-`SynthPresetSlot` records use file version 13 and 246-byte payloads. Version 11 and
-12 records and profile drafts load in memory with their bytes unchanged and the
+`SynthPresetSlot` records use file version 13 and 246-byte payloads. Only the sound of a
+[synth app](apps.md#synth-apps) uses version 14, which adds the 64-byte
+`SynthAppReference`: older firmware skips those sounds and still reads the others.
+`synthPresetFileHeader()` is the one place that chooses. Version 11 and 12 records and profile drafts load in memory with their bytes unchanged and the
 fields they lack set to defaults. No boot rewrite is needed.
 `tests/settings_migration_test.cpp` checks every settings and preset version, all
 nine profiles, and defaulted fields;
@@ -379,8 +381,9 @@ the sound's file instead of the settings file:
 
 - Put its row in `synthSettings` instead of `profileSettings`, and its key at the end of
   `synthPresetKeys` (`PersistentDataModels.h`).
-- Raise `SYNTH_PRESET_FILE_VERSION` there, not `CURRENT_SETTINGS_VERSION`, and add a row
-  for it to the sound table in `SettingsMigration.h`. Existing sounds get the default.
+- Instead of `CURRENT_SETTINGS_VERSION`, raise `SYNTH_PRESET_FILE_VERSION` and
+  `SYNTH_PRESET_APP_FILE_VERSION` there to the next two unused numbers, and add a row for
+  each to the sound table in `SettingsMigration.h`. Existing sounds get the default.
 - Add it to `SynthSettingKey` in `web/src/catalogs/synthPresets.ts`; `make check`
   compares the numbers.
 
@@ -395,7 +398,7 @@ Persistent stores:
 | --- | --- | --- |
 | `/settings.dat` | `Settings.cpp` | 9 non-synth profiles plus synth references; dirty save 10 seconds after the last change, once playing pauses; identical data skipped before muting |
 | `/.synth_profile_<0..8>.hsp` | `SynthPresetStorage.cpp` | hidden copy-on-write profile drafts; identical patch CRCs skipped |
-| `/presets/<0-F>/*.hsp` | `SynthPresetCatalog.cpp` | HSP v13; up to 512 atomic files, 32 folders, 32 presets per folder |
+| `/presets/<0-F>/*.hsp` | `SynthPresetCatalog.cpp` | HSP v13, or v14 for the sound of a synth app; up to 512 atomic files, 32 folders, 32 presets per folder |
 | `/preset_index/` | `SynthPresetCatalog.cpp` | HPF v1 folder table and HPI v2 folder files; see below |
 | `/synth_wavetables.dat`, `/wt_*.wtb` | `SynthWavetableStorage.cpp` | up to 32 entries; base or six mip levels |
 | `/geometry/*.hgb` | `GeometryCatalog.cpp` | HGB v3/schema 2; up to 64 atomic bundles |
@@ -603,11 +606,16 @@ sound (`engine/EngineRegion.h`, `scripts/place_engine_region.py`):
 | --- | --- |
 | Wavetable engine | Its code and initialized tables (copied from flash), zeroed tables, then samples |
 | Sampler sound | Up to 81,920 bytes of recordings, from the start of the region |
-| App | The whole region |
+| App, of either type | The whole region |
 
 Code only the wavetable renderer runs is marked `WAVE_FUNC` instead of `RAM_FUNC`,
 on both declaration and definition, and its tables `WAVE_DATA` or `WAVE_ZEROED`.
 Code both engines need, such as voice allocation and pitch, stays `RAM_FUNC`.
+
+`syncSynthEngineSelection()` (`synth/SynthEngine.h`) loads what the current sound asks
+for, and the wavetable engine when it cannot. `synth/SynthAppEngine.cpp` plays notes with
+a [synth app](apps.md#synth-apps); `engine/AppHost.cpp` loads apps and runs full-screen
+ones.
 
 - Replace the contents only while audio is paused, and load an engine before ending
   the pause: that renders two blocks on Core 0.

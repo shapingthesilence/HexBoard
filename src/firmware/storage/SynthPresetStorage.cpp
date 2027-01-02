@@ -403,6 +403,10 @@ void applyBlankSynthPresetToSettings() {
 
 // A new sound that plays this app, with the app's own first settings.
 void loadSynthAppSound(const uint8_t* objectId, const char* name) {
+  if (synthAppActive() && memcmp(requestedSynthApp().objectId, objectId, sizeof(SynthAppReference::objectId)) == 0) {
+    menuSynthOptionsHome();  // Already playing: keep its settings.
+    return;
+  }
   SynthAppReference app;
   memcpy(app.objectId, objectId, sizeof(app.objectId));
   snprintf(app.name, sizeof(app.name), "%s", name);

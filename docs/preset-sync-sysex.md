@@ -1133,7 +1133,7 @@ Recommended TLVs:
 
 | Tag | Name | Value |
 | --- | --- | --- |
-| `0x20` | `SynthPresetSchemaVersion` | `u8`, current firmware is `7` |
+| `0x20` | `SynthPresetSchemaVersion` | `u8`: `10` for the sound of a synth app, otherwise `9`. Firmware refuses a higher number than it knows, which is the one in `HELLO_RESP` |
 | `0x21` | `SynthValues` | Repeated `<synth-key-u8> <value-u8>` records |
 | `0x22` | Reserved | Category was considered, but v1 organization is folder-only |
 | `0x23` | `Favorite` | `u8 bool` |
@@ -1142,6 +1142,11 @@ Recommended TLVs:
 | `0x27` | `SynthWavetableFolderPath` | UTF-8 compatibility/display metadata; not used for dependency lookup |
 | `0x28` | `SynthSamplerName` | UTF-8 Classic sampler instrument name; present only on sampler presets |
 | `0x29` | `SynthSamplerEnvelopeOverride` | `u8` mask of amp envelope stages replacing the instrument's (bit 0 attack, 1 hold, 2 decay, 3 sustain, 4 release); sent with `0x28` |
+| `0x2A` | `SynthApp` | The [synth app](apps.md#synth-apps) that plays the sound, 64 bytes: its 16-byte object id, its name as 32 bytes of zero-ended printable ASCII, and 16 setting values, `0xFF` where the sound has none. Empty for any other sound. Not together with `0x28` |
+
+Always send `0x2A`. When a write that saves leaves it out, a stored app sound with the same
+object id keeps its app, so that older software cannot remove it unknowingly. An app that
+is missing or not approved on the board does not stop a write.
 
 The current synth preset key set is:
 
@@ -1434,7 +1439,7 @@ little-endian. Any other handle is `ObjectMissing`: apps cannot be read back.
 | 12 | 88 each | Built-in apps, then installed ones |
 
 Each record is a 16-bit handle, 16-bit flags (bit 0 built in, bit 1 this firmware can
-run it) and the first 84 bytes of the app's header, up to `app_version`. The flags come
+run it, bit 2 it is a synth app) and the first 84 bytes of the app's header, up to `app_version`. The flags come
 from the header; the code is checked only on installing and starting. The object id of
 an installed app is its file's, and an unreadable name becomes `Unknown app`. An
 installed app with a built-in app's id is listed, but the board never starts it.
@@ -1457,8 +1462,9 @@ it on the board after that, the board asks for a second press.
 | `WriteProtected` | The object id or handle belongs to a built-in app |
 | `StorageFull` | No space for both versions, or 16 apps are installed |
 
-No message starts an app: that takes somebody at the board. Everything but
-`HELLO_REQ` is `Busy` while one runs.
+No message starts an app that nobody has approved at the board. Applying a sound loads
+its synth app if it is approved. Everything but `HELLO_REQ` is `Busy` while a full-screen
+app runs.
 
 ## Classic Compact Sampler
 

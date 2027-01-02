@@ -14,7 +14,7 @@ change it.
 - Transpose: Shifts every key up or down by steps of the tuning, without moving the layout.
 - Synth: Opens the built-in synth's settings.
 - Profiles: Opens Auto-Save and the nine saved setups.
-- Apps: Opens the list of apps: small programs, such as games, that run in place of the synth.
+- Apps: Opens the list of apps: games and other small programs, and synths that make your sound another way.
 - Settings: Opens MIDI, wheel and display settings, and Advanced.
 
 ## List: Tuning
@@ -85,11 +85,17 @@ the highlighted one. **Basic Shapes** is built in and always present. Import
 more with HexBoard Sync.
 
 ## List: Apps
-Small programs, such as games, that use the HexBoard in place of the synth.
-Press one to start it. **Echo**, a memory game, is built in; add others with
-HexBoard Sync. The first time you pick an app that Sync added, press again to
-agree to run it. To leave an app, hold the knob in for about a second and a
-half: your sound and settings return.
+Small programs that take over part of the HexBoard. Press one to start it.
+**Echo**, a memory game, is built in; add others with HexBoard Sync. The first
+time you pick an app that Sync added, press again to agree to run it.
+
+A game uses the whole HexBoard. To leave it, hold the knob in for about a second
+and a half: your sound and settings return.
+
+A synth app plays your notes instead of the wavetable synth, and everything else
+works as before. Starting one opens Synth, where the **App** row holds its own
+settings. Save Sound keeps them, and from then on it is a sound like any other:
+to stop using the app, load another sound. The diamond marks the app in use.
 
 ## Lights & Colors
 How the keys are lit.
@@ -103,7 +109,8 @@ How the keys are lit.
 
 ## Synth
 The built-in synth. Rows come and go with Synth Mode, and a sampler sound
-replaces the wavetable rows with the name of its samples.
+replaces the wavetable rows with the name of its samples. The sound of a synth app
+replaces them with **App** and the app's name, which opens the app's own settings.
 
 - Buzzer: The same switch as on the main menu: the buzzer instead of the headphone jack.
 - Synth Mode: Off, MonoRtg (one note, restarted each time), MonoLeg (one note, sliding), MonoArp and PolyArp (arpeggios) or Poly (chords, up to eight notes).

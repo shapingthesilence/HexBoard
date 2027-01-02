@@ -96,7 +96,7 @@ export function AppsView({ transport, connected }: { transport: MidiTransport; c
         <h2>Apps</h2>
         {ready?.installLimit ? <button className="primary" type="button" disabled={working} onClick={() => fileInput.current?.click()}>Install app…</button> : null}
       </div>
-      <p className="muted">Apps are small programs, such as games, that run on the HexBoard in place of the synth. Start them on the board, under Apps on the main menu.</p>
+      <p className="muted">Apps are small programs that run on the HexBoard: games, and synths that play your sounds another way. Start them on the board, under Apps on the main menu.</p>
       {status ? <div className="status" role="status">{status}</div> : null}
       {!connected ? <p>Connect your HexBoard to see and install its apps.</p>
         : board.state === "reading" ? <p role="status">Reading apps from HexBoard…</p>

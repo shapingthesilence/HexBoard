@@ -32,7 +32,6 @@ export interface ClassicSamplerSoundEditorProps {
 
 /** HexBoard Classic sampler sound: its samples stay fixed; only the controls the board offers are edited. */
 export function ClassicSamplerSoundEditor({ values: v, onChange, instrumentName, onEditInstrument, envelopeOverride, onEnvelopeOverrideChange, modWheel }: ClassicSamplerSoundEditorProps) {
-  const wheelPercent = wheelAmountByteToPercent(v.SynthModAmount);
   const stageControl = (stage: (typeof stages)[number], bit: number) => {
     const own = (envelopeOverride & bit) === 0;
     // Turning a stage replaces the samples' value, as on the board.
@@ -66,6 +65,15 @@ export function ClassicSamplerSoundEditor({ values: v, onChange, instrumentName,
         <p className="panel-note wt-stage-note">Smpl keeps the value recorded with each sample. Turn a stage to replace it everywhere; tick Smpl to go back.</p>
       </fieldset>
 
+      <VibratoAndDrive values={v} onChange={onChange} modWheel={modWheel}/>
+    </div>
+  </div>;
+}
+
+/** What the board applies to every kind of sound after its own engine. */
+function VibratoAndDrive({ values: v, onChange, modWheel }: Pick<ClassicSamplerSoundEditorProps, "values" | "onChange" | "modWheel">) {
+  const wheelPercent = wheelAmountByteToPercent(v.SynthModAmount);
+  return <>
       <fieldset className="wt-stage classic-half" data-active={wheelPercent !== 0 || undefined}><legend>Vibrato <span className="wt-cost">mod wheel</span></legend>
         <WheelPosition position={modWheel} reach={wheelPercent !== 0 ? `full wheel: ${wheelPercent}% depth` : "off"}/>
         <div className="knob-bank">
@@ -78,6 +86,28 @@ export function ClassicSamplerSoundEditor({ values: v, onChange, instrumentName,
         <div className="knob-bank"><ClassicKnob label="Drive" value={v.SynthDrive} min={0} max={3} format={driveLabel} onChange={(value) => onChange("SynthDrive", value)}/></div>
         <p className="panel-note wt-stage-note">Drive shapes the mix of every playing note, so chords and loud notes push it harder.</p>
       </fieldset>
+  </>;
+}
+
+/** HexBoard Classic synth app sound: the app's own settings are changed on the board. */
+export function ClassicAppSoundEditor({ values: v, onChange, appName, modWheel }: Pick<ClassicSamplerSoundEditorProps, "values" | "onChange" | "modWheel"> & { appName: string }) {
+  return <div className="classic-sound classic-sampler-sound">
+    <ClassicPlayback values={v} onChange={onChange}/>
+
+    <div className="wt-stages classic-stages">
+      <fieldset className="wt-stage classic-oscillator" data-active><legend>App <span className="wt-cost">Classic synth app</span></legend>
+        <p className="classic-sampler-instrument"><strong>{appName}</strong></p>
+        <p className="panel-note">This sound plays with an app on the HexBoard. Change the app's own settings there, under Synth, then save the sound or load it here again. To play it, the HexBoard needs the app, and someone must have started it once from Apps on its main menu. The browser test keyboard can't play app sounds; use Preview on HexBoard.</p>
+      </fieldset>
+
+      <fieldset className="wt-stage classic-oscillator" data-active><legend>Amp envelope <span className="wt-cost">each note</span></legend>
+        <div className="knob-bank classic-sampler-stages">{stages.map((stage) => stage.level
+          ? <ClassicKnob key={stage.key} label={stage.label} value={v[stage.key]} min={0} max={127} format={percent127} onChange={(value) => onChange(stage.key, value)}/>
+          : <ClassicKnob key={stage.key} label={stage.label} value={envelopeTimePosition(v[stage.key])} min={0} max={envelopePositionCount - 1}
+              format={(position) => envelopeTimeLabel(envelopeTimeIndex(position))} onChange={(position) => onChange(stage.key, envelopeTimeIndex(position))}/>)}</div>
+      </fieldset>
+
+      <VibratoAndDrive values={v} onChange={onChange} modWheel={modWheel}/>
     </div>
   </div>;
 }

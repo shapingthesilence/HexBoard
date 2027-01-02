@@ -3,13 +3,15 @@
 
 Install a build that contains them first:
 
-    make APPS="apps/echo apps/tests/core1 apps/tests/audio apps/tests/input apps/tests/hang apps/tests/crash"
+    make APPS="apps/echo apps/tests/core1 apps/tests/audio apps/tests/input apps/tests/hang apps/tests/crash apps/tests/synth-crash apps/tests/synth-hang"
 
 From the wavetable engine and from a sampler sound, this repeatedly runs an app
 that fills the whole region from both cores and one that makes sound, and checks
 that the same engine comes back with steady free heap. Then it checks real key,
 encoder and exit-hold handling, that Sync is refused while an app runs, and that
-an app which never returns or crashes restarts the board into the synth.
+an app which never returns or crashes restarts the board into the synth. It then
+does the same with synth apps, and checks that a sound keeps its app when it is
+saved, read and changed by something that does not know about apps.
 
 With --install build/apps, the test apps come from files instead, and a normal
 build is enough. It uploads them through Sync, checks listing, updating and every
@@ -34,8 +36,10 @@ from classic_board import find
 from compact_sampler import Board, number
 import test_sampler_engine as sampler
 
-CORE1, AUDIO, INPUT, HANG, CRASH = 1, 2, 3, 4, 5
-NAMES = {CORE1: "Test core1", AUDIO: "Test audio", INPUT: "Test input", HANG: "Test hang", CRASH: "Test crash"}
+CORE1, AUDIO, INPUT, HANG, CRASH, SYNTH_CRASH, SYNTH_HANG = 1, 2, 3, 4, 5, 6, 7
+NAMES = {CORE1: "Test core1", AUDIO: "Test audio", INPUT: "Test input", HANG: "Test hang", CRASH: "Test crash",
+         SYNTH_CRASH: "Synth crash", SYNTH_HANG: "Synth hang"}
+SYNTH_APP = 0x2A  # The tag of a sound's app.
 APP, BUILT_IN, CAN_RUN = 0x0F, 1, 2
 POSITION = {app: app for app in NAMES}  # In the board's list; HBAPP starts by position.
 
@@ -67,8 +71,9 @@ class Console:
                 continue
             if line.startswith("HBAPP error"):
                 raise RuntimeError(f"{NAMES[app]}: {line}")
-            if line.startswith("HBAPP started="):
-                assert line == f"HBAPP started={NAMES[app]}", f"{line}: build with the app list in this file"
+            started = "HBAPP playing=" if app in (SYNTH_CRASH, SYNTH_HANG) else "HBAPP started="
+            if line.startswith(started):
+                assert line == started + NAMES[app], f"{line}: build with the app list in this file"
                 return
 
     def finish(self, timeout=12):
@@ -139,7 +144,8 @@ def rejection(action):
 
 def install(board, folder):
     """Uploads the test apps, after checking every way to refuse one."""
-    images = {app: (folder / f"{NAMES[app][5:]}.hbapp").read_bytes() for app in NAMES}
+    images = {app: (folder / f"{name.replace('Test ', '').replace(' ', '-').lower()}.hbapp").read_bytes()
+              for app, name in NAMES.items()}
     interface, before = catalog(board)
     builtin = next(row for row in before if row["flags"] & BUILT_IN)
     image = images[INPUT]
@@ -209,6 +215,90 @@ def restarted(console, port):
             if time.monotonic() - started > 40:
                 raise
             time.sleep(.5)
+
+
+def current_app(board):
+    """The app that the board's current sound names, if any."""
+    return tag(board.read(16383, sampler.PRESET), SYNTH_APP)
+
+
+def tag(body, wanted):
+    cursor = 8
+    while cursor + 3 <= len(body):
+        length = struct.unpack_from("<H", body, cursor + 1)[0]
+        if body[cursor] == wanted:
+            return body[cursor + 3:cursor + 3 + length]
+        cursor += 3 + length
+    return None
+
+
+def check_synth_sounds(board, app):
+    """Saves, reads and changes a sound that plays with an app, as Sync does."""
+    def body(name, app_tag=None, schema=9):
+        return (b"HBS1" + bytes([sampler.PRESET, 1, 0, 0]) + sampler.tlv(1, name) + sampler.tlv(2, b"HexBoardAppSound")
+                + sampler.tlv(6, b"Tests") + sampler.tlv(0x20, bytes([schema])) + sampler.tlv(0x21, bytes([47, 1]))
+                + (b"" if app_tag is None else sampler.tlv(SYNTH_APP, app_tag)))
+    def stored():
+        row, = (row for row in board.sounds() if row["id"] == b"HexBoardAppSound")
+        return row, tag(board.read(row["handle"], sampler.PRESET), SYNTH_APP)
+    save = lambda data: board.upload(data, 2, sampler.PRESET)
+    changed = app[:48] + bytes([9]) + app[49:]
+    save(body(b"App sound", changed, 10))
+    assert stored()[1] == changed, "the sound lost its app"
+    save(body(b"Renamed"))  # By a program that does not know about apps.
+    row, kept = stored()
+    assert row["name"] == "Renamed" and kept == changed, (row, kept)
+    save(body(b"Plain", b""))
+    row, kept = stored()
+    assert row["name"] == "Plain" and kept is None, (row, kept)
+    for bad in (app[:-1], app[:16] + bytes(48)):
+        rejection(lambda: save(body(b"Bad", bad, 10)))
+    assert stored()[0]["name"] == "Plain"
+    board.request(0x29, [sampler.PRESET, *number(row["handle"], 2), 0], 6)
+
+
+def check_synth_apps(board, port, sounds, wavetable, cycles, report):
+    console = Console()
+    for engine, sound in sounds:
+        heap = []
+        for _ in range(cycles):
+            sampler.apply_preset(board, sound)
+            status = board.status()
+            assert status["active"] == (engine == "sampler"), f"{engine} did not come back: {status}"
+            heap.append(status["free_heap"])
+            console.start(SYNTH_CRASH)  # It only crashes when a note plays.
+            assert not board.status()["active"]
+        report[f"{engine}_and_synth_app_free_heap"] = [min(heap), max(heap)]
+        assert heap[-1] >= heap[0] - 256, f"free heap fell from {heap[0]} to {heap[-1]}"
+    app = current_app(board)
+    assert app and app[16:48].rstrip(bytes(1)) == NAMES[SYNTH_CRASH].encode(), app
+    check_synth_sounds(board, app)
+
+    for name, which in (("synth_hang_restart_s", SYNTH_HANG), ("synth_crash_restart_s", SYNTH_CRASH)):
+        sampler.apply_preset(board, wavetable)
+        console.start(which)
+        time.sleep(13)  # Auto-save stores the sound, so the board starts with it.
+        board.close()
+        console.port.write(b"HBAUD 1\n")
+        board, report[name] = restarted(console, port)
+        console = Console()
+        app = current_app(board)
+        report["synth_app_sound_saved"] = bool(app)
+        # Not loaded again, or the next note would restart the board once more.
+        console.port.write(b"HBAUD 1\n")
+        deadline = time.monotonic() + 5
+        while not (line := console.line(deadline)).startswith("HBAUDIO version"):
+            pass
+        assert " app=0 " in line, line
+        time.sleep(6)
+        console.port.write(b"HBAUD 0\n")
+        board.status()
+    console.port.reset_input_buffer()
+    console.pending = b""
+    console.port.write(b"HBSYS?\nHBSYS 0\n")
+    report["synth_crash"] = console.line(time.monotonic() + 5)
+    console.port.close()
+    return board
 
 
 def main():
@@ -286,6 +376,8 @@ def main():
         report["crash"] = console.line(time.monotonic() + 5)
         console.port.close()
         assert report["crash"].startswith("HBSYS fault: core 0, service app, pc 0x2000"), report["crash"]
+        board = check_synth_apps(board, args.port, (("sampler", preset), ("wavetable", wavetable)), wavetable,
+                                 args.cycles, report)
         report["passed"] = True
     except BaseException as error:
         report["error"] = repr(error)

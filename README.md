@@ -30,7 +30,7 @@ factory development, sequencer contracts, and proposed designs.
 - `HexBoard.ino`: root Arduino sketch with only lifecycle wrappers
 - `src/firmware/`: primary firmware implementation modules
 - `core/`: portable C++ shared with other boards
-- `apps/`: games and other programs that run on the HexBoard; `apps/template` is a start for your own
+- `apps/`: games and synths that run on the HexBoard as [apps](docs/apps.md); `apps/template` and `apps/synth-template` are a start for your own
 - `factory-library/`: source synth presets, wavetables, tuning bundles, and factory-image configuration
 - `web/`: isolated Vite/React companion app for preset-sync workflows
 - `docs/`: user, developer, protocol, and workflow documentation

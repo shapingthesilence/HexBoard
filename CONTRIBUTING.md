@@ -50,15 +50,16 @@ Going from the words on the screen to the code works for nearly everything.
 | The sound | [How a note plays](docs/how-a-note-plays.md) |
 | A setting that is saved | [Add a setting](docs/developer-guide.md#add-a-setting) |
 | A factory sound, tuning, layout or scale | [`factory-library/`](factory-library/README.md); no code |
-| A game or other app | Copy [`apps/template`](apps/template/template.cpp); see [Apps](docs/apps.md) |
+| A game or other app, or a new kind of synth | Copy a template; see [Your first app](docs/apps.md#your-first-app) |
 | HexBoard Sync, the web app | [`web/`](web/README.md) |
 | The manual in Sync | [`manual/`](manual) |
 
 `loop()` in `src/firmware/app/Runtime.cpp` lists everything the board does, in order. The
 [developer guide](docs/developer-guide.md) has the details of each part.
 
-An app is the easiest way to make something new: it is one small file, can use the lights,
-keys, screen and sound, and can't upset the instrument's settings.
+An app is the easiest way to make something new. It is one small file, and installing it
+needs no firmware build. A game gets the lights, keys, screen and sound; a synth app plays
+the HexBoard's notes its own way. See [Apps](docs/apps.md).
 
 ## Rules That Bite
 

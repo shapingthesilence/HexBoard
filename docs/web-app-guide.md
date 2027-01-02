@@ -1792,6 +1792,10 @@ and the ones you installed. It is hidden while a HexBoard Advanced is connected.
 - Start apps on the board, under `Apps` on the main menu; Sync cannot start one. The first
   time after installing or updating, the board asks you to press again.
 - **Delete** removes an installed app. Built-in apps change only with the firmware.
+- A **synth app** plays your notes its own way, and the sounds you save with it are in the
+  sound library like any other. Sync shows the app's name and the settings that every
+  sound has; change the app's own settings on the board, under `Synth`. Copies and exported
+  files keep them. To play such a sound, a HexBoard needs the app, started once from `Apps`.
 
 If the cable comes out or the power fails, the HexBoard keeps the earlier version or
 the complete new one. Connect again to see which, and repeat the installation if needed.

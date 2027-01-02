@@ -9,6 +9,7 @@ import {
   tlvU8,
   type TlvRecord
 } from "../protocol/tlv.ts";
+import { hexToBytes } from "./synthApp.ts";
 import type { EncodedCatalogObject, SynthPresetCatalog } from "./types.ts";
 
 export const SynthPresetTlv = {
@@ -19,7 +20,8 @@ export const SynthPresetTlv = {
   WavetableName: 0x26,
   WavetableFolderPath: 0x27,
   SamplerName: 0x28,
-  SamplerEnvelopeOverride: 0x29
+  SamplerEnvelopeOverride: 0x29,
+  SynthApp: 0x2a
 } as const;
 
 /** A Classic sampler preset names its instrument; the mask's set bits replace
@@ -83,6 +85,8 @@ export interface SynthPresetInput {
   values: SynthPresetValues;
   favorite?: boolean;
   sampler?: SynthPresetSampler;
+  /** The synth app that plays this sound; see synthApp.ts. */
+  app?: string;
   tags?: string[];
 }
 
@@ -106,7 +110,8 @@ export function createSynthPresetObject(input: SynthPresetInput): EncodedCatalog
       folderPath: input.folderPath,
       tags: input.tags
     }),
-    tlvU8(SynthPresetTlv.SynthPresetSchemaVersion, 9),
+    // Firmware that does not know synth apps must refuse their sounds, not change them.
+    tlvU8(SynthPresetTlv.SynthPresetSchemaVersion, input.app ? 10 : 9),
     tlv(SynthPresetTlv.SynthValues, encodeSynthValues(input.values))
   ];
 
@@ -123,6 +128,9 @@ export function createSynthPresetObject(input: SynthPresetInput): EncodedCatalog
     records.push(tlvText(SynthPresetTlv.SamplerName, input.sampler.name));
     records.push(tlvU8(SynthPresetTlv.SamplerEnvelopeOverride, input.sampler.envelopeOverride & SAMPLER_ENVELOPE_OVERRIDE_ALL));
   }
+
+  // Always sent, since the board keeps a stored sound's app when this is missing.
+  records.push(tlv(SynthPresetTlv.SynthApp, input.app ? hexToBytes(input.app) : new Uint8Array()));
 
   const body = encodeObjectBody({
     objectType: ObjectType.SynthPreset,

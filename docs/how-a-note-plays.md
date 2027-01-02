@@ -49,7 +49,8 @@ voices:
 
 `finishSynthMix()` then applies drive and volume and prepares the jack or buzzer level.
 A sampler sound takes the other path, `renderCompactSamplerMix()`
-(`synth/CompactSampler.cpp`), with the same voices and envelopes.
+(`synth/CompactSampler.cpp`), with the same voices and envelopes, and so does the sound of
+a [synth app](apps.md#synth-apps) (`synth/SynthAppEngine.cpp`).
 
 ## Three Rules That Look Strange
 

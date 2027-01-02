@@ -15,6 +15,7 @@ import {
   type SynthPresetSampler,
   type SynthPresetValues,
   synthWavetableMipLevelSampleCount,
+  synthAppName,
   synthWavetableMipLevelSamples
 } from "../../catalogs/index.ts";
 import { createBasicShapesSamples } from "../../catalogs/factoryWavetables.ts";
@@ -57,6 +58,10 @@ export interface EditableSynthPreset {
   values: EditableSynthValues;
   /** Classic sampler sounds play this instrument; Sync sets it when the sound is made. */
   sampler?: SynthPresetSampler;
+  /** Sounds of a synth app; see catalogs/synthApp.ts. */
+  app?: string;
+  /** Listed by the HexBoard but not read: everything but the name and folder is made up. */
+  unread?: boolean;
 }
 
 export interface EditableSynthWavetable {
@@ -434,7 +439,8 @@ export function exportPreset(preset: EditableSynthPreset) {
     },
     favorite: preset.favorite,
     values: preset.values satisfies SynthPresetValues,
-    ...(preset.sampler ? { sampler: { ...preset.sampler } } : {})
+    ...(preset.sampler ? { sampler: { ...preset.sampler } } : {}),
+    ...(preset.app ? { app: preset.app } : {})
   };
 }
 
@@ -478,7 +484,8 @@ function presetFromUnknown(value: unknown): EditableSynthPreset {
     wavetableFolderPath: wavetable.folderPath,
     favorite: source.favorite === true,
     values,
-    ...(samplerFromUnknown(source.sampler) ? { sampler: samplerFromUnknown(source.sampler) } : {})
+    ...(samplerFromUnknown(source.sampler) ? { sampler: samplerFromUnknown(source.sampler) }
+      : synthAppName(source.app) ? { app: source.app as string } : {})
   };
 }
 

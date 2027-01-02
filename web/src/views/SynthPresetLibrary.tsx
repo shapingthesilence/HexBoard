@@ -5,6 +5,7 @@ import {
   encodeHexBoardWavetableWav,
   objectIdToHex,
   SAMPLER_ENVELOPE_OVERRIDE_ALL,
+  synthAppName,
   type SerumWavetableCrunchOptions,
   SYNTH_WAVETABLE_FRAME_COUNT,
   SynthSettingKey,
@@ -35,7 +36,7 @@ import { type LibraryOrganizationConflict, OrganizeLibraryItemDialog } from "../
 import { formatByteLength, formatHex } from "./format.ts";
 import { type EditableSynthValueKey, synthValueKeys } from "./classicSynth/classicSynthModel.ts";
 import { ClassicKnob, ClassicSoundEditor } from "./classicSynth/ClassicSoundEditor.tsx";
-import { ClassicSamplerSoundEditor } from "./classicSynth/ClassicSamplerSoundEditor.tsx";
+import { ClassicAppSoundEditor, ClassicSamplerSoundEditor } from "./classicSynth/ClassicSamplerSoundEditor.tsx";
 import { ClassicSamplerClient } from "../advanced/synth/sampler/classicClient.ts";
 import type { SamplerSoundTarget } from "../advanced/synth/classicSampler/soundFile.ts";
 import { sourceStore } from "../advanced/synth/sampler/classic/sourceStore.ts";
@@ -130,6 +131,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
   const connected = transport.connected;
   const drafts = useEditorDrafts<EditableSynthPreset>("hexboard-synth-drafts-v1", (value): value is EditableSynthPreset => {
     if (!isRecord(value) || typeof value.objectIdHex !== "string" || !/^[a-f0-9]{32}$/i.test(value.objectIdHex) || typeof value.name !== "string" || typeof value.folderPath !== "string" || typeof value.wavetableName !== "string" || typeof value.wavetableFolderPath !== "string" || !isRecord(value.values)) return false;
+    if (value.app !== undefined && !synthAppName(value.app)) return false;
     return synthValueKeys.every(key => typeof (value.values as Record<string, unknown>)[key] === "number" && Number.isFinite((value.values as Record<string, unknown>)[key]));
   });
   const restoredDraft = drafts.entries[drafts.active];
@@ -363,8 +365,9 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
     values: preset.values,
     wavetableName: preset.wavetableName,
     wavetableFolderPath: preset.wavetableFolderPath,
-    sampler: preset.sampler
-  }), [preset.values, preset.wavetableFolderPath, preset.wavetableName, preset.sampler]);
+    sampler: preset.sampler,
+    app: preset.app
+  }), [preset.values, preset.wavetableFolderPath, preset.wavetableName, preset.sampler, preset.app]);
   const draftPreset = useMemo(() => encodeEditablePreset(preset), [preset]);
   const monoModeSelected = preset.values.PlaybackMode === 1 || preset.values.PlaybackMode === 4;
   const arpModeSelected = preset.values.PlaybackMode === 2 || preset.values.PlaybackMode === 6;
@@ -714,6 +717,8 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
     setEditorHydrated(true);
     setPreset((current) => ({
       ...current,
+      sampler: undefined,
+      app: undefined,
       wavetableName: wavetable.name,
       wavetableFolderPath: wavetable.folderPath,
       values: {
@@ -783,7 +788,15 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
     }
   }
 
+  /** Writing or copying a sound that was not read would put made-up settings in its place. */
+  function blockedByFailedRead(...sounds: EditableSynthPreset[]): boolean {
+    const unread = sounds.find((sound) => sound.unread);
+    if (unread) setSyncStatus(`${unread.name} could not be read from HexBoard. Nothing was changed. Refresh the library, then try again.`);
+    return unread !== undefined;
+  }
+
   function openPreset(source: LibrarySpace, nextPreset: EditableSynthPreset) {
+    if (blockedByFailedRead(nextPreset)) return;
     if (source === "hexboard") setSavedDeviceContent(current => ({ ...current, [nextPreset.objectIdHex]: JSON.stringify(exportPreset(nextPreset)) }));
     const entry = drafts.entries[`${source}:${nextPreset.objectIdHex}`];
     const selectedPreset = clonePreset(entry?.value ?? nextPreset);
@@ -903,6 +916,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
     favorite = request.preset.favorite,
     favoriteOnly = false
   ): Promise<boolean> {
+    if (blockedByFailedRead(request.preset)) return false;
     const nextPreset = normalizedPresetForSave({ ...clonePreset(request.preset), name, folderPath, favorite });
     // A star toggled on the open sound keeps its unsaved edits.
     const updateOpenPreset = (stored: EditableSynthPreset) => {
@@ -975,6 +989,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
   }
 
   async function saveToComputer(nextPreset = preset, prefix = "Saved") {
+    if (blockedByFailedRead(nextPreset)) return;
     const decision = preparePresetForLibrarySave(nextPreset, computerPresets, "Browser Library", false);
     if (!decision) {
       setSyncStatus("Save canceled");
@@ -1066,7 +1081,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
   }
 
   async function ensurePresetWavetableOnHexBoard(nextPreset: EditableSynthPreset): Promise<EditableSynthPreset | null> {
-    if (nextPreset.sampler) {
+    if (nextPreset.sampler || nextPreset.app) {
       return clonePreset(nextPreset);
     }
     const reference = normalizeWavetableReference(nextPreset.wavetableFolderPath, nextPreset.wavetableName);
@@ -1420,6 +1435,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
   }
 
   async function downloadPresetFile(nextPreset: EditableSynthPreset) {
+    if (blockedByFailedRead(nextPreset)) return;
     if (nextPreset.sampler) {
       try {
         const sound = encodeHexSound(encodeEditablePreset(nextPreset).body, await instrumentForPreset(nextPreset));
@@ -1453,6 +1469,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
   }
 
   async function downloadPresetLibraryFile(presetsToExport: EditableSynthPreset[]) {
+    if (blockedByFailedRead(...presetsToExport)) return;
     let presets: Record<string, unknown>[];
     try {
       // Sampler sounds carry their instrument so the file is complete.
@@ -1523,7 +1540,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
 
   async function transferSelectedPresets(space: LibrarySpace) {
     const sources = selectedPresets(space);
-    if (sources.length === 0) return;
+    if (sources.length === 0 || blockedByFailedRead(...sources)) return;
     if (space === "hexboard") {
       const merged = mergePresetBatch(computerPresets, sources);
       if (!confirmPresetBatchConflicts("Copying these presets to Browser Library", merged.conflicts)) {
@@ -2381,6 +2398,9 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
             ? { ...current, sampler: { ...current.sampler, envelopeOverride: mask & SAMPLER_ENVELOPE_OVERRIDE_ALL } } : current)}
           modWheel={previewMod}
         />
+        </> : preset.app ? <>
+        <header className="instrument-title"><h2>Synth app</h2><span>HexBoard Classic · plays on the HexBoard only</span></header>
+        <ClassicAppSoundEditor values={preset.values} onChange={updateValue} appName={synthAppName(preset.app) ?? ""} modWheel={previewMod}/>
         </> : <>
         <header className="instrument-title"><h2>Wavetable</h2><span>HexBoard Classic · 16-frame wavetables</span></header>
 
