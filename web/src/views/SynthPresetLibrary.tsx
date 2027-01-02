@@ -209,6 +209,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
   const pendingLiveSynthParam = useRef<{ key: EditableSynthValueKey; value: number } | null>(null);
 
   const draftKey = `${openedSource}:${preset.objectIdHex}`;
+  const playsInBrowser = !preset.sampler && !preset.app;
   const hasDraft = !sameContent(preset, draftBase);
   const browserSaved = computerPresets.some(item => sameContent(exportPreset(item), exportPreset(preset)));
   const deviceSaved = connected && savedDeviceContent[preset.objectIdHex] === JSON.stringify(exportPreset(preset));
@@ -446,7 +447,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
   }, [previewMod]);
 
   useEffect(() => {
-    if (!auditionOpen) {
+    if (!auditionOpen || !playsInBrowser) {
       return;
     }
 
@@ -481,7 +482,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
       window.removeEventListener("keyup", handleKeyUp);
       pressedPreviewKeys.current.clear();
     };
-  }, [auditionOpen, previewOctave]);
+  }, [auditionOpen, playsInBrowser, previewOctave]);
 
   // MIDI preview remains active when the test keyboard is collapsed.
   useEffect(() => {
@@ -798,7 +799,9 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
   function openPreset(source: LibrarySpace, nextPreset: EditableSynthPreset) {
     if (blockedByFailedRead(nextPreset)) return;
     if (source === "hexboard") setSavedDeviceContent(current => ({ ...current, [nextPreset.objectIdHex]: JSON.stringify(exportPreset(nextPreset)) }));
-    const entry = drafts.entries[`${source}:${nextPreset.objectIdHex}`];
+    // Without edits, what was just read is newer: the sound may have changed on the board.
+    const remembered = drafts.entries[`${source}:${nextPreset.objectIdHex}`];
+    const entry = remembered && !sameContent(remembered.value, remembered.base) ? remembered : undefined;
     const selectedPreset = clonePreset(entry?.value ?? nextPreset);
     setDraftBase(entry?.base ?? clonePreset(nextPreset));
     stopAllPreviewNotes("Loaded preset");
@@ -807,7 +810,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
     setEditorHydrated(true);
     setPreset(selectedPreset);
     setOpenedSource(source);
-    setSyncStatus(entry && !sameContent(entry.value, entry.base) ? "Resumed draft" : "Opened sound");
+    setSyncStatus(entry ? "Resumed draft" : "Opened sound");
     if (connected && autoSend) void sendPresetPreview(selectedPreset, "Previewing");
   }
 
@@ -921,7 +924,11 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
     // A star toggled on the open sound keeps its unsaved edits.
     const updateOpenPreset = (stored: EditableSynthPreset) => {
       skipNextAutoSend.current = true;
-      if (!favoriteOnly) { setPreset(clonePreset(stored)); return; }
+      if (!favoriteOnly) {
+        setDraftBase(clonePreset(stored));
+        setPreset(clonePreset(stored));
+        return;
+      }
       setPreset((current) => ({ ...current, favorite: stored.favorite }));
       setDraftBase((base) => ({ ...base, favorite: stored.favorite }));
     };
@@ -963,10 +970,14 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
 
     try {
       setSyncStatus(`Updating ${request.preset.name} in HexBoard Library...`);
-      const frames = await client.sendSynthPresetUpdateConfirmed(
-        encodeEditablePreset(nextPreset),
-        request.preset.deviceHandle
-      );
+      // The list may be older than the sound: it can also be saved on the board.
+      const stored = presetFromObjectBody(await client.readSynthPreset(request.preset.deviceHandle), request.preset.deviceHandle);
+      if (stored.objectIdHex !== request.preset.objectIdHex) {
+        setSyncStatus("The sounds on HexBoard have changed. Nothing was changed. Refresh the library, then try again.");
+        return false;
+      }
+      const updated = { ...stored, name: nextPreset.name, folderPath: nextPreset.folderPath, favorite: nextPreset.favorite };
+      const frames = await client.sendSynthPresetUpdateConfirmed(encodeEditablePreset(updated), request.preset.deviceHandle);
       if (conflict) {
         await client.deleteSynthPresetsById([conflict.objectIdHex]);
       }
@@ -975,7 +986,7 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
         `${conflict ? "Replaced existing preset and updated" : "Updated"} ${nextPreset.name} in HexBoard Library`
       );
       if (openedSource === "hexboard" && preset.objectIdHex === request.preset.objectIdHex) {
-        updateOpenPreset(nextPreset);
+        updateOpenPreset(updated);
       }
       return true;
     } catch (error) {
@@ -1175,6 +1186,10 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
       setSavedDeviceContent(current => ({ ...current, [normalized.objectIdHex]: JSON.stringify(exportPreset(normalized)) }));
       if ((options.updateEditor ?? true) && sameContent(latestPreset.current, nextPreset)) {
         skipNextAutoSend.current = true;
+        if (openedSource === "hexboard") {
+          drafts.forget(draftKey);
+          setDraftBase(clonePreset(normalized));
+        }
         setPreset(clonePreset(normalized));
       }
       if (!transport.connected) {
@@ -1787,6 +1802,8 @@ export function SynthPresetLibrary({ transport, onEditInstrument, onNewSamplerSo
       ...current,
       wavetableName,
       wavetableFolderPath: folderPath,
+      sampler: undefined,
+      app: undefined,
       values: {
         ...current.values,
         Waveform: 27,
