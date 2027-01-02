@@ -359,7 +359,7 @@ def check_reference(outline, reference):
             problems.append(f'reference: no description of {key!r} (reached by: {page["path"] or "start"})')
             continue
         for row in page['rows']:
-            if row['label'] and row['label'] not in entry['rows']:
+            if row['label'].strip('-') and row['label'] not in entry['rows']:  # A row of dashes only divides.
                 problems.append(f'reference: {key} has no description of its row {row["label"]!r}')
     for key, entry in reference.items():
         if key not in outline:

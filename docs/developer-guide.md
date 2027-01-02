@@ -39,16 +39,8 @@ with `PWM_BITS`; 10 is the default:
 make PWM_BITS=9
 ```
 
-The optional sequencer defaults off:
-
-```sh
-make HEXBOARD_ENABLE_SEQUENCER=1
-make sequencer-builds
-```
-
-Normal and sequencer builds each produce a complete Factory UF2 and a
-firmware-only Update UF2. `scripts/build_factory_library.py` compiles
-`factory-library/`; `scripts/build_factory_uf2.py` creates and validates the
+Each build produces a complete Factory UF2 and a firmware-only Update UF2.
+`scripts/build_factory_library.py` compiles `factory-library/`; `scripts/build_factory_uf2.py` creates and validates the
 LittleFS image, firmware payload, complete touched sectors, flash ranges, and
 both UF2 variants. The filesystem occupies `0x107ff000` through `0x10fff000`;
 the final 4 KiB EEPROM reservation is excluded.
@@ -177,7 +169,7 @@ Paths are below `src/firmware/`, except `core/`.
   display and what covers the menu for a while; `LauncherLabels.cpp` the rows that
   open a list; the rest are overlays, the lists themselves, and the menu position
   report
-- `sequencer/`: optional sequencer policy, playback, UI, files, and USB Backup
+- `sequencer/`: sequencer policy, playback, UI, files, and USB Backup
 
 Each `.cpp` includes direct headers and compiles independently. Shared
 declarations belong in the nearest owning subsystem header. Synth modules expose
@@ -248,8 +240,8 @@ Startup coordinates both cores:
 3. Core 0 synchronizes runtime settings while the splash is still playing, then
    publishes synth readiness and the normal LED frame. The splash reads only the
    saved LED limits and fixed hardware key positions, never layout state.
-4. Core 1 completes the LED fade and initializes audio DMA. Core 0 restores the
-   sequencer and builds the storage-status menu, then waits for LED completion
+4. Core 1 completes the LED fade and initializes audio DMA. Core 0 builds
+   the storage-status menu, then waits for LED completion
    and performs the bounded audio-readiness wait.
 5. Core 0 opens the menu, starts the encoder's timer interrupt, and reports a
    restart caused by an app that stopped responding.
@@ -405,7 +397,7 @@ Persistent stores:
 | `/geometry_order.dat` | `GeometryCatalog.cpp` | small HGO v1 ordering override |
 | `/apps/*.hbapp` | `engine/AppStore.cpp` | up to 16 [installed apps](apps.md#installed-apps); files are the only record |
 | `/default_geometry.dat` | factory image | selected factory tuning reference |
-| `/Sequences` | `SequencerStorage.cpp` | optional `.hbseq` files and `.current` |
+| `/Sequences` | `SequencerStorage.cpp` | `.hbseq` files and `.current` |
 
 Preset files are grouped into 16 subdirectories by the first hex digit of
 their object id, because LittleFS lookups and renames slow down as one directory
@@ -732,6 +724,21 @@ those properties.
 
 ## Sequencer And Web Integration
 
+The sequencer is part of every build and opens from the `Apps` list. It is not an
+[app image](apps.md): it runs from flash beside the synth and uses the keys, menus,
+tuning and sound like any other part of the firmware.
+
+Its memory comes from the heap, and only while it is open. Each source file keeps its
+state in a private `Data`, which `openSequencer()` in `SequencerMode.cpp` allocates
+with the file's `allocate…()` and `closeSequencer()` frees. So:
+
+- Code that the rest of the firmware calls must first check `sequencerModeActive()`,
+  or its own `data`, which is null while the sequencer is closed.
+- A new piece of state belongs in that file's `Data`, not in a global.
+- If any allocation fails, all of it is freed and the screen says `Not enough memory`.
+- A sequence with unsaved changes stays in memory after closing, and is there again
+  the next time. Otherwise opening loads the last file, and starting up loads nothing.
+
 Sequencer policy stays under `src/firmware/sequencer/`. Shared firmware exposes
 narrow bridges for realtime MIDI, played-note rendering, LED overrides, hidden
 synth preview notes, storage, file menus, and USB Backup.
@@ -1014,7 +1021,7 @@ Manually cover affected categories:
 - palettes, custom maps, animations, and incoming-MIDI LEDs
 - delegated-control entry/events/exit
 - preset-sync list/read/write/apply/delete/abort and timeout
-- sequencer playback, files, and USB Backup when enabled
+- sequencer opening and closing, playback, files, and USB Backup
 
 Docs-only changes require `git diff --check`, not a firmware compile.
 

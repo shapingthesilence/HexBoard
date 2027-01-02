@@ -1,8 +1,5 @@
 #include "SequencerLeds.h"
 
-#include "../config/FeatureFlags.h"
-
-#if HEXBOARD_ENABLE_SEQUENCER
 #include "SequencerFileMenu.h"
 #include "SequencerInput.h"
 #include "SequencerLightSettings.h"
@@ -241,11 +238,3 @@ void renderLedOverrides(SetLedPixelFn setLedPixel) {
 }
 
 }  // namespace sequencer
-#else
-namespace sequencer {
-
-void renderLedOverrides(SetLedPixelFn /*setLedPixel*/) {
-}
-
-}  // namespace sequencer
-#endif

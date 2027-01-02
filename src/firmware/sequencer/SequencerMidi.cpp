@@ -1,8 +1,5 @@
 #include "SequencerMidi.h"
 
-#include "../config/FeatureFlags.h"
-
-#if HEXBOARD_ENABLE_SEQUENCER
 #include "../app/PlatformCommon.h"
 #include "../app/RuntimeDefaults.h"
 #include "../hardware/GridState.h"
@@ -135,26 +132,3 @@ void sendMidiTransportStop() {
 }
 
 }  // namespace sequencer
-#else
-namespace sequencer {
-
-bool startMidiNote(int16_t /*pitchSteps*/, byte /*velocity*/, SequencerMidiNoteHandle& handle) {
-  handle = SequencerMidiNoteHandle{};
-  return false;
-}
-
-void stopMidiNote(SequencerMidiNoteHandle& handle) {
-  handle = SequencerMidiNoteHandle{};
-}
-
-void sendMidiClockPulse() {
-}
-
-void sendMidiTransportStart() {
-}
-
-void sendMidiTransportStop() {
-}
-
-}  // namespace sequencer
-#endif

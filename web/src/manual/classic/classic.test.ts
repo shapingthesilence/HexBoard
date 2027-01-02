@@ -49,7 +49,8 @@ describe("the HexBoard's manual content", () => {
     for (const page of classicManual.outline) {
       const entry = classicManual.reference.find(candidate => candidate.keys.includes(page.key));
       expect(entry?.text, page.key).toBeTruthy();
-      for (const row of page.rows) expect(entry!.rows[row.label], `${page.key}: ${row.label}`).toBeTruthy();
+      const rows = page.rows.filter(row => /[^-]/.test(row.label)); // A row of dashes only divides.
+      for (const row of rows) expect(entry!.rows[row.label], `${page.key}: ${row.label}`).toBeTruthy();
     }
   });
 });

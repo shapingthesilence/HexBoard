@@ -17,7 +17,7 @@ For playing and editing:
 
 - [User manual](docs/user-manual.md): controls, menus, saving, updates, and recovery
 - [MPE setup](docs/mpe-microtonal-setup.md): external MIDI receiver setup
-- [Sequencer manual](docs/sequencer/manuals/sequencer_manual.txt): optional sequencer builds
+- [Sequencer manual](docs/sequencer/manuals/sequencer_manual.txt): the `Sequencer` under `Apps`
 
 For development, start with the [developer guide](docs/developer-guide.md).
 The [documentation index](docs/README.md) links protocol references, web and
@@ -63,7 +63,7 @@ HexBoard supports:
 - storage status and recovery information under `Advanced`
 - independently replaceable LittleFS files for up to `64` tuning bundles and
   `128` synth presets, with geometry divisions up to `1024`
-- an optional sequencer build, documented in the [Sequencer Manual](docs/sequencer/manuals/sequencer_manual.txt)
+- a 32-step sequencer under `Apps`, documented in the [Sequencer Manual](docs/sequencer/manuals/sequencer_manual.txt)
 
 ## Team
 
@@ -125,25 +125,14 @@ make PWM_BITS=9
 
 Supported values are `8`, `9`, and `10`; the default is `10`.
 
-The optional sequencer is compiled out by default. To expose the `Sequencer`
-menu entry, build with:
-
-```sh
-make HEXBOARD_ENABLE_SEQUENCER=1
-```
-
-Default and sequencer builds produce:
+A build produces:
 
 ```text
 build/HexBoard_Factory.uf2
 build/HexBoard_Update.uf2
-build/HexBoard_Sequencer_Factory.uf2
-build/HexBoard_Sequencer_Update.uf2
 ```
 
-Use `make sequencer-builds` to compile both variants. See the
-[Developer Guide](docs/developer-guide.md) for implementation details and the
-[Sequencer Manual](docs/sequencer/manuals/sequencer_manual.txt) for current sequencer behavior.
+See the [Developer Guide](docs/developer-guide.md) for implementation details.
 
 ## Companion Web App
 

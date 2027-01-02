@@ -1,10 +1,9 @@
 #include "SequencerManagedNotes.h"
 
-#include "../config/FeatureFlags.h"
 #include "../menu/PlayedNotesOverlay.h"
 #include "../model/ScalePalettePreset.h"
 
-#if HEXBOARD_ENABLE_SEQUENCER
+#include "SequencerMemory.h"
 #include "SequencerOutput.h"
 #include "SequencerOverlay.h"
 #include "SequencerPlaybackSettings.h"
@@ -33,8 +32,11 @@ struct PreviewGroup {
   byte noteCount = 0;
 };
 
-ManagedHeldNote heldNotes[kManagedNoteSlots];
-PreviewGroup previewGroup;
+struct Data {
+  ManagedHeldNote heldNotes[kManagedNoteSlots];
+  PreviewGroup previewGroup;
+};
+Data* data = nullptr;
 
 byte& roleCount(ManagedHeldNote& heldNote, SequencerManagedNoteRole role) {
   switch (role) {
@@ -50,7 +52,7 @@ byte& roleCount(ManagedHeldNote& heldNote, SequencerManagedNoteRole role) {
 
 int findHeldNote(int16_t pitchSteps) {
   for (byte i = 0; i < kManagedNoteSlots; ++i) {
-    if (heldNotes[i].active && heldNotes[i].pitchSteps == pitchSteps) {
+    if (data->heldNotes[i].active && data->heldNotes[i].pitchSteps == pitchSteps) {
       return i;
     }
   }
@@ -59,10 +61,10 @@ int findHeldNote(int16_t pitchSteps) {
 
 int allocateHeldNote(int16_t pitchSteps) {
   for (byte i = 0; i < kManagedNoteSlots; ++i) {
-    if (!heldNotes[i].active) {
-      heldNotes[i] = ManagedHeldNote{};
-      heldNotes[i].active = true;
-      heldNotes[i].pitchSteps = pitchSteps;
+    if (!data->heldNotes[i].active) {
+      data->heldNotes[i] = ManagedHeldNote{};
+      data->heldNotes[i].active = true;
+      data->heldNotes[i].pitchSteps = pitchSteps;
       return i;
     }
   }
@@ -71,14 +73,14 @@ int allocateHeldNote(int16_t pitchSteps) {
 
 void stopRoleNotes(SequencerManagedNoteRole role) {
   for (byte i = 0; i < kManagedNoteSlots; ++i) {
-    while (heldNotes[i].active && roleCount(heldNotes[i], role) > 0) {
-      stopManagedNote(heldNotes[i].pitchSteps, role);
+    while (data->heldNotes[i].active && roleCount(data->heldNotes[i], role) > 0) {
+      stopManagedNote(data->heldNotes[i].pitchSteps, role);
     }
   }
 }
 
 void clearPreviewGroup() {
-  previewGroup = PreviewGroup{};
+  data->previewGroup = PreviewGroup{};
 }
 
 bool auditionNoteVisible(const ManagedHeldNote& heldNote) {
@@ -139,6 +141,9 @@ void notifyAuditionDisplayStop() {
 
 }  // namespace
 
+bool allocateManagedNotes() { return allocate(data); }
+void freeManagedNotes() { release(data); }
+
 bool startManagedNote(int16_t pitchSteps, byte velocity, SequencerManagedNoteRole role) {
   int slotIndex = findHeldNote(pitchSteps);
   if (slotIndex < 0) {
@@ -148,7 +153,7 @@ bool startManagedNote(int16_t pitchSteps, byte velocity, SequencerManagedNoteRol
     return false;
   }
 
-  ManagedHeldNote& heldNote = heldNotes[slotIndex];
+  ManagedHeldNote& heldNote = data->heldNotes[slotIndex];
   byte& count = roleCount(heldNote, role);
   if (heldNote.auditionCount == 0 && heldNote.previewCount == 0 && heldNote.playbackCount == 0) {
     if (!startOutputNote(pitchSteps, velocity, heldNote.handle)) {
@@ -173,7 +178,7 @@ void stopManagedNote(int16_t pitchSteps, SequencerManagedNoteRole role) {
     return;
   }
 
-  ManagedHeldNote& heldNote = heldNotes[slotIndex];
+  ManagedHeldNote& heldNote = data->heldNotes[slotIndex];
   byte& count = roleCount(heldNote, role);
   bool auditionDropped = role == SequencerManagedNoteRole::Audition && count > 0;
   if (count > 0) {
@@ -200,7 +205,7 @@ bool sequencerPlayedNoteDisplayActive() {
   }
 
   for (byte i = 0; i < kManagedNoteSlots; ++i) {
-    if (auditionNoteVisible(heldNotes[i])) {
+    if (auditionNoteVisible(data->heldNotes[i])) {
       return true;
     }
   }
@@ -222,10 +227,10 @@ byte rebuildSequencerPlayedNoteDisplay(int16_t* notes, byte maxCount) {
 
   byte out = 0;
   for (byte i = 0; i < kManagedNoteSlots; ++i) {
-    if (!auditionNoteVisible(heldNotes[i])) {
+    if (!auditionNoteVisible(data->heldNotes[i])) {
       continue;
     }
-    int16_t displayedPitch = static_cast<int16_t>(heldNotes[i].pitchSteps + current.transpose);
+    int16_t displayedPitch = static_cast<int16_t>(data->heldNotes[i].pitchSteps + current.transpose);
     out = insertSequencerDisplayedNoteSorted(notes, out, maxCount, displayedPitch);
   }
   return out;
@@ -239,12 +244,12 @@ bool newestSequencerPlayedNoteDisplayPitch(int16_t& displayedPitchOut) {
   bool found = false;
   uint64_t newestPressTime = 0;
   for (byte i = 0; i < kManagedNoteSlots; ++i) {
-    if (!auditionNoteVisible(heldNotes[i])) {
+    if (!auditionNoteVisible(data->heldNotes[i])) {
       continue;
     }
-    if (!found || heldNotes[i].auditionStartedAt >= newestPressTime) {
-      newestPressTime = heldNotes[i].auditionStartedAt;
-      displayedPitchOut = static_cast<int16_t>(heldNotes[i].pitchSteps + current.transpose);
+    if (!found || data->heldNotes[i].auditionStartedAt >= newestPressTime) {
+      newestPressTime = data->heldNotes[i].auditionStartedAt;
+      displayedPitchOut = static_cast<int16_t>(data->heldNotes[i].pitchSteps + current.transpose);
       found = true;
     }
   }
@@ -256,9 +261,9 @@ void stopAuditionNotes() {
 }
 
 void stopPreviewNotes() {
-  if (previewGroup.active) {
-    for (byte i = 0; i < previewGroup.noteCount && i < kMaxNotesPerStep; ++i) {
-      stopManagedNote(previewGroup.pitchSteps[i], SequencerManagedNoteRole::Preview);
+  if (data->previewGroup.active) {
+    for (byte i = 0; i < data->previewGroup.noteCount && i < kMaxNotesPerStep; ++i) {
+      stopManagedNote(data->previewGroup.pitchSteps[i], SequencerManagedNoteRole::Preview);
     }
   }
   clearPreviewGroup();
@@ -273,9 +278,9 @@ void stopAllManagedNotes() {
   bool hadAuditionDisplayNotes = sequencerPlayedNoteDisplayActive();
   clearPreviewGroup();
   for (byte i = 0; i < kManagedNoteSlots; ++i) {
-    if (heldNotes[i].active) {
-      stopOutputNote(heldNotes[i].handle);
-      heldNotes[i] = ManagedHeldNote{};
+    if (data->heldNotes[i].active) {
+      stopOutputNote(data->heldNotes[i].handle);
+      data->heldNotes[i] = ManagedHeldNote{};
     }
   }
   if (hadAuditionDisplayNotes) {
@@ -284,7 +289,7 @@ void stopAllManagedNotes() {
 }
 
 void serviceManagedNotes() {
-  if (previewGroup.active && runTime >= previewGroup.noteOffAt) {
+  if (data->previewGroup.active && runTime >= data->previewGroup.noteOffAt) {
     stopPreviewNotes();
   }
 }
@@ -305,69 +310,18 @@ void previewStep(byte stepIndex) {
     gateMicros = 1;
   }
 
-  previewGroup.active = true;
-  previewGroup.noteOffAt = runTime + gateMicros;
-  previewGroup.noteCount = 0;
+  data->previewGroup.active = true;
+  data->previewGroup.noteOffAt = runTime + gateMicros;
+  data->previewGroup.noteCount = 0;
   for (byte i = 0; i < target.noteCount && i < kMaxNotesPerStep; ++i) {
     if (startManagedNote(target.pitchSteps[i], target.velocity, SequencerManagedNoteRole::Preview)) {
-      previewGroup.pitchSteps[previewGroup.noteCount++] = target.pitchSteps[i];
+      data->previewGroup.pitchSteps[data->previewGroup.noteCount++] = target.pitchSteps[i];
     }
   }
 
-  if (previewGroup.noteCount == 0) {
+  if (data->previewGroup.noteCount == 0) {
     clearPreviewGroup();
   }
 }
 
 }  // namespace sequencer
-#else
-namespace sequencer {
-
-bool startManagedNote(int16_t /*pitchSteps*/, byte /*velocity*/, SequencerManagedNoteRole /*role*/) {
-  return false;
-}
-
-void stopManagedNote(int16_t /*pitchSteps*/, SequencerManagedNoteRole /*role*/) {
-}
-
-bool sequencerPlayedNoteDisplayEligible() {
-  return false;
-}
-
-bool sequencerPlayedNoteDisplayActive() {
-  return false;
-}
-
-byte rebuildSequencerPlayedNoteDisplay(int16_t* notes, byte maxCount) {
-  if (notes != nullptr) {
-    for (byte i = 0; i < maxCount; ++i) {
-      notes[i] = DISPLAYED_NOTE_UNUSED;
-    }
-  }
-  return 0;
-}
-
-bool newestSequencerPlayedNoteDisplayPitch(int16_t& /*displayedPitchOut*/) {
-  return false;
-}
-
-void stopAuditionNotes() {
-}
-
-void stopPreviewNotes() {
-}
-
-void stopPlaybackNotes() {
-}
-
-void stopAllManagedNotes() {
-}
-
-void serviceManagedNotes() {
-}
-
-void previewStep(byte /*stepIndex*/) {
-}
-
-}  // namespace sequencer
-#endif

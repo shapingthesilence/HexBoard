@@ -5,6 +5,10 @@
 
 namespace sequencer {
 
+// Memory while the sequencer is open; see SequencerMemory.h.
+bool allocatePerformanceMonitor();
+void freePerformanceMonitor();
+
 struct SequencerPerformanceSnapshot {
   uint16_t audioEnginePercent = 0;
   uint32_t heapUsedBytes = 0;

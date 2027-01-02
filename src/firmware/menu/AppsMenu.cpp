@@ -3,6 +3,7 @@
 #include "../FirmwareModule.h"
 #include "../engine/AppHost.h"
 #include "../engine/AppStore.h"
+#include "../sequencer/SequencerMode.h"
 #include "../synth/SynthAppEngine.h"
 #include "MenuAndDisplay.h"
 #include "VirtualListMenu.h"
@@ -12,6 +13,7 @@ struct AppRow {
   uint8_t objectId[AppImage::kObjectIdBytes];
   char name[20];  // The widest row.
   AppState state;
+  bool sequencer = false;  // Part of the firmware, and not an app in the engine region.
 };
 // Read from flash when the list opens and freed when it closes.
 std::vector<AppRow> rows;
@@ -20,10 +22,12 @@ uint8_t firstRow = 0;  // Highlighted when the list opens.
 
 void readRows() {
   rows.clear();
+  AppRow sequencer = { {}, "Sequencer", AppState::Ready, true };
+  rows.push_back(sequencer);
   visitApps([](void*, uint16_t handle, const AppRecord& app) {
     // Firmware with this app built in offers its own.
     if (handle < BUILTIN_APP_HANDLE && isBuiltinApp(app.objectId())) return true;
-    AppRow row;
+    AppRow row = {};
     memcpy(row.objectId, app.objectId(), sizeof(row.objectId));
     snprintf(row.name, sizeof(row.name), "%s", app.name());
     row.state = app.state;
@@ -49,13 +53,17 @@ bool appRowValue(void*, uint16_t index, char* output, size_t outputLength) {
   return true;
 }
 
-// The synth app that the current sound plays with.
+// The open sequencer, or the synth app that the current sound plays with.
 bool appRowIsCurrent(void*, uint16_t index) {
+  if (rows[index].sequencer) return sequencerModeActive();
   return synthAppActive() && !memcmp(rows[index].objectId, requestedSynthApp().objectId, sizeof(rows[index].objectId));
 }
 
 // Starting a new app asks for a second press, and one that cannot run says why.
-void selectAppRow(void*, uint16_t index) { requestApp(rows[index].objectId, true); }
+void selectAppRow(void*, uint16_t index) {
+  if (rows[index].sequencer) requestSequencer();
+  else requestApp(rows[index].objectId, true);
+}
 
 void closeAppsMenu(void*) { restoreInteractiveMenuDisplay(); }
 
@@ -70,7 +78,6 @@ void openList() {
   provider.getInitialSelection = [](void*, uint16_t* index) { *index = firstRow; return true; };
   provider.select = selectAppRow;
   provider.close = closeAppsMenu;
-  provider.emptyLabel = "No apps";
   openVirtualListMenu(provider);
 }
 }  // namespace

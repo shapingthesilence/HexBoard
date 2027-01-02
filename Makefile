@@ -11,7 +11,6 @@
 
 FQBN = rp2040:rp2040:generic:flash=16777216_8388608,freq=250,opt=Small,os=none,profile=Disabled,rtti=Disabled,stackprotect=Disabled,exceptions=Disabled,dbgport=Disabled,dbglvl=None,usbstack=picosdk,ipbtstack=ipv4only,uploadmethod=default
 PWM_BITS ?= 10
-HEXBOARD_ENABLE_SEQUENCER ?= 0
 HEXBOARD_ENABLE_SAMPLER ?= 1
 # Apps to build in, in menu order. scripts/test_apps.py also needs the ones in
 # apps/tests, which never ship.
@@ -52,14 +51,9 @@ ENGINE_IMAGE_CHECK = scripts/check_engine_image.py
 # Compiles the apps and embeds them in the firmware.
 APP_BUILDER = scripts/build_app.py
 PYTHON ?= python3
-ifeq ($(HEXBOARD_ENABLE_SEQUENCER),1)
-FACTORY_UF2 = $(BUILD_DIR)/HexBoard_Sequencer_Factory.uf2
-UPDATE_UF2 = $(BUILD_DIR)/HexBoard_Sequencer_Update.uf2
-else
 FACTORY_UF2 = $(BUILD_DIR)/HexBoard_Factory.uf2
 UPDATE_UF2 = $(BUILD_DIR)/HexBoard_Update.uf2
-endif
-BUILD_PROPERTIES = --build-property 'compiler.cpp.extra_flags=-DPWM_BITS=$(PWM_BITS) -DHEXBOARD_ENABLE_SEQUENCER=$(HEXBOARD_ENABLE_SEQUENCER) -DHEXBOARD_ENABLE_SAMPLER=$(HEXBOARD_ENABLE_SAMPLER) "-I{build.path}/apps" "-I{build.source.path}/core"' \
+BUILD_PROPERTIES = --build-property 'compiler.cpp.extra_flags=-DPWM_BITS=$(PWM_BITS) -DHEXBOARD_ENABLE_SAMPLER=$(HEXBOARD_ENABLE_SAMPLER) "-I{build.path}/apps" "-I{build.source.path}/core"' \
 	--build-property 'recipe.hooks.prebuild.1.pattern="$(PYTHON)" "{build.source.path}/$(APP_BUILDER)" --compiler "{compiler.path}{compiler.cpp.cmd}" --output "{build.path}/apps" --embed $(APPS)' \
 	--build-property 'compiler.c.elf.extra_flags=-Wl,--emit-relocs' \
 	--build-property build.usb_manufacturer="$(USB_MANUFACTURER)" \
@@ -72,7 +66,7 @@ FACTORY_LIBRARY_SOURCES_RAW := $(shell find $(FACTORY_LIBRARY_DIR) -type f | sed
 FACTORY_LIBRARY_SOURCES := $(subst __HEXBOARD_SPACE__,\ ,$(FACTORY_LIBRARY_SOURCES_RAW))
 FIRMWARE_SOURCES := HexBoard.ino $(BOOT2_SOURCE) $(shell find src/firmware core -type f) $(FACTORY_LIBRARY_BUILDER) $(FACTORY_UF2_BUILDER) $(RAM_HELPERS_SCRIPT) $(ENGINE_REGION_SCRIPT) $(ENGINE_IMAGE_CHECK) $(APP_BUILDER) scripts/app.ld $(shell find apps -type f) $(FACTORY_LIBRARY_SOURCES)
 
-.PHONY: all setup check firmware sequencer-disabled sequencer-enabled sequencer-builds install manual manual-export
+.PHONY: all setup check firmware install manual manual-export
 
 all: firmware
 
@@ -109,16 +103,6 @@ manual:
 
 manual-export:
 	$(PYTHON) tools/manual/build_manual.py --export
-
-sequencer-disabled:
-	"$(MAKE)" HEXBOARD_ENABLE_SEQUENCER=0 BUILD_DIR=build firmware
-
-sequencer-enabled:
-	"$(MAKE)" HEXBOARD_ENABLE_SEQUENCER=1 BUILD_DIR=build firmware
-
-sequencer-builds:
-	"$(MAKE)" sequencer-enabled
-	"$(MAKE)" sequencer-disabled
 
 # Firmware only: sounds, tunings and settings on the board are kept.
 install: firmware

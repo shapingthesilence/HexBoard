@@ -1,9 +1,5 @@
 #include "SequencerFileMenu.h"
 
-#include "../config/FeatureFlags.h"
-
-#if HEXBOARD_ENABLE_SEQUENCER
-
 #include <ctype.h>
 #include <string.h>
 
@@ -17,6 +13,7 @@
 #include "../storage/Settings.h"
 #include "../storage/SynthPresetStorage.h"
 #include "SequencerManagedNotes.h"
+#include "SequencerMemory.h"
 #include "SequencerOverlay.h"
 #include "SequencerStorage.h"
 #include "SequencerStringUtils.h"
@@ -121,46 +118,113 @@ const NamingKey kNamingKeys[] = {
   { 82, NamingAction::Cancel, '\0' }
 };
 
-GEMPage* g_sequencerPage = nullptr;
-GEMPage* g_usbBackupPage = nullptr;
-GEMPage* g_usbBackupExitPage = nullptr;
-GEMPage* g_usbBackupStopPage = nullptr;
-GEMPage* g_lastMenuPage = nullptr;
-bool g_fileMenuInstalled = false;
-bool g_fileUiActive = false;
-BrowserMode g_browserMode = BrowserMode::None;
-char g_browserPath[kSequencePathLength] = "";
-char g_browserTitle[kBrowserTitleLength] = "Sequences";
-char g_emptyLabel[kBrowserLabelLength] = "No Sequences";
-char g_actionTargetPath[kSequencePathLength] = "";
-bool g_actionTargetIsFolder = false;
-char g_deleteTargetPath[kSequencePathLength] = "";
-bool g_deleteTargetIsFolder = false;
-char g_promptLineOne[kBrowserLabelLength] = "";
-char g_promptLineTwo[kBrowserLabelLength] = "";
-char g_promptLineThree[kBrowserLabelLength] = "";
-char g_promptLineFour[kBrowserLabelLength] = "";
-char g_usbBackupStatusLineOne[kBrowserLabelLength] = "USB Backup Off";
-char g_usbBackupStatusLineTwo[kBrowserLabelLength] = "Host tool idle";
-NamingTarget g_namingTarget = NamingTarget::None;
-char g_namingBuffer[kSequenceNameLength + 1] = "";
-byte g_namingLength = 0;
-char g_renameSourcePath[kSequencePathLength] = "";
-char g_namingErrorOne[20] = "";
-char g_namingErrorTwo[20] = "";
-bool g_browserCountsValid = false;
-BrowserMode g_browserCountsMode = BrowserMode::None;
-char g_browserCountsPath[kSequencePathLength] = "";
-uint16_t g_cachedActionCount = 0;
-uint16_t g_cachedFolderCount = 0;
-uint16_t g_cachedFileCount = 0;
-uint16_t g_cachedTotalCount = 0;
-bool g_browserRowsValid = false;
-BrowserMode g_browserRowsMode = BrowserMode::None;
-char g_browserRowsPath[kSequencePathLength] = "";
-uint16_t g_browserRowsFirstIndex = kNoRowIndex;
-uint16_t g_browserRowsCount = 0;
-BrowserRow g_browserRows[kBrowserCacheRows];
+void actionRenameCallback();
+void actionDeleteCallback();
+void actionCancelCallback();
+void confirmDeleteCallback();
+void cancelDeleteCallback();
+void promptCallback();
+void usbBackupStatusCallback();
+void startUsbBackupCallback();
+void stopUsbBackupCallback();
+void usbBackupPromptCallback();
+void confirmUsbBackupExitCallback();
+void cancelUsbBackupExitCallback();
+void confirmUsbBackupStopCallback();
+void cancelUsbBackupStopCallback();
+void newSequenceCallback();
+void saveSequenceCallback();
+void saveNewCallback();
+void loadCallback();
+void revertCallback();
+void createFolderCallback();
+void manageCallback();
+
+struct Data {
+  explicit Data(GEMPage& page) : sequencerPage(page) {}
+
+  GEMPage& sequencerPage;
+  GEMPage* lastMenuPage = nullptr;
+  bool fileUiActive = false;
+  BrowserMode browserMode = BrowserMode::None;
+  char browserPath[kSequencePathLength] = "";
+  char browserTitle[kBrowserTitleLength] = "Sequences";
+  char emptyLabel[kBrowserLabelLength] = "No Sequences";
+  char actionTargetPath[kSequencePathLength] = "";
+  bool actionTargetIsFolder = false;
+  char deleteTargetPath[kSequencePathLength] = "";
+  bool deleteTargetIsFolder = false;
+  char promptLineOne[kBrowserLabelLength] = "";
+  char promptLineTwo[kBrowserLabelLength] = "";
+  char promptLineThree[kBrowserLabelLength] = "";
+  char promptLineFour[kBrowserLabelLength] = "";
+  char usbBackupStatusLineOne[kBrowserLabelLength] = "USB Backup Off";
+  char usbBackupStatusLineTwo[kBrowserLabelLength] = "Host tool idle";
+  NamingTarget namingTarget = NamingTarget::None;
+  char namingBuffer[kSequenceNameLength + 1] = "";
+  byte namingLength = 0;
+  char renameSourcePath[kSequencePathLength] = "";
+  char namingErrorOne[20] = "";
+  char namingErrorTwo[20] = "";
+  bool browserCountsValid = false;
+  BrowserMode browserCountsMode = BrowserMode::None;
+  char browserCountsPath[kSequencePathLength] = "";
+  uint16_t cachedActionCount = 0;
+  uint16_t cachedFolderCount = 0;
+  uint16_t cachedFileCount = 0;
+  uint16_t cachedTotalCount = 0;
+  bool browserRowsValid = false;
+  BrowserMode browserRowsMode = BrowserMode::None;
+  char browserRowsPath[kSequencePathLength] = "";
+  uint16_t browserRowsFirstIndex = kNoRowIndex;
+  uint16_t browserRowsCount = 0;
+  BrowserRow browserRows[kBrowserCacheRows];
+  GEMPage fileMenuPage{"File Management", sequencerPage};
+  GEMItem fileMenuLink{"File Management", fileMenuPage};
+  GEMItem newItem{"New", newSequenceCallback};
+  GEMItem saveItem{"Save", saveSequenceCallback};
+  GEMItem saveNewItem{"Save New", saveNewCallback};
+  GEMItem loadItem{"Load", loadCallback};
+  GEMItem revertItem{"Revert", revertCallback};
+  GEMItem createFolderItem{"Create Folder", createFolderCallback};
+  GEMItem manageItem{"Rename/Delete", manageCallback};
+  GEMPage usbBackupPage{"USB Backup", fileMenuPage};
+  GEMPage usbBackupExitPage{"Leave Backup?", usbBackupPage};
+  GEMPage usbBackupStopPage{"Stop Session?", usbBackupPage};
+  GEMItem usbBackupLinkItem{"USB Backup", usbBackupPage};
+  GEMItem usbBackupStatusOneItem{usbBackupStatusLineOne, usbBackupStatusCallback};
+  GEMItem usbBackupStatusTwoItem{usbBackupStatusLineTwo, usbBackupStatusCallback};
+  GEMItem usbBackupStartItem{"Start Session", startUsbBackupCallback};
+  GEMItem usbBackupStopItem{"Stop Session", stopUsbBackupCallback};
+  GEMItem usbBackupExitPromptOneItem{"Leaving this page", usbBackupPromptCallback};
+  GEMItem usbBackupExitPromptTwoItem{"will close", usbBackupPromptCallback};
+  GEMItem usbBackupExitPromptThreeItem{"USB Backup.", usbBackupPromptCallback};
+  GEMItem usbBackupExitPromptFourItem{"Continue?", usbBackupPromptCallback};
+  GEMItem usbBackupExitYesItem{"Yes, Leave", confirmUsbBackupExitCallback};
+  GEMItem usbBackupExitNoItem{"No, Stay", cancelUsbBackupExitCallback};
+  GEMItem usbBackupStopPromptOneItem{"Stopping this", usbBackupPromptCallback};
+  GEMItem usbBackupStopPromptTwoItem{"session ends", usbBackupPromptCallback};
+  GEMItem usbBackupStopPromptThreeItem{"any transfer.", usbBackupPromptCallback};
+  GEMItem usbBackupStopPromptFourItem{"Continue?", usbBackupPromptCallback};
+  GEMItem usbBackupStopYesItem{"Yes, Stop", confirmUsbBackupStopCallback};
+  GEMItem usbBackupStopNoItem{"No, Stay", cancelUsbBackupStopCallback};
+  GEMPage actionPage{"File Action?"};
+  GEMItem actionPromptOneItem{promptLineOne, promptCallback};
+  GEMItem actionPromptTwoItem{promptLineTwo, promptCallback};
+  GEMItem actionPromptThreeItem{promptLineThree, promptCallback};
+  GEMItem actionPromptFourItem{promptLineFour, promptCallback};
+  GEMItem actionRenameItem{"Rename", actionRenameCallback};
+  GEMItem actionDeleteItem{"Delete", actionDeleteCallback};
+  GEMItem actionCancelItem{"Cancel", actionCancelCallback};
+  GEMPage deletePage{"Delete File?"};
+  GEMItem deletePromptOneItem{promptLineOne, promptCallback};
+  GEMItem deletePromptTwoItem{promptLineTwo, promptCallback};
+  GEMItem deletePromptThreeItem{promptLineThree, promptCallback};
+  GEMItem deletePromptFourItem{promptLineFour, promptCallback};
+  GEMItem deleteYesItem{"Yes, Delete", confirmDeleteCallback};
+  GEMItem deleteCancelItem{"Cancel", cancelDeleteCallback};
+};
+Data* data = nullptr;
 
 template <typename Operation>
 bool runFlashSafeFileMenuWrite(Operation operation) {
@@ -219,7 +283,7 @@ void folderDisplayName(const char* path, char* output, size_t outputLength) {
 }
 
 bool browserIncludesFiles() {
-  return g_browserMode == BrowserMode::Load || g_browserMode == BrowserMode::Manage;
+  return data->browserMode == BrowserMode::Load || data->browserMode == BrowserMode::Manage;
 }
 
 void suggestNewSequenceName(char* output, size_t outputLength) {
@@ -238,7 +302,7 @@ void suggestNewSequenceName(char* output, size_t outputLength) {
       snprintf(candidate, sizeof(candidate), "New %03u", number);
     }
     snprintf(leaf, sizeof(leaf), "%s%s", candidate, kSequenceFileExtension);
-    joinSequencePath(g_browserPath, leaf, path, sizeof(path));
+    joinSequencePath(data->browserPath, leaf, path, sizeof(path));
     if (!LittleFS.exists(path)) {
       copyBoundedString(output, outputLength, candidate);
       return;
@@ -249,13 +313,13 @@ void suggestNewSequenceName(char* output, size_t outputLength) {
 }
 
 uint16_t browserActionRowCount() {
-  switch (g_browserMode) {
+  switch (data->browserMode) {
     case BrowserMode::SaveNew:
       return 2;
     case BrowserMode::CreateFolder:
       return 1;
     case BrowserMode::Manage:
-      return sequencePathIsRoot(g_browserPath) ? 0 : 1;
+      return sequencePathIsRoot(data->browserPath) ? 0 : 1;
     case BrowserMode::Load:
     case BrowserMode::None:
     default:
@@ -264,26 +328,26 @@ uint16_t browserActionRowCount() {
 }
 
 void invalidateBrowserRowsCache() {
-  g_browserRowsValid = false;
-  g_browserRowsMode = BrowserMode::None;
-  g_browserRowsPath[0] = '\0';
-  g_browserRowsFirstIndex = kNoRowIndex;
-  g_browserRowsCount = 0;
+  data->browserRowsValid = false;
+  data->browserRowsMode = BrowserMode::None;
+  data->browserRowsPath[0] = '\0';
+  data->browserRowsFirstIndex = kNoRowIndex;
+  data->browserRowsCount = 0;
 }
 
 void invalidateBrowserCache() {
-  g_browserCountsValid = false;
-  g_browserCountsMode = BrowserMode::None;
-  g_browserCountsPath[0] = '\0';
-  g_cachedActionCount = 0;
-  g_cachedFolderCount = 0;
-  g_cachedFileCount = 0;
-  g_cachedTotalCount = 0;
+  data->browserCountsValid = false;
+  data->browserCountsMode = BrowserMode::None;
+  data->browserCountsPath[0] = '\0';
+  data->cachedActionCount = 0;
+  data->cachedFolderCount = 0;
+  data->cachedFileCount = 0;
+  data->cachedTotalCount = 0;
   invalidateBrowserRowsCache();
 }
 
 bool browserCacheMatches(BrowserMode cachedMode, const char* cachedPath) {
-  return cachedMode == g_browserMode && strcmp(cachedPath, g_browserPath) == 0;
+  return cachedMode == data->browserMode && strcmp(cachedPath, data->browserPath) == 0;
 }
 
 uint16_t minBrowserIndex(uint16_t lhs, uint16_t rhs) {
@@ -295,7 +359,7 @@ uint16_t maxBrowserIndex(uint16_t lhs, uint16_t rhs) {
 }
 
 bool actionRow(uint16_t index, BrowserRow& row) {
-  if (g_browserMode == BrowserMode::SaveNew) {
+  if (data->browserMode == BrowserMode::SaveNew) {
     if (index == 0) {
       row.kind = RowKind::SaveHere;
       copyBoundedString(row.label, sizeof(row.label), "Save Here");
@@ -307,18 +371,18 @@ bool actionRow(uint16_t index, BrowserRow& row) {
       copyBoundedString(row.label, sizeof(row.label), "New Folder");
       return true;
     }
-  } else if (g_browserMode == BrowserMode::CreateFolder) {
+  } else if (data->browserMode == BrowserMode::CreateFolder) {
     if (index == 0) {
       row.kind = RowKind::CreateHere;
       row.isFolder = true;
       copyBoundedString(row.label, sizeof(row.label), "Create Here");
       return true;
     }
-  } else if (g_browserMode == BrowserMode::Manage && !sequencePathIsRoot(g_browserPath)) {
+  } else if (data->browserMode == BrowserMode::Manage && !sequencePathIsRoot(data->browserPath)) {
     if (index == 0) {
       row.kind = RowKind::ThisFolder;
       row.isFolder = true;
-      copyBoundedString(row.path, sizeof(row.path), g_browserPath);
+      copyBoundedString(row.path, sizeof(row.path), data->browserPath);
       copyBoundedString(row.label, sizeof(row.label), "This Folder...");
       return true;
     }
@@ -338,7 +402,7 @@ bool scanDirectoryEntry(Dir& dir, BrowserRow& row) {
     return false;
   }
 
-  joinSequencePath(g_browserPath, entryName.c_str(), row.path, sizeof(row.path));
+  joinSequencePath(data->browserPath, entryName.c_str(), row.path, sizeof(row.path));
   if (!sequencePathIsSafeStoragePath(row.path)) {
     return false;
   }
@@ -359,42 +423,42 @@ bool scanDirectoryEntry(bool wantFolder, Dir& dir, char* path, size_t pathLength
 }
 
 void ensureBrowserCounts() {
-  if (g_browserCountsValid && browserCacheMatches(g_browserCountsMode, g_browserCountsPath)) {
+  if (data->browserCountsValid && browserCacheMatches(data->browserCountsMode, data->browserCountsPath)) {
     return;
   }
 
-  g_cachedActionCount = 0;
-  g_cachedFolderCount = 0;
-  g_cachedFileCount = 0;
-  g_cachedTotalCount = 0;
+  data->cachedActionCount = 0;
+  data->cachedFolderCount = 0;
+  data->cachedFileCount = 0;
+  data->cachedTotalCount = 0;
   invalidateBrowserRowsCache();
 
-  if (!fileSystemExists || !safeBrowserPath(g_browserPath)) {
-    g_browserCountsValid = true;
-    g_browserCountsMode = g_browserMode;
-    copyBoundedString(g_browserCountsPath, sizeof(g_browserCountsPath), g_browserPath);
+  if (!fileSystemExists || !safeBrowserPath(data->browserPath)) {
+    data->browserCountsValid = true;
+    data->browserCountsMode = data->browserMode;
+    copyBoundedString(data->browserCountsPath, sizeof(data->browserCountsPath), data->browserPath);
     return;
   }
 
-  g_cachedActionCount = browserActionRowCount();
-  Dir dir = LittleFS.openDir(g_browserPath);
+  data->cachedActionCount = browserActionRowCount();
+  Dir dir = LittleFS.openDir(data->browserPath);
   while (dir.next()) {
     BrowserRow row;
     if (!scanDirectoryEntry(dir, row)) {
       continue;
     }
     if (row.isFolder) {
-      ++g_cachedFolderCount;
+      ++data->cachedFolderCount;
     } else if (browserIncludesFiles()) {
-      ++g_cachedFileCount;
+      ++data->cachedFileCount;
     }
   }
 
-  g_cachedTotalCount =
-    static_cast<uint16_t>(g_cachedActionCount + g_cachedFolderCount + g_cachedFileCount);
-  g_browserCountsValid = true;
-  g_browserCountsMode = g_browserMode;
-  copyBoundedString(g_browserCountsPath, sizeof(g_browserCountsPath), g_browserPath);
+  data->cachedTotalCount =
+    static_cast<uint16_t>(data->cachedActionCount + data->cachedFolderCount + data->cachedFileCount);
+  data->browserCountsValid = true;
+  data->browserCountsMode = data->browserMode;
+  copyBoundedString(data->browserCountsPath, sizeof(data->browserCountsPath), data->browserPath);
 }
 
 int compareEntryKey(const char* label, const char* path, const char* otherLabel, const char* otherPath) {
@@ -415,7 +479,7 @@ bool findSortedEntry(bool wantFolder, uint16_t rank, BrowserRow& row) {
     char bestLabel[kBrowserLabelLength] = "";
     char bestPath[kSequencePathLength] = "";
 
-    Dir dir = LittleFS.openDir(g_browserPath);
+    Dir dir = LittleFS.openDir(data->browserPath);
     while (dir.next()) {
       char candidatePath[kSequencePathLength] = "";
       char candidateLabel[kBrowserLabelLength] = "";
@@ -462,7 +526,7 @@ bool findNextSortedEntry(bool wantFolder,
   bool found = false;
   BrowserRow best;
 
-  Dir dir = LittleFS.openDir(g_browserPath);
+  Dir dir = LittleFS.openDir(data->browserPath);
   while (dir.next()) {
     BrowserRow candidate;
     if (!scanDirectoryEntry(dir, candidate) || candidate.isFolder != wantFolder) {
@@ -486,10 +550,10 @@ bool findNextSortedEntry(bool wantFolder,
 }
 
 void appendBrowserCacheRow(const BrowserRow& row) {
-  if (g_browserRowsCount >= kBrowserCacheRows) {
+  if (data->browserRowsCount >= kBrowserCacheRows) {
     return;
   }
-  g_browserRows[g_browserRowsCount++] = row;
+  data->browserRows[data->browserRowsCount++] = row;
 }
 
 void appendSortedRowsToBrowserCache(bool wantFolder, uint16_t firstRank, uint16_t rowCount) {
@@ -514,20 +578,20 @@ void populateBrowserRowsCache(uint16_t startIndex) {
   ensureBrowserCounts();
   invalidateBrowserRowsCache();
 
-  g_browserRowsValid = true;
-  g_browserRowsMode = g_browserMode;
-  copyBoundedString(g_browserRowsPath, sizeof(g_browserRowsPath), g_browserPath);
-  g_browserRowsFirstIndex = startIndex;
+  data->browserRowsValid = true;
+  data->browserRowsMode = data->browserMode;
+  copyBoundedString(data->browserRowsPath, sizeof(data->browserRowsPath), data->browserPath);
+  data->browserRowsFirstIndex = startIndex;
 
-  if (startIndex >= g_cachedTotalCount) {
+  if (startIndex >= data->cachedTotalCount) {
     return;
   }
 
   const uint16_t windowEnd =
-    minBrowserIndex(static_cast<uint16_t>(startIndex + kBrowserCacheRows), g_cachedTotalCount);
+    minBrowserIndex(static_cast<uint16_t>(startIndex + kBrowserCacheRows), data->cachedTotalCount);
 
   for (uint16_t index = startIndex;
-       index < windowEnd && index < g_cachedActionCount && g_browserRowsCount < kBrowserCacheRows;
+       index < windowEnd && index < data->cachedActionCount && data->browserRowsCount < kBrowserCacheRows;
        ++index) {
     BrowserRow row;
     if (actionRow(index, row)) {
@@ -535,9 +599,9 @@ void populateBrowserRowsCache(uint16_t startIndex) {
     }
   }
 
-  const uint16_t folderStart = g_cachedActionCount;
-  const uint16_t folderEnd = static_cast<uint16_t>(folderStart + g_cachedFolderCount);
-  if (windowEnd > folderStart && startIndex < folderEnd && g_browserRowsCount < kBrowserCacheRows) {
+  const uint16_t folderStart = data->cachedActionCount;
+  const uint16_t folderEnd = static_cast<uint16_t>(folderStart + data->cachedFolderCount);
+  if (windowEnd > folderStart && startIndex < folderEnd && data->browserRowsCount < kBrowserCacheRows) {
     const uint16_t firstIndex = maxBrowserIndex(startIndex, folderStart);
     const uint16_t lastIndex = minBrowserIndex(windowEnd, folderEnd);
     appendSortedRowsToBrowserCache(true,
@@ -546,8 +610,8 @@ void populateBrowserRowsCache(uint16_t startIndex) {
   }
 
   const uint16_t fileStart = folderEnd;
-  const uint16_t fileEnd = static_cast<uint16_t>(fileStart + g_cachedFileCount);
-  if (windowEnd > fileStart && startIndex < fileEnd && g_browserRowsCount < kBrowserCacheRows) {
+  const uint16_t fileEnd = static_cast<uint16_t>(fileStart + data->cachedFileCount);
+  if (windowEnd > fileStart && startIndex < fileEnd && data->browserRowsCount < kBrowserCacheRows) {
     const uint16_t firstIndex = maxBrowserIndex(startIndex, fileStart);
     const uint16_t lastIndex = minBrowserIndex(windowEnd, fileEnd);
     appendSortedRowsToBrowserCache(false,
@@ -557,20 +621,20 @@ void populateBrowserRowsCache(uint16_t startIndex) {
 }
 
 bool browserRowsCacheCovers(uint16_t index) {
-  return g_browserRowsValid && browserCacheMatches(g_browserRowsMode, g_browserRowsPath) &&
-         index >= g_browserRowsFirstIndex &&
-         index < static_cast<uint16_t>(g_browserRowsFirstIndex + g_browserRowsCount);
+  return data->browserRowsValid && browserCacheMatches(data->browserRowsMode, data->browserRowsPath) &&
+         index >= data->browserRowsFirstIndex &&
+         index < static_cast<uint16_t>(data->browserRowsFirstIndex + data->browserRowsCount);
 }
 
 uint16_t browserRowCount(void*) {
   ensureBrowserCounts();
-  return g_cachedTotalCount;
+  return data->cachedTotalCount;
 }
 
 bool rowForIndex(uint16_t index, BrowserRow& row) {
   row = BrowserRow{};
   ensureBrowserCounts();
-  if (index >= g_cachedTotalCount) {
+  if (index >= data->cachedTotalCount) {
     return false;
   }
 
@@ -581,7 +645,7 @@ bool rowForIndex(uint16_t index, BrowserRow& row) {
     return false;
   }
 
-  row = g_browserRows[index - g_browserRowsFirstIndex];
+  row = data->browserRows[index - data->browserRowsFirstIndex];
   return true;
 }
 
@@ -608,33 +672,33 @@ VirtualListMenuRowType browserRowType(void*, uint16_t index) {
 }
 
 void updateBrowserTitle() {
-  switch (g_browserMode) {
+  switch (data->browserMode) {
     case BrowserMode::SaveNew:
-      snprintf(g_browserTitle, sizeof(g_browserTitle), "Save Sequence");
-      copyBoundedString(g_emptyLabel, sizeof(g_emptyLabel), "No Folders");
+      snprintf(data->browserTitle, sizeof(data->browserTitle), "Save Sequence");
+      copyBoundedString(data->emptyLabel, sizeof(data->emptyLabel), "No Folders");
       break;
     case BrowserMode::CreateFolder:
-      snprintf(g_browserTitle, sizeof(g_browserTitle), "Create Folder");
-      copyBoundedString(g_emptyLabel, sizeof(g_emptyLabel), "No Folders");
+      snprintf(data->browserTitle, sizeof(data->browserTitle), "Create Folder");
+      copyBoundedString(data->emptyLabel, sizeof(data->emptyLabel), "No Folders");
       break;
     case BrowserMode::Manage:
-      snprintf(g_browserTitle, sizeof(g_browserTitle), "Rename/Delete");
-      copyBoundedString(g_emptyLabel, sizeof(g_emptyLabel), "No Files");
+      snprintf(data->browserTitle, sizeof(data->browserTitle), "Rename/Delete");
+      copyBoundedString(data->emptyLabel, sizeof(data->emptyLabel), "No Files");
       break;
     case BrowserMode::Load:
     case BrowserMode::None:
     default:
-      snprintf(g_browserTitle, sizeof(g_browserTitle), "Load Sequence");
-      copyBoundedString(g_emptyLabel, sizeof(g_emptyLabel), "No Sequences");
+      snprintf(data->browserTitle, sizeof(data->browserTitle), "Load Sequence");
+      copyBoundedString(data->emptyLabel, sizeof(data->emptyLabel), "No Sequences");
       break;
   }
 }
 
 void setBrowserPath(const char* path) {
   if (path != nullptr && safeBrowserPath(path) && LittleFS.exists(path)) {
-    copyBoundedString(g_browserPath, sizeof(g_browserPath), path);
+    copyBoundedString(data->browserPath, sizeof(data->browserPath), path);
   } else {
-    copyBoundedString(g_browserPath, sizeof(g_browserPath), kSequenceStorageRoot);
+    copyBoundedString(data->browserPath, sizeof(data->browserPath), kSequenceStorageRoot);
   }
   invalidateBrowserCache();
 }
@@ -658,21 +722,19 @@ bool guardSequencerStorageForUsbBackup(const char* actionLineTwo) {
 
 void returnToSequencerMenu() {
   deactivateVirtualListMenu();
-  g_fileUiActive = false;
-  g_browserMode = BrowserMode::None;
-  g_namingTarget = NamingTarget::None;
+  data->fileUiActive = false;
+  data->browserMode = BrowserMode::None;
+  data->namingTarget = NamingTarget::None;
   invalidateBrowserCache();
-  if (g_sequencerPage != nullptr) {
-    menu.setMenuPageCurrent(*g_sequencerPage);
-    dismissCommandWheelOverlay();
-    menu.drawMenu();
-  }
+  menu.setMenuPageCurrent(data->sequencerPage);
+  dismissCommandWheelOverlay();
+  menu.drawMenu();
 }
 
 void showBrowser() {
   updateBrowserTitle();
   VirtualListMenuProvider provider;
-  provider.title = g_browserTitle;
+  provider.title = data->browserTitle;
   provider.getCount = browserRowCount;
   provider.getLabel = browserLabel;
   provider.getRowType = browserRowType;
@@ -685,12 +747,12 @@ void showBrowser() {
     if (row.kind == RowKind::SaveHere) {
       char suggestedName[kSequenceNameLength + 1] = "";
       suggestNewSequenceName(suggestedName, sizeof(suggestedName));
-      g_namingTarget = NamingTarget::Sequence;
-      copyBoundedString(g_namingBuffer, sizeof(g_namingBuffer), suggestedName);
-      g_namingLength = static_cast<byte>(strlen(g_namingBuffer));
-      g_renameSourcePath[0] = '\0';
-      g_namingErrorOne[0] = '\0';
-      g_namingErrorTwo[0] = '\0';
+      data->namingTarget = NamingTarget::Sequence;
+      copyBoundedString(data->namingBuffer, sizeof(data->namingBuffer), suggestedName);
+      data->namingLength = static_cast<byte>(strlen(data->namingBuffer));
+      data->renameSourcePath[0] = '\0';
+      data->namingErrorOne[0] = '\0';
+      data->namingErrorTwo[0] = '\0';
       resetOverlayState();
       return;
     }
@@ -701,7 +763,7 @@ void showBrowser() {
         char leaf[32] = "";
         char path[kSequencePathLength] = "";
         snprintf(leaf, sizeof(leaf), "Folder %03u", number);
-        joinSequencePath(g_browserPath, leaf, path, sizeof(path));
+        joinSequencePath(data->browserPath, leaf, path, sizeof(path));
         if (!LittleFS.exists(path)) {
           extractSequenceDisplayName(path, suggestedName, sizeof(suggestedName));
           break;
@@ -710,19 +772,19 @@ void showBrowser() {
       if (suggestedName[0] == '\0') {
         copyBoundedString(suggestedName, sizeof(suggestedName), "FOLDER");
       }
-      g_namingTarget = NamingTarget::Folder;
-      copyBoundedString(g_namingBuffer, sizeof(g_namingBuffer), suggestedName);
-      g_namingLength = static_cast<byte>(strlen(g_namingBuffer));
-      g_renameSourcePath[0] = '\0';
-      g_namingErrorOne[0] = '\0';
-      g_namingErrorTwo[0] = '\0';
+      data->namingTarget = NamingTarget::Folder;
+      copyBoundedString(data->namingBuffer, sizeof(data->namingBuffer), suggestedName);
+      data->namingLength = static_cast<byte>(strlen(data->namingBuffer));
+      data->renameSourcePath[0] = '\0';
+      data->namingErrorOne[0] = '\0';
+      data->namingErrorTwo[0] = '\0';
       resetOverlayState();
       return;
     }
 
     if (row.kind == RowKind::ThisFolder) {
-      copyBoundedString(g_actionTargetPath, sizeof(g_actionTargetPath), row.path);
-      g_actionTargetIsFolder = true;
+      copyBoundedString(data->actionTargetPath, sizeof(data->actionTargetPath), row.path);
+      data->actionTargetIsFolder = true;
       deactivateVirtualListMenu();
       openActionPage();
       return;
@@ -735,7 +797,7 @@ void showBrowser() {
       return;
     }
 
-    if (row.kind == RowKind::File && g_browserMode == BrowserMode::Load) {
+    if (row.kind == RowKind::File && data->browserMode == BrowserMode::Load) {
       if (loadSequenceFromPath(row.path, true)) {
         returnToSequencerMenu();
         statusForPath("Loaded", row.path);
@@ -745,18 +807,18 @@ void showBrowser() {
       return;
     }
 
-    if (row.kind == RowKind::File && g_browserMode == BrowserMode::Manage) {
-      copyBoundedString(g_actionTargetPath, sizeof(g_actionTargetPath), row.path);
-      g_actionTargetIsFolder = false;
+    if (row.kind == RowKind::File && data->browserMode == BrowserMode::Manage) {
+      copyBoundedString(data->actionTargetPath, sizeof(data->actionTargetPath), row.path);
+      data->actionTargetIsFolder = false;
       deactivateVirtualListMenu();
       openActionPage();
       return;
     }
   };
   provider.back = [](void*) -> bool {
-    if (!sequencePathIsRoot(g_browserPath)) {
+    if (!sequencePathIsRoot(data->browserPath)) {
       char parent[kSequencePathLength] = "";
-      extractSequenceParentPath(g_browserPath, parent, sizeof(parent));
+      extractSequenceParentPath(data->browserPath, parent, sizeof(parent));
       setBrowserPath(parent);
       updateBrowserTitle();
       resetVirtualListMenuSelection();
@@ -767,7 +829,7 @@ void showBrowser() {
   provider.close = [](void*) {
     returnToSequencerMenu();
   };
-  provider.emptyLabel = g_emptyLabel;
+  provider.emptyLabel = data->emptyLabel;
   openVirtualListMenu(provider);
 }
 
@@ -780,12 +842,12 @@ void openBrowser(BrowserMode mode) {
     return;
   }
 
-  g_fileUiActive = true;
-  g_browserMode = mode;
-  g_actionTargetPath[0] = '\0';
-  g_deleteTargetPath[0] = '\0';
-  g_renameSourcePath[0] = '\0';
-  g_namingTarget = NamingTarget::None;
+  data->fileUiActive = true;
+  data->browserMode = mode;
+  data->actionTargetPath[0] = '\0';
+  data->deleteTargetPath[0] = '\0';
+  data->renameSourcePath[0] = '\0';
+  data->namingTarget = NamingTarget::None;
 
   char startPath[kSequencePathLength] = "";
   if (hasCurrentSequencePath()) {
@@ -872,226 +934,6 @@ void manageCallback() {
   openBrowser(BrowserMode::Manage);
 }
 
-GEMPage& fileMenuPage(GEMPage& parentPage) {
-  static GEMPage page("File Management", parentPage);
-  return page;
-}
-
-GEMItem& fileMenuLink(GEMPage& parentPage) {
-  static GEMItem item("File Management", fileMenuPage(parentPage));
-  return item;
-}
-
-GEMItem& newItem() {
-  static GEMItem item("New", newSequenceCallback);
-  return item;
-}
-
-GEMItem& saveItem() {
-  static GEMItem item("Save", saveSequenceCallback);
-  return item;
-}
-
-GEMItem& saveNewItem() {
-  static GEMItem item("Save New", saveNewCallback);
-  return item;
-}
-
-GEMItem& loadItem() {
-  static GEMItem item("Load", loadCallback);
-  return item;
-}
-
-GEMItem& revertItem() {
-  static GEMItem item("Revert", revertCallback);
-  return item;
-}
-
-GEMItem& createFolderItem() {
-  static GEMItem item("Create Folder", createFolderCallback);
-  return item;
-}
-
-GEMItem& manageItem() {
-  static GEMItem item("Rename/Delete", manageCallback);
-  return item;
-}
-
-GEMPage& usbBackupPage(GEMPage& parentPage) {
-  static GEMPage page("USB Backup", fileMenuPage(parentPage));
-  return page;
-}
-
-GEMPage& usbBackupExitPage(GEMPage& parentPage) {
-  static GEMPage page("Leave Backup?", usbBackupPage(parentPage));
-  return page;
-}
-
-GEMPage& usbBackupStopPage(GEMPage& parentPage) {
-  static GEMPage page("Stop Session?", usbBackupPage(parentPage));
-  return page;
-}
-
-GEMItem& usbBackupLinkItem(GEMPage& parentPage) {
-  static GEMItem item("USB Backup", usbBackupPage(parentPage));
-  return item;
-}
-
-GEMItem& usbBackupStatusOneItem() {
-  static GEMItem item(g_usbBackupStatusLineOne, usbBackupStatusCallback);
-  return item;
-}
-
-GEMItem& usbBackupStatusTwoItem() {
-  static GEMItem item(g_usbBackupStatusLineTwo, usbBackupStatusCallback);
-  return item;
-}
-
-GEMItem& usbBackupStartItem() {
-  static GEMItem item("Start Session", startUsbBackupCallback);
-  return item;
-}
-
-GEMItem& usbBackupStopItem() {
-  static GEMItem item("Stop Session", stopUsbBackupCallback);
-  return item;
-}
-
-GEMItem& usbBackupExitPromptOneItem() {
-  static GEMItem item("Leaving this page", usbBackupPromptCallback);
-  return item;
-}
-
-GEMItem& usbBackupExitPromptTwoItem() {
-  static GEMItem item("will close", usbBackupPromptCallback);
-  return item;
-}
-
-GEMItem& usbBackupExitPromptThreeItem() {
-  static GEMItem item("USB Backup.", usbBackupPromptCallback);
-  return item;
-}
-
-GEMItem& usbBackupExitPromptFourItem() {
-  static GEMItem item("Continue?", usbBackupPromptCallback);
-  return item;
-}
-
-GEMItem& usbBackupExitYesItem() {
-  static GEMItem item("Yes, Leave", confirmUsbBackupExitCallback);
-  return item;
-}
-
-GEMItem& usbBackupExitNoItem() {
-  static GEMItem item("No, Stay", cancelUsbBackupExitCallback);
-  return item;
-}
-
-GEMItem& usbBackupStopPromptOneItem() {
-  static GEMItem item("Stopping this", usbBackupPromptCallback);
-  return item;
-}
-
-GEMItem& usbBackupStopPromptTwoItem() {
-  static GEMItem item("session ends", usbBackupPromptCallback);
-  return item;
-}
-
-GEMItem& usbBackupStopPromptThreeItem() {
-  static GEMItem item("any transfer.", usbBackupPromptCallback);
-  return item;
-}
-
-GEMItem& usbBackupStopPromptFourItem() {
-  static GEMItem item("Continue?", usbBackupPromptCallback);
-  return item;
-}
-
-GEMItem& usbBackupStopYesItem() {
-  static GEMItem item("Yes, Stop", confirmUsbBackupStopCallback);
-  return item;
-}
-
-GEMItem& usbBackupStopNoItem() {
-  static GEMItem item("No, Stay", cancelUsbBackupStopCallback);
-  return item;
-}
-
-GEMPage& actionPage() {
-  static GEMPage page("File Action?");
-  return page;
-}
-
-GEMItem& actionPromptOneItem() {
-  static GEMItem item(g_promptLineOne, promptCallback);
-  return item;
-}
-
-GEMItem& actionPromptTwoItem() {
-  static GEMItem item(g_promptLineTwo, promptCallback);
-  return item;
-}
-
-GEMItem& actionPromptThreeItem() {
-  static GEMItem item(g_promptLineThree, promptCallback);
-  return item;
-}
-
-GEMItem& actionPromptFourItem() {
-  static GEMItem item(g_promptLineFour, promptCallback);
-  return item;
-}
-
-GEMItem& actionRenameItem() {
-  static GEMItem item("Rename", actionRenameCallback);
-  return item;
-}
-
-GEMItem& actionDeleteItem() {
-  static GEMItem item("Delete", actionDeleteCallback);
-  return item;
-}
-
-GEMItem& actionCancelItem() {
-  static GEMItem item("Cancel", actionCancelCallback);
-  return item;
-}
-
-GEMPage& deletePage() {
-  static GEMPage page("Delete File?");
-  return page;
-}
-
-GEMItem& deletePromptOneItem() {
-  static GEMItem item(g_promptLineOne, promptCallback);
-  return item;
-}
-
-GEMItem& deletePromptTwoItem() {
-  static GEMItem item(g_promptLineTwo, promptCallback);
-  return item;
-}
-
-GEMItem& deletePromptThreeItem() {
-  static GEMItem item(g_promptLineThree, promptCallback);
-  return item;
-}
-
-GEMItem& deletePromptFourItem() {
-  static GEMItem item(g_promptLineFour, promptCallback);
-  return item;
-}
-
-GEMItem& deleteYesItem() {
-  static GEMItem item("Yes, Delete", confirmDeleteCallback);
-  return item;
-}
-
-GEMItem& deleteCancelItem() {
-  static GEMItem item("Cancel", cancelDeleteCallback);
-  return item;
-}
-
 void promptCallback() {
 }
 
@@ -1101,21 +943,21 @@ void refreshUsbBackupMenu(bool redrawMenu) {
     char statusLineTwo[kBrowserLabelLength];
     getUsbBackupStatusLines(statusLineOne, sizeof(statusLineOne),
                             statusLineTwo, sizeof(statusLineTwo));
-    copyBoundedString(g_usbBackupStatusLineOne, sizeof(g_usbBackupStatusLineOne), statusLineOne);
-    copyBoundedString(g_usbBackupStatusLineTwo, sizeof(g_usbBackupStatusLineTwo), statusLineTwo);
-    usbBackupStartItem().hide();
-    usbBackupStopItem().show();
+    copyBoundedString(data->usbBackupStatusLineOne, sizeof(data->usbBackupStatusLineOne), statusLineOne);
+    copyBoundedString(data->usbBackupStatusLineTwo, sizeof(data->usbBackupStatusLineTwo), statusLineTwo);
+    data->usbBackupStartItem.hide();
+    data->usbBackupStopItem.show();
   } else {
-    copyBoundedString(g_usbBackupStatusLineOne, sizeof(g_usbBackupStatusLineOne), "USB Backup Off");
-    copyBoundedString(g_usbBackupStatusLineTwo, sizeof(g_usbBackupStatusLineTwo), "Host tool idle");
-    usbBackupStartItem().show();
-    usbBackupStopItem().hide();
+    copyBoundedString(data->usbBackupStatusLineOne, sizeof(data->usbBackupStatusLineOne), "USB Backup Off");
+    copyBoundedString(data->usbBackupStatusLineTwo, sizeof(data->usbBackupStatusLineTwo), "Host tool idle");
+    data->usbBackupStartItem.show();
+    data->usbBackupStopItem.hide();
   }
 
-  usbBackupStatusOneItem().setTitle(g_usbBackupStatusLineOne);
-  usbBackupStatusTwoItem().setTitle(g_usbBackupStatusLineTwo);
+  data->usbBackupStatusOneItem.setTitle(data->usbBackupStatusLineOne);
+  data->usbBackupStatusTwoItem.setTitle(data->usbBackupStatusLineTwo);
 
-  if (redrawMenu && g_usbBackupPage != nullptr && menu.getCurrentMenuPage() == g_usbBackupPage) {
+  if (redrawMenu && menu.getCurrentMenuPage() == &data->usbBackupPage) {
     dismissCommandWheelOverlay();
     menu.drawMenu();
   }
@@ -1147,167 +989,145 @@ void stopUsbBackupCallback() {
     return;
   }
 
-  if (g_usbBackupStopPage == nullptr) {
-    return;
-  }
-  menu.setMenuPageCurrent(*g_usbBackupStopPage);
+  menu.setMenuPageCurrent(data->usbBackupStopPage);
   dismissCommandWheelOverlay();
   menu.drawMenu();
-  g_lastMenuPage = g_usbBackupStopPage;
+  data->lastMenuPage = &data->usbBackupStopPage;
 }
 
 void confirmUsbBackupExitCallback() {
   exitUsbBackupMode();
-  if (g_usbBackupPage != nullptr) {
-    refreshUsbBackupMenu(false);
-  }
-  if (g_sequencerPage != nullptr) {
-    menu.setMenuPageCurrent(fileMenuPage(*g_sequencerPage));
-    dismissCommandWheelOverlay();
-    menu.drawMenu();
-    g_lastMenuPage = &fileMenuPage(*g_sequencerPage);
-  }
+  refreshUsbBackupMenu(false);
+  menu.setMenuPageCurrent(data->fileMenuPage);
+  dismissCommandWheelOverlay();
+  menu.drawMenu();
+  data->lastMenuPage = &data->fileMenuPage;
   showStatusToast("USB Backup", "Session closed");
 }
 
 void cancelUsbBackupExitCallback() {
-  if (g_usbBackupPage == nullptr) {
-    return;
-  }
-  menu.setMenuPageCurrent(*g_usbBackupPage);
+  menu.setMenuPageCurrent(data->usbBackupPage);
   refreshUsbBackupMenu(false);
   dismissCommandWheelOverlay();
   menu.drawMenu();
   showStatusToast("USB Backup", "Session active");
-  g_lastMenuPage = g_usbBackupPage;
+  data->lastMenuPage = &data->usbBackupPage;
 }
 
 void confirmUsbBackupStopCallback() {
   exitUsbBackupMode();
-  if (g_usbBackupPage == nullptr) {
-    return;
-  }
-  menu.setMenuPageCurrent(*g_usbBackupPage);
+  menu.setMenuPageCurrent(data->usbBackupPage);
   refreshUsbBackupMenu(false);
   dismissCommandWheelOverlay();
   menu.drawMenu();
   showStatusToast("USB Backup", "Session closed");
-  g_lastMenuPage = g_usbBackupPage;
+  data->lastMenuPage = &data->usbBackupPage;
 }
 
 void cancelUsbBackupStopCallback() {
-  if (g_usbBackupPage == nullptr) {
-    return;
-  }
-  menu.setMenuPageCurrent(*g_usbBackupPage);
+  menu.setMenuPageCurrent(data->usbBackupPage);
   refreshUsbBackupMenu(false);
   dismissCommandWheelOverlay();
   menu.drawMenu();
   showStatusToast("USB Backup", "Session active");
-  g_lastMenuPage = g_usbBackupPage;
+  data->lastMenuPage = &data->usbBackupPage;
 }
 
 void guardUsbBackupMenuExit() {
-  if (g_usbBackupPage == nullptr ||
-      g_usbBackupExitPage == nullptr ||
-      g_usbBackupStopPage == nullptr) {
-    return;
-  }
-
   GEMPage* currentPage = menu.getCurrentMenuPage();
-  if (g_lastMenuPage == g_usbBackupPage &&
-      currentPage != g_usbBackupPage &&
-      currentPage != g_usbBackupExitPage &&
-      currentPage != g_usbBackupStopPage &&
+  if (data->lastMenuPage == &data->usbBackupPage &&
+      currentPage != &data->usbBackupPage &&
+      currentPage != &data->usbBackupExitPage &&
+      currentPage != &data->usbBackupStopPage &&
       isUsbBackupActive()) {
-    menu.setMenuPageCurrent(*g_usbBackupExitPage);
+    menu.setMenuPageCurrent(data->usbBackupExitPage);
     dismissCommandWheelOverlay();
     menu.drawMenu();
-    g_lastMenuPage = g_usbBackupExitPage;
+    data->lastMenuPage = &data->usbBackupExitPage;
     return;
   }
-  g_lastMenuPage = currentPage;
+  data->lastMenuPage = currentPage;
 }
 
 void refreshActionPage() {
   char displayName[kBrowserLabelLength] = "";
-  extractSequenceDisplayName(g_actionTargetPath, displayName, sizeof(displayName));
+  extractSequenceDisplayName(data->actionTargetPath, displayName, sizeof(displayName));
   if (displayName[0] == '\0') {
-    copyBoundedString(displayName, sizeof(displayName), g_actionTargetIsFolder ? "Folder" : "File");
+    copyBoundedString(displayName, sizeof(displayName), data->actionTargetIsFolder ? "Folder" : "File");
   }
 
-  copyBoundedString(g_promptLineOne, sizeof(g_promptLineOne), g_actionTargetIsFolder ? "Folder:" : "File:");
-  copyBoundedString(g_promptLineTwo, sizeof(g_promptLineTwo), displayName);
-  copyBoundedString(g_promptLineThree, sizeof(g_promptLineThree), "");
-  copyBoundedString(g_promptLineFour, sizeof(g_promptLineFour), "Choose action.");
+  copyBoundedString(data->promptLineOne, sizeof(data->promptLineOne), data->actionTargetIsFolder ? "Folder:" : "File:");
+  copyBoundedString(data->promptLineTwo, sizeof(data->promptLineTwo), displayName);
+  copyBoundedString(data->promptLineThree, sizeof(data->promptLineThree), "");
+  copyBoundedString(data->promptLineFour, sizeof(data->promptLineFour), "Choose action.");
 
-  actionPromptOneItem().setTitle(g_promptLineOne);
-  actionPromptTwoItem().setTitle(g_promptLineTwo);
-  actionPromptThreeItem().setTitle(g_promptLineThree);
-  actionPromptFourItem().setTitle(g_promptLineFour);
-  actionPage().setTitle(g_actionTargetIsFolder ? "Folder Action?" : "File Action?");
+  data->actionPromptOneItem.setTitle(data->promptLineOne);
+  data->actionPromptTwoItem.setTitle(data->promptLineTwo);
+  data->actionPromptThreeItem.setTitle(data->promptLineThree);
+  data->actionPromptFourItem.setTitle(data->promptLineFour);
+  data->actionPage.setTitle(data->actionTargetIsFolder ? "Folder Action?" : "File Action?");
 }
 
 void openActionPage() {
   refreshActionPage();
-  g_fileUiActive = true;
-  menu.setMenuPageCurrent(actionPage());
-  actionPage().setCurrentMenuItemIndex(4);
+  data->fileUiActive = true;
+  menu.setMenuPageCurrent(data->actionPage);
+  data->actionPage.setCurrentMenuItemIndex(4);
   dismissCommandWheelOverlay();
   menu.drawMenu();
 }
 
 void actionRenameCallback() {
-  if (g_actionTargetPath[0] == '\0') {
+  if (data->actionTargetPath[0] == '\0') {
     showBrowser();
     return;
   }
 
-  extractSequenceDisplayName(g_actionTargetPath, g_namingBuffer, sizeof(g_namingBuffer));
-  g_namingLength = static_cast<byte>(strlen(g_namingBuffer));
-  copyBoundedString(g_renameSourcePath, sizeof(g_renameSourcePath), g_actionTargetPath);
-  g_namingTarget = g_actionTargetIsFolder ? NamingTarget::RenameFolder : NamingTarget::RenameSequence;
-  g_actionTargetPath[0] = '\0';
-  g_namingErrorOne[0] = '\0';
-  g_namingErrorTwo[0] = '\0';
+  extractSequenceDisplayName(data->actionTargetPath, data->namingBuffer, sizeof(data->namingBuffer));
+  data->namingLength = static_cast<byte>(strlen(data->namingBuffer));
+  copyBoundedString(data->renameSourcePath, sizeof(data->renameSourcePath), data->actionTargetPath);
+  data->namingTarget = data->actionTargetIsFolder ? NamingTarget::RenameFolder : NamingTarget::RenameSequence;
+  data->actionTargetPath[0] = '\0';
+  data->namingErrorOne[0] = '\0';
+  data->namingErrorTwo[0] = '\0';
   resetOverlayState();
 }
 
 void actionDeleteCallback() {
-  if (g_actionTargetPath[0] == '\0') {
+  if (data->actionTargetPath[0] == '\0') {
     showBrowser();
     return;
   }
 
-  copyBoundedString(g_deleteTargetPath, sizeof(g_deleteTargetPath), g_actionTargetPath);
-  g_deleteTargetIsFolder = g_actionTargetIsFolder;
-  g_actionTargetPath[0] = '\0';
+  copyBoundedString(data->deleteTargetPath, sizeof(data->deleteTargetPath), data->actionTargetPath);
+  data->deleteTargetIsFolder = data->actionTargetIsFolder;
+  data->actionTargetPath[0] = '\0';
 
   char displayName[kBrowserLabelLength] = "";
-  extractSequenceDisplayName(g_deleteTargetPath, displayName, sizeof(displayName));
+  extractSequenceDisplayName(data->deleteTargetPath, displayName, sizeof(displayName));
   if (displayName[0] == '\0') {
-    copyBoundedString(displayName, sizeof(displayName), g_deleteTargetIsFolder ? "Folder" : "File");
+    copyBoundedString(displayName, sizeof(displayName), data->deleteTargetIsFolder ? "Folder" : "File");
   }
 
-  copyBoundedString(g_promptLineOne, sizeof(g_promptLineOne), g_deleteTargetIsFolder ? "Delete folder:" : "Delete file:");
-  copyBoundedString(g_promptLineTwo, sizeof(g_promptLineTwo), displayName);
-  copyBoundedString(g_promptLineThree, sizeof(g_promptLineThree), "This cannot be");
-  copyBoundedString(g_promptLineFour, sizeof(g_promptLineFour), "undone.");
+  copyBoundedString(data->promptLineOne, sizeof(data->promptLineOne), data->deleteTargetIsFolder ? "Delete folder:" : "Delete file:");
+  copyBoundedString(data->promptLineTwo, sizeof(data->promptLineTwo), displayName);
+  copyBoundedString(data->promptLineThree, sizeof(data->promptLineThree), "This cannot be");
+  copyBoundedString(data->promptLineFour, sizeof(data->promptLineFour), "undone.");
 
-  deletePromptOneItem().setTitle(g_promptLineOne);
-  deletePromptTwoItem().setTitle(g_promptLineTwo);
-  deletePromptThreeItem().setTitle(g_promptLineThree);
-  deletePromptFourItem().setTitle(g_promptLineFour);
-  deletePage().setTitle(g_deleteTargetIsFolder ? "Delete Folder?" : "Delete File?");
-  menu.setMenuPageCurrent(deletePage());
-  deletePage().setCurrentMenuItemIndex(4);
+  data->deletePromptOneItem.setTitle(data->promptLineOne);
+  data->deletePromptTwoItem.setTitle(data->promptLineTwo);
+  data->deletePromptThreeItem.setTitle(data->promptLineThree);
+  data->deletePromptFourItem.setTitle(data->promptLineFour);
+  data->deletePage.setTitle(data->deleteTargetIsFolder ? "Delete Folder?" : "Delete File?");
+  menu.setMenuPageCurrent(data->deletePage);
+  data->deletePage.setCurrentMenuItemIndex(4);
   dismissCommandWheelOverlay();
   menu.drawMenu();
 }
 
 void actionCancelCallback() {
-  g_actionTargetPath[0] = '\0';
-  g_actionTargetIsFolder = false;
+  data->actionTargetPath[0] = '\0';
+  data->actionTargetIsFolder = false;
   showBrowser();
 }
 
@@ -1356,20 +1176,21 @@ void clearCurrentPathIfDeleted(const char* path, bool isFolder) {
   if ((isFolder && sequencePathIsWithinFolder(currentSequencePath(), path)) ||
       (!isFolder && strcmp(currentSequencePath(), path) == 0)) {
     clearCurrentSequencePath();
+    markSequenceDirty();  // The only copy is now the one in memory.
   }
 }
 
 void confirmDeleteCallback() {
-  if (g_deleteTargetPath[0] == '\0') {
+  if (data->deleteTargetPath[0] == '\0') {
     cancelDeleteCallback();
     return;
   }
 
   char deletedPath[kSequencePathLength] = "";
-  copyBoundedString(deletedPath, sizeof(deletedPath), g_deleteTargetPath);
-  const bool deletedFolder = g_deleteTargetIsFolder;
-  g_deleteTargetPath[0] = '\0';
-  g_deleteTargetIsFolder = false;
+  copyBoundedString(deletedPath, sizeof(deletedPath), data->deleteTargetPath);
+  const bool deletedFolder = data->deleteTargetIsFolder;
+  data->deleteTargetPath[0] = '\0';
+  data->deleteTargetIsFolder = false;
 
   bool deleted = false;
   if (deletedFolder) {
@@ -1400,46 +1221,46 @@ void confirmDeleteCallback() {
 }
 
 void cancelDeleteCallback() {
-  g_deleteTargetPath[0] = '\0';
-  g_deleteTargetIsFolder = false;
+  data->deleteTargetPath[0] = '\0';
+  data->deleteTargetIsFolder = false;
   showBrowser();
 }
 
 void setNamingError(const char* lineOne, const char* lineTwo) {
-  copyBoundedString(g_namingErrorOne, sizeof(g_namingErrorOne), lineOne);
-  copyBoundedString(g_namingErrorTwo, sizeof(g_namingErrorTwo), lineTwo);
+  copyBoundedString(data->namingErrorOne, sizeof(data->namingErrorOne), lineOne);
+  copyBoundedString(data->namingErrorTwo, sizeof(data->namingErrorTwo), lineTwo);
 }
 
 void finishNamingToBrowser() {
-  g_namingTarget = NamingTarget::None;
-  g_namingBuffer[0] = '\0';
-  g_namingLength = 0;
-  g_renameSourcePath[0] = '\0';
-  g_namingErrorOne[0] = '\0';
-  g_namingErrorTwo[0] = '\0';
+  data->namingTarget = NamingTarget::None;
+  data->namingBuffer[0] = '\0';
+  data->namingLength = 0;
+  data->renameSourcePath[0] = '\0';
+  data->namingErrorOne[0] = '\0';
+  data->namingErrorTwo[0] = '\0';
   invalidateBrowserCache();
   showBrowser();
 }
 
 bool commitNaming() {
-  if (g_namingTarget == NamingTarget::None) {
+  if (data->namingTarget == NamingTarget::None) {
     return false;
   }
-  if (g_namingLength == 0) {
+  if (data->namingLength == 0) {
     setNamingError("Name Empty", "Enter a name");
     return true;
   }
 
   char targetPath[kSequencePathLength] = "";
-  if (g_namingTarget == NamingTarget::Sequence || g_namingTarget == NamingTarget::RenameSequence) {
+  if (data->namingTarget == NamingTarget::Sequence || data->namingTarget == NamingTarget::RenameSequence) {
     char fileLeaf[32] = "";
-    snprintf(fileLeaf, sizeof(fileLeaf), "%s%s", g_namingBuffer, kSequenceFileExtension);
+    snprintf(fileLeaf, sizeof(fileLeaf), "%s%s", data->namingBuffer, kSequenceFileExtension);
 
-    if (g_namingTarget == NamingTarget::RenameSequence) {
+    if (data->namingTarget == NamingTarget::RenameSequence) {
       char parent[kSequencePathLength] = "";
-      extractSequenceParentPath(g_renameSourcePath, parent, sizeof(parent));
+      extractSequenceParentPath(data->renameSourcePath, parent, sizeof(parent));
       joinSequencePath(parent, fileLeaf, targetPath, sizeof(targetPath));
-      if (strcmp(targetPath, g_renameSourcePath) == 0) {
+      if (strcmp(targetPath, data->renameSourcePath) == 0) {
         finishNamingToBrowser();
         return true;
       }
@@ -1448,10 +1269,10 @@ bool commitNaming() {
         return true;
       }
       bool renamed = runFlashSafeFileMenuWrite([&]() {
-        return LittleFS.rename(g_renameSourcePath, targetPath);
+        return LittleFS.rename(data->renameSourcePath, targetPath);
       });
       if (renamed) {
-        if (hasCurrentSequencePath() && strcmp(currentSequencePath(), g_renameSourcePath) == 0) {
+        if (hasCurrentSequencePath() && strcmp(currentSequencePath(), data->renameSourcePath) == 0) {
           setCurrentSequencePath(targetPath);
         }
         finishNamingToBrowser();
@@ -1461,13 +1282,13 @@ bool commitNaming() {
       return true;
     }
 
-    joinSequencePath(g_browserPath, fileLeaf, targetPath, sizeof(targetPath));
+    joinSequencePath(data->browserPath, fileLeaf, targetPath, sizeof(targetPath));
     if (LittleFS.exists(targetPath)) {
       setNamingError("Name Exists", "Pick another");
       return true;
     }
     if (saveSequenceToPath(targetPath)) {
-      g_namingTarget = NamingTarget::None;
+      data->namingTarget = NamingTarget::None;
       invalidateBrowserCache();
       returnToSequencerMenu();
       statusForPath("Saved New", targetPath);
@@ -1477,11 +1298,11 @@ bool commitNaming() {
     return true;
   }
 
-  if (g_namingTarget == NamingTarget::RenameFolder) {
+  if (data->namingTarget == NamingTarget::RenameFolder) {
     char parent[kSequencePathLength] = "";
-    extractSequenceParentPath(g_renameSourcePath, parent, sizeof(parent));
-    joinSequencePath(parent, g_namingBuffer, targetPath, sizeof(targetPath));
-    if (strcmp(targetPath, g_renameSourcePath) == 0) {
+    extractSequenceParentPath(data->renameSourcePath, parent, sizeof(parent));
+    joinSequencePath(parent, data->namingBuffer, targetPath, sizeof(targetPath));
+    if (strcmp(targetPath, data->renameSourcePath) == 0) {
       finishNamingToBrowser();
       return true;
     }
@@ -1490,16 +1311,16 @@ bool commitNaming() {
       return true;
     }
     bool renamed = runFlashSafeFileMenuWrite([&]() {
-      return LittleFS.rename(g_renameSourcePath, targetPath);
+      return LittleFS.rename(data->renameSourcePath, targetPath);
     });
     if (!renamed) {
       setNamingError("Error Rename", "Folder failed");
       return true;
     }
-    if (hasCurrentSequencePath() && sequencePathIsWithinFolder(currentSequencePath(), g_renameSourcePath)) {
+    if (hasCurrentSequencePath() && sequencePathIsWithinFolder(currentSequencePath(), data->renameSourcePath)) {
       char repaired[kSequencePathLength] = "";
       copyBoundedString(repaired, sizeof(repaired), targetPath);
-      if (appendBoundedString(repaired, sizeof(repaired), currentSequencePath() + strlen(g_renameSourcePath))) {
+      if (appendBoundedString(repaired, sizeof(repaired), currentSequencePath() + strlen(data->renameSourcePath))) {
         setCurrentSequencePath(repaired);
       }
     }
@@ -1508,7 +1329,7 @@ bool commitNaming() {
     return true;
   }
 
-  joinSequencePath(g_browserPath, g_namingBuffer, targetPath, sizeof(targetPath));
+  joinSequencePath(data->browserPath, data->namingBuffer, targetPath, sizeof(targetPath));
   if (LittleFS.exists(targetPath)) {
     setNamingError("Name Exists", "Pick another");
     return true;
@@ -1545,85 +1366,75 @@ LedColor namingBlueColor() {
 
 }  // namespace
 
-void setupSequenceFileMenu(GEMPage& sequencerMenuPage) {
-  if (g_fileMenuInstalled) {
-    return;
-  }
+bool allocateFileMenu(GEMPage& sequencerMenuPage) { return allocate(data, sequencerMenuPage); }
+void freeFileMenu() { release(data); }
 
-  g_sequencerPage = &sequencerMenuPage;
-  GEMPage& page = fileMenuPage(sequencerMenuPage);
-  page.addMenuItem(newItem());
-  page.addMenuItem(saveItem());
-  page.addMenuItem(saveNewItem());
-  page.addMenuItem(loadItem());
-  page.addMenuItem(revertItem());
-  page.addMenuItem(createFolderItem());
-  page.addMenuItem(manageItem());
-  page.addMenuItem(usbBackupLinkItem(sequencerMenuPage));
+void setupSequenceFileMenu() {
+  GEMPage& page = data->fileMenuPage;
+  page.addMenuItem(data->newItem);
+  page.addMenuItem(data->saveItem);
+  page.addMenuItem(data->saveNewItem);
+  page.addMenuItem(data->loadItem);
+  page.addMenuItem(data->revertItem);
+  page.addMenuItem(data->createFolderItem);
+  page.addMenuItem(data->manageItem);
+  page.addMenuItem(data->usbBackupLinkItem);
 
-  g_usbBackupPage = &usbBackupPage(sequencerMenuPage);
-  g_usbBackupExitPage = &usbBackupExitPage(sequencerMenuPage);
-  g_usbBackupStopPage = &usbBackupStopPage(sequencerMenuPage);
-  g_usbBackupPage->addMenuItem(usbBackupStatusOneItem());
-  g_usbBackupPage->addMenuItem(usbBackupStatusTwoItem());
-  g_usbBackupPage->addMenuItem(usbBackupStartItem());
-  g_usbBackupPage->addMenuItem(usbBackupStopItem());
-  g_usbBackupExitPage->addMenuItem(usbBackupExitPromptOneItem());
-  g_usbBackupExitPage->addMenuItem(usbBackupExitPromptTwoItem());
-  g_usbBackupExitPage->addMenuItem(usbBackupExitPromptThreeItem());
-  g_usbBackupExitPage->addMenuItem(usbBackupExitPromptFourItem());
-  g_usbBackupExitPage->addMenuItem(usbBackupExitYesItem());
-  g_usbBackupExitPage->addMenuItem(usbBackupExitNoItem());
-  g_usbBackupStopPage->addMenuItem(usbBackupStopPromptOneItem());
-  g_usbBackupStopPage->addMenuItem(usbBackupStopPromptTwoItem());
-  g_usbBackupStopPage->addMenuItem(usbBackupStopPromptThreeItem());
-  g_usbBackupStopPage->addMenuItem(usbBackupStopPromptFourItem());
-  g_usbBackupStopPage->addMenuItem(usbBackupStopYesItem());
-  g_usbBackupStopPage->addMenuItem(usbBackupStopNoItem());
+  data->usbBackupPage.addMenuItem(data->usbBackupStatusOneItem);
+  data->usbBackupPage.addMenuItem(data->usbBackupStatusTwoItem);
+  data->usbBackupPage.addMenuItem(data->usbBackupStartItem);
+  data->usbBackupPage.addMenuItem(data->usbBackupStopItem);
+  data->usbBackupExitPage.addMenuItem(data->usbBackupExitPromptOneItem);
+  data->usbBackupExitPage.addMenuItem(data->usbBackupExitPromptTwoItem);
+  data->usbBackupExitPage.addMenuItem(data->usbBackupExitPromptThreeItem);
+  data->usbBackupExitPage.addMenuItem(data->usbBackupExitPromptFourItem);
+  data->usbBackupExitPage.addMenuItem(data->usbBackupExitYesItem);
+  data->usbBackupExitPage.addMenuItem(data->usbBackupExitNoItem);
+  data->usbBackupStopPage.addMenuItem(data->usbBackupStopPromptOneItem);
+  data->usbBackupStopPage.addMenuItem(data->usbBackupStopPromptTwoItem);
+  data->usbBackupStopPage.addMenuItem(data->usbBackupStopPromptThreeItem);
+  data->usbBackupStopPage.addMenuItem(data->usbBackupStopPromptFourItem);
+  data->usbBackupStopPage.addMenuItem(data->usbBackupStopYesItem);
+  data->usbBackupStopPage.addMenuItem(data->usbBackupStopNoItem);
 
-  actionPage().addMenuItem(actionPromptOneItem());
-  actionPage().addMenuItem(actionPromptTwoItem());
-  actionPage().addMenuItem(actionPromptThreeItem());
-  actionPage().addMenuItem(actionPromptFourItem());
-  actionPage().addMenuItem(actionRenameItem());
-  actionPage().addMenuItem(actionDeleteItem());
-  actionPage().addMenuItem(actionCancelItem());
+  data->actionPage.addMenuItem(data->actionPromptOneItem);
+  data->actionPage.addMenuItem(data->actionPromptTwoItem);
+  data->actionPage.addMenuItem(data->actionPromptThreeItem);
+  data->actionPage.addMenuItem(data->actionPromptFourItem);
+  data->actionPage.addMenuItem(data->actionRenameItem);
+  data->actionPage.addMenuItem(data->actionDeleteItem);
+  data->actionPage.addMenuItem(data->actionCancelItem);
 
-  deletePage().addMenuItem(deletePromptOneItem());
-  deletePage().addMenuItem(deletePromptTwoItem());
-  deletePage().addMenuItem(deletePromptThreeItem());
-  deletePage().addMenuItem(deletePromptFourItem());
-  deletePage().addMenuItem(deleteYesItem());
-  deletePage().addMenuItem(deleteCancelItem());
+  data->deletePage.addMenuItem(data->deletePromptOneItem);
+  data->deletePage.addMenuItem(data->deletePromptTwoItem);
+  data->deletePage.addMenuItem(data->deletePromptThreeItem);
+  data->deletePage.addMenuItem(data->deletePromptFourItem);
+  data->deletePage.addMenuItem(data->deleteYesItem);
+  data->deletePage.addMenuItem(data->deleteCancelItem);
 
-  sequencerMenuPage.addMenuItem(fileMenuLink(sequencerMenuPage));
+  data->sequencerPage.addMenuItem(data->fileMenuLink);
   refreshUsbBackupMenu(false);
-  g_fileMenuInstalled = true;
 }
 
 bool fileWorkflowActive() {
-  if (g_fileUiActive || g_namingTarget != NamingTarget::None || isUsbBackupActive()) {
+  if (data->fileUiActive || data->namingTarget != NamingTarget::None || isUsbBackupActive()) {
     return true;
   }
-  if (g_sequencerPage == nullptr) {
-    return false;
-  }
-
   GEMPage* currentPage = menu.getCurrentMenuPage();
-  return currentPage == &fileMenuPage(*g_sequencerPage) ||
-         currentPage == g_usbBackupPage ||
-         currentPage == g_usbBackupExitPage ||
-         currentPage == g_usbBackupStopPage;
+  return currentPage == &data->fileMenuPage ||
+         currentPage == &data->usbBackupPage ||
+         currentPage == &data->usbBackupExitPage ||
+         currentPage == &data->usbBackupStopPage;
 }
 
 bool fileNamingActive() {
-  return g_namingTarget != NamingTarget::None;
+  return data->namingTarget != NamingTarget::None;
 }
 
 void serviceSequenceFileMenu() {
   guardUsbBackupMenuExit();
   if (consumeUsbBackupUiRefreshRequested()) {
-    refreshUsbBackupMenu(g_usbBackupPage != nullptr && menu.getCurrentMenuPage() == g_usbBackupPage);
+    refreshUsbBackupMenu(menu.getCurrentMenuPage() == &data->usbBackupPage);
   }
 }
 
@@ -1631,8 +1442,8 @@ bool handleFileMenuButtonEvent(byte buttonIndex, bool pressed) {
   if (isUsbBackupActive()) {
     return true;
   }
-  if (g_namingTarget == NamingTarget::None) {
-    return g_fileUiActive;
+  if (data->namingTarget == NamingTarget::None) {
+    return data->fileUiActive;
   }
   if (!pressed) {
     return true;
@@ -1643,16 +1454,16 @@ bool handleFileMenuButtonEvent(byte buttonIndex, bool pressed) {
     return true;
   }
 
-  g_namingErrorOne[0] = '\0';
-  g_namingErrorTwo[0] = '\0';
+  data->namingErrorOne[0] = '\0';
+  data->namingErrorTwo[0] = '\0';
   if (key->action == NamingAction::InsertChar) {
-    if (g_namingLength < kSequenceNameLength) {
-      g_namingBuffer[g_namingLength++] = key->character;
-      g_namingBuffer[g_namingLength] = '\0';
+    if (data->namingLength < kSequenceNameLength) {
+      data->namingBuffer[data->namingLength++] = key->character;
+      data->namingBuffer[data->namingLength] = '\0';
     }
   } else if (key->action == NamingAction::Backspace) {
-    if (g_namingLength > 0) {
-      g_namingBuffer[--g_namingLength] = '\0';
+    if (data->namingLength > 0) {
+      data->namingBuffer[--data->namingLength] = '\0';
     }
   } else if (key->action == NamingAction::Cancel) {
     finishNamingToBrowser();
@@ -1662,7 +1473,7 @@ bool handleFileMenuButtonEvent(byte buttonIndex, bool pressed) {
 
 bool handleFileMenuRotaryTurn(int8_t direction) {
   (void)direction;
-  return g_namingTarget != NamingTarget::None;
+  return data->namingTarget != NamingTarget::None;
 }
 
 bool handleFileMenuEncoderClick() {
@@ -1670,7 +1481,7 @@ bool handleFileMenuEncoderClick() {
 }
 
 void drawFileMenuOverlay() {
-  if (g_namingTarget == NamingTarget::None) {
+  if (data->namingTarget == NamingTarget::None) {
     return;
   }
 
@@ -1679,11 +1490,11 @@ void drawFileMenuOverlay() {
   wakeDisplayFromScreensaver();
 
   char nameLine[kSequenceNameLength + 2] = "";
-  copyBoundedString(nameLine, sizeof(nameLine), g_namingBuffer);
+  copyBoundedString(nameLine, sizeof(nameLine), data->namingBuffer);
   const bool showCursor = ((runTime / 400000ULL) % 2ULL) == 0ULL;
-  if (showCursor && g_namingLength < kSequenceNameLength) {
-    nameLine[g_namingLength] = '_';
-    nameLine[g_namingLength + 1] = '\0';
+  if (showCursor && data->namingLength < kSequenceNameLength) {
+    nameLine[data->namingLength] = '_';
+    nameLine[data->namingLength + 1] = '\0';
   }
 
   u8g2.clearBuffer();
@@ -1691,9 +1502,9 @@ void drawFileMenuOverlay() {
   u8g2.drawStr(4, 16, nameLine);
 
   u8g2.setFont(u8g2_font_5x8_tf);
-  if (g_namingErrorOne[0] != '\0') {
-    u8g2.drawStr(4, 32, g_namingErrorOne);
-    u8g2.drawStr(4, 44, g_namingErrorTwo);
+  if (data->namingErrorOne[0] != '\0') {
+    u8g2.drawStr(4, 32, data->namingErrorOne);
+    u8g2.drawStr(4, 44, data->namingErrorTwo);
   } else {
     u8g2.drawStr(4, 36, "A B C D E F G H");
     u8g2.drawStr(4, 50, "I J K L M N O P");
@@ -1705,7 +1516,7 @@ void drawFileMenuOverlay() {
 }
 
 void renderFileMenuLedOverrides(FileMenuSetLedPixelFn setLedPixel) {
-  if (setLedPixel == nullptr || g_namingTarget == NamingTarget::None) {
+  if (setLedPixel == nullptr || data->namingTarget == NamingTarget::None) {
     return;
   }
 
@@ -1719,21 +1530,3 @@ void renderFileMenuLedOverrides(FileMenuSetLedPixelFn setLedPixel) {
 }
 
 }  // namespace sequencer
-
-#else
-
-namespace sequencer {
-
-void setupSequenceFileMenu(GEMPage&) {}
-bool fileWorkflowActive() { return false; }
-bool fileNamingActive() { return false; }
-void serviceSequenceFileMenu() {}
-bool handleFileMenuButtonEvent(byte, bool) { return false; }
-bool handleFileMenuRotaryTurn(int8_t) { return false; }
-bool handleFileMenuEncoderClick() { return false; }
-void drawFileMenuOverlay() {}
-void renderFileMenuLedOverrides(FileMenuSetLedPixelFn) {}
-
-}  // namespace sequencer
-
-#endif

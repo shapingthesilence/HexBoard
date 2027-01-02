@@ -1,12 +1,11 @@
 #include "SequencerMode.h"
 
-#include "../config/FeatureFlags.h"
-
-#if HEXBOARD_ENABLE_SEQUENCER
+#include <LittleFS.h>
 #include "SequencerFileMenu.h"
 #include "SequencerInput.h"
 #include "SequencerLightMenu.h"
 #include "SequencerManagedNotes.h"
+#include "SequencerMemory.h"
 #include "SequencerOverlay.h"
 #include "SequencerPerformanceMonitor.h"
 #include "SequencerPlaybackMenu.h"
@@ -17,9 +16,15 @@
 #include "SequencerUsbBackup.h"
 #include "../menu/CommandWheelOverlay.h"
 #include "../menu/MenuAndDisplay.h"
+#include "../menu/Screens.h"
+#include "../menu/VirtualListMenu.h"
 #include "../synth/SynthAudio.h"
 
+SequencerPhase sequencerPhase = SequencerPhase::Closed;
+
 namespace {
+
+void closeSequencer();
 
 constexpr byte kSequencerMenuItemHeight = 10;
 constexpr byte kSequencerMenuTopOffset = 22;
@@ -28,32 +33,20 @@ constexpr byte kSequencerMenuFilenameHeaderTop = 11;
 constexpr byte kSequencerMenuFilenameHeaderTextX = 4;
 constexpr byte kSequencerMenuFilenameHeaderDividerY = kSequencerMenuTopOffset - 2;
 
-bool sequencerMenuInstalled = false;
-bool sequencerActive = false;
-char sequencerTitleLabel[sequencer::kSequenceTitleLength] = "Sequencer";
-uint32_t sequencerTitleSeenVersion = 0;
-GEMAppearance sequencerMenuAppearance = {
-  GEM_POINTER_ROW,
-  GEM_ITEMS_COUNT_AUTO,
-  kSequencerMenuItemHeight,
-  kSequencerMenuTopOffset,
-  kSequencerMenuValuesLeftOffset
+struct Data {
+  GEMPage page{"Sequencer"};
+  GEMItem keyboardItem{"Keyboard", closeSequencer};
+  GEMAppearance appearance = {
+    GEM_POINTER_ROW,
+    GEM_ITEMS_COUNT_AUTO,
+    kSequencerMenuItemHeight,
+    kSequencerMenuTopOffset,
+    kSequencerMenuValuesLeftOffset
+  };
+  char titleLabel[sequencer::kSequenceTitleLength] = "Sequencer";
+  uint32_t titleSeenVersion = 0;
 };
-
-GEMPage& sequencerMenuPage() {
-  static GEMPage page("Sequencer");
-  return page;
-}
-
-GEMItem& sequencerMenuAction() {
-  static GEMItem item("Sequencer", enterSequencerMode);
-  return item;
-}
-
-GEMItem& sequencerKeyboardAction() {
-  static GEMItem item("Keyboard", exitSequencerMode);
-  return item;
-}
+Data* data = nullptr;
 
 bool sequencerDisplayOverlayActive() {
   return sequencer::performanceMonitorActive() ||
@@ -66,14 +59,14 @@ bool sequencerDisplayOverlayActive() {
 void refreshSequencerTitleRow(bool redrawIfVisible = false) {
   uint32_t titleVersion = sequencer::sequenceTitleVersion();
   const char* title = sequencer::sequenceTitle();
-  if (titleVersion == sequencerTitleSeenVersion && strcmp(sequencerTitleLabel, title) == 0) {
+  if (titleVersion == data->titleSeenVersion && strcmp(data->titleLabel, title) == 0) {
     return;
   }
 
-  snprintf(sequencerTitleLabel, sizeof(sequencerTitleLabel), "%s", title);
-  sequencerTitleSeenVersion = titleVersion;
+  snprintf(data->titleLabel, sizeof(data->titleLabel), "%s", title);
+  data->titleSeenVersion = titleVersion;
 
-  if (redrawIfVisible && sequencerActive && menu.getCurrentMenuPage() == &sequencerMenuPage()) {
+  if (redrawIfVisible && sequencerModeActive() && menu.getCurrentMenuPage() == &data->page) {
     if (sequencerDisplayOverlayActive()) {
       sequencer::markOverlayDirty();
     } else {
@@ -91,8 +84,8 @@ void copyFittingFilenameHeaderText(char* output, size_t outputLength) {
   output[0] = '\0';
   u8g2.setFont(GEM_FONT_BIG);
   const int maxWidth = static_cast<int>(u8g2.getDisplayWidth()) - (kSequencerMenuFilenameHeaderTextX * 2);
-  for (size_t i = 0; sequencerTitleLabel[i] != '\0' && i < outputLength - 1; ++i) {
-    output[i] = sequencerTitleLabel[i];
+  for (size_t i = 0; data->titleLabel[i] != '\0' && i < outputLength - 1; ++i) {
+    output[i] = data->titleLabel[i];
     output[i + 1] = '\0';
     if (u8g2.getStrWidth(output) > maxWidth) {
       output[i] = '\0';
@@ -101,51 +94,95 @@ void copyFittingFilenameHeaderText(char* output, size_t outputLength) {
   }
 }
 
-}  // namespace
-#endif
-
-bool sequencerModeActive() {
-#if HEXBOARD_ENABLE_SEQUENCER
-  return sequencerActive;
-#else
-  return false;
-#endif
+// The two that hold the sequence come first. They stay after closing while there are
+// unsaved changes, and then sit below whatever uses the memory next.
+bool allocateMemory() {
+  using namespace sequencer;
+  return allocateState() && allocateStorage() && allocateManagedNotes() && allocateTransport()
+      && allocateTools() && allocatePerformanceMonitor() && allocateInput() && allocateOverlay()
+      && allocateUsbBackup() && allocate(data) && allocateFileMenu(data->page)
+      && allocatePlaybackMenu(data->page) && allocateLightMenu(data->page);
 }
 
-void enterSequencerMode() {
-#if HEXBOARD_ENABLE_SEQUENCER
-  sequencerActive = true;
-  sequencer::initializeSequenceStorage();
-  sequencer::resetInputState();
-  sequencer::resetToolsState();
-  sequencer::resetOverlayState();
-  panicStopOutput();
+void freeMemory() {
+  using namespace sequencer;
+  freeLightMenu();
+  freePlaybackMenu();
+  freeFileMenu();
+  release(data);
+  freeUsbBackup();
+  freeOverlay();
+  freeInput();
+  freePerformanceMonitor();
+  freeTools();
+  freeTransport();
+  freeManagedNotes();
+  if (!sequenceDirty()) {
+    freeStorage();
+    freeState();
+  }
+}
+
+void showSequencerPage() {
+  deactivateVirtualListMenu();
   screenTime = 0;
-  menu.setMenuPageCurrent(sequencerMenuPage());
+  menu.setMenuPageCurrent(data->page);
   refreshSequencerTitleRow(false);
   dismissCommandWheelOverlay();
   menu.drawMenu();
-#endif
 }
 
-void exitSequencerMode() {
-#if HEXBOARD_ENABLE_SEQUENCER
-  sequencer::exitUsbBackupMode();
-  sequencer::stopTransport();
-  sequencerActive = false;
-  sequencer::deselectStep();
-  sequencer::resetInputState();
-  sequencer::resetToolsState();
-  sequencer::resetOverlayState();
+void openSequencer() {
+  const bool keptChanges = sequencer::sequenceDirty();
+  if (!allocateMemory()) {
+    freeMemory();
+    sequencerPhase = SequencerPhase::Closed;
+    const DisplayNoticeLine lines[] = { { "Not enough memory", 52 }, { "Restart and try again", 70 } };
+    showDisplayNotice(lines, 2);
+    return;
+  }
+  data->page.setAppearance(&data->appearance);
+  data->page.addMenuItem(data->keyboardItem);
+  sequencer::setupSequenceFileMenu();
+  sequencer::setupPlaybackSettingsMenu();
+  sequencer::setupLightSettingsMenu();
   panicStopOutput();
+  const bool loaded = keptChanges || sequencer::loadRememberedSequence();
+  sequencerPhase = SequencerPhase::Open;
+  showSequencerPage();
+  if (!loaded) sequencer::showStatusToast("Last file missing", "Started a new one");
+}
+
+// The Keyboard row. Its memory is freed on the next pass, when the menu is done with it.
+void closeSequencer() {
+  sequencer::exitUsbBackupMode();
+  // A computer may have deleted or renamed the file, and then the only copy is in memory.
+  if (sequencer::hasCurrentSequencePath() && !LittleFS.exists(sequencer::currentSequencePath())) {
+    sequencer::markSequenceDirty();
+  }
+  sequencer::hidePerformanceMonitor();
+  if (sequencer::transportRunning()) sequencer::toggleTransport();  // Also tells MIDI followers.
+  panicStopOutput();
+  sequencerPhase = SequencerPhase::CloseRequested;
   screenTime = 0;
   menuHome();
-#endif
+}
+
+}  // namespace
+
+void requestSequencer() {
+  if (sequencerModeActive()) showSequencerPage();
+  else sequencerPhase = SequencerPhase::OpenRequested;
 }
 
 void serviceSequencerMode() {
-#if HEXBOARD_ENABLE_SEQUENCER
-  if (sequencerActive) {
+  if (sequencerPhase == SequencerPhase::CloseRequested) {
+    freeMemory();
+    sequencerPhase = SequencerPhase::Closed;
+  } else if (sequencerPhase == SequencerPhase::OpenRequested) {
+    openSequencer();
+  }
+  if (sequencerModeActive()) {
     refreshSequencerTitleRow(true);
     sequencer::serviceUsbBackup();
     if (sequencer::isUsbBackupActive()) {
@@ -155,18 +192,10 @@ void serviceSequencerMode() {
     sequencer::serviceTransport();
     sequencer::serviceManagedNotes();
   }
-#endif
-}
-
-void restoreSequencerAtStartup() {
-#if HEXBOARD_ENABLE_SEQUENCER
-  sequencer::restoreRememberedSequenceAtStartup();
-#endif
 }
 
 void handleSequencerButtonEvent(byte buttonIndex, bool pressed) {
-#if HEXBOARD_ENABLE_SEQUENCER
-  if (sequencerActive) {
+  if (sequencerModeActive()) {
     if (sequencer::isUsbBackupActive()) {
       return;
     }
@@ -175,15 +204,10 @@ void handleSequencerButtonEvent(byte buttonIndex, bool pressed) {
     }
     sequencer::handleButtonEvent(buttonIndex, pressed);
   }
-#else
-  (void)buttonIndex;
-  (void)pressed;
-#endif
 }
 
 bool handleSequencerRotaryTurn(int8_t direction) {
-#if HEXBOARD_ENABLE_SEQUENCER
-  if (sequencerActive) {
+  if (sequencerModeActive()) {
     if (sequencer::isUsbBackupActive()) {
       return false;
     }
@@ -199,15 +223,11 @@ bool handleSequencerRotaryTurn(int8_t direction) {
     }
     return sequencer::handleRotaryTurn(direction);
   }
-#else
-  (void)direction;
-#endif
   return false;
 }
 
 bool handleSequencerEncoderClick() {
-#if HEXBOARD_ENABLE_SEQUENCER
-  if (sequencerActive) {
+  if (sequencerModeActive()) {
     if (sequencer::isUsbBackupActive()) {
       return false;
     }
@@ -223,13 +243,11 @@ bool handleSequencerEncoderClick() {
     }
     return sequencer::handleEncoderClick();
   }
-#endif
   return false;
 }
 
 void drawSequencerModeDisplay() {
-#if HEXBOARD_ENABLE_SEQUENCER
-  if (sequencerActive) {
+  if (sequencerModeActive()) {
     sequencer::serviceSequenceFileMenu();
     if (sequencer::fileNamingActive()) {
       sequencer::drawFileMenuOverlay();
@@ -239,18 +257,16 @@ void drawSequencerModeDisplay() {
       sequencer::drawSequencerOverlay();
       return;
     }
-    if (sequencer::fileWorkflowActive() || menu.getCurrentMenuPage() != &sequencerMenuPage()) {
+    if (sequencer::fileWorkflowActive() || menu.getCurrentMenuPage() != &data->page) {
       sequencer::releaseSequencerOverlayForMenuDisplay();
       return;
     }
     sequencer::drawSequencerOverlay();
   }
-#endif
 }
 
 void drawSequencerMenuFilenameHeader() {
-#if HEXBOARD_ENABLE_SEQUENCER
-  if (!sequencerActive || menu.getCurrentMenuPage() != &sequencerMenuPage()) {
+  if (!sequencerModeActive() || menu.getCurrentMenuPage() != &data->page) {
     return;
   }
 
@@ -265,12 +281,10 @@ void drawSequencerMenuFilenameHeader() {
   u8g2.drawStr(kSequencerMenuFilenameHeaderTextX, kSequencerMenuFilenameHeaderTop, visibleTitle);
   u8g2.drawHLine(0, kSequencerMenuFilenameHeaderDividerY, u8g2.getDisplayWidth());
   u8g2.setDrawColor(1);
-#endif
 }
 
 void restoreSequencerDisplayAfterPlayedNotesOverlay() {
-#if HEXBOARD_ENABLE_SEQUENCER
-  if (sequencerActive) {
+  if (sequencerModeActive()) {
     sequencer::serviceSequenceFileMenu();
     if (sequencer::fileNamingActive()) {
       sequencer::drawFileMenuOverlay();
@@ -290,12 +304,10 @@ void restoreSequencerDisplayAfterPlayedNotesOverlay() {
     }
   }
   restoreInteractiveMenuDisplay();
-#endif
 }
 
 void handleSequencerExternalMidiRealtime(uint8_t status) {
-#if HEXBOARD_ENABLE_SEQUENCER
-  if (!sequencerActive) {
+  if (!sequencerModeActive()) {
     return;
   }
 
@@ -315,27 +327,4 @@ void handleSequencerExternalMidiRealtime(uint8_t status) {
     default:
       break;
   }
-#else
-  (void)status;
-#endif
-}
-
-void setupSequencerMenu() {
-#if HEXBOARD_ENABLE_SEQUENCER
-  if (sequencerMenuInstalled) {
-    return;
-  }
-
-  GEMPage& page = sequencerMenuPage();
-  page.setAppearance(&sequencerMenuAppearance);
-  page.addMenuItem(sequencerKeyboardAction());
-  sequencer::initializeSequenceStorage();
-  sequencer::setupUsbBackup();
-  sequencer::setupSequenceFileMenu(page);
-  sequencer::setupPlaybackSettingsMenu(page);
-  sequencer::setupLightSettingsMenu(page);
-  refreshSequencerTitleRow(false);
-  menuPageMain.addMenuItem(sequencerMenuAction());
-  sequencerMenuInstalled = true;
-#endif
 }

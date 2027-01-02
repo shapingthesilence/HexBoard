@@ -4,6 +4,10 @@
 
 namespace sequencer {
 
+// Memory while the sequencer is open; see SequencerMemory.h.
+bool allocateTransport();
+void freeTransport();
+
 bool transportRunning();
 int8_t playingStepIndex();
 void startTransport();

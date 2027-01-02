@@ -4,7 +4,10 @@
 
 namespace sequencer {
 
-void setupLightSettingsMenu(GEMPage& sequencerMenuPage);
+// Memory while the sequencer is open; see SequencerMemory.h.
+bool allocateLightMenu(GEMPage& sequencerMenuPage);
+void freeLightMenu();
+void setupLightSettingsMenu();
 void refreshLightSettingsMenu(bool redrawMenu);
 
 }  // namespace sequencer

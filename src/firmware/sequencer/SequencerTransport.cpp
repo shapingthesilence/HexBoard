@@ -1,9 +1,7 @@
 #include "SequencerTransport.h"
 
-#include "../config/FeatureFlags.h"
-
-#if HEXBOARD_ENABLE_SEQUENCER
 #include "SequencerManagedNotes.h"
+#include "SequencerMemory.h"
 #include "SequencerMidi.h"
 #include "SequencerPlaybackSettings.h"
 #include "SequencerState.h"
@@ -39,31 +37,34 @@ struct ExternalClockState {
   byte pulseIntervalCount = 0;
 };
 
-bool running = false;
-int8_t playingStep = kNoSelectedStep;
-int8_t pingPongDelta = 1;
-uint64_t nextStepAt = 0;
-uint64_t currentStepStartedAt = 0;
-uint64_t nextMidiClockAt = 0;
-ExternalClockState externalClock = {};
-PlaybackGroup playbackGroups[kPlaybackGroupCount];
+struct Data {
+  bool running = false;
+  int8_t playingStep = kNoSelectedStep;
+  int8_t pingPongDelta = 1;
+  uint64_t nextStepAt = 0;
+  uint64_t currentStepStartedAt = 0;
+  uint64_t nextMidiClockAt = 0;
+  ExternalClockState externalClock = {};
+  PlaybackGroup playbackGroups[kPlaybackGroupCount];
+};
+Data* data = nullptr;
 
 void resetExternalClockState() {
-  externalClock = ExternalClockState{};
+  data->externalClock = ExternalClockState{};
 }
 
 void resetInternalMidiClockState() {
-  nextMidiClockAt = 0;
+  data->nextMidiClockAt = 0;
 }
 
 void primeInternalMidiClockIfNeeded() {
-  if (running && shouldSendMidiClock()) {
-    nextMidiClockAt = runTime;
+  if (data->running && shouldSendMidiClock()) {
+    data->nextMidiClockAt = runTime;
   }
 }
 
 void serviceInternalMidiClock() {
-  if (!running || !shouldSendMidiClock()) {
+  if (!data->running || !shouldSendMidiClock()) {
     return;
   }
 
@@ -72,19 +73,19 @@ void serviceInternalMidiClock() {
     clockPulseDuration = 1;
   }
 
-  if (nextMidiClockAt == 0) {
-    nextMidiClockAt = runTime;
+  if (data->nextMidiClockAt == 0) {
+    data->nextMidiClockAt = runTime;
   }
 
-  while (runTime >= nextMidiClockAt) {
+  while (runTime >= data->nextMidiClockAt) {
     sendMidiClockPulse();
-    nextMidiClockAt += clockPulseDuration;
+    data->nextMidiClockAt += clockPulseDuration;
   }
 }
 
 uint64_t currentStepDurationMicros() {
-  if (usesExternalClock() && externalClock.stepDuration > 0) {
-    return externalClock.stepDuration;
+  if (usesExternalClock() && data->externalClock.stepDuration > 0) {
+    return data->externalClock.stepDuration;
   }
   return playbackStepDurationMicros();
 }
@@ -100,8 +101,8 @@ void clearPlaybackGroup(PlaybackGroup& group, bool stopNotes = true) {
 
 void releaseAllPlaybackGroups() {
   for (byte i = 0; i < kPlaybackGroupCount; ++i) {
-    if (playbackGroups[i].active) {
-      clearPlaybackGroup(playbackGroups[i], true);
+    if (data->playbackGroups[i].active) {
+      clearPlaybackGroup(data->playbackGroups[i], true);
     }
   }
   stopPlaybackNotes();
@@ -115,44 +116,44 @@ byte nextPlayingStep() {
 
   switch (playbackDirection()) {
     case kDirectionBackward:
-      if (playingStep < 0 || playingStep >= static_cast<int8_t>(activeSteps)) {
+      if (data->playingStep < 0 || data->playingStep >= static_cast<int8_t>(activeSteps)) {
         return static_cast<byte>(activeSteps - 1);
       }
-      return static_cast<byte>((playingStep + activeSteps - 1) % activeSteps);
+      return static_cast<byte>((data->playingStep + activeSteps - 1) % activeSteps);
 
     case kDirectionPingPong:
-      if (playingStep < 0 || playingStep >= static_cast<int8_t>(activeSteps)) {
-        pingPongDelta = 1;
+      if (data->playingStep < 0 || data->playingStep >= static_cast<int8_t>(activeSteps)) {
+        data->pingPongDelta = 1;
         return 0;
       }
-      if (playingStep >= static_cast<int8_t>(activeSteps - 1)) {
-        pingPongDelta = -1;
-      } else if (playingStep <= 0) {
-        pingPongDelta = 1;
+      if (data->playingStep >= static_cast<int8_t>(activeSteps - 1)) {
+        data->pingPongDelta = -1;
+      } else if (data->playingStep <= 0) {
+        data->pingPongDelta = 1;
       }
-      return static_cast<byte>(playingStep + pingPongDelta);
+      return static_cast<byte>(data->playingStep + data->pingPongDelta);
 
     case kDirectionRandom:
       return static_cast<byte>(random(activeSteps));
 
     case kDirectionBrownian:
-      if (playingStep < 0 || playingStep >= static_cast<int8_t>(activeSteps)) {
+      if (data->playingStep < 0 || data->playingStep >= static_cast<int8_t>(activeSteps)) {
         return 0;
       }
-      if (playingStep <= 0) {
+      if (data->playingStep <= 0) {
         return 1;
       }
-      if (playingStep >= static_cast<int8_t>(activeSteps - 1)) {
+      if (data->playingStep >= static_cast<int8_t>(activeSteps - 1)) {
         return static_cast<byte>(activeSteps - 2);
       }
-      return static_cast<byte>(playingStep + (random(2) == 0 ? -1 : 1));
+      return static_cast<byte>(data->playingStep + (random(2) == 0 ? -1 : 1));
 
     case kDirectionDrunk:
-      if (playingStep < 0 || playingStep >= static_cast<int8_t>(activeSteps)) {
+      if (data->playingStep < 0 || data->playingStep >= static_cast<int8_t>(activeSteps)) {
         return 0;
       }
       {
-        int8_t candidate = static_cast<int8_t>(playingStep + static_cast<int8_t>(random(3)) - 1);
+        int8_t candidate = static_cast<int8_t>(data->playingStep + static_cast<int8_t>(random(3)) - 1);
         if (candidate < 0) {
           candidate = 0;
         } else if (candidate >= static_cast<int8_t>(activeSteps)) {
@@ -163,10 +164,10 @@ byte nextPlayingStep() {
 
     case kDirectionForward:
     default:
-      if (playingStep < 0 || playingStep >= static_cast<int8_t>(activeSteps)) {
+      if (data->playingStep < 0 || data->playingStep >= static_cast<int8_t>(activeSteps)) {
         return 0;
       }
-      return static_cast<byte>((playingStep + 1) % activeSteps);
+      return static_cast<byte>((data->playingStep + 1) % activeSteps);
   }
 }
 
@@ -192,7 +193,7 @@ int8_t findTieSourceStep(byte stepIndex, byte activeSteps) {
 
 int findActivePlaybackGroup(byte sourceStep) {
   for (byte i = 0; i < kPlaybackGroupCount; ++i) {
-    if (playbackGroups[i].active && playbackGroups[i].sourceStep == static_cast<int8_t>(sourceStep)) {
+    if (data->playbackGroups[i].active && data->playbackGroups[i].sourceStep == static_cast<int8_t>(sourceStep)) {
       return i;
     }
   }
@@ -213,7 +214,7 @@ bool stepContinuesGroup(int8_t stepIndex, byte activeSteps, const PlaybackGroup&
 
 void releasePlaybackGroupsForStepBoundary(int8_t nextStepIndex, byte activeSteps) {
   for (byte i = 0; i < kPlaybackGroupCount; ++i) {
-    PlaybackGroup& group = playbackGroups[i];
+    PlaybackGroup& group = data->playbackGroups[i];
     if (!group.active ||
         (usesExternalClock() && group.externalClock.pendingGateSync && group.noteOffAt == 0) ||
         (usesExternalClock() && group.externalClock.pendingTieBoundary) ||
@@ -230,7 +231,7 @@ void releasePlaybackGroupsForStepBoundary(int8_t nextStepIndex, byte activeSteps
 
 void servicePlaybackGroups() {
   for (byte i = 0; i < kPlaybackGroupCount; ++i) {
-    PlaybackGroup& group = playbackGroups[i];
+    PlaybackGroup& group = data->playbackGroups[i];
     if (group.active &&
         !(usesExternalClock() && group.externalClock.pendingGateSync && group.noteOffAt == 0) &&
         !(usesExternalClock() && group.externalClock.pendingTieBoundary) &&
@@ -242,18 +243,18 @@ void servicePlaybackGroups() {
 
 int allocatePlaybackGroup() {
   for (byte i = 0; i < kPlaybackGroupCount; ++i) {
-    if (!playbackGroups[i].active) {
+    if (!data->playbackGroups[i].active) {
       return i;
     }
   }
 
   byte earliest = 0;
   for (byte i = 1; i < kPlaybackGroupCount; ++i) {
-    if (playbackGroups[i].noteOffAt < playbackGroups[earliest].noteOffAt) {
+    if (data->playbackGroups[i].noteOffAt < data->playbackGroups[earliest].noteOffAt) {
       earliest = i;
     }
   }
-  clearPlaybackGroup(playbackGroups[earliest], true);
+  clearPlaybackGroup(data->playbackGroups[earliest], true);
   return earliest;
 }
 
@@ -274,12 +275,12 @@ void startStepNotes(byte stepIndex, uint64_t stepDuration) {
     return;
   }
 
-  PlaybackGroup& group = playbackGroups[groupIndex];
+  PlaybackGroup& group = data->playbackGroups[groupIndex];
   group = PlaybackGroup{};
   group.active = true;
   group.sourceStep = static_cast<int8_t>(stepIndex);
 
-  uint64_t playbackStartedAt = (currentStepStartedAt != 0) ? currentStepStartedAt : runTime;
+  uint64_t playbackStartedAt = (data->currentStepStartedAt != 0) ? data->currentStepStartedAt : runTime;
   group.externalClock = PlaybackExternalClockState{};
   group.externalClock.gatePercent = target.gatePercent;
   group.externalClock.startedAt = playbackStartedAt;
@@ -289,7 +290,7 @@ void startStepNotes(byte stepIndex, uint64_t stepDuration) {
   if (usesExternalClock() && nextStepContinues) {
     group.externalClock.pendingTieBoundary = true;
     group.noteOffAt = 0;
-  } else if (usesExternalClock() && externalClock.stepDuration == 0) {
+  } else if (usesExternalClock() && data->externalClock.stepDuration == 0) {
     group.externalClock.pendingGateSync = true;
     group.noteOffAt = 0;
   } else if (nextStepContinues && group.noteOffAt < stepBoundary) {
@@ -319,14 +320,14 @@ void continueTiePlayback(byte stepIndex, uint64_t stepDuration) {
     return;
   }
 
-  PlaybackGroup& group = playbackGroups[groupIndex];
+  PlaybackGroup& group = data->playbackGroups[groupIndex];
   if (usesExternalClock()) {
     group.externalClock.pendingTieBoundary = true;
     group.noteOffAt = 0;
     return;
   }
 
-  uint64_t tieNoteOffAt = ((currentStepStartedAt != 0) ? currentStepStartedAt : runTime) + stepDuration;
+  uint64_t tieNoteOffAt = ((data->currentStepStartedAt != 0) ? data->currentStepStartedAt : runTime) + stepDuration;
   if (group.noteOffAt < tieNoteOffAt) {
     group.noteOffAt = tieNoteOffAt;
   }
@@ -336,7 +337,7 @@ void advanceStep(uint64_t stepDuration) {
   byte activeSteps = activeStepCount();
   byte nextStep = nextPlayingStep();
   releasePlaybackGroupsForStepBoundary(static_cast<int8_t>(nextStep), activeSteps);
-  playingStep = static_cast<int8_t>(nextStep);
+  data->playingStep = static_cast<int8_t>(nextStep);
   if (step(nextStep).tie) {
     continueTiePlayback(nextStep, stepDuration);
     return;
@@ -345,36 +346,36 @@ void advanceStep(uint64_t stepDuration) {
 }
 
 void rescheduleNextStepFromCurrentStart() {
-  if (currentStepStartedAt == 0) {
-    currentStepStartedAt = runTime;
+  if (data->currentStepStartedAt == 0) {
+    data->currentStepStartedAt = runTime;
   }
-  nextStepAt = currentStepStartedAt + playbackStepDurationMicros();
+  data->nextStepAt = data->currentStepStartedAt + playbackStepDurationMicros();
 }
 
 void recordExternalClockPulse() {
-  if (externalClock.lastPulseAt != 0 && runTime > externalClock.lastPulseAt) {
-    uint64_t pulseDuration = runTime - externalClock.lastPulseAt;
-    if (pulseDuration > 0 && externalClock.pulseIntervalCount < 255) {
-      externalClock.pulseMicrosAccum += pulseDuration;
-      ++externalClock.pulseIntervalCount;
+  if (data->externalClock.lastPulseAt != 0 && runTime > data->externalClock.lastPulseAt) {
+    uint64_t pulseDuration = runTime - data->externalClock.lastPulseAt;
+    if (pulseDuration > 0 && data->externalClock.pulseIntervalCount < 255) {
+      data->externalClock.pulseMicrosAccum += pulseDuration;
+      ++data->externalClock.pulseIntervalCount;
     }
   }
-  externalClock.lastPulseAt = runTime;
+  data->externalClock.lastPulseAt = runTime;
 }
 
 void updatePendingExternalGateSyncEstimate() {
-  if (externalClock.pulseIntervalCount == 0) {
+  if (data->externalClock.pulseIntervalCount == 0) {
     return;
   }
 
   uint64_t estimatedStepDuration =
-    (externalClock.pulseMicrosAccum * kMidiClocksPerStep) / externalClock.pulseIntervalCount;
+    (data->externalClock.pulseMicrosAccum * kMidiClocksPerStep) / data->externalClock.pulseIntervalCount;
   if (estimatedStepDuration == 0) {
     return;
   }
 
   for (byte i = 0; i < kPlaybackGroupCount; ++i) {
-    PlaybackGroup& group = playbackGroups[i];
+    PlaybackGroup& group = data->playbackGroups[i];
     if (!group.active || !group.externalClock.pendingGateSync) {
       continue;
     }
@@ -385,7 +386,7 @@ void updatePendingExternalGateSyncEstimate() {
 
 void resolvePendingExternalGateSync(uint64_t stepDuration) {
   for (byte i = 0; i < kPlaybackGroupCount; ++i) {
-    PlaybackGroup& group = playbackGroups[i];
+    PlaybackGroup& group = data->playbackGroups[i];
     if (!group.active || !group.externalClock.pendingGateSync) {
       continue;
     }
@@ -401,40 +402,40 @@ void resolvePendingExternalGateSync(uint64_t stepDuration) {
 bool advanceExternalClockState(uint64_t& stepDuration) {
   updatePendingExternalGateSyncEstimate();
 
-  externalClock.pulseCount = static_cast<byte>((externalClock.pulseCount + 1) % kMidiClocksPerStep);
-  if (externalClock.pulseCount != 0) {
+  data->externalClock.pulseCount = static_cast<byte>((data->externalClock.pulseCount + 1) % kMidiClocksPerStep);
+  if (data->externalClock.pulseCount != 0) {
     return false;
   }
 
   stepDuration = currentStepDurationMicros();
-  if (currentStepStartedAt != 0 && runTime > currentStepStartedAt) {
-    uint64_t measuredStepDuration = runTime - currentStepStartedAt;
+  if (data->currentStepStartedAt != 0 && runTime > data->currentStepStartedAt) {
+    uint64_t measuredStepDuration = runTime - data->currentStepStartedAt;
     if (measuredStepDuration > 0) {
-      externalClock.stepDuration = measuredStepDuration;
+      data->externalClock.stepDuration = measuredStepDuration;
       stepDuration = measuredStepDuration;
     }
   }
 
   resolvePendingExternalGateSync(stepDuration);
-  externalClock.pulseMicrosAccum = 0;
-  externalClock.pulseIntervalCount = 0;
+  data->externalClock.pulseMicrosAccum = 0;
+  data->externalClock.pulseIntervalCount = 0;
   return true;
 }
 
 void resolvePendingExternalTieBoundaries(byte activeSteps) {
   for (byte i = 0; i < kPlaybackGroupCount; ++i) {
-    PlaybackGroup& group = playbackGroups[i];
+    PlaybackGroup& group = data->playbackGroups[i];
     if (!group.active || !group.externalClock.pendingTieBoundary) {
       continue;
     }
-    if (group.externalClock.startedAt >= currentStepStartedAt) {
+    if (group.externalClock.startedAt >= data->currentStepStartedAt) {
       continue;
     }
 
     bool currentStepContinuesSource =
-      playingStep >= 0 &&
-      step(static_cast<byte>(playingStep)).tie &&
-      findTieSourceStep(static_cast<byte>(playingStep), activeSteps) == group.sourceStep;
+      data->playingStep >= 0 &&
+      step(static_cast<byte>(data->playingStep)).tie &&
+      findTieSourceStep(static_cast<byte>(data->playingStep), activeSteps) == group.sourceStep;
 
     if (currentStepContinuesSource) {
       group.noteOffAt = 0;
@@ -448,12 +449,15 @@ void resolvePendingExternalTieBoundaries(byte activeSteps) {
 
 }  // namespace
 
+bool allocateTransport() { return allocate(data); }
+void freeTransport() { release(data); }
+
 bool transportRunning() {
-  return running;
+  return data && data->running;
 }
 
 int8_t playingStepIndex() {
-  return playingStep;
+  return data->playingStep;
 }
 
 void startTransportInternal(bool sendMidiTransport) {
@@ -461,11 +465,11 @@ void startTransportInternal(bool sendMidiTransport) {
   releaseAllPlaybackGroups();
   resetExternalClockState();
   resetInternalMidiClockState();
-  running = true;
-  playingStep = kNoSelectedStep;
-  pingPongDelta = 1;
-  currentStepStartedAt = runTime;
-  nextStepAt = usesExternalClock() ? 0 : runTime;
+  data->running = true;
+  data->playingStep = kNoSelectedStep;
+  data->pingPongDelta = 1;
+  data->currentStepStartedAt = runTime;
+  data->nextStepAt = usesExternalClock() ? 0 : runTime;
   if (sendMidiTransport && shouldSendMidiTransport()) {
     sendMidiTransportStart();
   }
@@ -473,12 +477,12 @@ void startTransportInternal(bool sendMidiTransport) {
 }
 
 void stopTransportInternal(bool sendMidiTransport) {
-  bool wasRunning = running;
-  running = false;
-  playingStep = kNoSelectedStep;
-  pingPongDelta = 1;
-  nextStepAt = 0;
-  currentStepStartedAt = 0;
+  bool wasRunning = data->running;
+  data->running = false;
+  data->playingStep = kNoSelectedStep;
+  data->pingPongDelta = 1;
+  data->nextStepAt = 0;
+  data->currentStepStartedAt = 0;
   resetExternalClockState();
   resetInternalMidiClockState();
   stopPreviewNotes();
@@ -497,7 +501,7 @@ void stopTransport() {
 }
 
 void toggleTransport() {
-  if (running) {
+  if (data->running) {
     stopTransportInternal(true);
   } else {
     startTransportInternal(true);
@@ -505,20 +509,29 @@ void toggleTransport() {
 }
 
 void serviceTransport() {
-  if (!running) {
+  if (!data->running) {
     return;
+  }
+  // After a pause of a step or more, such as a save, go on from here instead of playing
+  // every missed step. The clock moves with the steps, so followers stay in time.
+  if (!usesExternalClock() && data->nextStepAt != 0 && runTime > data->nextStepAt) {
+    const uint64_t late = runTime - data->nextStepAt;
+    if (late >= playbackStepDurationMicros()) {
+      data->nextStepAt += late;
+      if (data->nextMidiClockAt != 0) data->nextMidiClockAt += late;
+    }
   }
   serviceInternalMidiClock();
   if (usesExternalClock()) {
     servicePlaybackGroups();
     return;
   }
-  if (nextStepAt == 0) {
-    currentStepStartedAt = runTime;
-    nextStepAt = runTime;
+  if (data->nextStepAt == 0) {
+    data->currentStepStartedAt = runTime;
+    data->nextStepAt = runTime;
   }
-  if (runTime >= nextStepAt) {
-    currentStepStartedAt = nextStepAt;
+  if (runTime >= data->nextStepAt) {
+    data->currentStepStartedAt = data->nextStepAt;
     advanceStep(playbackStepDurationMicros());
     rescheduleNextStepFromCurrentStart();
   } else {
@@ -527,13 +540,14 @@ void serviceTransport() {
 }
 
 void releasePlaybackNotesForPanic() {
+  if (!data) return;
   stopTransport();
   stopAllManagedNotes();
 }
 
 void releasePlaybackForStep(byte stepIndex) {
   for (byte i = 0; i < kPlaybackGroupCount; ++i) {
-    PlaybackGroup& group = playbackGroups[i];
+    PlaybackGroup& group = data->playbackGroups[i];
     if (group.active && group.sourceStep == static_cast<int8_t>(stepIndex)) {
       clearPlaybackGroup(group, true);
     }
@@ -545,33 +559,33 @@ void handlePlaybackSettingsChanged(bool resetDirectionState) {
   resetExternalClockState();
   resetInternalMidiClockState();
   if (resetDirectionState) {
-    pingPongDelta = 1;
+    data->pingPongDelta = 1;
   }
 
-  if (!running) {
+  if (!data->running) {
     return;
   }
 
   byte activeSteps = activeStepCount();
-  if (playingStep >= static_cast<int8_t>(activeSteps)) {
+  if (data->playingStep >= static_cast<int8_t>(activeSteps)) {
     releaseAllPlaybackGroups();
-    playingStep = kNoSelectedStep;
-    pingPongDelta = 1;
-    currentStepStartedAt = runTime;
-    nextStepAt = usesExternalClock() ? 0 : runTime;
+    data->playingStep = kNoSelectedStep;
+    data->pingPongDelta = 1;
+    data->currentStepStartedAt = runTime;
+    data->nextStepAt = usesExternalClock() ? 0 : runTime;
     primeInternalMidiClockIfNeeded();
     return;
   }
 
   for (byte i = 0; i < kPlaybackGroupCount; ++i) {
-    PlaybackGroup& group = playbackGroups[i];
+    PlaybackGroup& group = data->playbackGroups[i];
     if (group.active && group.sourceStep >= static_cast<int8_t>(activeSteps)) {
       clearPlaybackGroup(group, true);
     }
   }
 
   if (usesExternalClock()) {
-    nextStepAt = 0;
+    data->nextStepAt = 0;
   } else {
     rescheduleNextStepFromCurrentStart();
   }
@@ -590,7 +604,7 @@ void handleExternalMidiClock() {
   }
 
   recordExternalClockPulse();
-  if (!running) {
+  if (!data->running) {
     return;
   }
 
@@ -599,7 +613,7 @@ void handleExternalMidiClock() {
     return;
   }
 
-  currentStepStartedAt = runTime;
+  data->currentStepStartedAt = runTime;
   advanceStep(stepDuration);
   resolvePendingExternalTieBoundaries(activeStepCount());
   servicePlaybackGroups();
@@ -611,7 +625,7 @@ void handleExternalMidiStart() {
   }
 
   startTransport();
-  currentStepStartedAt = runTime;
+  data->currentStepStartedAt = runTime;
   advanceStep(currentStepDurationMicros());
   servicePlaybackGroups();
 }
@@ -630,58 +644,9 @@ void handleExternalMidiContinue() {
   }
 
   startTransport();
-  currentStepStartedAt = runTime;
+  data->currentStepStartedAt = runTime;
   advanceStep(currentStepDurationMicros());
   servicePlaybackGroups();
 }
 
 }  // namespace sequencer
-#else
-namespace sequencer {
-
-bool transportRunning() {
-  return false;
-}
-
-int8_t playingStepIndex() {
-  return -1;
-}
-
-void startTransport() {
-}
-
-void stopTransport() {
-}
-
-void toggleTransport() {
-}
-
-void serviceTransport() {
-}
-
-void releasePlaybackNotesForPanic() {
-}
-
-void releasePlaybackForStep(byte /*stepIndex*/) {
-}
-
-void handlePlaybackSettingsChanged(bool /*resetDirectionState*/) {
-}
-
-void handleMidiSyncSendSettingsChanged() {
-}
-
-void handleExternalMidiClock() {
-}
-
-void handleExternalMidiStart() {
-}
-
-void handleExternalMidiStop() {
-}
-
-void handleExternalMidiContinue() {
-}
-
-}  // namespace sequencer
-#endif

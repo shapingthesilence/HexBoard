@@ -6,3 +6,5 @@ extern char synthAppMenuLabel[40];
 void updateSynthAppMenuLabel();
 void openSynthAppMenu();
 bool synthAppMenuIsOpen();
+// After a change from elsewhere, if the list is open.
+void refreshSynthAppMenu();

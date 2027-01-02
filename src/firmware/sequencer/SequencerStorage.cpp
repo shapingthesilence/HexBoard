@@ -1,19 +1,15 @@
 #include "SequencerStorage.h"
 
-#include "../config/FeatureFlags.h"
-
-#if HEXBOARD_ENABLE_SEQUENCER
-
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "../model/ScalePalettePreset.h"
 #include "../storage/Settings.h"
-#include "../storage/StorageHealth.h"
 #include "../storage/SynthPresetStorage.h"
 #include "SequencerInput.h"
 #include "SequencerManagedNotes.h"
+#include "SequencerMemory.h"
 #include "SequencerOverlay.h"
 #include "SequencerPlaybackSettings.h"
 #include "SequencerState.h"
@@ -37,11 +33,13 @@ struct SequenceDocument {
   byte playType = kPlayTypeDefault;
 };
 
-char g_currentPath[kSequencePathLength] = "";
-char g_title[kSequenceTitleLength] = "Sequencer";
-bool g_dirty = false;
-bool g_initialized = false;
-uint32_t g_titleVersion = 1;
+struct Data {
+  char currentPath[kSequencePathLength] = "";
+  char title[kSequenceTitleLength] = "Sequencer";
+  bool dirty = false;
+  uint32_t titleVersion = 1;
+};
+Data* data = nullptr;
 
 template <typename Operation>
 bool runFlashSafeSequenceWrite(Operation operation) {
@@ -74,28 +72,28 @@ bool endsWithIgnoreCase(const char* value, const char* suffix) {
 
 void updateSequenceTitle() {
   char nextTitle[kSequenceTitleLength] = "";
-  if (g_currentPath[0] == '\0') {
-    snprintf(nextTitle, sizeof(nextTitle), "Seq-%sNew", g_dirty ? "*" : "");
+  if (data->currentPath[0] == '\0') {
+    snprintf(nextTitle, sizeof(nextTitle), "Seq-%sNew", data->dirty ? "*" : "");
   } else {
     char name[kSequenceNameLength + 1] = "";
-    extractSequenceDisplayName(g_currentPath, name, sizeof(name));
+    extractSequenceDisplayName(data->currentPath, name, sizeof(name));
     if (name[0] == '\0') {
       copyBoundedString(name, sizeof(name), "Untitled");
     }
-    snprintf(nextTitle, sizeof(nextTitle), "Seq-%s%s", g_dirty ? "*" : "", name);
+    snprintf(nextTitle, sizeof(nextTitle), "Seq-%s%s", data->dirty ? "*" : "", name);
   }
 
-  if (strcmp(g_title, nextTitle) != 0) {
-    copyBoundedString(g_title, sizeof(g_title), nextTitle);
-    ++g_titleVersion;
+  if (strcmp(data->title, nextTitle) != 0) {
+    copyBoundedString(data->title, sizeof(data->title), nextTitle);
+    ++data->titleVersion;
   }
 }
 
 void setDirtyState(bool dirty) {
-  if (g_dirty == dirty) {
+  if (data->dirty == dirty) {
     return;
   }
-  g_dirty = dirty;
+  data->dirty = dirty;
   updateSequenceTitle();
 }
 
@@ -114,7 +112,7 @@ bool writeRememberedCurrentPathDirect() {
     return false;
   }
 
-  if (g_currentPath[0] == '\0') {
+  if (data->currentPath[0] == '\0') {
     if (LittleFS.exists(kSequenceCurrentPathFile)) {
       LittleFS.remove(kSequenceCurrentPathFile);
     }
@@ -123,7 +121,7 @@ bool writeRememberedCurrentPathDirect() {
 
   char persistedPath[kSequencePathLength] = "";
   if (readRememberedCurrentPath(persistedPath, sizeof(persistedPath))
-      && strcmp(persistedPath, g_currentPath) == 0) {
+      && strcmp(persistedPath, data->currentPath) == 0) {
     return true;
   }
 
@@ -131,7 +129,7 @@ bool writeRememberedCurrentPathDirect() {
   if (!file) {
     return false;
   }
-  file.println(g_currentPath);
+  file.println(data->currentPath);
   file.close();
   return true;
 }
@@ -311,7 +309,7 @@ void applyDocument(const SequenceDocument& document) {
   normalizePlaybackSettings();
 }
 
-bool writeSequenceDocument(File& file, const SequenceDocument& document) {
+void writeSequenceDocument(Print& file, const SequenceDocument& document) {
   file.println("format=HBSEQ");
   file.print("version=");
   file.println(kSequenceFileVersion);
@@ -359,8 +357,17 @@ bool writeSequenceDocument(File& file, const SequenceDocument& document) {
     file.print("=");
     file.println(stepData.tie ? 1 : 0);
   }
+}
 
-  return true;
+struct ByteCounter : Print {
+  size_t bytes = 0;
+  size_t write(uint8_t) override { ++bytes; return 1; }
+};
+
+// Full storage only shows in what the file holds afterwards.
+bool fileHasSize(const char* path, size_t bytes) {
+  File file = LittleFS.open(path, "r");
+  return file && file.size() == bytes;
 }
 
 void parseStepNotes(SequenceDocument& document,
@@ -497,6 +504,9 @@ bool pathContainsUnsafeSegment(const char* path) {
 
 }  // namespace
 
+bool allocateStorage() { return allocate(data); }
+void freeStorage() { release(data); }
+
 bool ensureSequenceStorageRoot() {
   if (!fileSystemExists) {
     return false;
@@ -507,17 +517,7 @@ bool ensureSequenceStorageRoot() {
   return runFlashSafeSequenceWrite(ensureSequenceStorageRootDirect);
 }
 
-void initializeSequenceStorage() {
-  if (g_initialized) {
-    return;
-  }
-  updateSequenceTitle();
-  g_initialized = true;
-}
-
-void restoreRememberedSequenceAtStartup() {
-  initializeSequenceStorage();
-
+bool loadRememberedSequence() {
   char rememberedPath[kSequencePathLength] = "";
   bool hasRememberedPath = LittleFS.exists(kSequenceCurrentPathFile);
   bool restored =
@@ -528,21 +528,15 @@ void restoreRememberedSequenceAtStartup() {
     && LittleFS.exists(rememberedPath)
     && loadSequenceFromPath(rememberedPath, false);
   if (restored) {
-    copyBoundedString(g_currentPath, sizeof(g_currentPath), rememberedPath);
-    updateSequenceTitle();
+    copyBoundedString(data->currentPath, sizeof(data->currentPath), rememberedPath);
   } else {
     resetSequenceOwnedDataToDefaults();
-    g_currentPath[0] = '\0';
-    updateSequenceTitle();
-    if (hasRememberedPath) {
-      reportStorageHealthIssue(kSequenceCurrentPathFile, "invalid reference");
-    }
-    clearSequenceDirty();
   }
+  updateSequenceTitle();
+  return restored || !hasRememberedPath;
 }
 
 bool saveSequenceToPath(const char* path) {
-  initializeSequenceStorage();
   if (!sequencePathIsSafeStoragePath(path) || !sequencePathIsFile(path)) {
     return false;
   }
@@ -555,6 +549,8 @@ bool saveSequenceToPath(const char* path) {
 
   SequenceDocument document;
   captureCurrentDocument(document);
+  ByteCounter expected;
+  writeSequenceDocument(expected, document);
 
   bool saved = runFlashSafeSequenceWrite([&]() {
     if (LittleFS.exists(tempPath)) {
@@ -566,8 +562,11 @@ bool saveSequenceToPath(const char* path) {
       return false;
     }
     writeSequenceDocument(file, document);
-    file.flush();
     file.close();
+    if (!fileHasSize(tempPath, expected.bytes)) {
+      LittleFS.remove(tempPath);
+      return false;
+    }
 
     if (LittleFS.exists(path) && !LittleFS.remove(path)) {
       LittleFS.remove(tempPath);
@@ -589,14 +588,13 @@ bool saveSequenceToPath(const char* path) {
 }
 
 bool saveSequenceToCurrentPath() {
-  if (g_currentPath[0] == '\0') {
+  if (data->currentPath[0] == '\0') {
     return false;
   }
-  return saveSequenceToPath(g_currentPath);
+  return saveSequenceToPath(data->currentPath);
 }
 
 bool loadSequenceFromPath(const char* path, bool rememberPath) {
-  initializeSequenceStorage();
   if (!sequencePathIsSafeStoragePath(path) || !sequencePathIsFile(path) || !LittleFS.exists(path)) {
     return false;
   }
@@ -622,51 +620,46 @@ bool loadSequenceFromPath(const char* path, bool rememberPath) {
 }
 
 void newBlankSequence() {
-  initializeSequenceStorage();
   resetSequenceOwnedDataToDefaults();
   clearCurrentSequencePath();
   clearSequenceDirty();
 }
 
 bool revertSequence() {
-  initializeSequenceStorage();
-  if (g_currentPath[0] == '\0') {
+  if (data->currentPath[0] == '\0') {
     resetSequenceOwnedDataToDefaults();
     clearSequenceDirty();
     return true;
   }
-  return loadSequenceFromPath(g_currentPath, true);
+  return loadSequenceFromPath(data->currentPath, true);
 }
 
 void markSequenceDirty() {
-  initializeSequenceStorage();
   setDirtyState(true);
 }
 
 void clearSequenceDirty() {
-  initializeSequenceStorage();
   setDirtyState(false);
 }
 
 bool sequenceDirty() {
-  return g_dirty;
+  return data && data->dirty;
 }
 
 const char* sequenceTitle() {
-  initializeSequenceStorage();
-  return g_title;
+  return data->title;
 }
 
 uint32_t sequenceTitleVersion() {
-  return g_titleVersion;
+  return data->titleVersion;
 }
 
 bool hasCurrentSequencePath() {
-  return g_currentPath[0] != '\0';
+  return data->currentPath[0] != '\0';
 }
 
 const char* currentSequencePath() {
-  return g_currentPath;
+  return data->currentPath;
 }
 
 void setCurrentSequencePath(const char* path) {
@@ -677,19 +670,19 @@ void setCurrentSequencePath(const char* path) {
   if (!sequencePathIsSafeStoragePath(path) || !sequencePathIsFile(path)) {
     return;
   }
-  if (strcmp(g_currentPath, path) == 0) {
+  if (strcmp(data->currentPath, path) == 0) {
     return;
   }
-  copyBoundedString(g_currentPath, sizeof(g_currentPath), path);
+  copyBoundedString(data->currentPath, sizeof(data->currentPath), path);
   writeRememberedCurrentPath();
   updateSequenceTitle();
 }
 
 void clearCurrentSequencePath() {
-  if (g_currentPath[0] == '\0' && !LittleFS.exists(kSequenceCurrentPathFile)) {
+  if (data->currentPath[0] == '\0' && !LittleFS.exists(kSequenceCurrentPathFile)) {
     return;
   }
-  g_currentPath[0] = '\0';
+  data->currentPath[0] = '\0';
   updateSequenceTitle();
   writeRememberedCurrentPath();
 }
@@ -803,54 +796,3 @@ int compareSequenceNamesIgnoreCase(const char* left, const char* right) {
 }
 
 }  // namespace sequencer
-
-#else
-
-namespace sequencer {
-
-bool ensureSequenceStorageRoot() { return false; }
-void initializeSequenceStorage() {}
-void restoreRememberedSequenceAtStartup() {}
-bool saveSequenceToPath(const char*) { return false; }
-bool saveSequenceToCurrentPath() { return false; }
-bool loadSequenceFromPath(const char*, bool) { return false; }
-void newBlankSequence() {}
-bool revertSequence() { return false; }
-void markSequenceDirty() {}
-void clearSequenceDirty() {}
-bool sequenceDirty() { return false; }
-const char* sequenceTitle() { return "Seq-New"; }
-uint32_t sequenceTitleVersion() { return 0; }
-bool hasCurrentSequencePath() { return false; }
-const char* currentSequencePath() { return ""; }
-void setCurrentSequencePath(const char*) {}
-void clearCurrentSequencePath() {}
-void extractSequenceLeafName(const char*, char* output, size_t outputLength) {
-  if (outputLength > 0) {
-    output[0] = '\0';
-  }
-}
-void extractSequenceDisplayName(const char*, char* output, size_t outputLength) {
-  if (outputLength > 0) {
-    output[0] = '\0';
-  }
-}
-void extractSequenceParentPath(const char*, char* output, size_t outputLength) {
-  if (outputLength > 0) {
-    output[0] = '\0';
-  }
-}
-void joinSequencePath(const char*, const char*, char* output, size_t outputLength) {
-  if (outputLength > 0) {
-    output[0] = '\0';
-  }
-}
-bool sequencePathIsRoot(const char*) { return false; }
-bool sequencePathIsFile(const char*) { return false; }
-bool sequencePathIsWithinFolder(const char*, const char*) { return false; }
-bool sequencePathIsSafeStoragePath(const char*) { return false; }
-int compareSequenceNamesIgnoreCase(const char*, const char*) { return 0; }
-
-}  // namespace sequencer
-
-#endif

@@ -4,6 +4,10 @@
 
 namespace sequencer {
 
+// Memory while the sequencer is open; see SequencerMemory.h.
+bool allocateOverlay();
+void freeOverlay();
+
 void markOverlayDirty();
 void hideSelectedStepOverlay();
 bool sequencerOverlayOwnsEncoderInput();

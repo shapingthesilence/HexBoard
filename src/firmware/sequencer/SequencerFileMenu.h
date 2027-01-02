@@ -7,7 +7,10 @@ namespace sequencer {
 
 using FileMenuSetLedPixelFn = void (*)(byte buttonIndex, LedColor color);
 
-void setupSequenceFileMenu(GEMPage& sequencerMenuPage);
+// Memory while the sequencer is open; see SequencerMemory.h.
+bool allocateFileMenu(GEMPage& sequencerMenuPage);
+void freeFileMenu();
+void setupSequenceFileMenu();
 bool fileWorkflowActive();
 bool fileNamingActive();
 void serviceSequenceFileMenu();

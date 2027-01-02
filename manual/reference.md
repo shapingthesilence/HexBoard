@@ -86,6 +86,7 @@ more with HexBoard Sync.
 
 ## List: Apps
 Small programs that take over part of the HexBoard. Press one to start it.
+The first row opens the **Sequencer**, which has its own pages below.
 **Echo**, a memory game, is built in; add others with HexBoard Sync. The first
 time you pick an app that Sync added, press again to agree to run it.
 
@@ -96,6 +97,71 @@ A synth app plays your notes instead of the wavetable synth, and everything else
 works as before. Starting one opens Synth, where the **App** row holds its own
 settings. Save Sound keeps them, and from then on it is a sound like any other:
 to stop using the app, load another sound. The diamond marks the app in use.
+
+- Sequencer: Opens the 32-step sequencer. Its diamond shows that it is open.
+
+## Sequencer
+A 32-step sequencer that plays the built-in synth or sends MIDI, in your own
+tuning. The first eight keys of the top four rows are the steps and the lower
+keys play notes. Press a step, then play the notes it should hold. The key at
+the top right starts and stops. The open sequence's name is at the top.
+
+- Keyboard: Leaves the sequencer. Changes you have not saved stay until you switch the board off.
+- File Management: Opens the page for saving and loading sequences.
+- Playback Settings: Opens speed, length, direction and where the notes go.
+- Seq Lights: Opens the colours of the steps.
+
+## File Management
+Sequences are files on the board, in folders if you like.
+
+- New: Starts an empty sequence.
+- Save: Saves over the file you loaded, or asks for a place and a name the first time.
+- Save New: Saves as a new file and leaves the old one as it was.
+- Load: Opens the list of saved sequences.
+- Revert: Goes back to the last saved version, losing the changes since.
+- Create Folder: Asks where, and for a name.
+- Rename/Delete: Opens the list for renaming or deleting a file or folder.
+- USB Backup: Opens the page for copying sequences to a computer and back.
+
+## List: Save Sequence | List: Load Sequence | List: Create Folder | List: Rename/Delete
+The folders and sequences on the board. Press a folder to open it. In Save and
+Create Folder the first row puts it in the folder you are looking at. Deleting
+always asks first, and deleting a folder deletes everything in it.
+
+## USB Backup
+Copies sequences between the board and the HexBoard Backup program on a
+computer. Keep this page open meanwhile: the keys are off, and leaving ends the
+session, after asking. During a session the last row is **Stop Session**.
+
+- USB Backup Off: Whether a session is running.
+- Host tool idle: What the computer is doing.
+- Start Session: Stops playback and waits for the computer.
+
+## Playback Settings
+How the sequence runs and what plays it.
+
+- Steps: How many of the 32 steps play. Saved with the sequence, like the next three.
+- Direction: Forward, Backward, Ping-Pong, Random, Brownian (always to a step beside it) or Drunk (beside it, or the same again).
+- Tempo: Beats per minute.
+- Play Type: Where the notes go: OB Synth, the built-in synth, or MIDI.
+- MIDI Sync: Opens the page for running in time with other gear.
+- Tap Preview: On plays a step's notes when you select it.
+- Monophonic: On keeps one note in each step: a new one replaces it.
+
+## MIDI Sync
+Running in time with other gear. The two Send rows work with the Internal clock.
+
+- Clock Source: Internal uses Tempo. External MIDI follows the clock that comes in.
+- Send Clock: On sends MIDI clock while the sequencer plays.
+- Send Transport: On sends Start and Stop as well.
+
+## Seq Lights
+How the steps are lit. The keys you play notes on keep the colours of Lights &
+Colors.
+
+- Accent Every: Makes every second to eighth step brighter, counted from step 1, or Off.
+- Step Color: Note gives a step the colour of its note. Regular gives every step the Step Hue.
+- Step Hue: The colour for Regular.
 
 ## Lights & Colors
 How the keys are lit.

@@ -18,7 +18,7 @@ BUILD = ROOT / 'build/manual'
 FIRMWARE = ROOT / 'src/firmware'
 # Drivers the simulator replaces, and the main loop, which simulator.cpp includes whole.
 LEFT_OUT = {'app/FaultGuard.cpp', 'engine/AppHost.cpp', 'hardware/LedTransport.cpp', 'menu/DisplayTransport.cpp', 'app/Runtime.cpp'}
-DEFINES = ['-DARDUINO=10819', '-DHEXBOARD_ENABLE_SEQUENCER=0', '-DHEXBOARD_ENABLE_SAMPLER=1', '-DPWM_BITS=10', '-DU8X8_NO_HW_SPI', '-DU8X8_NO_HW_I2C',
+DEFINES = ['-DARDUINO=10819', '-DHEXBOARD_ENABLE_SAMPLER=1', '-DPWM_BITS=10', '-DU8X8_NO_HW_SPI', '-DU8X8_NO_HW_I2C',
            '-DGEM_DISABLE_GLCD', '-DGEM_DISABLE_ADAFRUIT_GFX',
            # The wavetable engine is ordinary code here: nothing to copy into the board's engine region.
            *(f'-D__hb_wave_{end}=__hb_wave_begin' for end in ('load', 'end', 'bss_end'))]

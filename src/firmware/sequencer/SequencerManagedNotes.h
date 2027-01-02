@@ -4,6 +4,10 @@
 
 namespace sequencer {
 
+// Memory while the sequencer is open; see SequencerMemory.h.
+bool allocateManagedNotes();
+void freeManagedNotes();
+
 enum class SequencerManagedNoteRole : byte {
   Audition,
   Preview,

@@ -4,7 +4,10 @@
 
 namespace sequencer {
 
-void setupUsbBackup();
+// Memory while the sequencer is open; see SequencerMemory.h.
+bool allocateUsbBackup();
+void freeUsbBackup();
+
 bool enterUsbBackupMode();
 void exitUsbBackupMode();
 bool isUsbBackupActive();

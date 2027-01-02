@@ -30,3 +30,11 @@ void rebuildRuntimeStateFromCurrentSelection();
 void updateSynthMenuVisibility();
 void updateSerialDebugMenuVisibility();
 void installHardwareSpecificMenuItems();
+
+// The choices of a menu item, from a list of names and values. Declare the list const,
+// so that it stays in flash: GEM only reads it.
+template <typename Option, size_t COUNT>
+GEMSelect choiceMenu(const Option (&options)[COUNT]) {
+  static_assert(COUNT <= 255, "GEM counts choices in a byte");
+  return GEMSelect(COUNT, const_cast<Option*>(options));
+}

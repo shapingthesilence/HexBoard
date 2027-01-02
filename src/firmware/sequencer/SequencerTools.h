@@ -5,6 +5,10 @@
 
 namespace sequencer {
 
+// Memory while the sequencer is open; see SequencerMemory.h.
+bool allocateTools();
+void freeTools();
+
 enum class SequencerToolMode : byte {
   Normal,
   QuickLength,

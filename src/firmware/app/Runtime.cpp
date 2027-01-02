@@ -113,7 +113,6 @@ void hexboardSetup() {
   recomputePitchBendFactor();
   synthRuntimeReady.store(true, std::memory_order_release);
   normalLedFrameReady.store(true, std::memory_order_release);
-  restoreSequencerAtStartup();
   populateStorageStatusMenuPage();
   waitForBootLedAnimation();
   if (!waitForAudioTransport()) {
@@ -174,7 +173,7 @@ void hexboardLoop() {        // run on first core
     timed(LoopStats::Rotary, [] { dealWithRotary(); });
     return;
   }
-  timed(LoopStats::Sequencer, [] { serviceSequencerMode(); });
+  if (sequencerPhase != SequencerPhase::Closed) timed(LoopStats::Sequencer, [] { serviceSequencerMode(); });
   timed(LoopStats::Performance, [] {
     arpeggiate();      // arpeggiate if synth mode allows it
     runMetronome();

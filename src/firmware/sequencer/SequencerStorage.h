@@ -4,6 +4,10 @@
 
 namespace sequencer {
 
+// Memory while the sequencer is open; see SequencerMemory.h.
+bool allocateStorage();
+void freeStorage();
+
 constexpr const char* kSequenceStorageRoot = "/Sequences";
 constexpr const char* kSequenceCurrentPathFile = "/Sequences/.current";
 constexpr const char* kSequenceFileExtension = ".hbseq";
@@ -12,8 +16,8 @@ constexpr size_t kSequenceNameLength = 20;
 constexpr size_t kSequenceTitleLength = 48;
 
 bool ensureSequenceStorageRoot();
-void initializeSequenceStorage();
-void restoreRememberedSequenceAtStartup();
+// Opens the last file, or a new sequence. False when the last file cannot be opened.
+bool loadRememberedSequence();
 
 bool saveSequenceToPath(const char* path);
 bool saveSequenceToCurrentPath();
@@ -23,6 +27,7 @@ bool revertSequence();
 
 void markSequenceDirty();
 void clearSequenceDirty();
+// Also answers while the sequencer is closed: unsaved changes are kept until it reopens.
 bool sequenceDirty();
 const char* sequenceTitle();
 uint32_t sequenceTitleVersion();

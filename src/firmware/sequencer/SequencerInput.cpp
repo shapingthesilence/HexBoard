@@ -1,9 +1,7 @@
 #include "SequencerInput.h"
 
-#include "../config/FeatureFlags.h"
-
-#if HEXBOARD_ENABLE_SEQUENCER
 #include "SequencerManagedNotes.h"
+#include "SequencerMemory.h"
 #include "SequencerOverlay.h"
 #include "SequencerPerformanceMonitor.h"
 #include "SequencerPlaybackSettings.h"
@@ -24,11 +22,14 @@ constexpr byte kTransportButtonIndex = 9;
 constexpr uint64_t kClearHoldMicros = 1000000ULL;
 constexpr uint64_t kPerformanceHoldMicros = 2000000ULL;
 
-bool confirmHeld = false;
-uint64_t confirmPressedAt = 0;
-bool transportHeld = false;
-bool transportHoldConsumed = false;
-uint64_t transportPressedAt = 0;
+struct Data {
+  bool confirmHeld = false;
+  uint64_t confirmPressedAt = 0;
+  bool transportHeld = false;
+  bool transportHoldConsumed = false;
+  uint64_t transportPressedAt = 0;
+};
+Data* data = nullptr;
 
 bool buttonPitchSteps(byte buttonIndex, int16_t& pitchSteps) {
   if (buttonIndex >= LED_COUNT) {
@@ -67,6 +68,9 @@ void selectOrDeselectStep(byte stepIndex) {
 
 }  // namespace
 
+bool allocateInput() { return allocate(data); }
+void freeInput() { release(data); }
+
 int8_t buttonIndexToStep(byte buttonIndex) {
   if (buttonIndex >= 1 && buttonIndex <= 8) {
     return static_cast<int8_t>(buttonIndex - 1);
@@ -100,15 +104,15 @@ int8_t stepToButtonIndex(byte stepIndex) {
 }
 
 bool confirmClearHeld() {
-  return confirmHeld;
+  return data->confirmHeld;
 }
 
 void resetInputState() {
-  confirmHeld = false;
-  confirmPressedAt = 0;
-  transportHeld = false;
-  transportHoldConsumed = false;
-  transportPressedAt = 0;
+  data->confirmHeld = false;
+  data->confirmPressedAt = 0;
+  data->transportHeld = false;
+  data->transportHoldConsumed = false;
+  data->transportPressedAt = 0;
   if (performanceMonitorActive()) {
     hidePerformanceMonitor();
     markOverlayDirty();
@@ -118,34 +122,34 @@ void resetInputState() {
 void serviceInput() {
   serviceTools();
 
-  if (transportHeld && transportPressedAt != 0 && !transportHoldConsumed) {
-    uint64_t heldMicros = runTime - transportPressedAt;
+  if (data->transportHeld && data->transportPressedAt != 0 && !data->transportHoldConsumed) {
+    uint64_t heldMicros = runTime - data->transportPressedAt;
     if (heldMicros >= kPerformanceHoldMicros) {
       hideOverview();
       showPerformanceMonitor();
-      transportHoldConsumed = true;
+      data->transportHoldConsumed = true;
       markOverlayDirty();
     }
   }
 
-  if (confirmHeld && hasSelectedStep() && (runTime - confirmPressedAt) >= kClearHoldMicros) {
+  if (data->confirmHeld && hasSelectedStep() && (runTime - data->confirmPressedAt) >= kClearHoldMicros) {
     clearSelectedStepForHold();
-    confirmHeld = false;
-    confirmPressedAt = 0;
+    data->confirmHeld = false;
+    data->confirmPressedAt = 0;
   }
 }
 
 void handleButtonEvent(byte buttonIndex, bool pressed) {
   if (buttonIndex == kTransportButtonIndex) {
     if (pressed) {
-      transportHeld = true;
-      transportHoldConsumed = false;
-      transportPressedAt = runTime;
+      data->transportHeld = true;
+      data->transportHoldConsumed = false;
+      data->transportPressedAt = runTime;
     } else {
-      bool showedPerformanceMonitor = performanceMonitorActive() || transportHoldConsumed;
-      transportHeld = false;
-      transportHoldConsumed = false;
-      transportPressedAt = 0;
+      bool showedPerformanceMonitor = performanceMonitorActive() || data->transportHoldConsumed;
+      data->transportHeld = false;
+      data->transportHoldConsumed = false;
+      data->transportPressedAt = 0;
       if (showedPerformanceMonitor) {
         hidePerformanceMonitor();
         markOverlayDirty();
@@ -157,14 +161,14 @@ void handleButtonEvent(byte buttonIndex, bool pressed) {
         toggleTransport();
       }
     }
-    confirmHeld = false;
-    confirmPressedAt = 0;
+    data->confirmHeld = false;
+    data->confirmPressedAt = 0;
     return;
   }
 
   if (!pressed) {
     if (buttonIndex == kConfirmClearButtonIndex) {
-      if (confirmHeld && hasSelectedStep()) {
+      if (data->confirmHeld && hasSelectedStep()) {
         restoreSelectedStepFromUndo();
       }
       resetInputState();
@@ -200,8 +204,8 @@ void handleButtonEvent(byte buttonIndex, bool pressed) {
 
   if (buttonIndex == kConfirmClearButtonIndex) {
     if (hasSelectedStep()) {
-      confirmHeld = true;
-      confirmPressedAt = runTime;
+      data->confirmHeld = true;
+      data->confirmPressedAt = runTime;
     }
     return;
   }
@@ -287,4 +291,3 @@ void handleButtonEvent(byte buttonIndex, bool pressed) {
 }
 
 }  // namespace sequencer
-#endif

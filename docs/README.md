@@ -10,7 +10,7 @@ Choose a guide by what you need to do.
 | Manual tab in HexBoard Sync | The same ground as lessons to follow on a simulated or connected board, and a reference of every menu page; its text is [`manual/`](../manual) |
 | [HexBoard Sync guide](web-app-guide.md) | Browser connection, editing, previews, libraries, and backups |
 | [MPE setup](mpe-microtonal-setup.md) | Matching external MIDI receivers, bend ranges, and channels |
-| [Sequencer manuals](sequencer/README.txt) | Optional sequencer controls, playback, files, and USB Backup |
+| [Sequencer manuals](sequencer/README.txt) | Sequencer controls, playback, files, and USB Backup |
 
 These guides describe observable behavior and meaningful choices. Keep source
 ownership, scheduling, transfer internals, and developer verification out of them.

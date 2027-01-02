@@ -17,14 +17,8 @@ concurrency:
 
 jobs:
   firmware:
-    name: Firmware (${{ matrix.name }})
+    name: Firmware
     runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: standard, sequencer: 0 }
-          - { name: sequencer, sequencer: 1 }
     steps:
       - uses: actions/checkout@v4
       - uses: arduino/setup-arduino-cli@v2
@@ -35,12 +29,13 @@ jobs:
             ~/Arduino/libraries
           key: arduino-${{ hashFiles('Makefile', 'scripts/fix_gem_return.py') }}
       - run: make setup
-      - run: make HEXBOARD_ENABLE_SEQUENCER=${{ matrix.sequencer }}
-      - name: Report memory
-        run: python3 scripts/check_ram.py build/HexBoard.ino.map | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: make
+      - name: Check memory
+        shell: bash
+        run: python3 scripts/check_ram.py build/HexBoard.ino.map --min-heap 40300 | tee -a "$GITHUB_STEP_SUMMARY"
       - uses: actions/upload-artifact@v4
         with:
-          name: update-${{ matrix.name }}
+          name: update
           path: build/*_Update.uf2
 
   tests:

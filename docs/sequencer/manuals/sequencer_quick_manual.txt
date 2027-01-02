@@ -10,8 +10,9 @@ onboard synth.
 
 Enter And Exit
 
-- From the main menu, choose Sequencer.
+- From the main menu, open Apps and choose Sequencer.
 - In the Sequencer menu, choose Keyboard to return to normal keyboard mode.
+  Unsaved changes stay until you switch the HexBoard off.
 
 Main Controls
 
@@ -267,8 +268,8 @@ Saving And Files
   profile and Auto-Save settings system.
 - In those shared settings, `Dim Bright` affects out-of-scale note LEDs only
   when `Scale Lock` is Off.
-- On startup, the sequencer restores the last loaded sequence file when that
-  remembered path is still valid.
+- The first time you open it after switching on, the sequencer loads the last
+  sequence file when that remembered path is still valid.
 - File Management > USB Backup starts a dedicated USB serial backup session for
   the /Sequences tree.
 - Sequence saves, file and folder changes, and USB Backup restore writes briefly

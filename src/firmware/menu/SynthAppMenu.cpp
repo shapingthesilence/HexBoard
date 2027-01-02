@@ -11,6 +11,10 @@ char synthAppMenuLabel[40] = "App:";
 // The rows are read from the app in the engine region, so each of these checks that
 // it is still there: Sync can change the sound while the list is open.
 namespace {
+// What the list was opened for.
+uint8_t listedApp[sizeof(SynthAppReference::objectId)];
+bool listedAppActive = false;
+
 uint16_t rowCount(void*) { return synthAppParameterCount(); }
 
 bool rowLabel(void*, uint16_t index, char* output, size_t outputLength) {
@@ -51,8 +55,19 @@ void openSynthAppMenu() {
   provider.getValue = rowValue;
   provider.adjust = adjustRow;
   provider.close = [](void*) { menuSynthOptionsHome(); };
+  memcpy(listedApp, requestedSynthApp().objectId, sizeof(listedApp));
+  listedAppActive = synthAppActive();
   provider.emptyLabel = synthAppActive() ? "No settings" : "App not loaded";
   openVirtualListMenu(provider);
+}
+
+void refreshSynthAppMenu() {
+  if (!synthAppMenuIsOpen()) return;
+  if (listedAppActive == synthAppActive() && !memcmp(listedApp, requestedSynthApp().objectId, sizeof(listedApp))) {
+    redrawVirtualListMenu();  // Stay on the same row.
+  } else {
+    openSynthAppMenu();
+  }
 }
 
 bool synthAppMenuIsOpen() {

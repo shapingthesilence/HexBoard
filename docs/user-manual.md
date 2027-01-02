@@ -139,11 +139,9 @@ The main menu includes:
 - `Apps`
 - `Settings`
 
-If your firmware includes the optional Sequencer, a `Sequencer` item appears
-above `Apps`. For sequencer information, see the
-[Sequencer Manual](sequencer/manuals/sequencer_manual.txt). These versions also
-include `File Management` -> `USB Backup` for
-using the desktop HexBoard Backup GUI with saved `.hbseq` sequences.
+The first row of `Apps` opens the `Sequencer`; see the
+[Sequencer Manual](sequencer/manuals/sequencer_manual.txt). Its `File Management` ->
+`USB Backup` works with the desktop HexBoard Backup GUI and saved `.hbseq` sequences.
 
 `Sound:<current sound>` opens the `Sounds` list from the top level. Sounds are
 the HexBoard's saved synth presets, whether they play a wavetable or a sampler

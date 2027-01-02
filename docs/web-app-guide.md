@@ -949,7 +949,8 @@ top edge of the board than to the left edge.
 An original HexBoard on 2.0 beta 4 or later gets the Update file, which keeps its
 library. One on an earlier beta gets the Factory file, which erases the sounds,
 tunings and settings saved on the board; the card and the guide say so first.
-If your board has the Sequencer menu, tick the box beside the download.
+For a release with a separate Sequencer version, tick the box beside the download if
+your board has the Sequencer menu. In later releases every board has the Sequencer.
 
 Boards on firmware 1.3 or earlier cannot connect to Sync. When no board is found,
 a card offers the same guide for them.

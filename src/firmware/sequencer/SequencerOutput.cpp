@@ -1,10 +1,7 @@
 #include "SequencerOutput.h"
 
-#include "../config/FeatureFlags.h"
-
 #include <limits>
 
-#if HEXBOARD_ENABLE_SEQUENCER
 #include "SequencerPlaybackSettings.h"
 #include "../midi/MidiRouting.h"
 
@@ -73,17 +70,3 @@ void stopOutputNote(SequencerOutputNoteHandle& handle) {
 }
 
 }  // namespace sequencer
-#else
-namespace sequencer {
-
-bool startOutputNote(int16_t /*pitchSteps*/, byte /*velocity*/, SequencerOutputNoteHandle& handle) {
-  handle = SequencerOutputNoteHandle{};
-  return false;
-}
-
-void stopOutputNote(SequencerOutputNoteHandle& handle) {
-  handle = SequencerOutputNoteHandle{};
-}
-
-}  // namespace sequencer
-#endif

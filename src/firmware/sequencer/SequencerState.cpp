@@ -1,13 +1,14 @@
 #include "SequencerState.h"
 
-#include "../config/FeatureFlags.h"
-
-#if HEXBOARD_ENABLE_SEQUENCER
+#include "SequencerMemory.h"
 namespace sequencer {
 namespace {
 
-SequencerStep sequencerSteps[kStepCount];
-int8_t selectedStep = kNoSelectedStep;
+struct Data {
+  SequencerStep sequencerSteps[kStepCount];
+  int8_t selectedStep = kNoSelectedStep;
+};
+Data* data = nullptr;
 
 bool validStepIndex(byte stepIndex) {
   return stepIndex < kStepCount;
@@ -113,36 +114,38 @@ int displayedOctaveForPitchSteps(int16_t pitchSteps, int16_t currentTranspose, i
 
 }  // namespace
 
+bool allocateState() { return allocate(data); }
+void freeState() { release(data); }
+
 const SequencerStep& step(byte stepIndex) {
-  static SequencerStep emptyStep;
+  static const SequencerStep emptyStep;
   if (!validStepIndex(stepIndex)) {
-    resetStepData(emptyStep);
     return emptyStep;
   }
-  return sequencerSteps[stepIndex];
+  return data->sequencerSteps[stepIndex];
 }
 
 int8_t selectedStepIndex() {
-  return selectedStep;
+  return data->selectedStep;
 }
 
 bool hasSelectedStep() {
-  return selectedStep >= 0 && selectedStep < static_cast<int8_t>(kStepCount);
+  return data->selectedStep >= 0 && data->selectedStep < static_cast<int8_t>(kStepCount);
 }
 
 void selectStep(byte stepIndex) {
   if (validStepIndex(stepIndex)) {
-    selectedStep = static_cast<int8_t>(stepIndex);
+    data->selectedStep = static_cast<int8_t>(stepIndex);
   }
 }
 
 void deselectStep() {
-  selectedStep = kNoSelectedStep;
+  data->selectedStep = kNoSelectedStep;
 }
 
 void resetStep(byte stepIndex) {
   if (validStepIndex(stepIndex)) {
-    resetStepData(sequencerSteps[stepIndex]);
+    resetStepData(data->sequencerSteps[stepIndex]);
   }
 }
 
@@ -157,7 +160,7 @@ bool stepIsProgrammed(byte stepIndex) {
   if (!validStepIndex(stepIndex)) {
     return false;
   }
-  const SequencerStep& target = sequencerSteps[stepIndex];
+  const SequencerStep& target = data->sequencerSteps[stepIndex];
   return target.noteCount > 0 || target.tie;
 }
 
@@ -166,7 +169,7 @@ bool togglePitchOnSelectedStep(int16_t pitchSteps, bool replaceWithSingleNote) {
     return false;
   }
 
-  SequencerStep& target = sequencerSteps[selectedStep];
+  SequencerStep& target = data->sequencerSteps[data->selectedStep];
   byte pitchIndex = findPitchIndex(target, pitchSteps);
   if (pitchIndex < kMaxNotesPerStep) {
     for (byte i = pitchIndex; i + 1 < target.noteCount; ++i) {
@@ -200,12 +203,12 @@ void snapshotStep(byte stepIndex, SequencerStepSnapshot& snapshot) {
     snapshot = SequencerStepSnapshot{};
     return;
   }
-  copyStepToSnapshot(sequencerSteps[stepIndex], snapshot);
+  copyStepToSnapshot(data->sequencerSteps[stepIndex], snapshot);
 }
 
 void restoreStep(byte stepIndex, const SequencerStepSnapshot& snapshot) {
   if (validStepIndex(stepIndex)) {
-    copySnapshotToStep(snapshot, sequencerSteps[stepIndex]);
+    copySnapshotToStep(snapshot, data->sequencerSteps[stepIndex]);
   }
 }
 
@@ -213,15 +216,15 @@ void clearStepNotesAndTie(byte stepIndex) {
   if (!validStepIndex(stepIndex)) {
     return;
   }
-  clearStepNotes(sequencerSteps[stepIndex]);
-  sequencerSteps[stepIndex].tie = false;
+  clearStepNotes(data->sequencerSteps[stepIndex]);
+  data->sequencerSteps[stepIndex].tie = false;
 }
 
 void copyStep(byte sourceStep, byte destinationStep) {
   if (!validStepIndex(sourceStep) || !validStepIndex(destinationStep)) {
     return;
   }
-  copyStepData(sequencerSteps[sourceStep], sequencerSteps[destinationStep]);
+  copyStepData(data->sequencerSteps[sourceStep], data->sequencerSteps[destinationStep]);
 }
 
 bool setStepGatePercent(byte stepIndex, uint16_t gatePercent) {
@@ -229,10 +232,10 @@ bool setStepGatePercent(byte stepIndex, uint16_t gatePercent) {
     return false;
   }
   uint16_t clamped = (gatePercent < 1000) ? gatePercent : 1000;
-  if (sequencerSteps[stepIndex].gatePercent == clamped) {
+  if (data->sequencerSteps[stepIndex].gatePercent == clamped) {
     return false;
   }
-  sequencerSteps[stepIndex].gatePercent = clamped;
+  data->sequencerSteps[stepIndex].gatePercent = clamped;
   return true;
 }
 
@@ -241,10 +244,10 @@ bool setStepVelocity(byte stepIndex, byte velocity) {
     return false;
   }
   byte clamped = (velocity < 127) ? velocity : 127;
-  if (sequencerSteps[stepIndex].velocity == clamped) {
+  if (data->sequencerSteps[stepIndex].velocity == clamped) {
     return false;
   }
-  sequencerSteps[stepIndex].velocity = clamped;
+  data->sequencerSteps[stepIndex].velocity = clamped;
   return true;
 }
 
@@ -253,10 +256,10 @@ bool setStepProbability(byte stepIndex, byte probability) {
     return false;
   }
   byte clamped = (probability < 100) ? probability : 100;
-  if (sequencerSteps[stepIndex].probability == clamped) {
+  if (data->sequencerSteps[stepIndex].probability == clamped) {
     return false;
   }
-  sequencerSteps[stepIndex].probability = clamped;
+  data->sequencerSteps[stepIndex].probability = clamped;
   return true;
 }
 
@@ -264,19 +267,19 @@ bool setStepTie(byte stepIndex, bool tie) {
   if (!validStepIndex(stepIndex)) {
     return false;
   }
-  if (sequencerSteps[stepIndex].tie == tie) {
+  if (data->sequencerSteps[stepIndex].tie == tie) {
     return false;
   }
-  sequencerSteps[stepIndex].tie = tie;
+  data->sequencerSteps[stepIndex].tie = tie;
   return true;
 }
 
 SequencerTransposeResult transposeStep(byte stepIndex, int16_t pitchStepDelta, int16_t currentTranspose, int cycleLength) {
-  if (!validStepIndex(stepIndex) || sequencerSteps[stepIndex].noteCount == 0) {
+  if (!validStepIndex(stepIndex) || data->sequencerSteps[stepIndex].noteCount == 0) {
     return SequencerTransposeResult::Empty;
   }
 
-  const SequencerStep& source = sequencerSteps[stepIndex];
+  const SequencerStep& source = data->sequencerSteps[stepIndex];
   for (byte i = 0; i < source.noteCount && i < kMaxNotesPerStep; ++i) {
     int32_t transposed = static_cast<int32_t>(source.pitchSteps[i]) + pitchStepDelta;
     if (transposed < -32768 || transposed > 32767) {
@@ -307,9 +310,8 @@ SequencerTransposeResult transposeStep(byte stepIndex, int16_t pitchStepDelta, i
     return SequencerTransposeResult::Unchanged;
   }
 
-  sequencerSteps[stepIndex] = transposedStep;
+  data->sequencerSteps[stepIndex] = transposedStep;
   return SequencerTransposeResult::Changed;
 }
 
 }  // namespace sequencer
-#endif

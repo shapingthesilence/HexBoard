@@ -1,9 +1,5 @@
 #include "SequencerUsbBackup.h"
 
-#include "../config/FeatureFlags.h"
-
-#if HEXBOARD_ENABLE_SEQUENCER
-
 #include <ctype.h>
 #include <stdlib.h>
 #include <string.h>
@@ -12,6 +8,7 @@
 #include "../storage/Settings.h"
 #include "../storage/SynthPresetStorage.h"
 #include "../synth/SynthAudio.h"
+#include "SequencerMemory.h"
 #include "SequencerStorage.h"
 
 namespace sequencer {
@@ -30,35 +27,38 @@ enum class ReceiveState : uint8_t {
   PutPayload = 1
 };
 
-bool g_active = false;
-bool g_serialDebugSuppressedForSession = false;
-bool g_uiRefreshRequested = false;
-bool g_flashSafeWriteActive = false;
-char g_statusLineOne[kUsbBackupStatusLineSize] = "USB Backup Off";
-char g_statusLineTwo[kUsbBackupStatusLineSize] = "Host tool idle";
-ReceiveState g_receiveState = ReceiveState::Command;
-char g_commandBuffer[kUsbBackupCommandBufferSize] = {};
-size_t g_commandLength = 0;
-uint32_t g_lastIoAt = 0;
-File g_incomingFile;
-char g_incomingFinalPath[kUsbBackupPathBufferSize] = {};
-char g_incomingTempPath[kUsbBackupTempPathBufferSize] = {};
-size_t g_incomingBytesRemaining = 0;
+struct Data {
+  bool active = false;
+  bool serialDebugSuppressedForSession = false;
+  bool uiRefreshRequested = false;
+  bool flashSafeWriteActive = false;
+  char statusLineOne[kUsbBackupStatusLineSize] = "USB Backup Off";
+  char statusLineTwo[kUsbBackupStatusLineSize] = "Host tool idle";
+  ReceiveState receiveState = ReceiveState::Command;
+  char commandBuffer[kUsbBackupCommandBufferSize] = {};
+  size_t commandLength = 0;
+  uint32_t lastIoAt = 0;
+  File incomingFile;
+  char incomingFinalPath[kUsbBackupPathBufferSize] = {};
+  char incomingTempPath[kUsbBackupTempPathBufferSize] = {};
+  size_t incomingBytesRemaining = 0;
+};
+Data* data = nullptr;
 
 void beginUsbBackupFlashSafeWrite() {
-  if (g_flashSafeWriteActive) {
+  if (data->flashSafeWriteActive) {
     return;
   }
   beginFlashSafeWrite();
-  g_flashSafeWriteActive = true;
+  data->flashSafeWriteActive = true;
 }
 
 void endUsbBackupFlashSafeWrite() {
-  if (!g_flashSafeWriteActive) {
+  if (!data->flashSafeWriteActive) {
     return;
   }
   endFlashSafeWrite();
-  g_flashSafeWriteActive = false;
+  data->flashSafeWriteActive = false;
 }
 
 template <typename Operation>
@@ -70,9 +70,9 @@ bool runFlashSafeUsbBackupWrite(Operation operation) {
 }
 
 void setStatus(const char* lineOne, const char* lineTwo) {
-  snprintf(g_statusLineOne, sizeof(g_statusLineOne), "%s", lineOne != nullptr ? lineOne : "");
-  snprintf(g_statusLineTwo, sizeof(g_statusLineTwo), "%s", lineTwo != nullptr ? lineTwo : "");
-  g_uiRefreshRequested = true;
+  snprintf(data->statusLineOne, sizeof(data->statusLineOne), "%s", lineOne != nullptr ? lineOne : "");
+  snprintf(data->statusLineTwo, sizeof(data->statusLineTwo), "%s", lineTwo != nullptr ? lineTwo : "");
+  data->uiRefreshRequested = true;
 }
 
 const char* statusTextForError(const char* code) {
@@ -314,64 +314,64 @@ bool parentDirectoryExists(const char* path) {
 }
 
 void suppressSerialDebugForSession() {
-  if (g_serialDebugSuppressedForSession) {
+  if (data->serialDebugSuppressedForSession) {
     return;
   }
   setSerialDebugGeneralSuppressed(true);
   setSerialDebugPeriodicSuppressed(true);
-  g_serialDebugSuppressedForSession = true;
+  data->serialDebugSuppressedForSession = true;
 }
 
 void restoreSerialDebugAfterSession() {
-  if (!g_serialDebugSuppressedForSession) {
+  if (!data->serialDebugSuppressedForSession) {
     return;
   }
   setSerialDebugPeriodicSuppressed(false);
   setSerialDebugGeneralSuppressed(false);
-  g_serialDebugSuppressedForSession = false;
+  data->serialDebugSuppressedForSession = false;
 }
 
 void clearPendingIncomingState() {
-  bool flashSafeWasActive = g_flashSafeWriteActive;
-  if (g_incomingFile) {
-    g_incomingFile.close();
+  bool flashSafeWasActive = data->flashSafeWriteActive;
+  if (data->incomingFile) {
+    data->incomingFile.close();
   }
-  if (g_incomingTempPath[0] != '\0' && LittleFS.exists(g_incomingTempPath)) {
+  if (data->incomingTempPath[0] != '\0' && LittleFS.exists(data->incomingTempPath)) {
     if (flashSafeWasActive) {
-      LittleFS.remove(g_incomingTempPath);
+      LittleFS.remove(data->incomingTempPath);
     } else {
       runFlashSafeUsbBackupWrite([&]() {
-        return LittleFS.remove(g_incomingTempPath);
+        return LittleFS.remove(data->incomingTempPath);
       });
     }
   }
   endUsbBackupFlashSafeWrite();
-  g_incomingFinalPath[0] = '\0';
-  g_incomingTempPath[0] = '\0';
-  g_incomingBytesRemaining = 0;
-  g_receiveState = ReceiveState::Command;
+  data->incomingFinalPath[0] = '\0';
+  data->incomingTempPath[0] = '\0';
+  data->incomingBytesRemaining = 0;
+  data->receiveState = ReceiveState::Command;
 }
 
 void finishIncomingFileWrite() {
-  if (g_incomingFile) {
-    g_incomingFile.flush();
-    g_incomingFile.close();
+  if (data->incomingFile) {
+    data->incomingFile.flush();
+    data->incomingFile.close();
   }
 
   bool success = true;
-  if (LittleFS.exists(g_incomingFinalPath) && !LittleFS.remove(g_incomingFinalPath)) {
+  if (LittleFS.exists(data->incomingFinalPath) && !LittleFS.remove(data->incomingFinalPath)) {
     success = false;
   }
-  if (success && !LittleFS.rename(g_incomingTempPath, g_incomingFinalPath)) {
+  if (success && !LittleFS.rename(data->incomingTempPath, data->incomingFinalPath)) {
     success = false;
   }
 
   endUsbBackupFlashSafeWrite();
 
   if (!success) {
-    if (LittleFS.exists(g_incomingTempPath)) {
+    if (LittleFS.exists(data->incomingTempPath)) {
       runFlashSafeUsbBackupWrite([&]() {
-        return LittleFS.remove(g_incomingTempPath);
+        return LittleFS.remove(data->incomingTempPath);
       });
     }
     sendErrorLine("WRITE_FAILED");
@@ -380,10 +380,10 @@ void finishIncomingFileWrite() {
     setStatus("Restore OK", "File written");
   }
 
-  g_incomingFinalPath[0] = '\0';
-  g_incomingTempPath[0] = '\0';
-  g_incomingBytesRemaining = 0;
-  g_receiveState = ReceiveState::Command;
+  data->incomingFinalPath[0] = '\0';
+  data->incomingTempPath[0] = '\0';
+  data->incomingBytesRemaining = 0;
+  data->receiveState = ReceiveState::Command;
 }
 
 bool deleteDirectoryRecursive(const char* folderPath) {
@@ -550,34 +550,34 @@ void handlePutCommand(const char* encodedPath, const char* sizeToken) {
     return;
   }
 
-  snprintf(g_incomingFinalPath, sizeof(g_incomingFinalPath), "%s", path);
-  if (snprintf(g_incomingTempPath, sizeof(g_incomingTempPath), "%s.tmp", path) >=
-      static_cast<int>(sizeof(g_incomingTempPath))) {
+  snprintf(data->incomingFinalPath, sizeof(data->incomingFinalPath), "%s", path);
+  if (snprintf(data->incomingTempPath, sizeof(data->incomingTempPath), "%s.tmp", path) >=
+      static_cast<int>(sizeof(data->incomingTempPath))) {
     sendErrorLine("PATH_TOO_LONG");
-    g_incomingFinalPath[0] = '\0';
+    data->incomingFinalPath[0] = '\0';
     return;
   }
 
   beginUsbBackupFlashSafeWrite();
-  if (LittleFS.exists(g_incomingTempPath)) {
-    LittleFS.remove(g_incomingTempPath);
+  if (LittleFS.exists(data->incomingTempPath)) {
+    LittleFS.remove(data->incomingTempPath);
   }
-  g_incomingFile = LittleFS.open(g_incomingTempPath, "w");
-  if (!g_incomingFile) {
+  data->incomingFile = LittleFS.open(data->incomingTempPath, "w");
+  if (!data->incomingFile) {
     endUsbBackupFlashSafeWrite();
-    g_incomingFinalPath[0] = '\0';
-    g_incomingTempPath[0] = '\0';
+    data->incomingFinalPath[0] = '\0';
+    data->incomingTempPath[0] = '\0';
     sendErrorLine("OPEN_FAILED");
     return;
   }
 
-  g_incomingBytesRemaining = static_cast<size_t>(sizeValue);
-  g_receiveState = ReceiveState::PutPayload;
-  g_lastIoAt = millis();
+  data->incomingBytesRemaining = static_cast<size_t>(sizeValue);
+  data->receiveState = ReceiveState::PutPayload;
+  data->lastIoAt = millis();
   sendProtocolLine("READY");
   setStatus("Restore Busy", "Receiving file");
 
-  if (g_incomingBytesRemaining == 0) {
+  if (data->incomingBytesRemaining == 0) {
     finishIncomingFileWrite();
   }
 }
@@ -749,30 +749,30 @@ void serviceCommandInput() {
       continue;
     }
     if (c == '\n') {
-      g_commandBuffer[g_commandLength] = '\0';
-      processCommandLine(g_commandBuffer);
-      g_commandLength = 0;
-      g_commandBuffer[0] = '\0';
-      g_lastIoAt = millis();
-      if (g_receiveState != ReceiveState::Command) {
+      data->commandBuffer[data->commandLength] = '\0';
+      processCommandLine(data->commandBuffer);
+      data->commandLength = 0;
+      data->commandBuffer[0] = '\0';
+      data->lastIoAt = millis();
+      if (data->receiveState != ReceiveState::Command) {
         return;
       }
       continue;
     }
-    if (g_commandLength + 1 >= sizeof(g_commandBuffer)) {
-      g_commandLength = 0;
-      g_commandBuffer[0] = '\0';
+    if (data->commandLength + 1 >= sizeof(data->commandBuffer)) {
+      data->commandLength = 0;
+      data->commandBuffer[0] = '\0';
       sendErrorLine("COMMAND_TOO_LONG");
       continue;
     }
-    g_commandBuffer[g_commandLength++] = c;
+    data->commandBuffer[data->commandLength++] = c;
   }
 }
 
 void serviceIncomingFilePayload() {
   uint8_t buffer[kUsbBackupIoBufferSize];
-  while (g_incomingBytesRemaining > 0 && Serial.available() > 0) {
-    size_t desired = g_incomingBytesRemaining;
+  while (data->incomingBytesRemaining > 0 && Serial.available() > 0) {
+    size_t desired = data->incomingBytesRemaining;
     if (desired > sizeof(buffer)) {
       desired = sizeof(buffer);
     }
@@ -787,22 +787,22 @@ void serviceIncomingFilePayload() {
     if (bytesRead == 0) {
       break;
     }
-    const size_t bytesWritten = g_incomingFile.write(buffer, bytesRead);
+    const size_t bytesWritten = data->incomingFile.write(buffer, bytesRead);
     if (bytesWritten != bytesRead) {
       clearPendingIncomingState();
       sendErrorLine("WRITE_FAILED");
       return;
     }
-    g_incomingBytesRemaining -= bytesRead;
-    g_lastIoAt = millis();
+    data->incomingBytesRemaining -= bytesRead;
+    data->lastIoAt = millis();
   }
 
-  if (g_incomingBytesRemaining == 0) {
+  if (data->incomingBytesRemaining == 0) {
     finishIncomingFileWrite();
     return;
   }
 
-  if ((millis() - g_lastIoAt) > kUsbBackupTransferTimeoutMs) {
+  if ((millis() - data->lastIoAt) > kUsbBackupTransferTimeoutMs) {
     clearPendingIncomingState();
     sendErrorLine("TIMEOUT");
   }
@@ -810,12 +810,11 @@ void serviceIncomingFilePayload() {
 
 }  // namespace
 
-void setupUsbBackup() {
-  setStatus("USB Backup Off", "Host tool idle");
-}
+bool allocateUsbBackup() { return allocate(data); }
+void freeUsbBackup() { release(data); }
 
 bool enterUsbBackupMode() {
-  if (g_active) {
+  if (data->active) {
     setStatus("Session Active", "Run host tool");
     return true;
   }
@@ -824,15 +823,15 @@ bool enterUsbBackupMode() {
     return false;
   }
 
-  g_active = true;
+  data->active = true;
   suppressSerialDebugForSession();
-  g_receiveState = ReceiveState::Command;
-  g_commandLength = 0;
-  g_commandBuffer[0] = '\0';
-  g_incomingBytesRemaining = 0;
-  g_incomingFinalPath[0] = '\0';
-  g_incomingTempPath[0] = '\0';
-  g_lastIoAt = millis();
+  data->receiveState = ReceiveState::Command;
+  data->commandLength = 0;
+  data->commandBuffer[0] = '\0';
+  data->incomingBytesRemaining = 0;
+  data->incomingFinalPath[0] = '\0';
+  data->incomingTempPath[0] = '\0';
+  data->lastIoAt = millis();
   while (Serial.available() > 0) {
     Serial.read();
   }
@@ -841,30 +840,30 @@ bool enterUsbBackupMode() {
 }
 
 void exitUsbBackupMode() {
-  if (!g_active) {
+  if (!data->active) {
     restoreSerialDebugAfterSession();
     setStatus("USB Backup Off", "Host tool idle");
     return;
   }
 
   clearPendingIncomingState();
-  g_active = false;
-  g_commandLength = 0;
-  g_commandBuffer[0] = '\0';
+  data->active = false;
+  data->commandLength = 0;
+  data->commandBuffer[0] = '\0';
   restoreSerialDebugAfterSession();
   setStatus("USB Backup Off", "Host tool idle");
 }
 
 bool isUsbBackupActive() {
-  return g_active;
+  return data && data->active;
 }
 
 void serviceUsbBackup() {
-  if (!g_active) {
+  if (!data->active) {
     return;
   }
 
-  if (g_receiveState == ReceiveState::PutPayload) {
+  if (data->receiveState == ReceiveState::PutPayload) {
     serviceIncomingFilePayload();
   } else {
     serviceCommandInput();
@@ -874,41 +873,17 @@ void serviceUsbBackup() {
 void getUsbBackupStatusLines(char* lineOneOut, size_t lineOneSize,
                              char* lineTwoOut, size_t lineTwoSize) {
   if (lineOneOut != nullptr && lineOneSize > 0) {
-    snprintf(lineOneOut, lineOneSize, "%s", g_statusLineOne);
+    snprintf(lineOneOut, lineOneSize, "%s", data->statusLineOne);
   }
   if (lineTwoOut != nullptr && lineTwoSize > 0) {
-    snprintf(lineTwoOut, lineTwoSize, "%s", g_statusLineTwo);
+    snprintf(lineTwoOut, lineTwoSize, "%s", data->statusLineTwo);
   }
 }
 
 bool consumeUsbBackupUiRefreshRequested() {
-  const bool requested = g_uiRefreshRequested;
-  g_uiRefreshRequested = false;
+  const bool requested = data->uiRefreshRequested;
+  data->uiRefreshRequested = false;
   return requested;
 }
 
 }  // namespace sequencer
-
-#else
-
-namespace sequencer {
-
-void setupUsbBackup() {}
-bool enterUsbBackupMode() { return false; }
-void exitUsbBackupMode() {}
-bool isUsbBackupActive() { return false; }
-void serviceUsbBackup() {}
-void getUsbBackupStatusLines(char* lineOneOut, size_t lineOneSize,
-                             char* lineTwoOut, size_t lineTwoSize) {
-  if (lineOneOut != nullptr && lineOneSize > 0) {
-    lineOneOut[0] = '\0';
-  }
-  if (lineTwoOut != nullptr && lineTwoSize > 0) {
-    lineTwoOut[0] = '\0';
-  }
-}
-bool consumeUsbBackupUiRefreshRequested() { return false; }
-
-}  // namespace sequencer
-
-#endif

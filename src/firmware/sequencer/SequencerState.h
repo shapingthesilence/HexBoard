@@ -4,6 +4,10 @@
 
 namespace sequencer {
 
+// Memory while the sequencer is open; see SequencerMemory.h.
+bool allocateState();
+void freeState();
+
 constexpr byte kStepCount = 32;
 constexpr byte kMaxNotesPerStep = 6;
 constexpr uint16_t kDefaultGatePercent = 100;

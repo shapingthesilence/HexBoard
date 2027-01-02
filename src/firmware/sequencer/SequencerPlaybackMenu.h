@@ -4,6 +4,9 @@
 
 namespace sequencer {
 
-void setupPlaybackSettingsMenu(GEMPage& sequencerMenuPage);
+// Memory while the sequencer is open; see SequencerMemory.h.
+bool allocatePlaybackMenu(GEMPage& sequencerMenuPage);
+void freePlaybackMenu();
+void setupPlaybackSettingsMenu();
 
 }  // namespace sequencer

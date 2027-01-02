@@ -1,9 +1,7 @@
 #include "SequencerTools.h"
 
-#include "../config/FeatureFlags.h"
-
-#if HEXBOARD_ENABLE_SEQUENCER
 #include "SequencerManagedNotes.h"
+#include "SequencerMemory.h"
 #include "SequencerOverlay.h"
 #include "SequencerPlaybackSettings.h"
 #include "SequencerStorage.h"
@@ -51,20 +49,23 @@ const SequencerToolKey kToolKeys[] = {
 
 constexpr uint64_t kSequencerStatusToastMicros = 3000000ULL;
 
-SequencerToolMode currentMode = SequencerToolMode::Normal;
-SequencerToolMode returnMode = SequencerToolMode::Normal;
-uint64_t modeUntil = 0;
-char statusOne[24] = "";
-char statusTwo[24] = "";
-SequencerStepSnapshot undoSnapshot;
-bool undoSnapshotValid = false;
-uint16_t quickGateDisplay = kDefaultGatePercent;
-uint16_t lengthOriginal = kDefaultGatePercent;
-char lengthBuffer[5] = "";
-byte lengthBufferLength = 0;
-byte velocityEditDisplay = kDefaultVelocity;
-byte probabilityEditDisplay = kDefaultProbability;
-int8_t copySourceStep = kNoSelectedStep;
+struct Data {
+  SequencerToolMode currentMode = SequencerToolMode::Normal;
+  SequencerToolMode returnMode = SequencerToolMode::Normal;
+  uint64_t modeUntil = 0;
+  char statusOne[24] = "";
+  char statusTwo[24] = "";
+  SequencerStepSnapshot undoSnapshot;
+  bool undoSnapshotValid = false;
+  uint16_t quickGateDisplay = kDefaultGatePercent;
+  uint16_t lengthOriginal = kDefaultGatePercent;
+  char lengthBuffer[5] = "";
+  byte lengthBufferLength = 0;
+  byte velocityEditDisplay = kDefaultVelocity;
+  byte probabilityEditDisplay = kDefaultProbability;
+  int8_t copySourceStep = kNoSelectedStep;
+};
+Data* data = nullptr;
 
 byte gateChoiceIndex(uint16_t gatePercent) {
   for (byte i = 0; i < kGateChoiceCount; ++i) {
@@ -133,34 +134,34 @@ void markToolsDirty() {
 
 void loadEditDisplaysFromSelectedStep() {
   if (!hasSelectedStep()) {
-    quickGateDisplay = kDefaultGatePercent;
-    lengthOriginal = kDefaultGatePercent;
-    velocityEditDisplay = kDefaultVelocity;
-    probabilityEditDisplay = kDefaultProbability;
-    lengthBuffer[0] = '\0';
-    lengthBufferLength = 0;
+    data->quickGateDisplay = kDefaultGatePercent;
+    data->lengthOriginal = kDefaultGatePercent;
+    data->velocityEditDisplay = kDefaultVelocity;
+    data->probabilityEditDisplay = kDefaultProbability;
+    data->lengthBuffer[0] = '\0';
+    data->lengthBufferLength = 0;
     return;
   }
 
   const SequencerStep& target = step(static_cast<byte>(selectedStepIndex()));
-  quickGateDisplay = target.gatePercent;
-  lengthOriginal = target.gatePercent;
-  velocityEditDisplay = target.velocity;
-  probabilityEditDisplay = target.probability;
-  lengthBuffer[0] = '\0';
-  lengthBufferLength = 0;
+  data->quickGateDisplay = target.gatePercent;
+  data->lengthOriginal = target.gatePercent;
+  data->velocityEditDisplay = target.velocity;
+  data->probabilityEditDisplay = target.probability;
+  data->lengthBuffer[0] = '\0';
+  data->lengthBufferLength = 0;
 }
 
 void setMode(SequencerToolMode nextMode) {
-  currentMode = nextMode;
+  data->currentMode = nextMode;
   markToolsDirty();
 }
 
 void showStatusMessage(const char* lineOne, const char* lineTwo, SequencerToolMode nextReturnMode, uint64_t until) {
-  snprintf(statusOne, sizeof(statusOne), "%s", (lineOne != nullptr) ? lineOne : "");
-  snprintf(statusTwo, sizeof(statusTwo), "%s", (lineTwo != nullptr) ? lineTwo : "");
-  returnMode = nextReturnMode;
-  modeUntil = until;
+  snprintf(data->statusOne, sizeof(data->statusOne), "%s", (lineOne != nullptr) ? lineOne : "");
+  snprintf(data->statusTwo, sizeof(data->statusTwo), "%s", (lineTwo != nullptr) ? lineTwo : "");
+  data->returnMode = nextReturnMode;
+  data->modeUntil = until;
   setMode(SequencerToolMode::StatusMessage);
 }
 
@@ -172,9 +173,9 @@ void enterExactLength() {
 void exitExactLength(bool saveChanges) {
   if (hasSelectedStep()) {
     byte selected = static_cast<byte>(selectedStepIndex());
-    uint16_t finalValue = lengthOriginal;
-    if (saveChanges && lengthBufferLength > 0) {
-      finalValue = static_cast<uint16_t>(atoi(lengthBuffer));
+    uint16_t finalValue = data->lengthOriginal;
+    if (saveChanges && data->lengthBufferLength > 0) {
+      finalValue = static_cast<uint16_t>(atoi(data->lengthBuffer));
       if (finalValue > 1000) {
         finalValue = 1000;
       }
@@ -183,11 +184,11 @@ void exitExactLength(bool saveChanges) {
       releasePlaybackForStep(selected);
       markSequenceDirty();
     }
-    quickGateDisplay = step(selected).gatePercent;
-    lengthOriginal = quickGateDisplay;
+    data->quickGateDisplay = step(selected).gatePercent;
+    data->lengthOriginal = data->quickGateDisplay;
   }
-  lengthBuffer[0] = '\0';
-  lengthBufferLength = 0;
+  data->lengthBuffer[0] = '\0';
+  data->lengthBufferLength = 0;
   setMode(SequencerToolMode::ToolsPicker);
 }
 
@@ -199,11 +200,11 @@ void enterExactVelocity() {
 void exitExactVelocity(bool saveChanges) {
   if (hasSelectedStep()) {
     byte selected = static_cast<byte>(selectedStepIndex());
-    if (saveChanges && setStepVelocity(selected, velocityEditDisplay)) {
+    if (saveChanges && setStepVelocity(selected, data->velocityEditDisplay)) {
       releasePlaybackForStep(selected);
       markSequenceDirty();
     }
-    velocityEditDisplay = step(selected).velocity;
+    data->velocityEditDisplay = step(selected).velocity;
   }
   setMode(SequencerToolMode::ToolsPicker);
 }
@@ -216,11 +217,11 @@ void enterExactProbability() {
 void exitExactProbability(bool saveChanges) {
   if (hasSelectedStep()) {
     byte selected = static_cast<byte>(selectedStepIndex());
-    if (saveChanges && setStepProbability(selected, probabilityEditDisplay)) {
+    if (saveChanges && setStepProbability(selected, data->probabilityEditDisplay)) {
       releasePlaybackForStep(selected);
       markSequenceDirty();
     }
-    probabilityEditDisplay = step(selected).probability;
+    data->probabilityEditDisplay = step(selected).probability;
   }
   setMode(SequencerToolMode::ToolsPicker);
 }
@@ -229,39 +230,39 @@ void enterCopyTarget() {
   if (!hasSelectedStep()) {
     return;
   }
-  copySourceStep = selectedStepIndex();
+  data->copySourceStep = selectedStepIndex();
   setMode(SequencerToolMode::CopyTarget);
 }
 
 void exitCopyTarget() {
-  copySourceStep = kNoSelectedStep;
+  data->copySourceStep = kNoSelectedStep;
   setMode(SequencerToolMode::ToolsPicker);
 }
 
 void insertExactLengthChar(char character) {
-  if (lengthBufferLength >= 4 || character < '0' || character > '9') {
+  if (data->lengthBufferLength >= 4 || character < '0' || character > '9') {
     return;
   }
-  lengthBuffer[lengthBufferLength++] = character;
-  lengthBuffer[lengthBufferLength] = '\0';
+  data->lengthBuffer[data->lengthBufferLength++] = character;
+  data->lengthBuffer[data->lengthBufferLength] = '\0';
 
-  uint16_t value = static_cast<uint16_t>(atoi(lengthBuffer));
+  uint16_t value = static_cast<uint16_t>(atoi(data->lengthBuffer));
   if (value > 1000) {
-    snprintf(lengthBuffer, sizeof(lengthBuffer), "1000");
-    lengthBufferLength = 4;
+    snprintf(data->lengthBuffer, sizeof(data->lengthBuffer), "1000");
+    data->lengthBufferLength = 4;
     value = 1000;
   }
-  quickGateDisplay = value;
+  data->quickGateDisplay = value;
   markToolsDirty();
 }
 
 void backspaceExactLengthChar() {
-  if (lengthBufferLength == 0) {
+  if (data->lengthBufferLength == 0) {
     return;
   }
-  --lengthBufferLength;
-  lengthBuffer[lengthBufferLength] = '\0';
-  quickGateDisplay = (lengthBufferLength > 0) ? static_cast<uint16_t>(atoi(lengthBuffer)) : lengthOriginal;
+  --data->lengthBufferLength;
+  data->lengthBuffer[data->lengthBufferLength] = '\0';
+  data->quickGateDisplay = (data->lengthBufferLength > 0) ? static_cast<uint16_t>(atoi(data->lengthBuffer)) : data->lengthOriginal;
   markToolsDirty();
 }
 
@@ -294,17 +295,20 @@ void applyTranspose(int16_t pitchStepDelta, const char* toolName) {
 
 }  // namespace
 
+bool allocateTools() { return allocate(data); }
+void freeTools() { release(data); }
+
 SequencerToolMode toolMode() {
-  return currentMode;
+  return data->currentMode;
 }
 
 bool toolModeIsModal() {
-  return currentMode == SequencerToolMode::ToolsPicker ||
-         currentMode == SequencerToolMode::ExactLength ||
-         currentMode == SequencerToolMode::ExactVelocity ||
-         currentMode == SequencerToolMode::ExactProbability ||
-         currentMode == SequencerToolMode::CopyTarget ||
-         (currentMode == SequencerToolMode::StatusMessage && returnMode == SequencerToolMode::ToolsPicker);
+  return data->currentMode == SequencerToolMode::ToolsPicker ||
+         data->currentMode == SequencerToolMode::ExactLength ||
+         data->currentMode == SequencerToolMode::ExactVelocity ||
+         data->currentMode == SequencerToolMode::ExactProbability ||
+         data->currentMode == SequencerToolMode::CopyTarget ||
+         (data->currentMode == SequencerToolMode::StatusMessage && data->returnMode == SequencerToolMode::ToolsPicker);
 }
 
 bool toolModeSuppressesNoteEntry() {
@@ -312,52 +316,52 @@ bool toolModeSuppressesNoteEntry() {
 }
 
 bool statusMessageIsToolsPrompt() {
-  return currentMode == SequencerToolMode::StatusMessage &&
-         strcmp(statusOne, "Select step") == 0 &&
-         strcmp(statusTwo, "Then open tools") == 0;
+  return data->currentMode == SequencerToolMode::StatusMessage &&
+         strcmp(data->statusOne, "Select step") == 0 &&
+         strcmp(data->statusTwo, "Then open tools") == 0;
 }
 
 const char* statusLineOne() {
-  return statusOne;
+  return data->statusOne;
 }
 
 const char* statusLineTwo() {
-  return statusTwo;
+  return data->statusTwo;
 }
 
 int8_t overlaySourceStepIndex() {
-  if (currentMode == SequencerToolMode::CopyTarget && copySourceStep >= 0) {
-    return copySourceStep;
+  if (data->currentMode == SequencerToolMode::CopyTarget && data->copySourceStep >= 0) {
+    return data->copySourceStep;
   }
   return selectedStepIndex();
 }
 
 int8_t copySourceStepIndex() {
-  return copySourceStep;
+  return data->copySourceStep;
 }
 
 uint16_t quickLengthDisplay() {
-  return quickGateDisplay;
+  return data->quickGateDisplay;
 }
 
 uint16_t exactLengthOriginal() {
-  return lengthOriginal;
+  return data->lengthOriginal;
 }
 
 const char* exactLengthBuffer() {
-  return lengthBuffer;
+  return data->lengthBuffer;
 }
 
 byte exactLengthBufferLength() {
-  return lengthBufferLength;
+  return data->lengthBufferLength;
 }
 
 byte velocityDisplay() {
-  return velocityEditDisplay;
+  return data->velocityEditDisplay;
 }
 
 byte probabilityDisplay() {
-  return probabilityEditDisplay;
+  return data->probabilityEditDisplay;
 }
 
 const SequencerToolKey* toolKeyForButton(byte buttonIndex) {
@@ -395,34 +399,34 @@ byte exactLengthKeyCount() {
 }
 
 void resetToolsState() {
-  currentMode = SequencerToolMode::Normal;
-  returnMode = SequencerToolMode::Normal;
-  modeUntil = 0;
-  statusOne[0] = '\0';
-  statusTwo[0] = '\0';
-  undoSnapshot = SequencerStepSnapshot{};
-  undoSnapshotValid = false;
-  quickGateDisplay = kDefaultGatePercent;
-  lengthOriginal = kDefaultGatePercent;
-  lengthBuffer[0] = '\0';
-  lengthBufferLength = 0;
-  velocityEditDisplay = kDefaultVelocity;
-  probabilityEditDisplay = kDefaultProbability;
-  copySourceStep = kNoSelectedStep;
+  data->currentMode = SequencerToolMode::Normal;
+  data->returnMode = SequencerToolMode::Normal;
+  data->modeUntil = 0;
+  data->statusOne[0] = '\0';
+  data->statusTwo[0] = '\0';
+  data->undoSnapshot = SequencerStepSnapshot{};
+  data->undoSnapshotValid = false;
+  data->quickGateDisplay = kDefaultGatePercent;
+  data->lengthOriginal = kDefaultGatePercent;
+  data->lengthBuffer[0] = '\0';
+  data->lengthBufferLength = 0;
+  data->velocityEditDisplay = kDefaultVelocity;
+  data->probabilityEditDisplay = kDefaultProbability;
+  data->copySourceStep = kNoSelectedStep;
 }
 
 void serviceTools() {
-  if (currentMode == SequencerToolMode::QuickLength && modeUntil != 0 && runTime >= modeUntil) {
-    modeUntil = 0;
+  if (data->currentMode == SequencerToolMode::QuickLength && data->modeUntil != 0 && runTime >= data->modeUntil) {
+    data->modeUntil = 0;
     setMode(SequencerToolMode::Normal);
     return;
   }
-  if (currentMode == SequencerToolMode::StatusMessage &&
-      modeUntil != static_cast<uint64_t>(-1) &&
-      modeUntil != 0 &&
-      runTime >= modeUntil) {
-    modeUntil = 0;
-    setMode(returnMode);
+  if (data->currentMode == SequencerToolMode::StatusMessage &&
+      data->modeUntil != static_cast<uint64_t>(-1) &&
+      data->modeUntil != 0 &&
+      runTime >= data->modeUntil) {
+    data->modeUntil = 0;
+    setMode(data->returnMode);
   }
 }
 
@@ -431,29 +435,29 @@ void selectStepForEditing(byte stepIndex, SequencerToolMode nextMode) {
     return;
   }
   selectStep(stepIndex);
-  snapshotStep(stepIndex, undoSnapshot);
-  undoSnapshotValid = true;
+  snapshotStep(stepIndex, data->undoSnapshot);
+  data->undoSnapshotValid = true;
   loadEditDisplaysFromSelectedStep();
-  copySourceStep = (nextMode == SequencerToolMode::CopyTarget) ? copySourceStep : kNoSelectedStep;
-  currentMode = nextMode;
-  returnMode = SequencerToolMode::Normal;
-  modeUntil = 0;
+  data->copySourceStep = (nextMode == SequencerToolMode::CopyTarget) ? data->copySourceStep : kNoSelectedStep;
+  data->currentMode = nextMode;
+  data->returnMode = SequencerToolMode::Normal;
+  data->modeUntil = 0;
   markToolsDirty();
 }
 
 void deselectSelectedStep() {
   stopPreviewNotes();
   deselectStep();
-  currentMode = SequencerToolMode::Normal;
-  copySourceStep = kNoSelectedStep;
-  undoSnapshotValid = false;
+  data->currentMode = SequencerToolMode::Normal;
+  data->copySourceStep = kNoSelectedStep;
+  data->undoSnapshotValid = false;
   hideSelectedStepOverlay();
 }
 
 void returnToNormalEditing() {
-  currentMode = SequencerToolMode::Normal;
-  copySourceStep = kNoSelectedStep;
-  modeUntil = 0;
+  data->currentMode = SequencerToolMode::Normal;
+  data->copySourceStep = kNoSelectedStep;
+  data->modeUntil = 0;
   markToolsDirty();
 }
 
@@ -474,18 +478,18 @@ void showStatusMessageAndReturnToTools(const char* lineOne, const char* lineTwo)
 }
 
 void extendToolsStatusMessage() {
-  if (currentMode == SequencerToolMode::StatusMessage && returnMode == SequencerToolMode::ToolsPicker) {
-    modeUntil = runTime + kSequencerMessageMicros;
+  if (data->currentMode == SequencerToolMode::StatusMessage && data->returnMode == SequencerToolMode::ToolsPicker) {
+    data->modeUntil = runTime + kSequencerMessageMicros;
     markToolsDirty();
   }
 }
 
 void restoreSelectedStepFromUndo() {
-  if (!hasSelectedStep() || !undoSnapshotValid) {
+  if (!hasSelectedStep() || !data->undoSnapshotValid) {
     return;
   }
   byte selected = static_cast<byte>(selectedStepIndex());
-  restoreStep(selected, undoSnapshot);
+  restoreStep(selected, data->undoSnapshot);
   releasePlaybackForStep(selected);
   loadEditDisplaysFromSelectedStep();
   markSequenceDirty();
@@ -554,7 +558,7 @@ bool handleToolAction(SequencerToolAction action) {
 }
 
 bool cancelCurrentToolEdit() {
-  switch (currentMode) {
+  switch (data->currentMode) {
     case SequencerToolMode::CopyTarget:
       exitCopyTarget();
       return true;
@@ -576,7 +580,7 @@ bool cancelCurrentToolEdit() {
 }
 
 bool handleExactLengthButton(byte buttonIndex) {
-  if (currentMode != SequencerToolMode::ExactLength) {
+  if (data->currentMode != SequencerToolMode::ExactLength) {
     return false;
   }
 
@@ -600,15 +604,15 @@ bool handleExactLengthButton(byte buttonIndex) {
 }
 
 bool handleEncoderStepSwitch(byte stepIndex) {
-  if (currentMode == SequencerToolMode::ToolsPicker) {
+  if (data->currentMode == SequencerToolMode::ToolsPicker) {
     selectStepForEditing(stepIndex, SequencerToolMode::ToolsPicker);
     return true;
   }
-  if (currentMode == SequencerToolMode::ExactVelocity) {
+  if (data->currentMode == SequencerToolMode::ExactVelocity) {
     selectStepForEditing(stepIndex, SequencerToolMode::ExactVelocity);
     return true;
   }
-  if (currentMode == SequencerToolMode::ExactProbability) {
+  if (data->currentMode == SequencerToolMode::ExactProbability) {
     selectStepForEditing(stepIndex, SequencerToolMode::ExactProbability);
     return true;
   }
@@ -620,41 +624,41 @@ bool handleRotaryTurn(int8_t direction) {
     return false;
   }
 
-  if (currentMode == SequencerToolMode::ExactVelocity) {
-    byte currentIndex = velocityChoiceIndex(velocityEditDisplay);
+  if (data->currentMode == SequencerToolMode::ExactVelocity) {
+    byte currentIndex = velocityChoiceIndex(data->velocityEditDisplay);
     int nextIndex = static_cast<int>(currentIndex) + direction;
     if (nextIndex < 0) {
       nextIndex = 0;
     } else if (nextIndex >= kVelocityChoiceCount) {
       nextIndex = kVelocityChoiceCount - 1;
     }
-    velocityEditDisplay = velocityChoiceValue(static_cast<byte>(nextIndex));
+    data->velocityEditDisplay = velocityChoiceValue(static_cast<byte>(nextIndex));
     markToolsDirty();
     return true;
   }
 
-  if (currentMode == SequencerToolMode::ExactProbability) {
-    byte currentIndex = probabilityChoiceIndex(probabilityEditDisplay);
+  if (data->currentMode == SequencerToolMode::ExactProbability) {
+    byte currentIndex = probabilityChoiceIndex(data->probabilityEditDisplay);
     int nextIndex = static_cast<int>(currentIndex) + direction;
     if (nextIndex < 0) {
       nextIndex = 0;
     } else if (nextIndex >= kProbabilityChoiceCount) {
       nextIndex = kProbabilityChoiceCount - 1;
     }
-    probabilityEditDisplay = probabilityChoiceValue(static_cast<byte>(nextIndex));
+    data->probabilityEditDisplay = probabilityChoiceValue(static_cast<byte>(nextIndex));
     markToolsDirty();
     return true;
   }
 
-  if (currentMode == SequencerToolMode::ExactLength ||
-      currentMode == SequencerToolMode::ToolsPicker ||
-      currentMode == SequencerToolMode::CopyTarget ||
-      (currentMode == SequencerToolMode::StatusMessage && returnMode == SequencerToolMode::ToolsPicker)) {
+  if (data->currentMode == SequencerToolMode::ExactLength ||
+      data->currentMode == SequencerToolMode::ToolsPicker ||
+      data->currentMode == SequencerToolMode::CopyTarget ||
+      (data->currentMode == SequencerToolMode::StatusMessage && data->returnMode == SequencerToolMode::ToolsPicker)) {
     return true;
   }
 
   if (!hasSelectedStep() ||
-      (currentMode != SequencerToolMode::Normal && currentMode != SequencerToolMode::QuickLength)) {
+      (data->currentMode != SequencerToolMode::Normal && data->currentMode != SequencerToolMode::QuickLength)) {
     return false;
   }
 
@@ -673,34 +677,34 @@ bool handleRotaryTurn(int8_t direction) {
     releasePlaybackForStep(selected);
     markSequenceDirty();
   }
-  quickGateDisplay = step(selected).gatePercent;
-  modeUntil = runTime + kSequencerMessageMicros;
+  data->quickGateDisplay = step(selected).gatePercent;
+  data->modeUntil = runTime + kSequencerMessageMicros;
   setMode(SequencerToolMode::QuickLength);
   return true;
 }
 
 bool handleEncoderClick() {
-  if (currentMode == SequencerToolMode::CopyTarget) {
+  if (data->currentMode == SequencerToolMode::CopyTarget) {
     exitCopyTarget();
     return true;
   }
-  if (currentMode == SequencerToolMode::ExactLength) {
+  if (data->currentMode == SequencerToolMode::ExactLength) {
     exitExactLength(true);
     return true;
   }
-  if (currentMode == SequencerToolMode::ExactVelocity) {
+  if (data->currentMode == SequencerToolMode::ExactVelocity) {
     exitExactVelocity(true);
     return true;
   }
-  if (currentMode == SequencerToolMode::ExactProbability) {
+  if (data->currentMode == SequencerToolMode::ExactProbability) {
     exitExactProbability(true);
     return true;
   }
-  if (currentMode == SequencerToolMode::ToolsPicker) {
+  if (data->currentMode == SequencerToolMode::ToolsPicker) {
     return true;
   }
-  if (currentMode == SequencerToolMode::StatusMessage) {
-    setMode(returnMode);
+  if (data->currentMode == SequencerToolMode::StatusMessage) {
+    setMode(data->returnMode);
     return true;
   }
   if (hasSelectedStep()) {
@@ -711,145 +715,3 @@ bool handleEncoderClick() {
 }
 
 }  // namespace sequencer
-#else
-namespace sequencer {
-
-SequencerToolMode toolMode() {
-  return SequencerToolMode::Normal;
-}
-
-bool toolModeIsModal() {
-  return false;
-}
-
-bool toolModeSuppressesNoteEntry() {
-  return false;
-}
-
-bool statusMessageIsToolsPrompt() {
-  return false;
-}
-
-const char* statusLineOne() {
-  return "";
-}
-
-const char* statusLineTwo() {
-  return "";
-}
-
-int8_t overlaySourceStepIndex() {
-  return -1;
-}
-
-int8_t copySourceStepIndex() {
-  return -1;
-}
-
-uint16_t quickLengthDisplay() {
-  return kDefaultGatePercent;
-}
-
-uint16_t exactLengthOriginal() {
-  return kDefaultGatePercent;
-}
-
-const char* exactLengthBuffer() {
-  return "";
-}
-
-byte exactLengthBufferLength() {
-  return 0;
-}
-
-byte velocityDisplay() {
-  return kDefaultVelocity;
-}
-
-byte probabilityDisplay() {
-  return kDefaultProbability;
-}
-
-const SequencerToolKey* toolKeyForButton(byte /*buttonIndex*/) {
-  return nullptr;
-}
-
-const SequencerTextKey* exactLengthKeyForButton(byte /*buttonIndex*/) {
-  return nullptr;
-}
-
-const SequencerToolKey* toolKeys() {
-  return nullptr;
-}
-
-byte toolKeyCount() {
-  return 0;
-}
-
-const SequencerTextKey* exactLengthKeys() {
-  return nullptr;
-}
-
-byte exactLengthKeyCount() {
-  return 0;
-}
-
-void resetToolsState() {
-}
-
-void serviceTools() {
-}
-
-void selectStepForEditing(byte /*stepIndex*/, SequencerToolMode /*nextMode*/) {
-}
-
-void deselectSelectedStep() {
-}
-
-void returnToNormalEditing() {
-}
-
-void openToolsForSelectedStep() {
-}
-
-void showStatusToast(const char* /*lineOne*/, const char* /*lineTwo*/) {
-}
-
-void showStatusMessageAndReturnToTools(const char* /*lineOne*/, const char* /*lineTwo*/) {
-}
-
-void extendToolsStatusMessage() {
-}
-
-void restoreSelectedStepFromUndo() {
-}
-
-void clearSelectedStepForHold() {
-}
-
-bool handleToolAction(SequencerToolAction /*action*/) {
-  return false;
-}
-
-bool cancelCurrentToolEdit() {
-  return false;
-}
-
-bool handleExactLengthButton(byte /*buttonIndex*/) {
-  return false;
-}
-
-bool handleEncoderStepSwitch(byte /*stepIndex*/) {
-  return false;
-}
-
-bool handleRotaryTurn(int8_t /*direction*/) {
-  return false;
-}
-
-bool handleEncoderClick() {
-  return false;
-}
-
-}  // namespace sequencer
-#endif

@@ -137,14 +137,6 @@ void previewSetting(GEMPreviewCallbackData preview) {
   setting.apply();
 }
 
-// The choices of a menu item, from a list of names and values. Declare the list const,
-// so that it stays in flash: GEM only reads it.
-template <typename Option, size_t COUNT>
-GEMSelect choiceMenu(const Option (&options)[COUNT]) {
-  static_assert(COUNT <= 255, "GEM counts choices in a byte");
-  return GEMSelect(COUNT, const_cast<Option*>(options));
-}
-
 // A menu item for a setting: choices is a GEMSelect or GEMSpinner.
 template <SettingKey KEY, typename Choices>
 GEMItem settingItem(const char* title, Choices& choices) {
@@ -1003,6 +995,7 @@ void updateSynthMenuVisibility() {
   const bool app = synthAppRequested();
   const bool sampler = !app && compactSamplerRequestedName()[0] != '\0';
   const bool wavetable = !app && !sampler;
+  const GEMItem* highlighted = menuPageSynth.getCurrentMenuItem();
   snprintf(samplerInstrumentMenuLabel, sizeof(samplerInstrumentMenuLabel), "Smpl: %s", compactSamplerRequestedName());
   refreshSamplerEnvelopeChoices();
   menuItemSamplerInstrument.hide(!sampler);
@@ -1018,10 +1011,14 @@ void updateSynthMenuVisibility() {
   menuItemSynthModTarget.hide(!wavetable);
   const SynthMenuEngine engine = app ? SynthMenuEngine::App : sampler ? SynthMenuEngine::Sampler : SynthMenuEngine::Wavetable;
   if (engine == synthMenuEngine) {
-    if (app && synthAppMenuIsOpen()) openSynthAppMenu();  // Maybe with another app.
+    refreshSynthAppMenu();
     return;
   }
   synthMenuEngine = engine;
+  // GEM moved the highlight to the first row.
+  for (byte i = 0; i < menuPageSynth.getItemsCount(); ++i) {
+    if (menuPageSynth.getMenuItem(i) == highlighted) menuPageSynth.setCurrentMenuItemIndex(i);
+  }
   // Leave a page or list whose row has gone.
   GEMPage* page = menu.getCurrentMenuPage();
   if (synthAppMenuIsOpen()
@@ -1045,7 +1042,7 @@ void menuHome() {
   restoreVirtualListLauncherLabels();
   menu.setMenuPageCurrent(menuPageMain);
   dismissCommandWheelOverlay();
-  menu.drawMenu();
+  if (!displayNoticeVisible) menu.drawMenu();  // Otherwise drawn when the notice ends.
 }
 
 // GEM keeps editing when its page changes, and would then write to another row.
@@ -1061,7 +1058,7 @@ void menuSynthOptionsHome() {
   restoreVirtualListLauncherLabels();
   menu.setMenuPageCurrent(menuPageSynth);
   dismissCommandWheelOverlay();
-  menu.drawMenu();
+  if (!displayNoticeVisible) menu.drawMenu();
 }
 
 void rebuildRuntimeStateFromCurrentSelection() {
@@ -1374,7 +1371,6 @@ void setupMenu() {
   setupAdvancedMenuPage();
   setupProfileMenuPages();
   setupSynthMenuPage();
-  setupSequencerMenu();
   setupAppsMenuLink();
   setupOptionsMenuPage();
 }

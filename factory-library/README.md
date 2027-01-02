@@ -1,7 +1,7 @@
 # Factory Library Source
 
 `make` compiles this directory into the complete LittleFS image included in
-`HexBoard_Factory.uf2` and `HexBoard_Sequencer_Factory.uf2`.
+`HexBoard_Factory.uf2`.
 
 ## Presets
 

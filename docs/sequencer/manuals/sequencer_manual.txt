@@ -24,9 +24,14 @@ split, so you can return to the normal board behavior at any time.
 
 3. Entering And Leaving Sequencer Mode
 
-From the main menu, select Sequencer.
+From the main menu, open Apps and select Sequencer, the first row.
 
-To leave Sequencer mode, open the Sequencer menu and select Keyboard.
+To leave Sequencer mode, open the Sequencer menu and select Keyboard. Playback
+stops. Changes you have not saved stay until you open the sequencer again, but
+not after the HexBoard is switched off: use Save to keep them.
+
+The sequencer uses memory only while it is open or has unsaved changes. If the
+screen says "Not enough memory", restart the HexBoard and try again.
 
 
 4. Physical Layout In Sequencer Mode
@@ -620,11 +625,12 @@ If no current file exists:
 
 Sequence files appear under /Sequences in USB Backup.
 
-Installing the Sequencer Factory UF2 erases the complete onboard storage,
-including all sequences. Installing the Sequencer Update UF2 preserves existing saved files.
+Installing a Factory UF2 erases the complete onboard storage,
+including all sequences. Installing an Update UF2 preserves existing saved files.
 
-The current file path is remembered, so the last loaded sequence can come
-back on startup.
+The current file path is remembered, so the last loaded sequence comes back
+when you open the sequencer after switching the HexBoard on. If that file is
+gone, the screen says so and you start with an empty sequence.
 
 Sequence files use the .hbseq extension.
 

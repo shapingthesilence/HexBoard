@@ -248,8 +248,8 @@ function ReferenceEntry({ kit, entryKey, onShow }: { kit: ManualKit; entryKey: s
   const page = kit.content.outline.find(candidate => candidate.key === entryKey);
   const entry = entryFor(kit, entryKey);
   if (!page || !entry) return <p>Choose a page from the list.</p>;
-  // A label a page shows twice is described once.
-  const rows = page.rows.filter((row, at) => row.label && page.rows.findIndex(other => other.label === row.label) === at);
+  // A label a page shows twice is described once, and a row of dashes only divides.
+  const rows = page.rows.filter((row, at) => /[^-]/.test(row.label) && page.rows.findIndex(other => other.label === row.label) === at);
   return <>
     <p className="eyebrow">{kit.referenceGroup(entryKey)}</p>
     <h2>{kit.referenceTitle(entryKey)}</h2>

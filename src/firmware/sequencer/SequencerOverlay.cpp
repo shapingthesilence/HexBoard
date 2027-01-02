@@ -1,8 +1,6 @@
 #include "SequencerOverlay.h"
 
-#include "../config/FeatureFlags.h"
-
-#if HEXBOARD_ENABLE_SEQUENCER
+#include "SequencerMemory.h"
 #include "SequencerPerformanceMonitor.h"
 #include "SequencerState.h"
 #include "SequencerTools.h"
@@ -27,12 +25,15 @@ constexpr int kOverviewSingleStepAdvance = 14;
 constexpr int kOverviewDoubleStepAdvance = 24;
 constexpr byte kNoteLineSize = 24;
 
-bool overlayVisible = false;
-bool overlayDirty = true;
-bool overlayVisibleWasStatus = false;
-bool overviewShown = false;
-bool idleDisplayBlanked = false;
-byte overviewStartStep = 0;
+struct Data {
+  bool overlayVisible = false;
+  bool overlayDirty = true;
+  bool overlayVisibleWasStatus = false;
+  bool overviewShown = false;
+  bool idleDisplayBlanked = false;
+  byte overviewStartStep = 0;
+};
+Data* data = nullptr;
 
 const char* const kChromaticNames[12] = {
   "C", "C#", "D", "Eb", "E", "F",
@@ -228,9 +229,9 @@ void drawPerformanceMonitorOverlay() {
            static_cast<unsigned>(stats.midi.droppedBacklogEpisodes),
            static_cast<unsigned>(stats.midi.lateBacklogEpisodes));
 
-  overlayVisible = true;
-  overlayDirty = false;
-  idleDisplayBlanked = false;
+  data->overlayVisible = true;
+  data->overlayDirty = false;
+  data->idleDisplayBlanked = false;
 
   u8g2.clearBuffer();
   u8g2.setFont(u8g2_font_6x13_tf);
@@ -243,9 +244,9 @@ void drawPerformanceMonitorOverlay() {
 }
 
 void drawOverviewOverlay() {
-  overlayVisible = true;
-  overlayDirty = false;
-  idleDisplayBlanked = false;
+  data->overlayVisible = true;
+  data->overlayDirty = false;
+  data->idleDisplayBlanked = false;
 
   u8g2.clearBuffer();
   u8g2.setFont(u8g2_font_6x13_tf);
@@ -253,7 +254,7 @@ void drawOverviewOverlay() {
   int y = kOverviewFirstLineY;
   char lineOne[kNoteLineSize];
   char lineTwo[kNoteLineSize];
-  for (byte stepIndex = overviewStartStep; stepIndex < kStepCount; ++stepIndex) {
+  for (byte stepIndex = data->overviewStartStep; stepIndex < kStepCount; ++stepIndex) {
     fillOverviewStepLines(stepIndex, lineOne, sizeof(lineOne), lineTwo, sizeof(lineTwo));
     bool usesSecondLine = lineTwo[0] != '\0';
     int lastBaseline = usesSecondLine ? (y + kOverviewSecondLineOffset) : y;
@@ -273,15 +274,18 @@ void drawOverviewOverlay() {
 
 }  // namespace
 
+bool allocateOverlay() { return allocate(data); }
+void freeOverlay() { release(data); }
+
 void markOverlayDirty() {
-  overlayDirty = true;
+  data->overlayDirty = true;
 }
 
 void hideSelectedStepOverlay() {
-  bool wasVisible = overlayVisible;
-  overlayVisible = false;
-  overlayVisibleWasStatus = false;
-  overlayDirty = false;
+  bool wasVisible = data->overlayVisible;
+  data->overlayVisible = false;
+  data->overlayVisibleWasStatus = false;
+  data->overlayDirty = false;
   if (wasVisible) {
     redrawSequencerIdleBlankDisplay();
   }
@@ -290,93 +294,93 @@ void hideSelectedStepOverlay() {
 bool sequencerOverlayOwnsEncoderInput() {
   SequencerToolMode mode = toolMode();
   return performanceMonitorActive() ||
-         overviewShown ||
+         data->overviewShown ||
          toolModeIsModal() ||
-         (overlayVisible && mode != SequencerToolMode::StatusMessage);
+         (data->overlayVisible && mode != SequencerToolMode::StatusMessage);
 }
 
 bool sequencerIdleDisplayBlanked() {
-  return idleDisplayBlanked;
+  return data->idleDisplayBlanked;
 }
 
 void redrawSequencerIdleBlankDisplay() {
   dismissCommandWheelOverlay();
-  overlayVisible = false;
-  overlayVisibleWasStatus = false;
-  overlayDirty = false;
-  idleDisplayBlanked = true;
+  data->overlayVisible = false;
+  data->overlayVisibleWasStatus = false;
+  data->overlayDirty = false;
+  data->idleDisplayBlanked = true;
   u8g2.clearBuffer();
   u8g2.sendBuffer();
 }
 
 void clearSequencerIdleDisplayBlanked() {
-  idleDisplayBlanked = false;
+  data->idleDisplayBlanked = false;
 }
 
 void releaseSequencerOverlayForMenuDisplay() {
   if (toolMode() == SequencerToolMode::StatusMessage && !toolModeIsModal()) {
     returnToNormalEditing();
   }
-  if (overlayVisibleWasStatus) {
-    overlayVisible = false;
-    overlayVisibleWasStatus = false;
-    overlayDirty = false;
-    idleDisplayBlanked = false;
+  if (data->overlayVisibleWasStatus) {
+    data->overlayVisible = false;
+    data->overlayVisibleWasStatus = false;
+    data->overlayDirty = false;
+    data->idleDisplayBlanked = false;
     restoreInteractiveMenuDisplay();
     return;
   }
-  if (overviewShown) {
-    overviewShown = false;
-    overviewStartStep = 0;
+  if (data->overviewShown) {
+    data->overviewShown = false;
+    data->overviewStartStep = 0;
   }
-  if (overlayVisible || idleDisplayBlanked) {
-    overlayDirty = true;
+  if (data->overlayVisible || data->idleDisplayBlanked) {
+    data->overlayDirty = true;
   }
-  overlayVisible = false;
-  overlayVisibleWasStatus = false;
-  idleDisplayBlanked = false;
+  data->overlayVisible = false;
+  data->overlayVisibleWasStatus = false;
+  data->idleDisplayBlanked = false;
 }
 
 void resetOverlayState() {
-  overlayVisible = false;
-  overlayVisibleWasStatus = false;
-  overlayDirty = true;
-  overviewShown = false;
-  idleDisplayBlanked = false;
-  overviewStartStep = 0;
+  data->overlayVisible = false;
+  data->overlayVisibleWasStatus = false;
+  data->overlayDirty = true;
+  data->overviewShown = false;
+  data->idleDisplayBlanked = false;
+  data->overviewStartStep = 0;
   resetPerformanceMonitorState();
 }
 
 bool overviewActive() {
-  return overviewShown;
+  return data->overviewShown;
 }
 
 void showOverviewPage(bool advancePage) {
-  if (advancePage && overviewShown) {
-    byte displayedCount = countOverviewStepsThatFit(overviewStartStep);
-    byte nextStart = static_cast<byte>(overviewStartStep + displayedCount);
-    overviewStartStep = (nextStart < kStepCount) ? nextStart : 0;
+  if (advancePage && data->overviewShown) {
+    byte displayedCount = countOverviewStepsThatFit(data->overviewStartStep);
+    byte nextStart = static_cast<byte>(data->overviewStartStep + displayedCount);
+    data->overviewStartStep = (nextStart < kStepCount) ? nextStart : 0;
   } else {
-    overviewStartStep = 0;
+    data->overviewStartStep = 0;
   }
 
-  overviewShown = true;
-  overlayVisible = false;
-  overlayDirty = true;
-  idleDisplayBlanked = false;
+  data->overviewShown = true;
+  data->overlayVisible = false;
+  data->overlayDirty = true;
+  data->idleDisplayBlanked = false;
 }
 
 void hideOverview() {
-  if (!overviewShown) {
+  if (!data->overviewShown) {
     return;
   }
 
-  overviewShown = false;
-  overviewStartStep = 0;
-  overlayVisible = false;
-  overlayDirty = true;
+  data->overviewShown = false;
+  data->overviewStartStep = 0;
+  data->overlayVisible = false;
+  data->overlayDirty = true;
   if (!hasSelectedStep() && toolMode() == SequencerToolMode::Normal) {
-    idleDisplayBlanked = false;
+    data->idleDisplayBlanked = false;
     dismissCommandWheelOverlay();
     menu.drawMenu();
   }
@@ -391,8 +395,8 @@ void drawSequencerOverlay() {
     return;
   }
 
-  if (overviewShown) {
-    if (!overlayDirty && overlayVisible) {
+  if (data->overviewShown) {
+    if (!data->overlayDirty && data->overlayVisible) {
       return;
     }
     keepOverlayDisplayAwake();
@@ -401,12 +405,12 @@ void drawSequencerOverlay() {
   }
 
   if (!hasSelectedStep() && mode != SequencerToolMode::StatusMessage) {
-    if (overlayVisible) {
-      if (overlayVisibleWasStatus) {
-        overlayVisible = false;
-        overlayVisibleWasStatus = false;
-        overlayDirty = false;
-        idleDisplayBlanked = false;
+    if (data->overlayVisible) {
+      if (data->overlayVisibleWasStatus) {
+        data->overlayVisible = false;
+        data->overlayVisibleWasStatus = false;
+        data->overlayDirty = false;
+        data->idleDisplayBlanked = false;
         restoreInteractiveMenuDisplay();
       } else {
         hideSelectedStepOverlay();
@@ -415,15 +419,15 @@ void drawSequencerOverlay() {
     return;
   }
 
-  if (!overlayDirty &&
-      overlayVisible &&
+  if (!data->overlayDirty &&
+      data->overlayVisible &&
       mode != SequencerToolMode::ExactLength &&
       mode != SequencerToolMode::StatusMessage) {
     return;
   }
 
   keepOverlayDisplayAwake();
-  idleDisplayBlanked = false;
+  data->idleDisplayBlanked = false;
 
   char headerLabel[20];
   char infoLine[32];
@@ -433,9 +437,9 @@ void drawSequencerOverlay() {
   noteLineTwo[0] = '\0';
 
   if (mode == SequencerToolMode::StatusMessage) {
-    overlayVisible = true;
-    overlayVisibleWasStatus = true;
-    overlayDirty = false;
+    data->overlayVisible = true;
+    data->overlayVisibleWasStatus = true;
+    data->overlayDirty = false;
 
     u8g2.clearBuffer();
     u8g2.setFont(u8g2_font_6x13_tf);
@@ -472,8 +476,8 @@ void drawSequencerOverlay() {
       newValueLabel[newLength + 1] = '\0';
     }
 
-    overlayVisible = true;
-    overlayDirty = false;
+    data->overlayVisible = true;
+    data->overlayDirty = false;
 
     u8g2.clearBuffer();
     u8g2.setFont(u8g2_font_6x13_tf);
@@ -510,8 +514,8 @@ void drawSequencerOverlay() {
     }
     fillOverlayNoteLines(target, noteLineOne, sizeof(noteLineOne), noteLineTwo, sizeof(noteLineTwo));
 
-    overlayVisible = true;
-    overlayDirty = false;
+    data->overlayVisible = true;
+    data->overlayDirty = false;
 
     u8g2.clearBuffer();
     u8g2.setFont(u8g2_font_6x13_tf);
@@ -537,8 +541,8 @@ void drawSequencerOverlay() {
              static_cast<unsigned>(target.probability));
     fillOverlayNoteLines(target, noteLineOne, sizeof(noteLineOne), noteLineTwo, sizeof(noteLineTwo));
 
-    overlayVisible = true;
-    overlayDirty = false;
+    data->overlayVisible = true;
+    data->overlayDirty = false;
 
     u8g2.clearBuffer();
     u8g2.setFont(u8g2_font_6x13_tf);
@@ -563,8 +567,8 @@ void drawSequencerOverlay() {
              static_cast<unsigned>(target.probability));
     fillOverlayNoteLines(target, noteLineOne, sizeof(noteLineOne), noteLineTwo, sizeof(noteLineTwo));
 
-    overlayVisible = true;
-    overlayDirty = false;
+    data->overlayVisible = true;
+    data->overlayDirty = false;
 
     u8g2.clearBuffer();
     u8g2.setFont(u8g2_font_6x13_tf);
@@ -582,8 +586,8 @@ void drawSequencerOverlay() {
 
   if (mode == SequencerToolMode::QuickLength) {
     fillOverlayNoteLines(target, noteLineOne, sizeof(noteLineOne), noteLineTwo, sizeof(noteLineTwo));
-    overlayVisible = true;
-    overlayDirty = false;
+    data->overlayVisible = true;
+    data->overlayDirty = false;
 
     u8g2.clearBuffer();
     u8g2.setFont(u8g2_font_6x13_tf);
@@ -599,8 +603,8 @@ void drawSequencerOverlay() {
   }
 
   if (mode == SequencerToolMode::StepCleared) {
-    overlayVisible = true;
-    overlayDirty = false;
+    data->overlayVisible = true;
+    data->overlayDirty = false;
 
     snprintf(headerLabel, sizeof(headerLabel), "Erased #%02u", static_cast<unsigned>(stepIndex + 1));
     u8g2.clearBuffer();
@@ -621,8 +625,8 @@ void drawSequencerOverlay() {
            static_cast<unsigned>(target.probability));
   fillOverlayNoteLines(target, noteLineOne, sizeof(noteLineOne), noteLineTwo, sizeof(noteLineTwo));
 
-  overlayVisible = true;
-  overlayDirty = false;
+  data->overlayVisible = true;
+  data->overlayDirty = false;
 
   u8g2.clearBuffer();
   u8g2.setFont(u8g2_font_6x13_tf);
@@ -636,47 +640,3 @@ void drawSequencerOverlay() {
 }
 
 }  // namespace sequencer
-#else
-namespace sequencer {
-
-void markOverlayDirty() {
-}
-
-void hideSelectedStepOverlay() {
-}
-
-bool sequencerOverlayOwnsEncoderInput() {
-  return false;
-}
-
-bool sequencerIdleDisplayBlanked() {
-  return false;
-}
-
-void redrawSequencerIdleBlankDisplay() {
-}
-
-void clearSequencerIdleDisplayBlanked() {
-}
-
-void releaseSequencerOverlayForMenuDisplay() {
-}
-
-void resetOverlayState() {
-}
-
-bool overviewActive() {
-  return false;
-}
-
-void showOverviewPage(bool /*advancePage*/) {
-}
-
-void hideOverview() {
-}
-
-void drawSequencerOverlay() {
-}
-
-}  // namespace sequencer
-#endif
