@@ -241,7 +241,7 @@ only the record and the instrument keeps its own CRCs. The record carries the
 instrument's name (empty for wavetable sounds) and the amp envelope override
 mask. `CompactSampler.cpp` keeps the requested name and the object id of the
 sound file holding the instrument, and loads it from
-`syncCompactSamplerSelection()`. Every rewrite of a sound copies its instrument
+`syncSynthEngineSelection()`. Every rewrite of a sound copies its instrument
 into the new file before the atomic rename; at most 128 sounds may hold one.
 Transfers stream into the existing temporary-file mechanism and are validated
 before the sound is stored, so an interrupted or rejected transfer leaves the

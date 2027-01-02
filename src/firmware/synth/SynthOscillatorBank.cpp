@@ -312,11 +312,11 @@ void unloadSynthEngine() {
 
 void reloadSynthEngine() {
   loadWavetableEngine();
-  syncCompactSamplerSelection();
+  syncSynthEngineSelection();
 }
 
 void loadSelectedSynthWavetable() {
-  if (compactSamplerActive() || appRunning()) return;
+  if (!wavetableEngineLoaded.load(std::memory_order_relaxed)) return;
   if (!currentSynthWavetableReferenceValid) {
     selectSynthWavetableForWaveform(currWave, false);
   }

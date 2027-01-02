@@ -75,9 +75,6 @@ bool sourceIsEmpty(const uint8_t* source) {
   for (size_t i = 0; i < kSourceBytes; ++i) if (source[i]) return false;
   return true;
 }
-// Busy means Core 1 did not stop in time: nothing changed and the engine that
-// was loaded still plays. Unavailable means the instrument cannot be loaded.
-enum class LoadResult : uint8_t { Loaded, Busy, Unavailable };
 void resumeAudio() { if (endAudioPause()) setAudioOutputMuteTarget(false); }
 void RAM_FUNC(startReader)(unsigned i) {
   Voice& v = readers[i]; v = blankVoice;
@@ -135,68 +132,48 @@ void unloadCompactSampler() {
   for (unsigned i = 0; i < POLYPHONY_LIMIT; ++i) { readers[i] = blankVoice; resetEnvelopeState(envelopeStates[i]); clearPendingVoiceFreed(i); consumeEnvelopeCommand(i); }
 }
 
-namespace {
-// source nullptr loads the wavetable engine.
-LoadResult loadInstrument(const uint8_t* source) {
-  if (appRunning()) return LoadResult::Busy;
-  if (source ? loadedValid && compactSamplerActive() && memcmp(source, loadedSource, kSourceBytes) == 0
-             : !compactSamplerActive()) return LoadResult::Loaded;
-  std::unique_ptr<CompactSampler::Directory> candidate;
+EngineLoad loadRequestedCompactSampler() {
+  const uint8_t* source = requestedSource;
+  if (appRunning()) return EngineLoad::Busy;
+  if (sourceIsEmpty(source)) return EngineLoad::Unavailable;
+  if (loadedValid && compactSamplerActive() && memcmp(source, loadedSource, kSourceBytes) == 0) return EngineLoad::Loaded;
+  std::unique_ptr<CompactSampler::Directory> candidate(new(std::nothrow) CompactSampler::Directory);
   char path[SYNTH_PRESET_STORAGE_PATH_LENGTH] = {};
   uint32_t offset = 0, length = 0;
-  if (source) {
-    candidate.reset(new(std::nothrow) CompactSampler::Directory);
-    if (!candidate || !fileSystemExists || !synthPresetInstrumentRange(source, path, sizeof(path), offset, length)
-        || !validateFile(path, offset, length, *candidate)) return LoadResult::Unavailable;
-  }
-  if (!beginAudioPause()) { resumeAudio(); failure(path, "sampler workspace pause timeout"); return LoadResult::Busy; }
+  if (!candidate || !fileSystemExists || !synthPresetInstrumentRange(source, path, sizeof(path), offset, length)
+      || !validateFile(path, offset, length, *candidate)) return EngineLoad::Unavailable;
+  if (!beginAudioPause()) { resumeAudio(); failure(path, "sampler workspace pause timeout"); return EngineLoad::Busy; }
   unloadSynthEngine();
-  bool ok = true;
-  if (candidate) {
-    File f = LittleFS.open(path, "r");
-    ok = f && f.seek(offset + candidate->metadataBytes()) && f.read(reinterpret_cast<uint8_t*>(samplerRecordings), candidate->frames * 2) == candidate->frames * 2;
-    if (ok) ok = crc32(reinterpret_cast<const uint8_t*>(samplerRecordings), candidate->frames * 2) == candidate->pcmCrc;
-    if (ok) {
-      directory = *candidate;
-      for (unsigned z = 0; z < directory.zones; ++z) {
-        const auto& r = directory.regions[z]; EnvelopeParams& p = regionEnvelopes[z];
-        p.attackTicks = samples(r.attack); p.holdTicks = samples(r.hold); p.decayTicks = samples(r.decay); p.releaseTicks = samples(std::max<uint16_t>(4, r.release));
-        p.sustainLevel = uint32_t(r.sustain) << ENVELOPE_LEVEL_SCALE_SHIFT;
-        p.attackIncrement = p.attackTicks ? std::max<uint32_t>(1, envelopeMaxLevel / p.attackTicks) : envelopeMaxLevel;
-        p.decayIncrement = p.decayTicks ? std::max<uint32_t>(1, (envelopeMaxLevel - p.sustainLevel) / p.decayTicks) : envelopeMaxLevel;
-        regionDelays[z] = samples(r.delay);
-      }
-      memcpy(loadedSource, source, kSourceBytes);
-      loadedValid = true;
-      active.store(true, std::memory_order_release);
-    } else failure(path, "sampler load/readback CRC");
-  }
-  if (!active.load(std::memory_order_relaxed)) {
-    if (!ok) selectFallbackSynthWavetable();
+  File f = LittleFS.open(path, "r");
+  const bool ok = f && f.seek(offset + candidate->metadataBytes())
+    && f.read(reinterpret_cast<uint8_t*>(samplerRecordings), candidate->frames * 2) == candidate->frames * 2
+    && crc32(reinterpret_cast<const uint8_t*>(samplerRecordings), candidate->frames * 2) == candidate->pcmCrc;
+  if (ok) {
+    directory = *candidate;
+    for (unsigned z = 0; z < directory.zones; ++z) {
+      const auto& r = directory.regions[z]; EnvelopeParams& p = regionEnvelopes[z];
+      p.attackTicks = samples(r.attack); p.holdTicks = samples(r.hold); p.decayTicks = samples(r.decay); p.releaseTicks = samples(std::max<uint16_t>(4, r.release));
+      p.sustainLevel = uint32_t(r.sustain) << ENVELOPE_LEVEL_SCALE_SHIFT;
+      p.attackIncrement = p.attackTicks ? std::max<uint32_t>(1, envelopeMaxLevel / p.attackTicks) : envelopeMaxLevel;
+      p.decayIncrement = p.decayTicks ? std::max<uint32_t>(1, (envelopeMaxLevel - p.sustainLevel) / p.decayTicks) : envelopeMaxLevel;
+      regionDelays[z] = samples(r.delay);
+    }
+    memcpy(loadedSource, source, kSourceBytes);
+    loadedValid = true;
+    active.store(true, std::memory_order_release);
+  } else {
+    failure(path, "sampler load/readback CRC");
+    selectFallbackSynthWavetable();
     loadWavetableEngine();
   }
   resumeAudio();
-  return ok ? LoadResult::Loaded : LoadResult::Unavailable;
+  return ok ? EngineLoad::Loaded : EngineLoad::Unavailable;
 }
-}  // namespace
 
 void reloadCompactSamplerSource(const uint8_t* sourceObjectId) {
   if (!sourceObjectId || !loadedValid || memcmp(loadedSource, sourceObjectId, kSourceBytes) != 0) return;
   loadedValid = false;
-  syncCompactSamplerSelection();
-}
-
-bool useCompactSamplerWavetableEngine() {
-  if (loadInstrument(nullptr) != LoadResult::Loaded) return false;
-  if (requestedName[0]) { requestCompactSampler("", nullptr); markSettingsDirty(); updateSynthMenuVisibility(); }
-  return true;
-}
-// A sound whose instrument cannot be loaded plays the wavetable engine but
-// keeps its request, so saving it does not lose the instrument.
-void syncCompactSamplerSelection() {
-  if (requestedName[0] && !sourceIsEmpty(requestedSource)
-      && loadInstrument(requestedSource) != LoadResult::Unavailable) return;
-  loadInstrument(nullptr);
+  syncSynthEngineSelection();
 }
 
 // The region's envelope with each overridden stage taken from the current

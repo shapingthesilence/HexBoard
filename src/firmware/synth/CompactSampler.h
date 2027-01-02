@@ -2,6 +2,7 @@
 #include <cstddef>
 #include <cstdint>
 #include "../config/FeatureFlags.h"
+#include "SynthEngine.h"
 
 #if HEXBOARD_ENABLE_SAMPLER
 // A sampler sound's preset file ends with its HBC1 instrument
@@ -14,7 +15,7 @@ const char* compactSamplerName();
 bool compactSamplerRecordingsIntact();
 // The current sound's sampler instrument: its name, and the object id of the
 // sound file that holds it. An empty name means the wavetable engine. Presets
-// set it; syncCompactSamplerSelection() loads it.
+// set it; syncSynthEngineSelection() loads it.
 const char* compactSamplerRequestedName();
 const uint8_t* compactSamplerRequestedSource();
 void requestCompactSampler(const char* name, const uint8_t* sourceObjectId);
@@ -26,9 +27,7 @@ void reloadCompactSamplerSource(const uint8_t* sourceObjectId);
 // Amp envelope stages the current sampler sound overrides (SAMPLER_ENVELOPE_*).
 uint8_t compactSamplerEnvelopeOverride();
 void setCompactSamplerEnvelopeOverride(uint8_t mask);
-void syncCompactSamplerSelection();
-// Switches to the wavetable engine and makes it the current sound's engine.
-bool useCompactSamplerWavetableEngine();
+EngineLoad loadRequestedCompactSampler();
 // Gives up the engine region inside an audio pause, keeping the request.
 void unloadCompactSampler();
 // Checks the HBC1 instrument stored at [offset, offset + length) of path and
@@ -50,8 +49,7 @@ inline void retargetCompactSamplerSource(const uint8_t*) {}
 inline void reloadCompactSamplerSource(const uint8_t*) {}
 inline uint8_t compactSamplerEnvelopeOverride() { return 0; }
 inline void setCompactSamplerEnvelopeOverride(uint8_t) {}
-inline void syncCompactSamplerSelection() {}
-inline bool useCompactSamplerWavetableEngine() { return true; }
+inline EngineLoad loadRequestedCompactSampler() { return EngineLoad::Unavailable; }
 inline void unloadCompactSampler() {}
 inline bool validateCompactSamplerInstrument(const char*, uint32_t, uint32_t, char*, size_t) { return false; }
 #endif

@@ -199,6 +199,12 @@ void RAM_FUNC(beginEnvelopeRelease)(uint8_t channel) {
   publishEnvelopeCommand(channel, EnvelopeCommand::StartRelease);
 }
 
+// Every engine but the wavetable engine takes a note's pitch and other details
+// when Core 1 sees its command, so they must be there first.
+static __attribute__((always_inline)) inline bool pitchComesFirst() {
+  return !wavetableEngineLoaded.load(std::memory_order_relaxed);
+}
+
 // USE THIS IN MONO OR ARPEG MODE ONLY
 
 void RAM_FUNC(holdArpeggiatorKey)(byte x) {
@@ -230,18 +236,18 @@ void RAM_FUNC(replaceMonoSynthWith)(byte x, bool retriggerEnvelope = true, bool 
       releaseRetries[0] = 0;
       releaseRetryCountdown[0] = 0;
       clearPendingVoiceFreed(0);
-      if (compactSamplerActive()) setSynthFreq(h[x].frequency, 1, true);
+      if (pitchComesFirst()) setSynthFreq(h[x].frequency, 1, true, monoHandoffPortamento);
       publishEnvelopeCommand(0, EnvelopeCommand::StartStealFade);
       return;
     }
     if (retriggerEnvelope || !hadActiveNote) {
       voiceGenerations[0].store(allocateSynthVoiceGeneration(), std::memory_order_relaxed);
-      if (!compactSamplerActive()) beginEnvelopeAttack(0);
+      if (!pitchComesFirst()) beginEnvelopeAttack(0);
     }
     bool usePortamento = allowPortamento && hadActiveNote;
     bool shouldResetPhase = (retriggerEnvelope || !hadActiveNote) && !(usePortamento && synthPortamentoTicks > 0);
     setSynthFreq(h[arpeggiatingNow].frequency, 1, shouldResetPhase, usePortamento);
-    if (compactSamplerActive() && (retriggerEnvelope || !hadActiveNote)) beginEnvelopeAttack(0);
+    if (pitchComesFirst() && (retriggerEnvelope || !hadActiveNote)) beginEnvelopeAttack(0);
   } else {
     synthChannelOwners[0].store(NO_SYNTH_OWNER, std::memory_order_relaxed);
     beginEnvelopeRelease(0);
@@ -340,7 +346,7 @@ void RAM_FUNC(stopSynthPreviewNote)(SynthPreviewNoteHandle& handle) {
 
 void synthWaveformChanged() {
   const byte requestedWave = currWave;
-  if (compactSamplerActive() && !useCompactSamplerWavetableEngine()) return;
+  if (!useWavetableEngine()) return;
   currWave = requestedWave;
   resetSynthFreqs();
   loadSelectedSynthWaveform();
@@ -568,7 +574,7 @@ void RAM_FUNC(startPolySynthNote)(byte x) {
     releaseRetries[stolenIndex] = 0;
     releaseRetryCountdown[stolenIndex] = 0;
     clearPendingVoiceFreed(stolenIndex);
-    if (compactSamplerActive()) setSynthFreq(h[x].frequency, stolenChannel, true);
+    if (pitchComesFirst()) setSynthFreq(h[x].frequency, stolenChannel, true);
     publishEnvelopeCommand(stolenIndex, EnvelopeCommand::StartStealFade);
     sendToLog("stole synth channel " + std::to_string(stolenChannel));
     return;

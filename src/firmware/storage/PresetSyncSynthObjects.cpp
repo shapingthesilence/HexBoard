@@ -507,7 +507,7 @@ bool loadActiveSynthWavetableSamplesFromFile(const char* samplePath, size_t samp
 }
 
 bool applyParsedSynthWavetableFileToRuntime(const SynthWavetableSlot& wavetable, const char* samplePath, size_t sampleLength) {
-  if (compactSamplerActive() && !useCompactSamplerWavetableEngine()) return false;
+  if (!useWavetableEngine()) return false;
   synthWaveTableLoadInProgress = true;
   bool loaded = loadActiveSynthWavetableSamplesFromFile(samplePath, sampleLength);
   if (!loaded) {
@@ -855,7 +855,7 @@ void presetSyncHandleSynthWavetableSelect(uint16_t transactionId, const uint8_t*
     return;
   }
 
-  if (compactSamplerActive() && !useCompactSamplerWavetableEngine()) {
+  if (!useWavetableEngine()) {
     presetSyncSendNack(transactionId, PRESET_SYNC_MSG_SYNTH_WAVETABLE_SELECT, PRESET_SYNC_ERROR_BUSY);
     return;
   }

@@ -127,8 +127,8 @@ inline void setSynthFreq(float frequency, byte channel, bool resetPhase = false,
 inline void updateMetronomeTiming() { events.push_back({ runTime, 'm', synthBPM, 0, 0, false, false }); }
 
 inline uint8_t currentSynthVoiceLimit() { return synthPlaybackVoiceLimit(playbackMode); }
-inline bool compactSamplerActive() { return false; }
-inline bool useCompactSamplerWavetableEngine() { return true; }
+inline std::atomic<bool> wavetableEngineLoaded{true};
+inline bool useWavetableEngine() { return true; }
 inline uint8_t perceptualAudioGain7(uint8_t value) { return value; }
 inline void loadSelectedSynthWaveform() {}
 inline void recomputePitchBendFactor() {}

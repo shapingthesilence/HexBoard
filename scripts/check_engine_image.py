@@ -45,7 +45,7 @@ ENTRIES = {
     "updateEffectEnvelopeParamsFromSettings": {"effectEnvelopeReleaseIncrementByLevel"},
     "rebuildEnvelopeReleaseTables": {"envelopeReleaseIncrementByLevel", "effectEnvelopeReleaseIncrementByLevel"},
     # Recordings: written inside an audio pause, read only while the sampler is active.
-    "(anonymous namespace)::loadInstrument": {"samplerRecordings"},
+    "loadRequestedCompactSampler": {"samplerRecordings"},
     "compactSamplerRecordingsIntact": {"samplerRecordings"},
     "renderCompactSamplerMix": {"samplerRecordings"},
     # Replace the contents inside an audio pause.

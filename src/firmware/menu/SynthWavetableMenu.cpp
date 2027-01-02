@@ -248,7 +248,7 @@ void selectSynthWavetableByVirtualIndex(uint16_t index) {
   }
 
   if (selected) {
-    if (compactSamplerActive() && !useCompactSamplerWavetableEngine()) return;
+    if (!useWavetableEngine()) return;
     currWave = WAVEFORM_BASIC_WAVETABLE;
     settings[static_cast<uint8_t>(SettingKey::Waveform)] = WAVEFORM_BASIC_WAVETABLE;
     loadSelectedSynthWavetable();
