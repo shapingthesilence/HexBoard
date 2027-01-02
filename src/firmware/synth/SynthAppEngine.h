@@ -23,6 +23,8 @@ __attribute__((always_inline)) inline bool synthAppActive() {
 const SynthAppReference& requestedSynthApp();
 inline bool synthAppRequested() { return requestedSynthApp().name[0] != '\0'; }
 void requestSynthApp(const SynthAppReference* app);  // nullptr for none
+// Whether a sound with this app and these settings would be the same as the current one.
+bool requestedSynthAppIs(const SynthAppReference& app);
 // Leaves the current sound's app unloaded until a sound is chosen, after it crashed.
 void holdSynthApp();
 // Loads the requested app if it is installed and was approved on the board.
@@ -41,3 +43,5 @@ bool synthAppHeld();
 const volatile uint8_t* prepareSynthAppValues(const HbSynth& app);
 void startSynthAppEngine(const HbSynth& app);
 void stopSynthAppEngine();
+// Core 0, in every pass of the main loop: whether the app has kept Core 1 for a second.
+bool synthAppHangs(uint32_t nowMicros);

@@ -150,6 +150,9 @@ void RAM_FUNC(renderVoice)(const HbSynth& app, uint8_t i, int32_t vibrato) {
   }
 }
 
+// Odd while the app makes a block. Written by Core 1 alone.
+volatile uint32_t appBlocks = 0;
+
 void stopVoices() {
   for (uint8_t i = 0; i < POLYPHONY_LIMIT; ++i) {
     voices[i] = Voice{};
@@ -168,6 +171,15 @@ void requestSynthApp(const SynthAppReference* app) {
   requested = app ? *app : SynthAppReference{};
   requested.name[sizeof(requested.name) - 1] = '\0';
   held = false;
+}
+bool requestedSynthAppIs(const SynthAppReference& app) {
+  if (memcmp(requested.objectId, app.objectId, sizeof(app.objectId)) || strcmp(requested.name, app.name)) return false;
+  // A setting that the sound does not have is at the app's first value.
+  const auto value = [](const SynthAppReference& sound, uint8_t i) {
+    return sound.values[i] == SYNTH_APP_VALUE_UNSET && i < synthAppParameterCount() ? synthAppParameter(i).initial : sound.values[i];
+  };
+  for (uint8_t i = 0; i < HB_SYNTH_PARAMETERS; ++i) if (value(requested, i) != value(app, i)) return false;
+  return true;
 }
 void holdSynthApp() { held = true; }
 bool synthAppHeld() { return held; }
@@ -207,6 +219,17 @@ void stopSynthAppEngine() {
   stopVoices();
 }
 
+bool synthAppHangs(uint32_t nowMicros) {
+  constexpr uint32_t LIMIT_MICROS = 1000000;  // A block lasts 1,573.
+  static uint32_t seen = 0, since = 0;
+  const uint32_t blocks = appBlocks;
+  if (!(blocks & 1) || blocks != seen) {
+    seen = blocks;
+    since = nowMicros;
+  }
+  return nowMicros - since > LIMIT_MICROS;
+}
+
 // Core 0, before the command that starts a note, and for each change of pitch.
 void RAM_FUNC(prepareSynthAppNote)(uint8_t channel, uint32_t increment, bool start, uint32_t glideSamples) {
   if (channel >= POLYPHONY_LIMIT) return;
@@ -233,7 +256,9 @@ int32_t RAM_FUNC(nextSynthAppSample)(uint32_t& levels, uint8_t& voiceCount) {
     for (int32_t& sample : mix) sample = 0;
     const HbSynth& app = *playingSynthApp.load(std::memory_order_relaxed);
     const int32_t vibrato = nextWheelVibrato(FRAMES);
+    appBlocks = appBlocks + 1;
     for (uint8_t i = 0; i < POLYPHONY_LIMIT; ++i) renderVoice(app, i, vibrato);
+    appBlocks = appBlocks + 1;
   }
   levels = (levelBefore * (FRAMES - position) + levelAfter * position) / FRAMES;
   voiceCount = soundingVoices;

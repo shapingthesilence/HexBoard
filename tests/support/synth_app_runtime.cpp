@@ -13,6 +13,7 @@ AppVoice appVoices[HB_SYNTH_VOICES];
 uint32_t blocksUntilSilent = 0;  // 0: rings for ever
 bool steadyPitch = false;  // Each note keeps the pitch it began with.
 bool rendered[HB_SYNTH_VOICES];
+bool stuck = false;  // The app never returns, as the other core sees it.
 const HbParameter parameters[] = { { "Tone", 100, 40, 0, nullptr }, { "Body", 1, 1, 0, nullptr } };
 const HbSynth testApp = { 2, parameters,
   [](uint32_t voice, uint32_t pitch, uint32_t velocity) {
@@ -25,6 +26,10 @@ const HbSynth testApp = { 2, parameters,
     CHECK(v.starts && frames == 64 && pitch && pitch < 0x80000000u);
     CHECK(!steadyPitch || pitch == v.startPitch);
     v.pitch = pitch; ++v.blocks; rendered[voice] = true;
+    if (stuck) {
+      CHECK(!synthAppHangs(5000000) && !synthAppHangs(5900000) && synthAppHangs(6100000));
+      stuck = false;
+    }
     for (uint32_t i = 0; i < frames; ++i) samples[i] = 8000;
     return !blocksUntilSilent || v.blocks < blocksUntilSilent;
   } };
@@ -271,6 +276,32 @@ void testValues() {
   CHECK(!synthAppHeld() && !synthAppRequested() && synthAppParameterCount() == 0);
 }
 
+// Settings that a sound leaves out count as the app's first values.
+void testSameSound() {
+  SynthAppReference sound;
+  std::strcpy(sound.name, "Test");
+  std::memset(sound.values, SYNTH_APP_VALUE_UNSET, sizeof(sound.values));
+  requestSynthApp(&sound);
+  startSynthAppEngine(testApp);
+  setSynthAppValue(0, 41);
+  CHECK(!requestedSynthAppIs(sound));
+  setSynthAppValue(0, 40);
+  CHECK(requestedSynthAppIs(sound));
+  sound.objectId[3] ^= 1;
+  CHECK(!requestedSynthAppIs(sound));
+  requestSynthApp(nullptr);
+}
+
+void testHang() {
+  startOver(SYNTH_POLY);
+  CHECK(!synthAppHangs(1000000) && !synthAppHangs(4000000));  // Nothing is playing.
+  down(20);
+  run(2);
+  stuck = true;
+  run(1);
+  CHECK(!stuck && !synthAppHangs(9000000));
+}
+
 void playRandomly() {
   const byte key = 20 + rng() % 14;
   if (rng() % 60 == 0) { panicStopOutput(); pressedKeyIDs.clear(); }
@@ -334,8 +365,10 @@ int main() {
   testPitch();
   testPreviewNotes();
   testValues();
+  testSameSound();
+  testHang();
   testRaces(SYNTH_POLY, 1500);
   testRaces(SYNTH_MONO_RETRIGGER, 800);
   testRaces(SYNTH_MONO_LEGATO, 800);
-  std::puts("synth apps: notes, stealing, pitch, settings and races between the cores");
+  std::puts("synth apps: notes, stealing, pitch, settings, hangs and races between the cores");
 }

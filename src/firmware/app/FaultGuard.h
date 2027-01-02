@@ -15,7 +15,7 @@ struct Record {
   bool hung = false;  // the watchdog ended a full-screen app; set without `valid`
   uint8_t core = 0;
   uint8_t service = 0;  // LoopStats::Service + 1 when core 0 was in one, else 0
-  uint8_t repeats = 0;  // consecutive faulting runs, this one included
+  uint8_t repeats = 0;  // consecutive faulting runs, this one included unless a synth app was loaded
   uint32_t pc = 0, lr = 0, sp = 0;  // pc and lr are zero when no frame was readable
 };
 

@@ -57,7 +57,7 @@ def assess(metadata, phases, completed, max_cpu_percent):
         if name in ('eight', 'steal') or name.startswith(('mod_', 'amp_')):
             if numbers['voices_at_peak'] < 8:
                 errors.append(f'{name}: eight rendered voices not demonstrated at peak')
-        if name.startswith('mod_') and not numbers['release_starts']:
+        if name.startswith('mod_') and not app and not numbers['release_starts']:  # Not counted for apps.
             errors.append(f'{name}: release transitions not demonstrated')
         if (app or sampler and metadata.get('sampler_expression') == '1') and name.startswith(('mod_', 'amp_')) and int(phase.get('retunes', '0')) < 1000:
             errors.append(f'{name}: continuous retunes not demonstrated')

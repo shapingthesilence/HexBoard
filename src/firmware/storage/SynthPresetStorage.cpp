@@ -33,6 +33,7 @@ bool pendingSynthProfileStateValid = false;
 bool synthAuditionActive = false;
 SynthProfileReference synthAuditionCommittedReference = {};
 SynthPresetSlot synthAuditionCommittedDraft = {};
+bool synthAuditionCommittedHeld = false;
 SynthPresetSlot synthAuditionPlayed = {};
 
 bool objectIdIsEmpty(const uint8_t* objectId, size_t objectIdLength) {
@@ -247,10 +248,6 @@ void normalizeSynthPresetValues(SynthPresetSlot& preset) {
   }
 }
 
-bool currentSynthAppIs(const SynthAppReference& app) {
-  return memcmp(&requestedSynthApp(), &app, sizeof(app)) == 0;
-}
-
 bool currentRuntimeMatchesSynthPresetValues(const SynthPresetSlot& preset) {
   for (size_t i = 0; i < synthPresetKeys.size(); ++i) {
     uint8_t currentValue = static_cast<uint8_t>(synthSettings[i].value());
@@ -271,7 +268,7 @@ bool currentRuntimeMatchesSynthPresetValues(const SynthPresetSlot& preset) {
          && (!preset.samplerName[0]
              || memcmp(compactSamplerRequestedSource(), preset.objectId, sizeof(preset.objectId)) == 0)
          && compactSamplerEnvelopeOverride() == preset.samplerEnvelopeOverride
-         && currentSynthAppIs(preset.app);
+         && requestedSynthAppIs(preset.app);
 }
 
 bool currentRuntimeMatchesBlankSynthPreset() {
@@ -401,20 +398,21 @@ void applyBlankSynthPresetToSettings() {
   requestSynthApp(nullptr);
 }
 
-// A new sound that plays this app, with the app's own first settings.
+// The current sound if it has this app, which may not be loaded or may have a new
+// version. Otherwise a new sound with the app's own first settings.
 void loadSynthAppSound(const uint8_t* objectId, const char* name) {
-  if (synthAppActive() && memcmp(requestedSynthApp().objectId, objectId, sizeof(SynthAppReference::objectId)) == 0) {
-    menuSynthOptionsHome();  // Already playing: keep its settings.
-    return;
+  SynthAppReference app = requestedSynthApp();
+  if (synthAppRequested() && memcmp(app.objectId, objectId, sizeof(app.objectId)) == 0) {
+    requestSynthApp(&app);  // Ends the hold after a crash.
+  } else {
+    memcpy(app.objectId, objectId, sizeof(app.objectId));
+    snprintf(app.name, sizeof(app.name), "%s", name);
+    memset(app.values, SYNTH_APP_VALUE_UNSET, sizeof(app.values));
+    applyBlankSynthPresetToSettings();
+    requestSynthApp(&app);
+    forgetCurrentSynthPreset("Current", false);
+    markSettingsDirty();
   }
-  SynthAppReference app;
-  memcpy(app.objectId, objectId, sizeof(app.objectId));
-  snprintf(app.name, sizeof(app.name), "%s", name);
-  memset(app.values, SYNTH_APP_VALUE_UNSET, sizeof(app.values));
-  applyBlankSynthPresetToSettings();
-  requestSynthApp(&app);
-  forgetCurrentSynthPreset("Current", false);
-  markSettingsDirty();
   syncSynthSettingsToRuntime();
   updateSynthMenuVisibility();
   menuSynthOptionsHome();
@@ -594,7 +592,7 @@ bool synthAuditionUnchanged() {
     && current.samplerEnvelopeOverride == played.samplerEnvelopeOverride
     && (!current.samplerName[0]
         || memcmp(compactSamplerRequestedSource(), played.objectId, sizeof(played.objectId)) == 0)
-    && currentSynthAppIs(played.app);
+    && requestedSynthAppIs(played.app);
 }
 }  // namespace
 
@@ -602,7 +600,10 @@ void auditionSynthPreset(const SynthPresetSlot& preset) {
   // A changed audition was committed by whatever changed it.
   if (synthAuditionActive && !synthAuditionUnchanged()) synthAuditionActive = false;
   const bool continuing = synthAuditionActive;
-  if (!continuing) captureSynthProfileState(synthAuditionCommittedReference, synthAuditionCommittedDraft);
+  if (!continuing) {
+    captureSynthProfileState(synthAuditionCommittedReference, synthAuditionCommittedDraft);
+    synthAuditionCommittedHeld = synthAppHeld();
+  }
   applySynthPresetToSettings(preset);
   syncSynthSettingsToRuntime();
   captureCurrentSynthPreset(synthAuditionPlayed);
@@ -614,6 +615,7 @@ void endSynthAudition() {
   if (!synthAuditionActive) return;
   if (!synthAuditionUnchanged()) { synthAuditionActive = false; return; }
   applySynthProfileState(synthAuditionCommittedReference, &synthAuditionCommittedDraft);
+  if (synthAuditionCommittedHeld) holdSynthApp();  // Looking at other sounds does not try it again.
   syncSynthSettingsToRuntime();
 }
 

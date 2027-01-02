@@ -28,8 +28,9 @@ void syncSynthEngineSelection() {
 }
 
 bool useWavetableEngine() {
-  if (wavetableEngineLoaded) return true;
   if (loadWavetables() != EngineLoad::Loaded) return false;
+  // It may have been standing in for a sampler sound or an app that could not be loaded.
+  if (!synthAppRequested() && !compactSamplerRequestedName()[0]) return true;
   requestCompactSampler("", nullptr);
   requestSynthApp(nullptr);
   markSettingsDirty();

@@ -2,6 +2,7 @@
 #include "CommandWheelOverlay.h"
 #include "MenuFolderUtils.h"
 #include "MenuAndDisplay.h"
+#include "Screens.h"
 #include "SynthPresetMenu.h"
 #include "SynthWavetableMenu.h"
 #include "VirtualListMenu.h"
@@ -358,7 +359,7 @@ void serviceSynthWavetableMenuRebuild() {
   }
   synthWavetableMenuRebuildPending = false;
   rebuildSynthWavetableMenuItems();
-  if (menu.getCurrentMenuPage() == &menuPageSynth) {
+  if (!displayNoticeVisible && menu.getCurrentMenuPage() == &menuPageSynth) {
     dismissCommandWheelOverlay();
     menu.drawMenu();
   }

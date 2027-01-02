@@ -93,8 +93,10 @@ hexboardFaultRecord(uint32_t* frame) {
                       && address + 8 * sizeof(uint32_t) <= reinterpret_cast<uintptr_t>(__StackTop);
   const bool app = FaultGuard::appRunning;
   const bool synthApp = FaultGuard::synthAppLoaded;
-  const uint32_t repeats = app || synthApp ? 0 : priorRepeats;
-  if (repeats >= kMaxRepeats) {
+  // A synth app's fault leaves the count as it was: the next start is without the app,
+  // and counts if that faults too.
+  const uint32_t repeats = app ? 0 : priorRepeats;
+  if (repeats >= kMaxRepeats && !synthApp) {
     // Faulting on every start: rather than reboot forever, stop in the boot
     // ROM's USB bootloader, where firmware can be replaced without the
     // board's BOOTSEL button. The ROM needs neither flash nor this stack.
@@ -107,7 +109,7 @@ hexboardFaultRecord(uint32_t* frame) {
   watchdog_hw->scratch[2] = framed ? frame[6] : 0;
   watchdog_hw->scratch[3] = framed ? frame[5] : 0;
   watchdog_hw->scratch[0] = kTag | (static_cast<uint32_t>(FaultGuard::service) << kServiceShift)
-                            | ((repeats + 1) << kRepeatsShift) | (framed ? kFramed : 0) | (app ? kApp : 0) | (synthApp ? kSynthApp : 0) | (core ? kCore1 : 0);
+                            | ((synthApp ? repeats : repeats + 1) << kRepeatsShift) | (framed ? kFramed : 0) | (app ? kApp : 0) | (synthApp ? kSynthApp : 0) | (core ? kCore1 : 0);
   restart();
 }
 
@@ -134,7 +136,7 @@ static_assert(kReserveWords * sizeof(uint32_t) == 256, "isr_hardfault shifts by 
 namespace FaultGuard {
 void expectSynthAppRestart(bool expected) {
   watchdog_hw->scratch[1] = watchdog_hw->scratch[2] = watchdog_hw->scratch[3] = 0;
-  watchdog_hw->scratch[0] = expected ? kTag | kSynthApp | (1u << kRepeatsShift) : 0;
+  watchdog_hw->scratch[0] = expected ? kTag | kSynthApp | (static_cast<uint32_t>(priorRepeats) << kRepeatsShift) : 0;
 }
 
 void restartForSynthApp() {
@@ -159,7 +161,7 @@ void arm() {
   last.sp = watchdog_hw->scratch[1];
   last.pc = watchdog_hw->scratch[2];
   last.lr = watchdog_hw->scratch[3];
-  priorRepeats = last.app || last.synthApp ? 0 : last.repeats;
+  priorRepeats = last.app ? 0 : last.repeats;
   watchdog_hw->scratch[0] = 0;
 }
 

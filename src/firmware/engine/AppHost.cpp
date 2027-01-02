@@ -260,6 +260,7 @@ bool startSynthApp(const AppImage::Info& info) {
   watchdog_disable();
   FaultGuard::expectSynthAppRestart(false);
   if (result != 0) {
+    FaultGuard::synthAppLoaded = false;
     Serial.print("HBAPP error=start_"); Serial.println(static_cast<int>(result));
     return false;
   }
@@ -333,12 +334,17 @@ __attribute__((noinline)) EngineLoad loadRequestedSynthApp() {
   const uint8_t* wanted = requestedSynthApp().objectId;
   if (appRunning()) return EngineLoad::Busy;
   if (synthAppHeld()) return EngineLoad::Unavailable;
-  if (synthAppActive() && memcmp(wanted, app->object_id, sizeof(app->object_id)) == 0) {
-    prepareSynthAppValues(*playingSynthApp.load(std::memory_order_relaxed));
-    return EngineLoad::Loaded;
-  }
   AppSource source;
-  if (!openApp(wanted, source) || source.app.state != AppState::Ready || !source.app.synth) return EngineLoad::Unavailable;
+  const bool ready = openApp(wanted, source) && source.app.state == AppState::Ready && source.app.synth;
+  if (synthAppActive() && memcmp(wanted, app->object_id, sizeof(app->object_id)) == 0) {
+    // It goes on playing when its file is gone or not approved yet, but not in place
+    // of a new version that is.
+    if (!ready || CompactSampler::u32(source.app.identity + AppImage::kHeaderCrcOffset) == app->header_crc) {
+      prepareSynthAppValues(*playingSynthApp.load(std::memory_order_relaxed));
+      return EngineLoad::Loaded;
+    }
+  }
+  if (!ready) return EngineLoad::Unavailable;
   const bool stopped = beginAudioPause();
   bool loaded = false;
   if (stopped) {
@@ -371,7 +377,10 @@ bool serviceAppHost() {
     appRequested = false;
     launch();
   }
-  if (!appRunning()) return false;
+  if (!appRunning()) {
+    if (synthAppActive() && synthAppHangs(timer_hw->timerawl)) FaultGuard::restartForSynthApp();
+    return false;
+  }
   watchdog_update();
   screenSaver();
   readHexes();

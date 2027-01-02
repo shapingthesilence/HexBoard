@@ -15,6 +15,7 @@
 #include "CommandWheelOverlay.h"
 #include "GeometryMenu.h"
 #include "MenuAndDisplay.h"
+#include "Screens.h"
 #include "PlayedNotesOverlay.h"
 #include "SynthAppMenu.h"
 #include "SynthPresetMenu.h"
@@ -205,6 +206,7 @@ static bool virtualListLauncherPageHidden() {
          || delegatedControlState.active
          || presetSyncTransferActive
          || flashSaveScreenVisible
+         || displayNoticeVisible  // The menu is drawn when it ends.
          || commandWheelOverlayActive()
          || noteBadgeVisible
          || noteOverlayVisible

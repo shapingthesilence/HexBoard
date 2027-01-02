@@ -50,8 +50,15 @@ class Board:
         self.input = mido.open_input(port)
         self.output = mido.open_output(port)
         self.transaction = 0
+        self.closed = False
 
     def close(self):
+        if self.closed:
+            return
+        self.closed = True  # Sending now would crash the library.
+        # Closing holds the lock that the library's own thread needs to finish a message.
+        self.input.callback = None
+        time.sleep(.05)
         self.input.close()
         self.output.close()
 

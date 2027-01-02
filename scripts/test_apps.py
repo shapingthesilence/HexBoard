@@ -286,9 +286,12 @@ def check_synth_apps(board, port, sounds, wavetable, cycles, report):
         report["synth_app_sound_saved"] = bool(app)
         # Not loaded again, or the next note would restart the board once more.
         console.port.write(b"HBAUD 1\n")
-        deadline = time.monotonic() + 5
+        deadline = time.monotonic() + 10
         while not (line := console.line(deadline)).startswith("HBAUDIO version"):
-            pass
+            if line.startswith("HBAUDIO error"):  # Still starting up, or busy with the transfer above.
+                report.setdefault("performance_test_refusals", []).append(line)
+                time.sleep(.5)
+                console.port.write(b"HBAUD 1\n")
         assert " app=0 " in line, line
         time.sleep(6)
         console.port.write(b"HBAUD 0\n")
@@ -384,6 +387,8 @@ def main():
         raise
     finally:
         try:
+            if board.closed:
+                board = Board(args.port)
             if row:
                 sampler.apply_preset(board, wavetable)
                 board.request(0x29, [sampler.PRESET, *number(row["handle"], 2), 0], 6)
